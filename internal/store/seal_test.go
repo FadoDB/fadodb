@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -103,10 +102,7 @@ func (st *sealStory) behindTheBack(t *testing.T, stmts ...string) {
 		t.Fatal(err)
 	}
 	alteredOnPurpose(st.path)
-	raw, err := sql.Open("sqlite", st.path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := behind(t, st.path)
 	for _, stmt := range stmts {
 		if _, err := raw.Exec(stmt); err != nil {
 			raw.Close()

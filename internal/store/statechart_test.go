@@ -317,7 +317,7 @@ func TestTransition_ChainBound(t *testing.T) {
 		t.Errorf("the refused command wrote: %s", dump(got))
 	}
 	var n int
-	s.db.QueryRow(`SELECT count(*) FROM Pong_history`).Scan(&n)
+	s.db.QueryRow(`SELECT count(*) FROM "Pong_history"`).Scan(&n)
 	if n != 2 {
 		t.Errorf("%d history rows after the refusal", n)
 	}
@@ -357,7 +357,7 @@ func TestStateless(t *testing.T) {
 		t.Errorf("transition on a stateless class: %v", err)
 	}
 	var n int
-	s.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name = 'Calc_states'").Scan(&n)
+	s.db.QueryRow("SELECT count(*) FROM " + catalogue() + " WHERE name = 'Calc_states'").Scan(&n)
 	if n != 0 {
 		t.Error("a stateless class has a _states view")
 	}

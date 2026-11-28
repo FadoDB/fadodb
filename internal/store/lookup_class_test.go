@@ -349,10 +349,7 @@ func TestLookup_EarlierVersionsAndReopen(t *testing.T) {
 	// A current version that does not compile is not opened quietly with
 	// a formula missing: the file says so.
 	s2.Close()
-	raw, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := behind(t, path)
 	for _, table := range []string{"classes", "class_versions"} {
 		if _, err := raw.Exec("UPDATE " + table + " SET json = replace(json, 'MAX(DECIMAL(w, 2))', 'MAX(gone)')"); err != nil {
 			t.Fatal(err)
@@ -371,7 +368,7 @@ func TestLookup_EarlierVersionsAndReopen(t *testing.T) {
 	if after := openHandles(t, path); after != before {
 		t.Errorf("the refused open left %d handles on the file, %d before it", after, before)
 	}
-	raw, _ = sql.Open("sqlite", path)
+	raw = behind(t, path)
 	for _, table := range []string{"classes", "class_versions"} {
 		if _, err := raw.Exec("UPDATE " + table + " SET json = replace(json, 'MAX(gone)', 'MAX(DECIMAL(w, 2))')"); err != nil {
 			t.Fatal(err)

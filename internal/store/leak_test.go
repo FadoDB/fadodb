@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"strings"
@@ -50,7 +51,7 @@ func alteredOnPurpose(path string) {
 	if sealAtClose.altered == nil {
 		sealAtClose.altered = map[string]bool{}
 	}
-	sealAtClose.altered[path] = true
+	sealAtClose.altered[opensAs(path)] = true
 }
 
 func checkSealAtClose(s *Store) {
@@ -90,4 +91,39 @@ func onSQLite(t testing.TB) {
 	if testPath != nil {
 		t.Skip("a test of SQLite's own: its file, its log or its settings")
 	}
+}
+
+// catalogue is the table that lists what the database of a test holds:
+// SQLite's own, or the engine's on Postgres (ADR-0104, item 21).
+func catalogue() string {
+	if testPath != nil {
+		return backend{postgres: true}.objects()
+	}
+	return backend{}.objects()
+}
+
+// behind opens the database of a test from outside the engine, as a
+// tool of the database would, to change it behind the engine's back:
+// the file with SQLite's driver, or on Postgres the schema the test's
+// path stands for.
+func behind(t testing.TB, path string) *sql.DB {
+	t.Helper()
+	name, address := "sqlite", path
+	if testPath != nil {
+		name, address = postgresDriver, testPath(path)
+	}
+	db, err := sql.Open(name, address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// opensAs is what a store opened at the path of a test says its path
+// is: the path, or on Postgres the address without its password.
+func opensAs(path string) string {
+	if testPath != nil {
+		return backend{postgres: true}.shown(testPath(path))
+	}
+	return path
 }

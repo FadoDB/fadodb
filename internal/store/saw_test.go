@@ -300,6 +300,7 @@ func TestSaw_ManyDocuments(t *testing.T) {
 // class shows it, and what the database held is as it was. An earlier
 // schema is refused, as before.
 func TestSaw_ADatabaseOfSchema13IsBroughtUp(t *testing.T) {
+	onSQLite(t)
 	s := sawStore(t)
 	ctx := context.Background()
 	sawFiled(t, s, "P-7", "9000.00")

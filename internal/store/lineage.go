@@ -712,13 +712,18 @@ func namedRule(where string, args []any, reader []any) (string, []any) {
 			b.WriteString(":" + name)
 			named = append(named, sql.Named(name, args[len(named)]))
 			continue
-		case ch == ':':
+		case ch == ':' || ch == '@':
+			// A parameter of the rule, :name for SQLite and @name for
+			// Postgres. A cast, ::type, is none.
+			if ch == ':' && (i+1 < len(where) && where[i+1] == ':' || i > 0 && where[i-1] == ':') {
+				break
+			}
 			j := i + 1
 			for j < len(where) && (where[j] == '_' || where[j] >= 'a' && where[j] <= 'z' || where[j] >= 'A' && where[j] <= 'Z' || where[j] >= '0' && where[j] <= '9') {
 				j++
 			}
 			if j > i+1 {
-				b.WriteString(":lineage_rd_" + where[i+1:j])
+				b.WriteString(string(ch) + "lineage_rd_" + where[i+1:j])
 				i = j - 1
 				continue
 			}
@@ -739,7 +744,7 @@ func namedRule(where string, args []any, reader []any) (string, []any) {
 // wrote them: the unary + keeps SQLite off the index by class, which
 // would read every event of the class.
 func eventsAfter(src *class, op string) string {
-	return `SELECT DISTINCT "doc_id" AS "id" FROM "events" WHERE +"class" = '` + strings.ReplaceAll(src.cls.Name, "'", "''") + `' AND "event_id" ` + op + ` :lineage_event`
+	return `SELECT DISTINCT "doc_id" AS "id" FROM "events" WHERE ` + src.be.unordered(`"class"`) + ` = '` + strings.ReplaceAll(src.cls.Name, "'", "''") + `' AND "event_id" ` + op + ` :lineage_event`
 }
 
 // lineageKeyed is the documents of a lookup's class as they are now,
@@ -877,7 +882,7 @@ func (s *Store) lineageParts(ctx context.Context, q *formula.QuerySlot, d formul
 	// One statement: every row that matched, with how many there are,
 	// whether the reader may read each, and the page of those they may,
 	// in the order of the values.
-	seen := "1"
+	seen := s.be.trueSQL()
 	if shown != "" {
 		seen = `(` + formula.LookupAlias + `."id" IN (` + shown + `))`
 	}

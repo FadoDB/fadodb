@@ -545,7 +545,7 @@ func drillRows(c *class, d drill, copy bool, rule string, bind func(name string,
 		// In the store the reader's rule stands last: SQLite numbers the
 		// values of a statement in the order the text holds them, and
 		// the rule names its values about the caller.
-		ways := `SELECT e."doc_id" AS "id", group_concat(e."to_state", '` + pathStep + `' ORDER BY e."after_version") AS "p" FROM "events" e` +
+		ways := `SELECT e."doc_id" AS "id", ` + c.be.joinedInOrder(`e."to_state"`, pathStep, `e."after_version"`) + ` AS "p" FROM "events" e` +
 			` WHERE e."class" = ` + bind("drill_class", c.cls.Name) + ` AND e."kind" IN ('` + EventCreated + `', '` + EventTransition + `') GROUP BY e."doc_id"`
 		text := `SELECT w."id", m."created_at" AS "at", ` + whole + ` AS "secs", ` + whole + ` AS "ver", m."created_by" AS "by" FROM (` + ways + `) w JOIN ` + view +
 			` m ON m."id" = w."id" WHERE w."p" = ` + bind("drill_path", d.path)

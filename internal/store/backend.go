@@ -258,7 +258,7 @@ func (b backend) objects() string {
 }
 
 // postgresObjects makes fado_objects.
-const postgresObjects = `CREATE TABLE IF NOT EXISTS fado_objects (type TEXT NOT NULL, name TEXT NOT NULL COLLATE "fado_nocase", tbl_name TEXT NOT NULL COLLATE "fado_nocase", sql TEXT, PRIMARY KEY (type, name))`
+const postgresObjects = `CREATE TABLE IF NOT EXISTS fado_objects (type TEXT COLLATE "C" NOT NULL, name TEXT COLLATE "C" NOT NULL, tbl_name TEXT COLLATE "C" NOT NULL, sql TEXT COLLATE "C", PRIMARY KEY (type, name))`
 
 // makes runs a statement that makes, changes or removes a table, an
 // index, a view or a trigger. Every such statement of the store goes
@@ -347,8 +347,25 @@ func (b backend) made(stmt string) []madeStatement {
 			{sql: "INSERT INTO fado_objects (type, name, tbl_name, sql) VALUES (?, ?, ?, ?) ON CONFLICT (type, name) DO UPDATE SET tbl_name = excluded.tbl_name, sql = excluded.sql", args: []any{kind, name, on, stmt}},
 		}
 	case "DROP":
+		drop := b.ddl(stmt)
+		switch kind {
+		case "table":
+			// What stood on the table goes with it, its indexes and its
+			// triggers, as SQLite takes them off its own list.
+			return []madeStatement{
+				{sql: drop},
+				{sql: "DELETE FROM fado_objects WHERE (type = ? AND name = ?) OR (tbl_name = ? AND type IN ('index', 'trigger'))", args: []any{kind, name, name}},
+			}
+		case "index":
+			// Postgres removes an index with the column it is on; SQLite
+			// wants it removed first. So one that is gone already is no
+			// fault here.
+			if !strings.Contains(strings.ToUpper(drop), "IF EXISTS") {
+				drop = "DROP INDEX IF EXISTS " + quote(name)
+			}
+		}
 		return []madeStatement{
-			{sql: b.ddl(stmt)},
+			{sql: drop},
 			{sql: "DELETE FROM fado_objects WHERE type = ? AND name = ?", args: []any{kind, name}},
 		}
 	}
@@ -424,6 +441,23 @@ func (b backend) dialectUnder(l formula.Limits) formula.Dialect {
 		return formula.HandedPostgres().WithLimits(l)
 	}
 	return formula.NewSQLite().WithLimits(l)
+}
+
+// trueSQL is a condition that always holds, as the database spells it.
+func (b backend) trueSQL() string {
+	if b.postgres {
+		return "TRUE"
+	}
+	return "1"
+}
+
+// joinedInOrder is the texts of the rows of a group as one text, with
+// the separator between them, in the order given.
+func (b backend) joinedInOrder(text, separator, order string) string {
+	if b.postgres {
+		return "string_agg(" + text + ", " + lit(separator) + " ORDER BY " + order + ")"
+	}
+	return "group_concat(" + text + ", " + lit(separator) + " ORDER BY " + order + ")"
 }
 
 // falseSQL is a condition that never holds, as the database spells it.

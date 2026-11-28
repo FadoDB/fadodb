@@ -155,7 +155,7 @@ func (s *Store) pathsFromStore(ctx context.Context, c *class, o options, out *Pa
 		where = " WHERE " + strings.Join(only, " AND ")
 	}
 	text := `SELECT "p", "n", sum("n") OVER (), count(*) OVER () FROM (SELECT "p", count(*) AS "n" FROM (` +
-		`SELECT group_concat(e."to_state", '` + pathStep + `' ORDER BY e."after_version") AS "p" FROM "events" e` +
+		`SELECT ` + s.be.joinedInOrder(`e."to_state"`, pathStep, `e."after_version"`) + ` AS "p" FROM "events" e` +
 		` WHERE e."class" = ? AND e."kind" IN ('` + EventCreated + `', '` + EventTransition + `')` +
 		` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.cls.Name) + where + `) GROUP BY e."doc_id") GROUP BY "p")` +
 		` ORDER BY "n" DESC, "p" LIMIT ` + strconv.Itoa(limit)

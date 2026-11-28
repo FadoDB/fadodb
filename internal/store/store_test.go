@@ -191,7 +191,7 @@ func TestDefineClass(t *testing.T) {
 	if got := s.Classes(); cls.Version != 1 || len(got) != 3 || got[0] != model.SubstitutionClass || got[1] != "Customer" {
 		t.Errorf("version %d, classes %v", cls.Version, s.Classes())
 	}
-	rows, err := s.db.Query("SELECT type, name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")
+	rows, err := s.db.Query("SELECT type, name FROM " + catalogue() + " WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,9 @@ func TestDefineClass(t *testing.T) {
 	for rows.Next() {
 		var typ, name string
 		rows.Scan(&typ, &name)
-		if strings.Contains(name, "Invoice") {
+		// On Postgres a table read in the order of its rows has an index
+		// on their counter, which SQLite has no need of (ADR-0104).
+		if strings.Contains(name, "Invoice") && !strings.HasSuffix(name, "_rowid") {
 			names = append(names, typ+":"+name)
 		}
 	}
@@ -381,11 +383,11 @@ func TestCreate(t *testing.T) {
 	// Views see the document with the declared names.
 	var city string
 	var total int64
-	if err := s.db.QueryRow(`SELECT shipping__city, total FROM Invoice WHERE id = ?`, doc.ID).Scan(&city, &total); err != nil || city != "Gdańsk" || total != 10000 {
+	if err := s.db.QueryRow(`SELECT shipping__city, total FROM "Invoice" WHERE id = ?`, doc.ID).Scan(&city, &total); err != nil || city != "Gdańsk" || total != 10000 {
 		t.Errorf("view: %s %d %v", city, total, err)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT count(*) FROM Invoice_lines WHERE doc_id = ?`, doc.ID).Scan(&n); err != nil || n != 2 {
+	if err := s.db.QueryRow(`SELECT count(*) FROM "Invoice_lines" WHERE doc_id = ?`, doc.ID).Scan(&n); err != nil || n != 2 {
 		t.Errorf("lines view: %d %v", n, err)
 	}
 
@@ -492,7 +494,7 @@ func TestSet(t *testing.T) {
 		}
 	}
 	var n int
-	if err := s.db.QueryRow("SELECT count(*) FROM doc_Invoice__lines WHERE doc_id = ? AND version = 2", doc.ID).Scan(&n); err != nil || n != 2 {
+	if err := s.db.QueryRow("SELECT count(*) FROM \"doc_Invoice__lines\" WHERE doc_id = ? AND version = 2", doc.ID).Scan(&n); err != nil || n != 2 {
 		t.Errorf("lines of version 2: %d %v", n, err)
 	}
 	hist, _ := s.History(ctx, "Invoice", doc.ID)
@@ -578,10 +580,10 @@ func TestDelete(t *testing.T) {
 		t.Errorf("an id that existed is not reused: %v", err)
 	}
 	var n int
-	if err := s.db.QueryRow("SELECT count(*) FROM Invoice").Scan(&n); err != nil || n != 0 {
+	if err := s.db.QueryRow("SELECT count(*) FROM \"Invoice\"").Scan(&n); err != nil || n != 0 {
 		t.Errorf("current rows %d %v", n, err)
 	}
-	if err := s.db.QueryRow("SELECT count(*) FROM Invoice_events WHERE qualifier = 'deleted'").Scan(&n); err != nil || n != 1 {
+	if err := s.db.QueryRow("SELECT count(*) FROM \"Invoice_events\" WHERE qualifier = 'deleted'").Scan(&n); err != nil || n != 1 {
 		t.Errorf("events view %d %v", n, err)
 	}
 }
@@ -605,7 +607,7 @@ func TestKey(t *testing.T) {
 		t.Errorf("key with another operation: %v", err)
 	}
 	var n int
-	s.db.QueryRow("SELECT count(*) FROM Invoice").Scan(&n)
+	s.db.QueryRow("SELECT count(*) FROM \"Invoice\"").Scan(&n)
 	if n != 1 {
 		t.Errorf("%d documents after the replays", n)
 	}
@@ -643,7 +645,7 @@ func TestPreview(t *testing.T) {
 		t.Errorf("preview errors: %s", dump(p.Errors))
 	}
 	var n int
-	s.db.QueryRow("SELECT count(*) FROM Invoice_history").Scan(&n)
+	s.db.QueryRow("SELECT count(*) FROM \"Invoice_history\"").Scan(&n)
 	if n != 0 {
 		t.Errorf("a preview wrote %d history rows", n)
 	}
@@ -758,11 +760,11 @@ func TestConcurrentCommits(t *testing.T) {
 		t.Errorf("version %d, %d history rows, want 33", got.Version, len(hist))
 	}
 	var n int
-	s.db.QueryRow("SELECT count(*) FROM Invoice").Scan(&n)
+	s.db.QueryRow("SELECT count(*) FROM \"Invoice\"").Scan(&n)
 	if n != 33 {
 		t.Errorf("%d documents, want 33", n)
 	}
-	s.db.QueryRow("SELECT count(*) FROM Invoice_history WHERE valid_to IS NULL").Scan(&n)
+	s.db.QueryRow("SELECT count(*) FROM \"Invoice_history\" WHERE valid_to IS NULL").Scan(&n)
 	if n != 33 {
 		t.Errorf("%d open history rows, want 33", n)
 	}

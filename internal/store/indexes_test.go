@@ -43,7 +43,7 @@ func indexesOf(t testing.TB, db interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, table string) string {
 	t.Helper()
-	rows, err := db.QueryContext(context.Background(), "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL", table)
+	rows, err := db.QueryContext(context.Background(), "SELECT name, sql FROM "+catalogue()+" WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL", table)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,6 +53,11 @@ func indexesOf(t testing.TB, db interface {
 		var name, ddl string
 		if err := rows.Scan(&name, &ddl); err != nil {
 			t.Fatal(err)
+		}
+		// On Postgres a table read in the order of its rows has an index
+		// on their counter, which SQLite has no need of (ADR-0104).
+		if strings.HasSuffix(name, "_rowid") {
+			continue
 		}
 		_, on, _ := strings.Cut(ddl, " ON "+quote(table)+" ")
 		out = append(out, strings.TrimPrefix(name, table+"_")+" "+strings.ReplaceAll(on, `"`, ""))
@@ -126,6 +131,7 @@ func TestIndexes_FollowTheDefinition(t *testing.T) {
 // the indexes it has not are made, the ones laid out the earlier way are
 // made again, and its documents stay as they were.
 func TestIndexes_ADatabaseOfAnEarlierSchema(t *testing.T) {
+	onSQLite(t)
 	s, path := openStore(t, Options{})
 	ctx := context.Background()
 	if _, err := s.DefineClasses(ctx, [][]byte{[]byte(ownOrder), []byte(ownInvoice)}, asSetup); err != nil {

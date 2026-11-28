@@ -198,7 +198,7 @@ did a statement fail.
 ### The database under the store
 
 Built with the third step. The store on Postgres is not finished: of
-the store's own 472 tests, 366 pass there, 87 do not yet, and 9 are of
+the store's own 472 tests, 404 pass there, 46 do not yet, and 12 are of
 what only SQLite has. Until none is left, a Postgres address is
 refused outside those tests (item 30).
 
@@ -267,8 +267,9 @@ refused outside those tests (item 30).
     writer, by a lock in Postgres; files kept in a directory; a commit
     in one trip (it is a trip for each statement); and a twin, for
     Postgres, of the tests that ask SQLite's planner which index it
-    takes, and of the tests that change a file behind the engine's
-    back to see the seal find it.
+    takes. The tests that change a database behind the engine's back,
+    to see the seal find it, run on Postgres since the fourth step:
+    the seal finds there what it finds in a file.
 
 ## Consequences
 

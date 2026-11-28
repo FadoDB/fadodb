@@ -175,7 +175,7 @@ func TestAddColumns_ATableInUse(t *testing.T) {
 		t.Fatalf("a lookup after the columns and an import: %v, %v", doc, err)
 	}
 	var note, fee, cur string
-	if err := s.db.QueryRowContext(ctx, `SELECT note, card_fee, card_fee_currency FROM Rates WHERE code = 'EUR'`).Scan(&note, &fee, &cur); err != nil || note != "NBP" || cur != "EUR" {
+	if err := s.db.QueryRowContext(ctx, `SELECT note, card_fee, card_fee_currency FROM "Rates" WHERE code = 'EUR'`).Scan(&note, &fee, &cur); err != nil || note != "NBP" || cur != "EUR" {
 		t.Fatalf("the view after the columns were added: %q %q %q, %v", note, fee, cur, err)
 	}
 	// While the table is in use its key stays, and a column Order uses
