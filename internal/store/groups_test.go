@@ -12,6 +12,7 @@ import (
 // in gets one, made by nobody, and a change that says so; a group nobody
 // is in gets none. Opened once more, nothing is made twice.
 func TestGroupsOfAnOlderDatabase(t *testing.T) {
+	onSQLite(t)
 	ctx := context.Background()
 	clock := &still{now: time.Date(2026, 11, 24, 1, 0, 0, 0, time.UTC)}
 	path := filepath.Join(t.TempDir(), "older.fado")

@@ -148,7 +148,7 @@ func (s *Store) liveArgs(o options, of *formula.Context) []any {
 	if of == nil {
 		return s.contextArgs(o)
 	}
-	return formula.NewSQLite().ContextArgs(of)
+	return s.be.contextArgs(of)
 }
 
 // figure asks one figure: the aggregate of the slot over the rows its
@@ -182,7 +182,7 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 			}
 		}
 	}
-	plan, err := query.CompileOn(Filter{Class: src.cls.Name}, &read, src.cls, s.sources(), caller(o, src))
+	plan, err := s.compileOn(Filter{Class: src.cls.Name}, &read, src.cls, s.sources(), caller(o, src))
 	if err != nil {
 		var qe *query.Error
 		if errors.As(err, &qe) && qe.Code == query.CodeForbidden && qe.Variable != "" {
@@ -205,7 +205,7 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 		tried = true
 	}
 	if !answered {
-		d := formula.NewSQLite().WithLimits(s.limits)
+		d := s.be.dialectUnder(s.limits)
 		params := formula.NewParams(d)
 		arg := func(i int, currency bool) string {
 			if currency {
@@ -331,7 +331,7 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 	// (ADR-0067, item 3), as for a count.
 	if o.records(src) {
 		rows := func(p query.Principal) (string, []any, error) {
-			plan, err := query.CompileOn(Filter{Class: src.cls.Name}, &read, src.cls, s.sources(), p)
+			plan, err := s.compileOn(Filter{Class: src.cls.Name}, &read, src.cls, s.sources(), p)
 			if err != nil {
 				return "", nil, err
 			}
@@ -341,7 +341,7 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 			where, given, err := rows(p)
 			var qe *query.Error
 			if errors.As(err, &qe) && qe.Code == query.CodeForbidden && qe.Variable != "" {
-				return "0", nil, nil // nobody else may read the column: every row was counted past the rules
+				return s.be.falseSQL(), nil, nil // nobody else may read the column: every row was counted past the rules
 			}
 			if err != nil {
 				return "", nil, filterErr(err)
@@ -387,7 +387,7 @@ func (s *Store) liveLookup(ctx context.Context, q *formula.QuerySlot, args []for
 	if refusal != nil {
 		return formula.Value{}, refusal
 	}
-	d := formula.NewSQLite().WithLimits(s.limits)
+	d := s.be.dialectUnder(s.limits)
 	params := formula.NewParams(d)
 	arg := func(i int, currency bool) string {
 		if currency {

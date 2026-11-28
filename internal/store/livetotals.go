@@ -139,7 +139,7 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 	read := *on
 	read.Reads = append(read.Reads[:len(read.Reads):len(read.Reads)], lay.reads...)
 	rows := func(p query.Principal) (*query.Plan, error) {
-		return query.CompileOn(Filter{Class: src.cls.Name, Limit: r.Limit, Offset: r.Offset}, &read, src.cls, s.sources(), p)
+		return s.compileOn(Filter{Class: src.cls.Name, Limit: r.Limit, Offset: r.Offset}, &read, src.cls, s.sources(), p)
 	}
 	plan, err := rows(caller(o, src))
 	if err != nil {
@@ -157,7 +157,7 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 	given := append(plan.Args[:len(plan.Args):len(plan.Args)], s.contextArgs(o)...)
 	// inStore asks the store for the lines, one past the page.
 	inStore := func(ctx context.Context) ([][]any, error) {
-		d := formula.NewSQLite().WithLimits(s.limits)
+		d := s.be.dialectUnder(s.limits)
 		table := quote(src.cls.Name)
 		if plan.Where != "" {
 			table = "(SELECT * FROM " + table + " WHERE " + plan.Where + ")"
@@ -276,7 +276,7 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 			plan, err := rows(p)
 			var qe *query.Error
 			if errors.As(err, &qe) && qe.Code == query.CodeForbidden && qe.Variable != "" {
-				return "0", nil, nil // nobody else may read the column: every row was counted past the rules
+				return s.be.falseSQL(), nil, nil // nobody else may read the column: every row was counted past the rules
 			}
 			if err != nil {
 				return "", nil, filterErr(err)

@@ -345,7 +345,7 @@ func (s *Store) loadSeal(ctx context.Context) error {
 // store begins here, so that the seal knows that no event of the
 // transaction is written yet.
 func (s *Store) beginWriter(ctx context.Context, stmt string) error {
-	if _, err := s.writer.ExecContext(ctx, stmt); err != nil {
+	if _, err := s.writer.ExecContext(ctx, s.be.begin(stmt)); err != nil {
 		return err
 	}
 	s.seal.begin()

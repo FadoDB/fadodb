@@ -473,7 +473,7 @@ func (s *Store) CreateUser(ctx context.Context, u User, opts ...Option) (*User, 
 			made.ID, made.Kind, made.Name, listJSON(made.Groups), listJSON(made.System), now, now); err != nil {
 			return storageErr("store the user", err)
 		}
-		if err := writeEmail(ctx, w, made.ID, made.Email); err != nil {
+		if err := writeEmail(ctx, s.be, w, made.ID, made.Email); err != nil {
 			return err
 		}
 		var err error
@@ -549,7 +549,7 @@ func (s *Store) SetUser(ctx context.Context, id string, edit UserEdit, opts ...O
 			return storageErr("store the user", err)
 		}
 		if changed.Email != old.Email {
-			if err := writeEmail(ctx, w, id, changed.Email); err != nil {
+			if err := writeEmail(ctx, s.be, w, id, changed.Email); err != nil {
 				return err
 			}
 		}

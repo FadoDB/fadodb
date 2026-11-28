@@ -661,7 +661,7 @@ func (s *Store) FinishSignIn(ctx context.Context, signIn, code, address string, 
 		switch p.next {
 		case NextSetUp:
 			text, _ := json.Marshal(hashes)
-			if _, err := w.ExecContext(ctx, "INSERT OR REPLACE INTO fado_second_steps (user, secret, codes, last_step, set_at) VALUES (?, ?, ?, ?, ?)", p.user, p.secret, string(text), step, now); err != nil {
+			if _, err := w.ExecContext(ctx, s.be.replaceInto("fado_second_steps", []string{"user"}, "user", "secret", "codes", "last_step", "set_at"), p.user, p.secret, string(text), step, now); err != nil {
 				return storageErr("store the second step", err)
 			}
 			if err := recordUserChange(ctx, w, p.user, SecondStepSet, Principal{ID: p.user, Kind: u.Kind}, now, map[string]any{}); err != nil {
@@ -884,7 +884,7 @@ func (s *Store) setPassword(ctx context.Context, user, password string, by Princ
 		return &Error{Code: CodeStorage, Message: "hash the password: " + err.Error()}
 	}
 	return s.writeUsers(ctx, func(w execer, now int64) error {
-		if _, err := w.ExecContext(ctx, "INSERT OR REPLACE INTO fado_passwords (user, hash, salt, rounds, set_at, set_by) VALUES (?, ?, ?, ?, ?, ?)", user, hash, salt, passwordRounds, now, by.ID); err != nil {
+		if _, err := w.ExecContext(ctx, s.be.replaceInto("fado_passwords", []string{"user"}, "user", "hash", "salt", "rounds", "set_at", "set_by"), user, hash, salt, passwordRounds, now, by.ID); err != nil {
 			return storageErr("store the password", err)
 		}
 		if extra != nil {
@@ -1087,7 +1087,7 @@ func (s *Store) ConfirmMySecondStep(ctx context.Context, code, address string, o
 	}
 	text, _ := json.Marshal(hashes)
 	err = s.writeUsers(ctx, func(w execer, now int64) error {
-		if _, err := w.ExecContext(ctx, "INSERT OR REPLACE INTO fado_second_steps (user, secret, codes, last_step, set_at) VALUES (?, ?, ?, ?, ?)", user, set.secret, string(text), now/codeStep, now); err != nil {
+		if _, err := w.ExecContext(ctx, s.be.replaceInto("fado_second_steps", []string{"user"}, "user", "secret", "codes", "last_step", "set_at"), user, set.secret, string(text), now/codeStep, now); err != nil {
 			return storageErr("store the second step", err)
 		}
 		return recordUserChange(ctx, w, user, SecondStepSet, o.principal, now, map[string]any{})

@@ -1449,13 +1449,25 @@ func (s *Store) writeEventArgs(ctx context.Context, eventID, class, docID any, e
 	// The override is of the command, and its own event, the first it
 	// writes, keeps it; what follows in its chain is the engine's.
 	s.acting.override, s.acting.reason = nil, nil
-	res, err := s.stmts.insertEvent.ExecContext(ctx, args...)
-	if err != nil {
-		return storageErr("write the event", err)
-	}
-	row, err := res.LastInsertId()
-	if err != nil {
-		return storageErr("write the event", err)
+	var row int64
+	if s.be.postgres {
+		// Postgres answers the number of the row with the statement. It
+		// is read into a variable of this branch: one read through Scan
+		// lives on the heap, and the commit on SQLite is not to pay an
+		// allocation for it (the benchmark gate counts them).
+		var answered int64
+		if err := s.stmts.insertEvent.QueryRowContext(ctx, args...).Scan(&answered); err != nil {
+			return storageErr("write the event", err)
+		}
+		row = answered
+	} else {
+		res, err := s.stmts.insertEvent.ExecContext(ctx, args...)
+		if err != nil {
+			return storageErr("write the event", err)
+		}
+		if row, err = res.LastInsertId(); err != nil {
+			return storageErr("write the event", err)
+		}
 	}
 	if err := z.wrote(ctx, row); err != nil {
 		return err

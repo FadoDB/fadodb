@@ -162,7 +162,7 @@ func (s *Store) readPast(ctx context.Context, c *class, o options, command strin
 	if !o.records(c) {
 		return nil
 	}
-	plan, err := query.Compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
+	plan, err := s.compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		return filterErr(err)
 	}
@@ -171,7 +171,7 @@ func (s *Store) readPast(ctx context.Context, c *class, o options, command strin
 		return err
 	}
 	past, err := s.pastCount(ctx, c, o, all, func(p query.Principal) (string, []any, error) {
-		plan, err := query.Compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), p)
+		plan, err := s.compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), p)
 		if err != nil {
 			return "", nil, filterErr(err)
 		}
@@ -235,7 +235,7 @@ func finalStates(c *class) (string, bool) {
 // events, as the flow reads its moves: a document that was deleted is
 // in none.
 func (s *Store) throughputFromStore(ctx context.Context, c *class, o options, out *Throughput) ([]throughputStepRow, error) {
-	plan, err := query.Compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
+	plan, err := s.compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		return nil, filterErr(err)
 	}

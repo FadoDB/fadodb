@@ -436,7 +436,7 @@ func (s *Store) lineageLookup(ctx context.Context, q *formula.QuerySlot, args []
 		l.List = q.List
 		return l, formula.Blank(), &Error{Code: CodeNotAllowed, Message: "lineage does not yet open a figure over the list " + q.List + ": read the list with live", Hint: "ask live for " + q.List}
 	}
-	d := formula.NewSQLite().WithLimits(s.limits)
+	d := s.be.dialectUnder(s.limits)
 	params := formula.NewParams(d)
 	arg := func(i int, currency bool) string {
 		if currency {
@@ -466,7 +466,7 @@ func (s *Store) lineageLookup(ctx context.Context, q *formula.QuerySlot, args []
 			named = append(named, sql.Named(fmt.Sprintf("la%dc", i), cur))
 		}
 	}
-	named = append(named, formula.NewSQLite().ContextArgs(fctx)...)
+	named = append(named, s.be.contextArgs(fctx)...)
 	if x.event != "" {
 		named = append(named, sql.Named("lineage_event", x.event))
 	}
@@ -534,7 +534,7 @@ func (s *Store) lineageLookup(ctx context.Context, q *formula.QuerySlot, args []
 			}
 		}
 	}
-	plan, err := query.CompileOn(Filter{Class: src.cls.Name}, &read, src.cls, s.sources(), caller(x.o, src))
+	plan, err := s.compileOn(Filter{Class: src.cls.Name}, &read, src.cls, s.sources(), caller(x.o, src))
 	visible := ""
 	if err == nil {
 		if plan.Where != "" {
@@ -542,12 +542,12 @@ func (s *Store) lineageLookup(ctx context.Context, q *formula.QuerySlot, args []
 			// wherever the statement holds it (SQLite numbers the values
 			// of a statement in the order of its text).
 			reader := contextOf(x.o.principal, s.clock(x.o))
-			where, args := namedRule(plan.Where, plan.Args, formula.NewSQLite().ContextArgs(&reader))
+			where, args := namedRule(plan.Where, plan.Args, s.be.contextArgs(&reader))
 			visible = `SELECT "id" FROM ` + quote(src.cls.Name) + ` WHERE ` + where
 			named = append(named, args...)
 		}
 	} else {
-		visible = `SELECT "id" FROM ` + quote(src.cls.Name) + ` WHERE 0`
+		visible = `SELECT "id" FROM ` + quote(src.cls.Name) + ` WHERE ` + s.be.falseSQL()
 	}
 	var rel func(string) string
 	if x.event == "" {
@@ -803,7 +803,7 @@ func asOfAmong(src *class, among string) string {
 	h := quote(src.cls.Name + "_history")
 	// CROSS JOIN keeps SQLite on the candidates first, each read by its
 	// key, where it would read the whole history and test each row.
-	return `(SELECT h.* FROM (` + among + `) AS c CROSS JOIN ` + h + ` h ON h."id" = c."id" WHERE h."event_id" < :lineage_event` +
+	return `(SELECT h.* FROM (` + among + `) AS c` + src.be.joinFirst() + h + ` h ON h."id" = c."id" WHERE h."event_id" < :lineage_event` +
 		` AND NOT EXISTS (SELECT 1 FROM ` + h + ` n WHERE n."id" = h."id" AND n."version" = h."version" + 1 AND n."event_id" < :lineage_event)` +
 		` AND NOT EXISTS (SELECT 1 FROM "events" g WHERE g."class" = '` + strings.ReplaceAll(src.cls.Name, "'", "''") + `' AND g."doc_id" = h."id" AND g."kind" = '` + EventDeleted + `' AND g."event_id" < :lineage_event))`
 }

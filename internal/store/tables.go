@@ -22,6 +22,7 @@ import (
 // table is a stored explicit table with its layout, statements and the
 // cache that serves indexed lookups.
 type table struct {
+	be        backend // the database the table is in (ADR-0104)
 	def       *model.Table
 	json      []byte
 	name      string // the physical table, tbl_<Name>
@@ -103,7 +104,7 @@ func newTable(def *model.Table, src []byte) *table {
 // with its triggers (ADR-0099, step 3), and its view.
 func (t *table) createDDL() []string {
 	ddl := []string{
-		"CREATE TABLE " + quote(t.name) + " (" + columnDDL(t.def.Columns) + ", " + quote(sinceColumn) + " INTEGER, PRIMARY KEY (" + strings.Join(quoteAll(t.def.Key), ", ") + "))",
+		"CREATE TABLE " + quote(t.name) + " (" + t.be.columnDDL(t.def.Columns) + ", " + quote(sinceColumn) + " INTEGER, PRIMARY KEY (" + strings.Join(quoteAll(t.def.Key), ", ") + "))",
 	}
 	for _, idx := range t.def.Indexes {
 		ddl = append(ddl, "CREATE INDEX "+quote(t.name+"_"+strings.Join(idx, "_"))+" ON "+quote(t.name)+" ("+strings.Join(quoteAll(idx), ", ")+")")
@@ -143,7 +144,9 @@ func (t *table) conflictSQL() string {
 	for _, c := range t.def.Columns {
 		if !keys[strings.ToUpper(c.Variable)] {
 			sets = append(sets, quote(c.Name)+" = excluded."+quote(c.Name))
-			differ = append(differ, quote(c.Name)+" IS NOT excluded."+quote(c.Name))
+			// Postgres asks which row a bare name is of, the one in
+			// the table or the one brought; SQLite reads the table's.
+			differ = append(differ, t.be.own(t.name, c.Name)+" IS NOT excluded."+quote(c.Name))
 		}
 	}
 	if len(sets) == 0 {
@@ -184,7 +187,7 @@ func (t *table) prepare(ctx context.Context, writer *sql.Conn, db *sql.DB) error
 	prep(&t.insert, writer, into+" DO NOTHING")
 	prep(&t.selectAll, writer, selectAll)
 	prep(&t.readAll, db, selectAll)
-	prep(&t.noteRows, writer, changeSQL(t.tableKey()))
+	prep(&t.noteRows, writer, changeSQL(t.be, t.tableKey()))
 	if err != nil {
 		t.close()
 		return storageErr("prepare the statements of "+t.def.Name, err)
@@ -433,7 +436,7 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 			inUse = true
 		}
 		// So is one whose history holds rows (ADR-0099, step 3).
-		if has, _ := hasHistory(ctx, s.writer, old); has {
+		if has, _ := hasHistory(ctx, s.be, s.writer, old); has {
 			if err := s.writer.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(old.historyName())).Scan(&n); err == nil && n > 0 {
 				inUse = true
 			}
@@ -453,7 +456,7 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 		return nil, model.Diagnostics{{Code: model.CodeDuplicate, Path: "/name", Pos: -1, Message: "a class " + def.Name + " exists"}}
 	}
 	def.Version = version
-	t := newTable(def, compact)
+	t := newTable(def, compact).in(s.be)
 	now := s.now().Unix()
 	w := s.writer
 	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
@@ -483,18 +486,18 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 			if !added[strings.ToUpper(c.Variable)] {
 				continue
 			}
-			if _, err := w.ExecContext(ctx, "ALTER TABLE "+quote(t.name)+" ADD COLUMN "+quote(c.Name)+" "+sqlType(c.Type.Kind)); err != nil {
+			if err := s.makes(ctx, w, "ALTER TABLE "+quote(t.name)+" ADD COLUMN "+quote(c.Name)+" "+s.be.sqlType(c.Type.Kind)); err != nil {
 				return rollback(storageErr("add the column "+c.Name+" to "+def.Name, err))
 			}
 			// The history has it too, blank before (ADR-0099, step 3).
-			if has, _ := hasHistory(ctx, s.writer, old); has {
-				if _, err := w.ExecContext(ctx, "ALTER TABLE "+quote(t.historyName())+" ADD COLUMN "+quote(c.Name)+" "+sqlType(c.Type.Kind)); err != nil {
+			if has, _ := hasHistory(ctx, s.be, s.writer, old); has {
+				if err := s.makes(ctx, w, "ALTER TABLE "+quote(t.historyName())+" ADD COLUMN "+quote(c.Name)+" "+s.be.sqlType(c.Type.Kind)); err != nil {
 					return rollback(storageErr("add the column "+c.Name+" to the history of "+def.Name, err))
 				}
 			}
 		}
 		for _, ddl := range []string{"DROP VIEW IF EXISTS " + quote(def.Name), t.viewDDL()} {
-			if _, err := w.ExecContext(ctx, ddl); err != nil {
+			if err := s.makes(ctx, w, ddl); err != nil {
 				return rollback(storageErr("make the view of "+def.Name+" again", err))
 			}
 		}
@@ -511,7 +514,7 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 			// A version that starts keeping the history keeps it from
 			// now; one that stops keeps no moment of it (ADR-0099, step
 			// 3).
-			had, err := hasHistory(ctx, w, old)
+			had, err := hasHistory(ctx, s.be, w, old)
 			if err != nil {
 				return rollback(err)
 			}
@@ -525,14 +528,14 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 				return rollback(storageErr("make the history of "+def.Name, err))
 			}
 			for _, ddl := range append(old.dropDDL(), old.dropHistoryDDL()...) {
-				if _, err := w.ExecContext(ctx, ddl); err != nil {
+				if err := s.makes(ctx, w, ddl); err != nil {
 					return rollback(storageErr("drop the table "+old.def.Name, err))
 				}
 			}
 		}
 		for _, name := range []string{t.name, def.Name} {
 			var n int64
-			if err := w.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE name = ? COLLATE NOCASE", name).Scan(&n); err != nil {
+			if err := w.QueryRowContext(ctx, "SELECT count(*) FROM "+s.be.objects()+" WHERE name = ? COLLATE NOCASE", name).Scan(&n); err != nil {
 				return rollback(storageErr("check the names", err))
 			}
 			if n > 0 {
@@ -540,7 +543,7 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 			}
 		}
 		for _, ddl := range t.createDDL() {
-			if _, err := w.ExecContext(ctx, ddl); err != nil {
+			if err := s.makes(ctx, w, ddl); err != nil {
 				return rollback(storageErr("create the table "+def.Name, err))
 			}
 		}
@@ -990,7 +993,7 @@ func (s *Store) lookupStatement(p *lookupPlan, q *formula.QuerySlot, args []form
 		stmt = &p.keyed
 	}
 	if *stmt == nil {
-		d := formula.NewSQLite().WithLimits(s.limits)
+		d := s.be.dialectUnder(s.limits)
 		params := formula.NewParams(d)
 		arg := func(i int, currency bool) string {
 			if currency {
@@ -1047,7 +1050,7 @@ func (s *Store) lookupStatement(p *lookupPlan, q *formula.QuerySlot, args []form
 	if keyed {
 		named = append(named, sql.Named("k", keyArg))
 	}
-	named = formula.NewSQLite().ContextArgsFor(ctx, p.params, named)
+	named = s.be.contextArgsFor(ctx, p.params, named)
 	var v, c any
 	if q.Agg != "" {
 		var code sql.NullString
@@ -1111,4 +1114,10 @@ func (c *tableCache) index(t *table, key string) map[ikey]int {
 	}
 	c.byCol[key] = idx
 	return idx
+}
+
+// in says which database the table is in.
+func (t *table) in(be backend) *table {
+	t.be = be
+	return t
 }

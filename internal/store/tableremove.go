@@ -180,7 +180,7 @@ func (s *Store) RemoveTable(ctx context.Context, name string, opts ...Option) er
 	// The history of its rows goes with them (ADR-0099, step 3); who
 	// changed them, in fado_table_changes, stays.
 	for _, ddl := range append(t.dropDDL(), t.dropHistoryDDL()...) {
-		if _, err := w.ExecContext(ctx, ddl); err != nil {
+		if err := s.makes(ctx, w, ddl); err != nil {
 			return rollback(storageErr("drop the table "+t.def.Name, err))
 		}
 	}

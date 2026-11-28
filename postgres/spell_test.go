@@ -30,6 +30,18 @@ func TestRewrite(t *testing.T) {
 		// The operators written with @ stay operators.
 		{"SELECT a @> b, a <@ b, a @@ b, a <@c, @n", "SELECT a @> b, a <@ b, a @@ b, a <@c, $1", []source{{name: "n"}}},
 		{"SELECT CAST(@v0 AS float8)::text, x::int", "SELECT CAST($1 AS float8)::text, x::int", []source{{name: "v0"}}},
+		// The store's statements, written as SQLite reads them: a
+		// numbered ?, a name after a colon, and three words.
+		{"SELECT ?1, ?1, ?2", "SELECT $1, $1, $2", []source{{place: 0}, {place: 1}}},
+		{"SELECT :now, @user, :now, x::text", "SELECT $1, $2, $1, x::text", []source{{name: "now"}, {name: "user"}}},
+		{"SELECT a[1:n] FROM t", "SELECT a[1:n] FROM t", nil},
+		{"SELECT user, u.user FROM fado_users u WHERE user = ? AND users = 1", `SELECT "user", u."user" FROM fado_users u WHERE "user" = $1 AND users = 1`, []source{{place: 0}}},
+		{"WHERE name = ? COLLATE NOCASE", `WHERE name = $1 COLLATE "fado_nocase"`, []source{{place: 0}}},
+		{"a IS NOT b AND c IS d AND e IS NULL AND f IS NOT NULL AND g IS NOT TRUE", "a IS DISTINCT FROM b AND c IS NOT DISTINCT FROM d AND e IS NULL AND f IS NOT NULL AND g IS NOT TRUE", nil},
+		{`OLD."x" IS NOT NEW."x" OR x IS NOT DISTINCT FROM y OR z IS DISTINCT FROM w`, `OLD."x" IS DISTINCT FROM NEW."x" OR x IS NOT DISTINCT FROM y OR z IS DISTINCT FROM w`, nil},
+		{"SELECT (x) IS NOT (y), a IS ?", "SELECT (x) IS DISTINCT FROM (y), a IS NOT DISTINCT FROM $1", []source{{place: 0}}},
+		{"CREATE FUNCTION f() RETURNS trigger AS $fado$ BEGIN x IS y; user := :a; END $fado$", "CREATE FUNCTION f() RETURNS trigger AS $fado$ BEGIN x IS y; user := :a; END $fado$", nil},
+		{"SELECT 1e5, 2.5e-3, 'user IS x'", "SELECT 1e5, 2.5e-3, 'user IS x'", nil},
 	} {
 		got := rewrite(tc.in)
 		if got.text != tc.want || !reflect.DeepEqual(got.from, tc.from) {

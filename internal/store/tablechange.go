@@ -65,7 +65,7 @@ func (s *Store) reshape(ctx context.Context, old *table, def *model.Table) ([]ca
 	if err != nil {
 		return nil, model.Diagnostics{{Code: CodeStorage, Path: "/name", Pos: -1, Message: err.Error()}}
 	}
-	tmp := newTable(def, nil)
+	tmp := newTable(def, nil).in(s.be)
 	vals := make([]formula.Value, len(tmp.leaves))
 	out := make([]carriedRow, 0, len(rows))
 	type miss struct {

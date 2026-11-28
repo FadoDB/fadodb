@@ -91,7 +91,7 @@ var (
 // every execution, and a change is on the path of every value that
 // follows a table (BenchmarkFollow), which the gate holds to its
 // allocations.
-func changeSQL(key string) string {
+func changeSQL(be backend, key string) string {
 	codes := func(col string, names []string) string {
 		var b strings.Builder
 		b.WriteString("CASE " + col)
@@ -106,7 +106,7 @@ func changeSQL(key string) string {
 	n := "CAST(substr(v, 27, 6) AS INTEGER)"
 	return `INSERT INTO fado_table_changes (event_id, table_key, kind, actor_id, actor_kind, actor_for) SELECT substr(v, 1, 26), '` +
 		strings.ReplaceAll(key, "'", "''") + `', ` + codes("k", changeKinds) + `, nullif(substr(v, 33, ` + n + `), ''), ` + codes("a", actorKinds) +
-		`, nullif(substr(v, 33 + ` + n + `), '') FROM (SELECT ? AS v, ? AS k, ? AS a)`
+		`, nullif(substr(v, 33 + ` + n + `), '') FROM ` + be.given("text", "v", "bigint", "k", "bigint", "a")
 }
 
 // placeOf is the place of a name among the names, 0 for none.
@@ -132,7 +132,7 @@ func (t *table) historyDDL() []string {
 		return nil
 	}
 	return []string{
-		"CREATE TABLE " + quote(t.historyName()) + " (" + columnDDL(t.def.Columns) + ", " + quote(sinceColumn) + " INTEGER, " + quote(untilColumn) + " INTEGER NOT NULL)",
+		"CREATE TABLE " + quote(t.historyName()) + " (" + t.be.columnDDL(t.def.Columns) + ", " + quote(sinceColumn) + " INTEGER, " + quote(untilColumn) + " INTEGER NOT NULL" + t.be.rowidDDL() + ")",
 		"CREATE INDEX " + quote(t.historyName()+"_key") + " ON " + quote(t.historyName()) + " (" + strings.Join(quoteAll(t.def.Key), ", ") + ", " + quote(untilColumn) + ")",
 	}
 }
@@ -162,6 +162,28 @@ func (t *table) triggerDDL() []string {
 	into := "INSERT INTO " + quote(t.historyName()) + " (" + strings.Join(cols, ", ") + ", " + quote(sinceColumn) + ", " + quote(untilColumn) + ") VALUES (" +
 		strings.Join(old, ", ") + ", OLD." + quote(sinceColumn) + ", " + t.tokenSQL() + ");"
 	var ddl []string
+	if t.be.postgres {
+		// The same three triggers as Postgres wants them: a function,
+		// and the trigger that calls it for each row. The moment of a
+		// row that changed is set on the row as it is written.
+		trigger := func(name, when, timing, body, answer string) {
+			ddl = append(ddl,
+				"CREATE OR REPLACE FUNCTION "+quote(name)+"() RETURNS trigger LANGUAGE plpgsql AS $fado$ BEGIN "+body+" RETURN "+answer+"; END $fado$",
+				"CREATE TRIGGER "+quote(name)+" "+timing+" ON "+quote(t.name)+" FOR EACH ROW"+when+" EXECUTE FUNCTION "+quote(name)+"()")
+		}
+		if len(differ) > 0 {
+			when := "(" + strings.Join(differ, " OR ") + ")"
+			if t.def.History {
+				trigger(t.name+"__changed", " WHEN "+when, "AFTER UPDATE", into, "NULL")
+			}
+			trigger(t.name+"__since", " WHEN ("+when+" AND OLD."+quote(sinceColumn)+" IS NEW."+quote(sinceColumn)+")", "BEFORE UPDATE",
+				"NEW."+quote(sinceColumn)+" := "+t.tokenSQL()+";", "NEW")
+		}
+		if t.def.History {
+			trigger(t.name+"__removed", "", "AFTER DELETE", into, "NULL")
+		}
+		return ddl
+	}
 	if len(differ) > 0 {
 		when := "(" + strings.Join(differ, " OR ") + ")"
 		if t.def.History {
@@ -193,12 +215,12 @@ func (s *Store) keepHistory(ctx context.Context, t *table) error {
 		return storageErr("read the columns of "+t.def.Name, err)
 	}
 	if has == 0 {
-		if _, err := w.ExecContext(ctx, "ALTER TABLE "+quote(t.name)+" ADD COLUMN "+quote(sinceColumn)+" INTEGER"); err != nil {
+		if err := s.makes(ctx, w, "ALTER TABLE "+quote(t.name)+" ADD COLUMN "+quote(sinceColumn)+" INTEGER"); err != nil {
 			return storageErr("add the moment of its rows to "+t.def.Name, err)
 		}
 	}
 	have := map[string]string{}
-	rows, err := w.QueryContext(ctx, "SELECT name, sql FROM sqlite_master WHERE tbl_name IN (?, ?) AND type IN ('table', 'index', 'trigger')", t.name, t.historyName())
+	rows, err := w.QueryContext(ctx, "SELECT name, sql FROM "+s.be.objects()+" WHERE tbl_name IN (?, ?) AND type IN ('table', 'index', 'trigger')", t.name, t.historyName())
 	if err != nil {
 		return storageErr("read the history of "+t.def.Name, err)
 	}
@@ -216,7 +238,7 @@ func (s *Store) keepHistory(ctx context.Context, t *table) error {
 	}
 	if _, ok := have[t.historyName()]; !ok && t.def.History {
 		for _, ddl := range t.historyDDL() {
-			if _, err := w.ExecContext(ctx, ddl); err != nil {
+			if err := s.makes(ctx, w, ddl); err != nil {
 				return storageErr("make the history of "+t.def.Name, err)
 			}
 		}
@@ -232,13 +254,13 @@ func (s *Store) keepHistory(ctx context.Context, t *table) error {
 		ddl, wanted := want[name]
 		had, exists := have[name]
 		if exists && (!wanted || had != ddl) {
-			if _, err := w.ExecContext(ctx, "DROP TRIGGER "+quote(name)); err != nil {
+			if err := s.makes(ctx, w, "DROP TRIGGER "+quote(name)); err != nil {
 				return storageErr("make the history of "+t.def.Name+" again", err)
 			}
 			exists = false
 		}
 		if wanted && !exists {
-			if _, err := w.ExecContext(ctx, ddl); err != nil {
+			if err := s.makes(ctx, w, ddl); err != nil {
 				return storageErr("make the history of "+t.def.Name, err)
 			}
 		}
@@ -267,7 +289,7 @@ func (s *Store) tableChange(ctx context.Context, t *table, kind string, p Princi
 	} else {
 		// A table that is being defined again has its statements when
 		// its transaction is over.
-		_, err = s.writer.ExecContext(ctx, changeSQL(t.tableKey()), text, kc, ac)
+		_, err = s.writer.ExecContext(ctx, changeSQL(t.be, t.tableKey()), text, kc, ac)
 	}
 	if err != nil {
 		return storageErr("note the change of "+t.def.Name, err)
@@ -356,9 +378,9 @@ type rowQuerier interface {
 
 // hasHistory says whether the database holds the history of the table's
 // rows, asked on the writer (whose lock the caller holds) or the pool.
-func hasHistory(ctx context.Context, on rowQuerier, t *table) (bool, error) {
+func hasHistory(ctx context.Context, be backend, on rowQuerier, t *table) (bool, error) {
 	var n int
-	if err := on.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", t.historyName()).Scan(&n); err != nil {
+	if err := on.QueryRowContext(ctx, "SELECT count(*) FROM "+be.objects()+" WHERE type = 'table' AND name = ?", t.historyName()).Scan(&n); err != nil {
 		return false, storageErr("read the history of "+t.def.Name, err)
 	}
 	return n > 0, nil
@@ -369,7 +391,7 @@ func hasHistory(ctx context.Context, on rowQuerier, t *table) (bool, error) {
 func (s *Store) carriedRows(ctx context.Context, t *table) ([]pastRow, error) {
 	cols := strings.Join(quoteAll(columnNames(t.def.Columns)), ", ")
 	texts := []string{"SELECT " + cols + ", " + quote(sinceColumn) + ", NULL FROM " + quote(t.name) + " ORDER BY " + strings.Join(quoteAll(t.def.Key), ", ")}
-	has, err := hasHistory(ctx, s.writer, t)
+	has, err := hasHistory(ctx, s.be, s.writer, t)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +437,7 @@ func (s *Store) carriedRows(ctx context.Context, t *table) ([]pastRow, error) {
 // version has.
 func (s *Store) historyAs(ctx context.Context, old, t *table) error {
 	w := s.writer
-	has, err := hasHistory(ctx, w, old)
+	has, err := hasHistory(ctx, s.be, w, old)
 	if err != nil {
 		return err
 	}
@@ -436,7 +458,7 @@ func (s *Store) historyAs(ctx context.Context, old, t *table) error {
 		ddl = append(ddl, "DROP TRIGGER IF EXISTS "+quote(name))
 	}
 	for _, text := range append(ddl, t.triggerDDL()...) {
-		if _, err := w.ExecContext(ctx, text); err != nil {
+		if err := s.makes(ctx, w, text); err != nil {
 			return storageErr("make the history of "+t.def.Name+" again", err)
 		}
 	}
@@ -446,7 +468,11 @@ func (s *Store) historyAs(ctx context.Context, old, t *table) error {
 // historyBegins writes the moment the history of the table begins, its
 // one value.
 func (t *table) historyBegins() string {
-	return `INSERT OR REPLACE INTO metadata (key, value) VALUES ('` + strings.ReplaceAll(historyKey+t.tableKey(), "'", "''") + `', ?)`
+	key := `'` + strings.ReplaceAll(historyKey+t.tableKey(), "'", "''") + `'`
+	if t.be.postgres {
+		return `INSERT INTO metadata (key, value) VALUES (` + key + `, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`
+	}
+	return `INSERT OR REPLACE INTO metadata (key, value) VALUES (` + key + `, ?)`
 }
 
 // rowsNow is the table as lineage reads it now: every row with the
@@ -497,7 +523,7 @@ func (s *Store) changeBefore(ctx context.Context, event string) (int64, error) {
 // historyAt says whether the history of the table's rows reaches back to
 // the moment of an event: the table keeps it, and began to before then.
 func (s *Store) historyAt(ctx context.Context, t *table, event string) (bool, error) {
-	if has, err := hasHistory(ctx, s.db, t); err != nil || !has {
+	if has, err := hasHistory(ctx, s.be, s.db, t); err != nil || !has {
 		return false, err
 	}
 	var began string
@@ -623,7 +649,7 @@ func (s *Store) RowHistory(ctx context.Context, name string, key Values, ask Row
 		where[i] = quote(t.leaves[li].column) + " = ?"
 		args = append(args, encode(nil, t.leaves[li], vals[li])[0])
 	}
-	has, err := hasHistory(ctx, s.db, t)
+	has, err := hasHistory(ctx, s.be, s.db, t)
 	if err != nil {
 		return nil, err
 	}

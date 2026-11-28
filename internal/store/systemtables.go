@@ -19,20 +19,27 @@ import (
 // administrator neither: an import, a delete, a rule's table action and a
 // definition under its name are refused.
 
-// systemViews is what each system table's view selects, its columns in
-// the order of the table's definition.
-var systemViews = map[string]string{
-	model.SystemApps: `SELECT name AS "name", json_extract(json, '$.label') AS "label", json_extract(json, '$.description') AS "description",` +
-		` json_extract(json, '$.icon') AS "icon", json_extract(json, '$.color') AS "color", version AS "version",` +
-		` created_at AS "created_at", updated_at AS "updated_at" FROM apps`,
-	model.SystemClasses: `SELECT name AS "name", json_extract(json, '$.app') AS "app", json_extract(json, '$.label') AS "label",` +
-		` json_extract(json, '$.description') AS "description", version AS "version", created_at AS "created_at", updated_at AS "updated_at" FROM classes`,
-	model.SystemUsers: `SELECT u.id AS "id", u.kind AS "kind", u.name AS "name", e.email AS "email", u.groups AS "groups",` +
-		` u.system_groups AS "system_groups", u.disabled AS "disabled", u.created_at AS "created_at", u.updated_at AS "updated_at"` +
-		` FROM fado_users AS u LEFT JOIN fado_user_emails AS e ON e.user = u.id`,
-	model.SystemGroups: `SELECT g.name AS "name", g.label AS "label", g.description AS "description",` +
-		` (SELECT COUNT(*) FROM fado_users AS u, json_each(u.groups) AS m WHERE m.value = g.name) AS "members",` +
-		` g.created_at AS "created_at", g.updated_at AS "updated_at" FROM fado_groups AS g`,
+// systemView is what a system table's view selects, its columns in the
+// order of the table's definition.
+func systemView(be backend, name string) string {
+	switch name {
+	case model.SystemApps:
+		return `SELECT name AS "name", ` + be.jsonText("json", "label") + ` AS "label", ` + be.jsonText("json", "description") + ` AS "description",` +
+			` ` + be.jsonText("json", "icon") + ` AS "icon", ` + be.jsonText("json", "color") + ` AS "color", version AS "version",` +
+			` created_at AS "created_at", updated_at AS "updated_at" FROM apps`
+	case model.SystemClasses:
+		return `SELECT name AS "name", ` + be.jsonText("json", "app") + ` AS "app", ` + be.jsonText("json", "label") + ` AS "label",` +
+			` ` + be.jsonText("json", "description") + ` AS "description", version AS "version", created_at AS "created_at", updated_at AS "updated_at" FROM classes`
+	case model.SystemUsers:
+		return `SELECT u.id AS "id", u.kind AS "kind", u.name AS "name", e.email AS "email", u.groups AS "groups",` +
+			` u.system_groups AS "system_groups", u.disabled AS "disabled", u.created_at AS "created_at", u.updated_at AS "updated_at"` +
+			` FROM fado_users AS u LEFT JOIN fado_user_emails AS e ON e.user = u.id`
+	case model.SystemGroups:
+		return `SELECT g.name AS "name", g.label AS "label", g.description AS "description",` +
+			` (SELECT COUNT(*) FROM fado_users AS u, ` + be.jsonEach("u.groups", "m") + ` WHERE m.value = g.name) AS "members",` +
+			` g.created_at AS "created_at", g.updated_at AS "updated_at" FROM fado_groups AS g`
+	}
+	return ""
 }
 
 // keepSystem gives the database the app System and its tables, once what
@@ -66,7 +73,7 @@ func (s *Store) keepSystem(ctx context.Context) error {
 			return &Error{Code: CodeStorage, Message: "the system table " + name + " does not compile: " + diags.Error()}
 		}
 		def.Defined = Defined{By: engineActor.ID, Kind: engineActor.Kind}
-		if err := s.keepView(ctx, name, "CREATE VIEW "+quote(name)+" AS "+systemViews[name]); err != nil {
+		if err := s.keepView(ctx, name, "CREATE VIEW "+quote(name)+" AS "+systemView(s.be, name)); err != nil {
 			return err
 		}
 		// Who defined the version is written once, as for any table, so
@@ -82,7 +89,7 @@ func (s *Store) keepSystem(ctx context.Context) error {
 			}
 			def.Defined = d
 		}
-		t := newTable(def, src)
+		t := newTable(def, src).in(s.be)
 		t.name, t.system = name, true
 		if err := t.prepare(ctx, s.writer, s.db); err != nil {
 			return err
@@ -96,18 +103,18 @@ func (s *Store) keepSystem(ctx context.Context) error {
 // of another text; it writes nothing when the view is this engine's.
 func (s *Store) keepView(ctx context.Context, name, ddl string) error {
 	var have string
-	err := s.writer.QueryRowContext(ctx, "SELECT sql FROM sqlite_master WHERE type = 'view' AND name = ? COLLATE NOCASE", name).Scan(&have)
+	err := s.writer.QueryRowContext(ctx, "SELECT sql FROM "+s.be.objects()+" WHERE type = 'view' AND name = ? COLLATE NOCASE", name).Scan(&have)
 	switch {
 	case err == nil && have == ddl:
 		return nil
 	case err == nil:
-		if _, err := s.writer.ExecContext(ctx, "DROP VIEW "+quote(name)); err != nil {
+		if err := s.makes(ctx, s.writer, "DROP VIEW "+quote(name)); err != nil {
 			return storageErr("replace the view of "+name, err)
 		}
 	case err != sql.ErrNoRows:
 		return storageErr("read the view of "+name, err)
 	}
-	if _, err := s.writer.ExecContext(ctx, ddl); err != nil {
+	if err := s.makes(ctx, s.writer, ddl); err != nil {
 		return storageErr("make the view of "+name, err)
 	}
 	return nil

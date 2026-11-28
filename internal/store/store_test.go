@@ -129,6 +129,7 @@ func code(err error) string {
 }
 
 func TestOpen(t *testing.T) {
+	onSQLite(t)
 	s, path := openStore(t, Options{})
 	if s.Synchronous() != "NORMAL" || s.Limits().MaxText != 65536 {
 		t.Errorf("defaults: synchronous %s, max_text %d", s.Synchronous(), s.Limits().MaxText)

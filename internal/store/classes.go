@@ -17,6 +17,9 @@ import (
 // class is a compiled class with its storage layout and its prepared
 // statements.
 type class struct {
+	// be is the database the class's tables are in (ADR-0104); the
+	// store says it once the class is made.
+	be             backend
 	cls            *model.Class
 	json           []byte
 	table, history string
@@ -162,7 +165,8 @@ type leaf struct {
 
 // child is the per-version table of a composite variable.
 type child struct {
-	v *model.Variable
+	be backend // the database its table is in, as its class's
+	v  *model.Variable
 	// idx is the variable's place among the class's variables.
 	idx       int
 	def       model.ChildTable
@@ -1091,7 +1095,10 @@ func (s *Store) defineClasses(ctx context.Context, datas [][]byte, set bool, by 
 		todo++
 		p.cls.Version = p.version
 		var err error
-		if p.c, err = newClass(p.cls, p.compact); err != nil {
+		if p.c, err = newClass(p.cls, p.compact); err == nil {
+			p.c.in(s.be)
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -1174,14 +1181,14 @@ func (s *Store) writeClass(ctx context.Context, p *pending, now int64, by Princi
 	}
 	if old != nil {
 		for _, ddl := range old.dropViewDDL() {
-			if _, err := w.ExecContext(ctx, ddl); err != nil {
+			if err := s.makes(ctx, w, ddl); err != nil {
 				return false, storageErr("drop the views of "+old.cls.Name, err)
 			}
 		}
 	}
 	for _, name := range names {
 		var n int64
-		if err := w.QueryRowContext(ctx, "SELECT count(*) FROM sqlite_master WHERE name = ? COLLATE NOCASE", name).Scan(&n); err != nil {
+		if err := w.QueryRowContext(ctx, "SELECT count(*) FROM "+s.be.objects()+" WHERE name = ? COLLATE NOCASE", name).Scan(&n); err != nil {
 			return false, storageErr("check the names", err)
 		}
 		if n > 0 && !(fresh && old != nil && isOwn(old, name)) {
@@ -1191,13 +1198,13 @@ func (s *Store) writeClass(ctx context.Context, p *pending, now int64, by Princi
 	switch {
 	case fresh && old != nil:
 		for _, ddl := range old.dropDDL() {
-			if _, err := w.ExecContext(ctx, ddl); err != nil {
+			if err := s.makes(ctx, w, ddl); err != nil {
 				return false, storageErr("drop the tables of "+old.cls.Name, err)
 			}
 		}
 	case old != nil:
 		for _, ddl := range alterDDL(old, c) {
-			if _, err := w.ExecContext(ctx, ddl); err != nil {
+			if err := s.makes(ctx, w, ddl); err != nil {
 				return false, storageErr("alter the tables of "+old.cls.Name, err)
 			}
 		}
@@ -1207,7 +1214,7 @@ func (s *Store) writeClass(ctx context.Context, p *pending, now int64, by Princi
 		ddl = c.createDDL()
 	}
 	for _, d := range ddl {
-		if _, err := w.ExecContext(ctx, d); err != nil {
+		if err := s.makes(ctx, w, d); err != nil {
 			return false, storageErr("create the tables of "+cls.Name, err)
 		}
 	}
@@ -1372,3 +1379,12 @@ func upperName(data []byte) string {
 }
 
 func itoa(i int) string { return strconv.Itoa(i) }
+
+// in says which database the class's tables are in.
+func (c *class) in(be backend) *class {
+	c.be = be
+	for _, ch := range c.children {
+		ch.be = be
+	}
+	return c
+}

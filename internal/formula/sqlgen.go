@@ -212,6 +212,26 @@ type sourceColumner interface {
 	SourceColumn(k Kind) string
 }
 
+// The dialect for Postgres is handed to the engine by the module
+// postgres/ as a program imports it, and the store asks for it here. A
+// program that links no Postgres driver so links nothing of what
+// Postgres is told either: the linker leaves out a dialect that
+// nothing reaches (ADR-0072, ADR-0104).
+var handedPostgres func() Dialect
+
+// HandPostgres gives the engine the maker of the dialect for Postgres.
+// The module postgres/ calls it once, as it is imported.
+func HandPostgres(make func() Dialect) { handedPostgres = make }
+
+// HandedPostgres is the dialect for Postgres, or nil in a program that
+// has none.
+func HandedPostgres() Dialect {
+	if handedPostgres == nil {
+		return nil
+	}
+	return handedPostgres()
+}
+
 // ErrStateOverRows says a function of a state stands in a formula that
 // is translated for a statement over document rows, a filter or a read
 // rule: the view of stays has the same facts for every document.

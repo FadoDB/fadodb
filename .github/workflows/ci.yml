@@ -79,9 +79,9 @@ jobs:
     name: programs
     uses: ./.github/workflows/programs.yml
 
-  # Formulas on Postgres (ADR-0104): the conformance suite and the
-  # generated formulas, on the oldest Postgres the engine takes and on
-  # each one after it, started beside the job.
+  # Postgres (ADR-0104): the conformance suite, the generated formulas
+  # and the store's own tests, on the oldest Postgres the engine takes
+  # and on each one after it, started beside the job.
   postgres:
     name: postgres / ${{ matrix.postgres }}
     runs-on: ubuntu-latest
@@ -119,6 +119,10 @@ jobs:
         env:
           FADODB_POSTGRES: postgres://fadodb:fadodb@localhost:5432/fadodb
         run: make postgres
+      - name: Run the store's own tests on Postgres ${{ matrix.postgres }}, held to the list of those not passing there yet
+        env:
+          FADODB_POSTGRES: postgres://fadodb:fadodb@localhost:5432/fadodb
+        run: make postgres-store
 
   image:
     name: image / ${{ matrix.machine }}

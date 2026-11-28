@@ -8,6 +8,19 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- The database under the store (ADR-0104, Proposed), the third step
+  of Phase 10. The store asks one small part, `backend`, what differs
+  between SQLite and Postgres: the type of a column, the number of a
+  row, insert-or-replace, a name without regard to case, JSON, a
+  trigger, how a write begins, the list of what the database holds.
+  SQLite is told what the store always wrote. The module `postgres/`
+  registers the store's driver, and GitHub runs every test of the
+  store on Postgres 17, 18 and 19, held to
+  `postgres/storetests/not-yet.txt`: of the store's 472 tests, 366
+  pass on Postgres, 87 do not yet, and 9 are of what only SQLite has.
+  The store on Postgres is not finished, and a Postgres address is
+  refused outside the store's tests until the list is empty.
+
 - Formulas on Postgres (ADR-0104, Proposed), the second step of Phase
   10. `formula.Postgres` is the third dialect of the SQL generator, for
   Postgres 17 and later: every evaluation case of the conformance suite

@@ -1163,9 +1163,11 @@ not Postgres RLS, so behaviour is identical across backends.
 Built of it (ADR-0104): the dialect, `formula.Postgres`, which every
 case of the conformance suite passes on Postgres 17 and later, and the
 module `postgres/` with the driver that spells a statement's parameters
-for Postgres. The store on Postgres is planned: the same store, with
-what differs between the two databases asked in one place; a database
-as one schema; a commit sent in one trip.
+for Postgres. The store on Postgres is in work: it is the same store,
+with what differs between the two databases asked in one place
+(`internal/store/backend.go`), and a database is one schema. It opens
+in the store's own tests, which GitHub runs on Postgres too, and no
+program offers it yet; a commit sent in one trip is planned.
 
 ### Class versions and migrations
 
@@ -1570,7 +1572,7 @@ fadodb/
   api/                   openapi.json, json schemas for class and wire documents
   analytics/             the DuckDB module: the analytical engine, its copy of the documents and the feed (ADR-0089)
   analytics/cmd/fadodb/  the program fadodb: internal/cli with DuckDB linked in
-  postgres/              the Postgres module: the driver over pgx and the conformance suite on Postgres (ADR-0104); the store on Postgres is planned
+  postgres/              the Postgres module: the driver over pgx, the conformance suite and the store's own tests on Postgres (ADR-0104); the store on Postgres is in work
   cabi/                  the library of C: c-shared build and fadodb.h, libfadodb-core and, with the tag duckdb, libfadodb; a module of its own
   web/vm/                TypeScript VM, zero dependencies, built to one plain JavaScript file
   clients/py/            the Python client, over HTTP and through the library of C

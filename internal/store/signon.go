@@ -84,14 +84,14 @@ func (s *Store) checkEmail(email, kind, self string) (string, *Error) {
 }
 
 // writeEmail keeps the e-mail of a user, or takes it away when empty.
-func writeEmail(ctx context.Context, w execer, user, email string) error {
+func writeEmail(ctx context.Context, be backend, w execer, user, email string) error {
 	if email == "" {
 		if _, err := w.ExecContext(ctx, "DELETE FROM fado_user_emails WHERE user = ?", user); err != nil {
 			return storageErr("take the e-mail away", err)
 		}
 		return nil
 	}
-	if _, err := w.ExecContext(ctx, "INSERT OR REPLACE INTO fado_user_emails (user, email) VALUES (?, ?)", user, email); err != nil {
+	if _, err := w.ExecContext(ctx, be.replaceInto("fado_user_emails", []string{"user"}, "user", "email"), user, email); err != nil {
 		return storageErr("keep the e-mail", err)
 	}
 	return nil

@@ -83,7 +83,8 @@ and open too. The store below is built on it.
    row, insert-or-replace, a name without case, JSON, a trigger, how a
    write begins and how a commit is sent. SQLite answers as it does
    today, to the letter, and the benchmark gate holds it to today's
-   allocations and time. Planned.
+   allocations and time. In work: "The database under the store"
+   below.
 3. **The spelling of a parameter is changed in one place.** The module
    `postgres/` reaches Postgres through a driver of its own over pgx.
    It turns `?` and `@name` into `$1`, `$2` in the order they first
@@ -102,7 +103,9 @@ and open too. The store below is built on it.
 7. **A commit goes to Postgres in one trip**, by the measurement above.
    Planned.
 8. **Every test of the store runs on both stores**, on GitHub too, and
-   so do the suites of `conformance/`. Planned.
+   so do the suites of `conformance/`. Built for the store's tests
+   (item 29); the list of those not passing on Postgres yet is what is
+   left of it.
 9. **The driver is pgx, in the module `postgres/`** (ADR-0002). The
    core module stays the standard library and SQLite, and no program
    links pgx yet.
@@ -192,6 +195,81 @@ campaigns of 100,000 by hand; 126,046 pairs of numbers through `+`,
 the exponent; 38,950 formulas over hostile texts and numbers. In none
 did a statement fail.
 
+### The database under the store
+
+Built with the third step. The store on Postgres is not finished: of
+the store's own 472 tests, 366 pass there, 87 do not yet, and 9 are of
+what only SQLite has. Until none is left, a Postgres address is
+refused outside those tests (item 30).
+
+20. **`backend` in `internal/store` says which database is under a
+    store**, read from the address: `postgres://` or `postgresql://`
+    is Postgres, anything else the path of an SQLite file. Every
+    difference between the two is one of its methods, and a test
+    holds SQLite to what the store always wrote.
+21. **What the schema holds is listed by the engine**, in
+    `fado_objects`. Every statement of the store that makes or removes
+    a table, an index, a view or a trigger goes through one function,
+    which on Postgres writes the list too, in the same transaction.
+    SQLite keeps such a list itself, and the store asks it whether a
+    thing is as it should be by comparing statements; Postgres gives a
+    statement back in other words than it was given.
+22. **The tables the store reads in the order their rows were written
+    have a counter column, `rowid`**, on Postgres, where SQLite numbers
+    the rows of every table: the log, the definitions, the current and
+    the history table of a class, the history of a table. With one
+    writer its order is the order of commits. The seal leaves it out,
+    as SQLite's number of a row is no value of the row.
+23. **A name is compared without regard to case** by a collation of
+    the schema, `fado_nocase` (ICU, `und-u-ks-level2`). It folds every
+    letter, where SQLite's `NOCASE` folds a to z only: two names that
+    differ in the case of a letter outside a to z are one name on
+    Postgres and two on SQLite.
+24. **Every other text column of the store is `TEXT COLLATE "C"`**, so
+    that documents sort by their ids on Postgres as on SQLite,
+    whatever the database was created with. The columns of a class
+    have the types of the dialect (item 10): a bool is `boolean`, a
+    date `float8` days. The engine's own tables keep whole numbers as
+    `bigint`.
+25. **Values are fitted at the driver.** The store hands a whole
+    number for a truth, for a count and for a moment alike. The driver
+    hands it to Postgres as a value that says what it is as each type,
+    and Postgres takes the one of the column; a truth comes back as 1
+    or 0. So one reading and one writing of a row serve both
+    databases, and the seal is of the same bytes on both.
+26. **Three words of the store's statements are spelled by the
+    driver**, with the parameters: `user`, a column of the engine's
+    tables, is put in quotes, since bare it is to Postgres the role
+    that is signed in; `IS` and `IS NOT` between two values are `IS
+    NOT DISTINCT FROM` and `IS DISTINCT FROM`; `NOCASE` is the
+    collation of item 23. `?3` and `:name` are parameters too.
+27. **The address** is `postgres://user:password@host:port/database`
+    with `?schema=name`; without one the schema is `fadodb`. The
+    schema is made when it is not there, as SQLite makes a file. The
+    driver alone keeps the password: the store keeps and shows the
+    address without it.
+28. **The engine's functions are made in the schema once**, in one
+    trip, and again only when the engine's differ: a mark of them is
+    kept in `metadata`.
+29. **The store's tests on Postgres are held to a list**,
+    `postgres/storetests/not-yet.txt`. The store's test program is
+    built from the module `postgres/`, with one file laid over the
+    store's package so that it links the driver; the core's `go.mod`
+    never sees it. GitHub runs every test of the store on Postgres 17,
+    18 and 19 and fails a pull request when a test that is not listed
+    fails, and when a listed one passes. The list only gets shorter.
+30. **Until the list is empty a Postgres address is refused** outside
+    the store's tests, with `not_supported`.
+31. **Not there on Postgres yet**, each refused or on the list: the
+    read-only SQL endpoint, whose guard is SQLite's own (planned as a
+    role that may read the views and nothing else); the rows of a
+    table replaced as a whole; a database held alone, and the one
+    writer, by a lock in Postgres; files kept in a directory; a commit
+    in one trip (it is a trip for each statement); and a twin, for
+    Postgres, of the tests that ask SQLite's planner which index it
+    takes, and of the tests that change a file behind the engine's
+    back to see the seal find it.
+
 ## Consequences
 
 - **A feature of the store is built once**, and tested on both stores
@@ -221,6 +299,13 @@ Measured for this step:
 | The SQL generated for SQLite and for DuckDB, all 1,691 cases, 3,382 statements | | the same, byte for byte |
 | Allocations to generate SQLite's SQL for all the cases | 35,517 | 35,517 |
 | `fadodb-core` | 18,227,362 bytes | 18,235,554 bytes |
+
+With the third step, the database under the store, `fadodb-core` is
+18,292,898 bytes, 57 KB more than before it. The dialect for Postgres
+is handed to the engine by the module `postgres/` as a program imports
+it (`formula.HandPostgres`), so a program that links no Postgres driver
+links nothing of what Postgres is told: with the dialect reached from
+the store itself the program was 246 KB larger.
 
 The speed of formulas on Postgres is not measured in this step. A
 deeply nested expression may not be written into the statement by the

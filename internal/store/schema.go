@@ -179,14 +179,21 @@ func (c *class) createDDL() []string {
 // tableDDL makes the tables and indexes of a class.
 func (c *class) tableDDL() []string {
 	cls := c.cls
-	vars := columnDDL(cls.Columns)
+	vars := c.be.columnDDL(cls.Columns)
 	if vars != "" {
 		vars = ", " + vars
 	}
 	ddl := []string{
-		"CREATE TABLE " + quote(c.table) + " (" + currentSystemDDL + vars + whoDDL + `, PRIMARY KEY ("id"))`,
-		"CREATE TABLE " + quote(c.history) + " (" + historySystemDDL + vars + whoDDL + `, PRIMARY KEY ("id", "version"))`,
+		"CREATE TABLE " + quote(c.table) + " (" + currentSystemDDL + vars + whoDDL + c.be.rowidDDL() + `, PRIMARY KEY ("id"))`,
+		"CREATE TABLE " + quote(c.history) + " (" + historySystemDDL + vars + whoDDL + c.be.rowidDDL() + `, PRIMARY KEY ("id", "version"))`,
 		"CREATE INDEX " + quote(c.history+"_valid") + " ON " + quote(c.history) + ` ("id", "valid_from")`,
+	}
+	if c.be.postgres {
+		// The documents are followed, and the versions fed to the copy,
+		// in the order they were written.
+		ddl = append(ddl,
+			"CREATE INDEX "+quote(c.table+"_rowid")+" ON "+quote(c.table)+" (rowid)",
+			"CREATE INDEX "+quote(c.history+"_rowid")+" ON "+quote(c.history)+" (rowid)")
 	}
 	for _, ix := range c.indexes() {
 		ddl = append(ddl, ix.ddl)
@@ -265,7 +272,7 @@ func (s *Store) reask() {
 
 // tableDDL makes a child table.
 func (ch *child) tableDDL() string {
-	cd := columnDDL(ch.def.Columns)
+	cd := ch.be.columnDDL(ch.def.Columns)
 	if cd != "" {
 		cd = ", " + cd
 	}
@@ -384,7 +391,7 @@ func (c *class) viewNames() []string {
 // here, and the opening takes the time its size asks for: seconds for
 // ten million documents, minutes for a hundred million (item 7).
 func (s *Store) keepIndexes(ctx context.Context) error {
-	rows, err := s.writer.QueryContext(ctx, "SELECT name, tbl_name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")
+	rows, err := s.writer.QueryContext(ctx, "SELECT name, tbl_name, sql FROM "+s.be.objects()+" WHERE type = 'index' AND sql IS NOT NULL")
 	if err != nil {
 		return storageErr("read the indexes", err)
 	}
@@ -430,7 +437,7 @@ func (s *Store) keepIndexes(ctx context.Context) error {
 		return storageErr("begin making the indexes", err)
 	}
 	for _, stmt := range ddl {
-		if _, err := s.writer.ExecContext(ctx, stmt); err != nil {
+		if err := s.makes(ctx, s.writer, stmt); err != nil {
 			s.writer.ExecContext(ctx, "ROLLBACK")
 			return storageErr("make an index of a class", err)
 		}

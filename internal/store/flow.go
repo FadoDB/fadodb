@@ -254,7 +254,7 @@ func (s *Store) Flow(ctx context.Context, class string, period FlowPeriod, opts 
 			all += in.Documents
 		}
 		past, err := s.pastCount(ctx, c, o, all, func(p query.Principal) (string, []any, error) {
-			plan, err := query.Compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), p)
+			plan, err := s.compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), p)
 			if err != nil {
 				return "", nil, filterErr(err)
 			}
@@ -376,7 +376,7 @@ func (s *Store) flowFromStore(ctx context.Context, c *class, o options, flow *Fl
 func (s *Store) flowOfStore(ctx context.Context, c *class, o options, flow *Flow) ([]flowNow, []flowMove, error) {
 	// The read rule of the class for this caller, as query and count
 	// ask it.
-	plan, err := query.Compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
+	plan, err := s.compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		return nil, nil, filterErr(err)
 	}

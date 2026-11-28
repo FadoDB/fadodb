@@ -383,6 +383,7 @@ func TestSeal_TheWriterFindsItsPlaceAgain(t *testing.T) {
 // A database made before the seal is sealed from the first event an
 // engine with the seal writes; the check says from when.
 func TestSeal_AnOlderDatabaseIsSealedFromWhenItIsOpened(t *testing.T) {
+	onSQLite(t)
 	st := tellSealStory(t)
 	st.behindTheBack(t, `ALTER TABLE events DROP COLUMN seal`, `UPDATE schema_version SET version = 16`)
 	st.clock.set(3, 8, 0)

@@ -45,6 +45,9 @@ func (s *Store) PreviewDraft(ctx context.Context, definition []byte, id string, 
 		return nil, errf(CodeUnknownClass, "", "no stored class %q to read the document %s from", cls.Name, id)
 	}
 	draft, err := newClass(cls, compact)
+	if err == nil {
+		draft.in(s.be)
+	}
 	if err != nil {
 		return nil, err
 	}

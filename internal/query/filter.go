@@ -806,6 +806,10 @@ var readNone = &readPlan{where: "0", plain: "0"}
 
 func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column, sources formula.Sources, d formula.Dialect, quoted func(formula.Slot) string, p Principal) (*readPlan, error) {
 	if cls.Access == nil || cls.Access.Read == nil {
+		if f := d.False(); f != readNone.where {
+			// An engine that has a type for a truth spells its false.
+			return &readPlan{where: f, plain: f}, nil
+		}
 		return readNone, nil
 	}
 	var rr *readRule
@@ -843,7 +847,7 @@ func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column,
 	rp := &readPlan{}
 	if lit, ok := node.(*formula.BoolLit); ok {
 		if !lit.Value {
-			rp.where, rp.plain = "0", "0"
+			rp.where, rp.plain = d.False(), d.False()
 		}
 	} else {
 		refused := func(msg string) error {
@@ -1092,6 +1096,11 @@ func quoter(cols map[string]column) func(formula.Slot) string {
 // dialect are the caller's to bind. A formula that looks something up or
 // calls a function of a state is refused, as in a filter.
 func Value(src string, cls *model.Class, sources formula.Sources) (string, formula.Kind, error) {
+	return ValueFor(formula.NewSQLite(), src, cls, sources)
+}
+
+// ValueFor is Value in the dialect of an engine.
+func ValueFor(d formula.Dialect, src string, cls *model.Class, sources formula.Sources) (string, formula.Kind, error) {
 	scope, cols, err := scopeOf(cls)
 	if err != nil {
 		return "", 0, err
@@ -1112,7 +1121,7 @@ func Value(src string, cls *model.Class, sources formula.Sources) (string, formu
 			return "", 0, &Error{Code: CodeNotAllowed, Element: "value", Pos: -1, Message: "the formula looks something up; it runs over every row of the class"}
 		}
 	}
-	stmt, err := formula.GenerateSQLBound(prog, formula.NewSQLite(), formula.SQLBinding{Column: quoter(cols), Row: quoteIdent})
+	stmt, err := formula.GenerateSQLBound(prog, d, formula.SQLBinding{Column: quoter(cols), Row: quoteIdent})
 	if err != nil {
 		return "", 0, &Error{Code: CodeBadFormula, Element: "value", Pos: -1, Message: err.Error()}
 	}
@@ -1137,6 +1146,11 @@ func Value(src string, cls *model.Class, sources formula.Sources) (string, formu
 // time. Whoever asks then takes every document, and works the value out
 // in each.
 func Kept(src string, cls *model.Class, sources formula.Sources, doc string, table func(string) string) (formula.SQL, error) {
+	return KeptFor(formula.NewSQLite(), src, cls, sources, doc, table)
+}
+
+// KeptFor is Kept in the dialect of an engine.
+func KeptFor(d formula.Dialect, src string, cls *model.Class, sources formula.Sources, doc string, table func(string) string) (formula.SQL, error) {
 	scope, cols, err := scopeOf(cls)
 	if err != nil {
 		return formula.SQL{}, err
@@ -1152,7 +1166,7 @@ func Kept(src string, cls *model.Class, sources formula.Sources, doc string, tab
 		return formula.SQL{}, &Error{Code: CodeNotAllowed, Element: "value", Pos: -1, Message: "the formula reads a list or the life of one document; it runs over every row of the class"}
 	}
 	column := quoter(cols)
-	stmt, err := formula.GenerateSQLBound(prog, formula.NewSQLite(), formula.SQLBinding{
+	stmt, err := formula.GenerateSQLBound(prog, d, formula.SQLBinding{
 		Column: func(s formula.Slot) string { return doc + "." + column(s) },
 		Table:  table,
 		Row:    func(name string) string { return doc + "." + quoteIdent(name) },

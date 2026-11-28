@@ -206,7 +206,7 @@ func dueFilterFor(c *class, t *model.Transition, sources formula.Sources) (dueFi
 		// The moment the document holds, as a formula of the filter: a
 		// blank never comes, and a date is the first instant of its day in
 		// UTC, which has come when today is that day or a later one.
-		value, kind, err := query.Value(t.AtSrc, c.cls, sources)
+		value, kind, err := query.ValueFor(c.be.dialect(), t.AtSrc, c.cls, sources)
 		if err != nil {
 			return dueFilter{}, false
 		}
@@ -229,12 +229,14 @@ func dueFilterFor(c *class, t *model.Transition, sources formula.Sources) (dueFi
 	// the two (item 10).
 	state := `"state"`
 	if where != "" {
-		plan, err := query.Compile(query.Filter{Class: c.cls.Name, Where: where}, c.cls, sources, query.Principal{Content: true})
+		plan, err := c.be.compile(query.Filter{Class: c.cls.Name, Where: where}, c.cls, sources, query.Principal{Content: true})
 		if err != nil || plan.Where == "" {
 			return dueFilter{}, false
 		}
 		where, args = plan.Where, plan.Args
-		if plan.Led {
+		// The plus keeps SQLite's planner off the index of the state;
+		// Postgres chooses by the numbers it keeps of the data.
+		if plan.Led && !c.be.postgres {
 			state = `+"state"`
 		}
 	}
@@ -250,7 +252,7 @@ func dueFilterFor(c *class, t *model.Transition, sources formula.Sources) (dueFi
 	// class in the order of its ids to get it: few documents of many are
 	// due, and an index on what the condition compares finds them.
 	text := `SELECT "id"` + since + ` FROM ` + quote(c.table) + ` WHERE ` + state + ` = :due_state AND "class_version" = :due_version AND (` + where +
-		`) ORDER BY +"id" LIMIT :due_limit`
+		`) ORDER BY ` + c.be.unordered(`"id"`) + ` LIMIT :due_limit`
 	return dueFilter{text: text, args: args, timed: since != ""}, true
 }
 

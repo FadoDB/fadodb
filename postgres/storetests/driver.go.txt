@@ -1,0 +1,52 @@
+package store
+
+import (
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"os"
+	"strings"
+	"sync"
+
+	_ "github.com/MojoHand70/fadodb/postgres"
+)
+
+// The store's own tests on Postgres (ADR-0104, item 8). This file is
+// laid over the store's package when its tests are run from the module
+// postgres/, which links the driver (storetests/run.sh); the core never
+// sees it. Every database a test opens by a path becomes a schema of
+// the Postgres that FADODB_POSTGRES names, the same schema for the same
+// path, so that a test that closes its database and opens it again
+// finds it. The schemas are dropped when the tests end.
+func init() {
+	dsn := os.Getenv("FADODB_POSTGRES")
+	if dsn == "" || dsn == "must" {
+		return
+	}
+	sep := "?"
+	if strings.Contains(dsn, "?") {
+		sep = "&"
+	}
+	var made sync.Map
+	testPath = func(path string) string {
+		if backendOf(path).postgres {
+			return path
+		}
+		sum := sha256.Sum256([]byte(path))
+		schema := "t_" + hex.EncodeToString(sum[:10])
+		made.Store(schema, true)
+		// A test's commits need not be on disk before they are confirmed.
+		return dsn + sep + "synchronous_commit=off&schema=" + schema
+	}
+	afterTests = func() {
+		db, err := sql.Open("pgx", dsn)
+		if err != nil {
+			return
+		}
+		defer db.Close()
+		made.Range(func(schema, _ any) bool {
+			_, _ = db.Exec(`DROP SCHEMA IF EXISTS "` + schema.(string) + `" CASCADE`)
+			return true
+		})
+	}
+}

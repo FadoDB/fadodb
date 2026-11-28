@@ -83,6 +83,7 @@ func emptied(path string, long time.Duration) (times int, largest int64) {
 // limit while it is copied in the background. When the writer pauses,
 // the log is emptied, with no further commit (ADR-0035, item 7).
 func TestTheLogIsEmptiedAfterABurst(t *testing.T) {
+	onSQLite(t)
 	const limit = 256 << 10
 	s, path := openStore(t, Options{WALLimit: limit, CheckpointEvery: 5 * time.Millisecond})
 	ctx := context.Background()
@@ -124,6 +125,7 @@ func TestTheLogIsEmptiedAfterABurst(t *testing.T) {
 // at 450 to 820 MiB. What only the turn does is counted: the writer's
 // turn is taken and the log emptied in it, again and again.
 func TestTheLogIsEmptiedInTheWritersTurn(t *testing.T) {
+	onSQLite(t)
 	const limit = 1 << 20
 	// often is how many turns the test waits for: a few, which a slow
 	// machine takes in seconds.
@@ -151,6 +153,7 @@ func TestTheLogIsEmptiedInTheWritersTurn(t *testing.T) {
 // in the writer's turn, where every commit would wait with it: the
 // commits go on, and the log is emptied when the reader is done.
 func TestAReaderDoesNotHoldTheWriters(t *testing.T) {
+	onSQLite(t)
 	const limit = 256 << 10
 	s, path, commits, stop := writing(t, limit, 2)
 	ctx := context.Background()
@@ -203,6 +206,7 @@ func TestAReaderDoesNotHoldTheWriters(t *testing.T) {
 // A Close that kept the turn while it waited for the checkpointer would
 // hang here with its writers, and the test would end by its time limit.
 func TestClosingWhileTheLogIsEmptied(t *testing.T) {
+	onSQLite(t)
 	for i := 0; i < 20; i++ {
 		s, _, _, stop := writing(t, 64<<10, 4)
 		time.Sleep(20 * time.Millisecond)
