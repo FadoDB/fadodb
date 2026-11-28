@@ -12,10 +12,21 @@
 // parameter, the arguments are put in that order, and a named argument
 // the statement does not use is left out.
 //
+// The store reaches Postgres through the same handle. Its statements
+// are written as SQLite reads them, so three words are spelled for
+// Postgres too, a ?3 and a :name are parameters, a whole number is
+// handed over as whatever its column is, and a truth comes back as 1
+// or 0 (ADR-0104, items 25 and 26). The driver is registered with
+// database/sql as DriverName; the engine opens a database whose
+// address is a postgres:// URL through it, in a program that imports
+// this package. The address's parameter schema names the schema of the
+// Postgres database that the FadoDB database is.
+//
 // The formulas' dialect for Postgres is formula.Postgres, in the core,
-// which imports no driver; this module runs the conformance suite and
-// the property test of the formula language against a server of
-// Postgres 17 or later. They need one: FADODB_POSTGRES gives its address, as
+// which imports no driver. This module runs the conformance suite and
+// the property test of the formula language, and the store's own tests
+// (storetests), against a server of Postgres 17 or later. They need
+// one: FADODB_POSTGRES gives its address, as
 // postgres://user:password@host:port/database. Without it the tests
 // that need a server are skipped; with the value "must" they fail,
 // which is how GitHub's checks make sure they ran.

@@ -209,6 +209,7 @@ var atClose func(*Store)
 
 // Store is one open database.
 type Store struct {
+	be          backend // the database under the store (ADR-0104)
 	path        string
 	db          *sql.DB
 	writer      *sql.Conn
@@ -447,7 +448,10 @@ func Open(path string, o Options) (*Store, error) {
 		return nil, errf(CodeBadValue, "", "a database path is required")
 	}
 	var held *hold
-	if o.Alone != "" {
+	if testPath != nil || backendOf(path).postgres {
+		// A database on Postgres has no file to hold. Holding it alone,
+		// by a lock in Postgres, comes with its one writer (ADR-0104).
+	} else if o.Alone != "" {
 		now := time.Now
 		if o.Now != nil {
 			now = o.Now
@@ -469,10 +473,22 @@ func Open(path string, o Options) (*Store, error) {
 	return s, nil
 }
 
+// testPath, when a test sets it, gives the address a database is
+// opened at in place of the path the test names: the store's tests run
+// on Postgres through it (ADR-0104, item 8).
+var testPath func(path string) string
+
 // open is Open once the database is known to be free.
 func open(path string, o Options) (*Store, error) {
 	if path == "" {
 		return nil, errf(CodeBadValue, "", "a database path is required")
+	}
+	// named is the path the caller named: the files beside a database,
+	// its blobs in a directory, stay by it when a test moves the
+	// database itself to Postgres.
+	named := path
+	if testPath != nil {
+		path = testPath(path)
 	}
 	sync := strings.ToUpper(o.Synchronous)
 	if sync != "" && sync != "NORMAL" && sync != "FULL" {
@@ -506,17 +522,35 @@ func open(path string, o Options) (*Store, error) {
 	// by the user that creates it and by nobody else, and SQLite gives
 	// the files it keeps beside it, the log and its index, the
 	// permissions of the database. One that exists keeps what it has.
-	if err := createPrivate(path); err != nil {
-		return nil, storageErr("create the database", err)
-	}
-	q := url.Values{}
-	q.Add("_pragma", "journal_mode(WAL)")
-	q.Add("_pragma", "busy_timeout(5000)")
-	q.Add("_pragma", "foreign_keys(OFF)")
-	q.Add("_pragma", "wal_autocheckpoint(0)")
-	db, err := sql.Open("sqlite", "file:"+path+"?"+q.Encode())
-	if err != nil {
-		return nil, storageErr("open", err)
+	be := backendOf(path)
+	var db *sql.DB
+	if be.postgres {
+		// The store on Postgres is in work (ADR-0104): of the store's own
+		// tests, some do not pass there yet, and only they open one.
+		if testPath == nil {
+			return nil, hintf(CodeNotSupported, "", "the store on Postgres is not finished", "open an SQLite file; ROADMAP.md says how far Postgres is")
+		}
+		if !hasPostgres() {
+			return nil, hintf(CodeNotSupported, "", "this program has no Postgres store", "use a program built with the module postgres/, or import it")
+		}
+		if db, err = sql.Open(postgresDriver, path); err != nil {
+			return nil, storageErr("open", err)
+		}
+		// From here on the address is kept without its password: the
+		// driver holds what it connects with.
+		path = be.shown(path)
+	} else {
+		if err := createPrivate(path); err != nil {
+			return nil, storageErr("create the database", err)
+		}
+		q := url.Values{}
+		q.Add("_pragma", "journal_mode(WAL)")
+		q.Add("_pragma", "busy_timeout(5000)")
+		q.Add("_pragma", "foreign_keys(OFF)")
+		q.Add("_pragma", "wal_autocheckpoint(0)")
+		if db, err = sql.Open("sqlite", "file:"+path+"?"+q.Encode()); err != nil {
+			return nil, storageErr("open", err)
+		}
 	}
 	// Every reader reads on a connection of its own, and a connection
 	// costs far more to open than a read costs. The library keeps two
@@ -529,6 +563,7 @@ func open(path string, o Options) (*Store, error) {
 	db.SetMaxIdleConns(readersKept)
 	db.SetConnMaxIdleTime(readerIdle)
 	s := &Store{
+		be:   be,
 		path: path, db: db, now: o.Now, vm: formula.NewVM(), qvm: formula.NewVM(),
 		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{},
 		tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
@@ -594,15 +629,20 @@ func open(path string, o Options) (*Store, error) {
 	case "sqlite":
 		s.blobs = sqliteBlobs{s: s}
 	case "dir":
-		s.blobs = dirBlobs{dir: path + ".blobs"}
+		// On Postgres there is no file to put the directory beside: it
+		// will be the operator's to name (ADR-0104). The tests on
+		// Postgres keep it beside the path they named.
+		s.blobs = dirBlobs{dir: named + ".blobs"}
 	case "external":
 		if o.Blobs == nil {
 			return fail(hintf(CodeBadValue, "", "the database records an external blob store", "open it with Options.Blobs set to the embedder's store"))
 		}
 		s.blobs = o.Blobs
 	}
-	if _, err := s.writer.ExecContext(ctx, "PRAGMA synchronous="+s.synchronous); err != nil {
-		return fail(storageErr("set synchronous", err))
+	if !s.be.postgres {
+		if _, err := s.writer.ExecContext(ctx, "PRAGMA synchronous="+s.synchronous); err != nil {
+			return fail(storageErr("set synchronous", err))
+		}
 	}
 	s.vm.Limits, s.qvm.Limits = s.limits, s.limits
 	s.vm.Executor = (*executor)(s)
@@ -636,18 +676,23 @@ func open(path string, o Options) (*Store, error) {
 	if err := s.openSchedules(ctx, s.rezoned); err != nil {
 		return fail(err)
 	}
-	ckpt, err := db.Conn(ctx)
-	if err != nil {
-		return fail(storageErr("open the checkpointer connection", err))
+	if s.be.postgres {
+		// Postgres looks after its own log.
+		close(s.done)
+	} else {
+		ckpt, err := db.Conn(ctx)
+		if err != nil {
+			return fail(storageErr("open the checkpointer connection", err))
+		}
+		every, limit := o.CheckpointEvery, o.WALLimit
+		if every <= 0 {
+			every = DefaultCheckpointEvery
+		}
+		if limit <= 0 {
+			limit = DefaultWALLimit
+		}
+		go s.checkpoint(ckpt, every, limit)
 	}
-	every, limit := o.CheckpointEvery, o.WALLimit
-	if every <= 0 {
-		every = DefaultCheckpointEvery
-	}
-	if limit <= 0 {
-		limit = DefaultWALLimit
-	}
-	go s.checkpoint(ckpt, every, limit)
 	// The worker of the outbox, unless the caller drains it by hand.
 	if s.outbox.Manual {
 		close(s.workDone)
@@ -750,13 +795,37 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 		_, _ = w.ExecContext(ctx, "ROLLBACK")
 		return err
 	}
+	if s.be.postgres {
+		for _, stmt := range postgresSetup {
+			if _, err := w.ExecContext(ctx, stmt); err != nil {
+				return rollback(storageErr("prepare the schema", err))
+			}
+		}
+	}
 	for _, ddl := range append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...) {
-		if _, err := w.ExecContext(ctx, ddl); err != nil {
+		if s.be.postgres && strings.HasPrefix(ddl, "CREATE TRIGGER") {
+			continue
+		}
+		if err := s.makes(ctx, w, ddl); err != nil {
 			return rollback(storageErr("create the engine tables", err))
 		}
 	}
-	if err := recordGroupsOfUsers(ctx, w, s.now().Unix()); err != nil {
-		return rollback(err)
+	if s.be.postgres {
+		for _, stmt := range append(append([]string(nil), postgresEngineTriggers...), postgresEngineIndexes...) {
+			if _, err := w.ExecContext(ctx, stmt); err != nil {
+				return rollback(storageErr("create the engine tables", err))
+			}
+		}
+		if err := s.be.keepFunctions(ctx, w); err != nil {
+			return rollback(err)
+		}
+	}
+	// A database on Postgres was never older than the groups as records
+	// (ADR-0086): there is nothing to bring.
+	if !s.be.postgres {
+		if err := recordGroupsOfUsers(ctx, w, s.now().Unix()); err != nil {
+			return rollback(err)
+		}
 	}
 	var version int64
 	err := w.QueryRowContext(ctx, "SELECT version FROM schema_version").Scan(&version)
@@ -921,8 +990,8 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	prep(&s.stmts.lookupKey, "SELECT kind, class, doc_id, after_version, command_hash, event_id FROM events WHERE command_key = ?")
 	prep(&s.stmts.lastOfCommand, lastOfCommandSQL)
 	// The last column is the event's seal (ADR-0103).
-	prep(&s.stmts.insertEvent, "INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, seal)"+
-		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+	prep(&s.stmts.insertEvent, s.be.rowOf("INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, seal)"+
+		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"))
 	prep(&s.stmts.sealAgain, "UPDATE events SET seal = ? WHERE rowid = ?")
 	prep(&s.stmts.insertEventDoc, "INSERT INTO event_docs (event_id, class, doc_id, qualifier) VALUES (?, ?, ?, ?)")
 	prep(&s.stmts.selectLife, lifeSQL)
@@ -1036,7 +1105,7 @@ func (s *Store) load(ctx context.Context) error {
 			return &Error{Code: CodeStorage, Message: "the stored table " + st.name + " does not compile: " + diags.Error()}
 		}
 		def.Version = st.version
-		t := newTable(def, st.json)
+		t := newTable(def, st.json).in(s.be)
 		// The history of its rows (ADR-0099, step 3), made here for a
 		// database of an earlier schema, before the statements that
 		// read it.
@@ -1175,6 +1244,9 @@ func (s *Store) compileStored(ctx context.Context, name string, version int, src
 	}
 	cls.Version = version
 	c, err := newClass(cls, src)
+	if err == nil {
+		c.in(s.be)
+	}
 	if err != nil {
 		return nil, err
 	}

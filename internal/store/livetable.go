@@ -115,7 +115,7 @@ func (s *Store) liveTable(ctx context.Context, t *table, v *model.Variable, on *
 		out.Columns = append(out.Columns, LiveColumn{Name: l.path, Type: l.typ.String(), Label: label})
 		leaves, cols = append(leaves, li), append(cols, l.path)
 	}
-	plan, err := query.CompileTable(f, on, t.src, s.sources())
+	plan, err := s.compileTable(f, on, t.src, s.sources())
 	if err != nil {
 		return nil, filterErr(err)
 	}
@@ -163,14 +163,14 @@ func (s *Store) keptTableRows(ctx context.Context, c *class, cv *cvar, t *table,
 	if err != nil {
 		return fail(formula.ErrQueryFailed, err.Error())
 	}
-	plan, err := query.CompileTable(query.TableFilter{Order: q.Order, Limit: MaxElements}, on, t.src, s.sources())
+	plan, err := s.compileTable(query.TableFilter{Order: q.Order, Limit: MaxElements}, on, t.src, s.sources())
 	if err != nil {
 		if fe, _ := filterErr(err).(*Error); fe != nil {
 			return fail(fe.Code, fe.Message)
 		}
 		return fail(formula.ErrQueryFailed, err.Error())
 	}
-	args := append(plan.Args, formula.NewSQLite().ContextArgs(evalCtx)...)
+	args := append(plan.Args, s.be.contextArgs(evalCtx)...)
 	found, rerr := t.tableRows(ctx, s.writer, tableSelect(t, plan, MaxElements+1), args)
 	if rerr != nil {
 		return fail(formula.ErrQueryFailed, "the list "+cv.v.Name+": "+rerr.Error())

@@ -417,7 +417,7 @@ func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on 
 		f.Fields = append(f.Fields, sv.Name)
 		out.Columns = append(out.Columns, LiveColumn{Name: sv.Name, Type: sv.Type.String(), Label: sv.Def.Label})
 	}
-	plan, err := query.CompileOn(f, on, src.cls, s.sources(), caller(o, src))
+	plan, err := s.compileOn(f, on, src.cls, s.sources(), caller(o, src))
 	if err != nil {
 		return nil, filterErr(err)
 	}

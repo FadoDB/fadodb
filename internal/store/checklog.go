@@ -199,7 +199,9 @@ func rowBytes(b []byte, table string, r logRow, leave map[string]bool) []byte {
 	b = append(b, 'R')
 	b = sealText(b, table)
 	for _, i := range order {
-		if r.vals[i] == nil || leave[r.names[i]] {
+		// The number of a row is no value of it: SQLite never lists it,
+		// and on Postgres it is a column of the engine's own (ADR-0104).
+		if r.vals[i] == nil || leave[r.names[i]] || r.names[i] == "rowid" {
 			continue
 		}
 		b = sealText(b, r.names[i])

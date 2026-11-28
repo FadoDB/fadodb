@@ -5,11 +5,95 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"fmt"
+	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/stdlib"
+
+	"github.com/MojoHand70/fadodb/internal/formula"
 )
+
+// DriverName is the name the store's driver for Postgres is registered
+// under with database/sql. The engine opens a database whose address
+// is a postgres:// URL through it, in a program that imports this
+// package; the core imports no driver but SQLite's (ADR-0002).
+const DriverName = "fadodb-postgres"
+
+// DefaultSchema is the schema a database lives in when its address
+// names none.
+const DefaultSchema = "fadodb"
+
+func init() {
+	sql.Register(DriverName, storeDriver{})
+	// The formulas' dialect for Postgres travels with the driver: a
+	// program without this package carries neither.
+	formula.HandPostgres(func() formula.Dialect { return formula.NewPostgres() })
+}
+
+// storeDriver opens the database of a store (ADR-0104, item 6): the
+// address is a postgres:// URL, and its parameter schema names the
+// schema of the Postgres database that the FadoDB database is. The
+// schema is made when it is not there, as SQLite makes a file.
+type storeDriver struct{}
+
+func (storeDriver) Open(address string) (driver.Conn, error) {
+	c, err := storeDriver{}.OpenConnector(address)
+	if err != nil {
+		return nil, err
+	}
+	return c.Connect(context.Background())
+}
+
+func (storeDriver) OpenConnector(address string) (driver.Connector, error) {
+	u, err := url.Parse(address)
+	if err != nil {
+		return nil, fmt.Errorf("postgres: the address is no URL")
+	}
+	q := u.Query()
+	schema := q.Get("schema")
+	q.Del("schema")
+	u.RawQuery = q.Encode()
+	if schema == "" {
+		schema = DefaultSchema
+	}
+	cfg, err := pgx.ParseConfig(u.String())
+	if err != nil {
+		// pgx's message may hold the address, and the address a password.
+		return nil, fmt.Errorf("postgres: the address is not one Postgres takes")
+	}
+	cfg.RuntimeParams["search_path"] = quoteIdent(schema)
+	return &storeConnector{connector: connector{stdlib.GetConnector(*cfg)}, schema: schema}, nil
+}
+
+// storeConnector makes the connections of a store, and the schema with
+// the first of them.
+type storeConnector struct {
+	connector
+	schema string
+	once   sync.Once
+	err    error
+}
+
+func (c *storeConnector) Driver() driver.Driver { return storeDriver{} }
+
+func (c *storeConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	conn, err := c.connector.Connect(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c.once.Do(func() {
+		_, c.err = conn.(driver.ExecerContext).ExecContext(ctx, "CREATE SCHEMA IF NOT EXISTS "+quoteIdent(c.schema), nil)
+	})
+	if c.err != nil {
+		conn.Close()
+		return nil, c.err
+	}
+	return conn, nil
+}
 
 // Open opens the Postgres database at the address, a URL as
 // postgres://user:password@host:port/database or the key=value form
@@ -79,7 +163,11 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 	if err != nil {
 		return nil, err
 	}
-	return c.Conn.(driver.QueryerContext).QueryContext(ctx, s.text, args)
+	found, err := c.Conn.(driver.QueryerContext).QueryContext(ctx, s.text, args)
+	if err != nil {
+		return nil, err
+	}
+	return rows{found}, nil
 }
 
 func (c *conn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {
@@ -131,5 +219,80 @@ func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driv
 	if err != nil {
 		return nil, err
 	}
-	return s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, args)
+	found, err := s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	return rows{found}, nil
+}
+
+// The engine hands a database a whole number for a truth, for a count
+// and for a moment alike, and SQLite keeps it in a column of any kind.
+// Postgres wants the value of the column's type. So a whole number and
+// a number go to pgx as values that can say what they are as each
+// type, and pgx takes the one the parameter is of: a 1 is true for a
+// boolean, 1 for a bigint and "1" for a text.
+
+type whole int64
+
+func (v whole) Int64Value() (pgtype.Int8, error) {
+	return pgtype.Int8{Int64: int64(v), Valid: true}, nil
+}
+func (v whole) BoolValue() (pgtype.Bool, error) { return pgtype.Bool{Bool: v != 0, Valid: true}, nil }
+func (v whole) TextValue() (pgtype.Text, error) {
+	return pgtype.Text{String: strconv.FormatInt(int64(v), 10), Valid: true}, nil
+}
+
+type number float64
+
+func (v number) Float64Value() (pgtype.Float8, error) {
+	return pgtype.Float8{Float64: float64(v), Valid: true}, nil
+}
+
+func (v number) Int64Value() (pgtype.Int8, error) {
+	if float64(int64(v)) != float64(v) {
+		return pgtype.Int8{}, fmt.Errorf("postgres: %v is no whole number", float64(v))
+	}
+	return pgtype.Int8{Int64: int64(v), Valid: true}, nil
+}
+
+func (v number) BoolValue() (pgtype.Bool, error) { return pgtype.Bool{Bool: v != 0, Valid: true}, nil }
+func (v number) TextValue() (pgtype.Text, error) {
+	return pgtype.Text{String: strconv.FormatFloat(float64(v), 'g', -1, 64), Valid: true}, nil
+}
+
+// given is a value as pgx is handed it.
+func given(v driver.Value) driver.Value {
+	switch x := v.(type) {
+	case int64:
+		return whole(x)
+	case float64:
+		return number(x)
+	case bool:
+		if x {
+			return whole(1)
+		}
+		return whole(0)
+	}
+	return v
+}
+
+// rows gives the engine a truth as SQLite gives it, 1 or 0, so that
+// one reading of a row serves both databases.
+type rows struct{ driver.Rows }
+
+func (r rows) Next(dest []driver.Value) error {
+	if err := r.Rows.Next(dest); err != nil {
+		return err
+	}
+	for i, v := range dest {
+		if b, ok := v.(bool); ok {
+			if b {
+				dest[i] = int64(1)
+			} else {
+				dest[i] = int64(0)
+			}
+		}
+	}
+	return nil
 }

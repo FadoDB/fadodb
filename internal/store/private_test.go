@@ -15,6 +15,7 @@ import (
 // in it. Nobody else on the machine reads a document by reading the
 // file.
 func TestNewDatabaseIsClosedToOthers(t *testing.T) {
+	onSQLite(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows keeps permissions in the access list of the directory")
 	}

@@ -61,7 +61,7 @@ func (s *Store) keptRows(c *class, cv *cvar, row *docRow, evalCtx *formula.Conte
 	}
 	// The engine's eyes: no read rule, and every column whatever its
 	// rights say.
-	plan, err := query.CompileOn(Filter{Class: src.cls.Name, Order: q.Order, Limit: MaxElements}, on, src.cls, s.sources(), query.Principal{Content: true})
+	plan, err := s.compileOn(Filter{Class: src.cls.Name, Order: q.Order, Limit: MaxElements}, on, src.cls, s.sources(), query.Principal{Content: true})
 	if err != nil {
 		fe, _ := filterErr(err).(*Error)
 		if fe == nil {
@@ -76,7 +76,7 @@ func (s *Store) keptRows(c *class, cv *cvar, row *docRow, evalCtx *formula.Conte
 		text += " WHERE " + plan.Where
 	}
 	text += " ORDER BY " + plan.Order + " LIMIT " + fmt.Sprint(MaxElements+1)
-	args := append(plan.Args, formula.NewSQLite().ContextArgs(evalCtx)...)
+	args := append(plan.Args, s.be.contextArgs(evalCtx)...)
 	found, qerr := s.writer.QueryContext(ctx, text, args...)
 	if qerr != nil {
 		return fail(formula.ErrQueryFailed, "the list "+cv.v.Name+": "+qerr.Error())

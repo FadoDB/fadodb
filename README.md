@@ -19,8 +19,9 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 > ([checking](docs/manual/running-it.md#checking)). Its second step,
 > formulas on Postgres, is built: every case of the conformance suite
 > gives on Postgres 17 and later what it gives everywhere else
-> (ADR-0104). The Postgres store itself is not there yet: a database is
-> an SQLite file. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
+> (ADR-0104). Its third step is in work: the store opens on Postgres in
+> its own tests, 366 of 472 passing there. The Postgres store is not
+> offered yet: a database is an SQLite file. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
 > row in an indexed filter, does not, and is open
 > ([docs/perf/v0.8.0.md](docs/perf/v0.8.0.md)). With Phase 9 a program
 > in any language holds a database in its own process through the

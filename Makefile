@@ -14,7 +14,7 @@ STATICCHECK_VERSION ?= latest
 GOVULNCHECK_VERSION ?= latest
 BENCHSTAT_VERSION   ?= latest
 
-.PHONY: all build full library cabi run test analytics postgres bench fmt vet lint vuln tools depgate sizegate filegate benchgate gates clean docs image imagecheck vm vmtest
+.PHONY: all build full library cabi run test analytics postgres postgres-store bench fmt vet lint vuln tools depgate sizegate filegate benchgate gates clean docs image imagecheck vm vmtest
 
 all: build
 
@@ -67,6 +67,14 @@ cabi:
 # would not show.
 postgres:
 	cd postgres && go vet ./... && go test -count=1 ./...
+
+# The store's own tests on Postgres (ADR-0104, item 8): every test of
+# internal/store, run against the server FADODB_POSTGRES names and held
+# to postgres/storetests/not-yet.txt, the tests that do not pass there
+# yet. A test that fails and is not listed fails it, and so does a
+# listed test that passes.
+postgres-store:
+	postgres/storetests/run.sh
 
 # docs writes the generated chapters of the manual again: the list of
 # functions and the list of refusal codes, from the engine's own tables.

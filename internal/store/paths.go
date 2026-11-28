@@ -133,7 +133,7 @@ type pathTaken struct {
 // states a document came into, in the order of the versions the moves
 // made, which tells also the moves of one second apart.
 func (s *Store) pathsFromStore(ctx context.Context, c *class, o options, out *Paths, limit int) ([]pathTaken, error) {
-	plan, err := query.Compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
+	plan, err := s.compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		return nil, filterErr(err)
 	}

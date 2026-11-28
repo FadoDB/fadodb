@@ -61,21 +61,33 @@ func spell(query string) *spelled {
 }
 
 // rewrite spells a statement Postgres's way. A ? is the next argument
-// given without a name, and an @name the argument of that name: each
-// becomes $n, in the order they first stand in the text, and a name
-// that stands twice is the same $n both times. What stands in a quoted
-// text, a quoted name, a comment or a body between dollar quotes is
-// left as it is, and so is a $n the statement has already.
+// given without a name, ?3 the third of them wherever it stands, and
+// an @name or a :name the argument of that name: each becomes $n, in
+// the order they first stand in the text, and a name that stands twice
+// is the same $n both times. What stands in a quoted text, a quoted
+// name, a comment or a body between dollar quotes is left as it is,
+// and so is a $n the statement has already.
 //
 // An @ is the start of a name only before a letter or an underscore
 // and after something that is no part of a name or of an operator, so
-// that the operators @>, <@ and @@ stay operators. Every ? is a
-// parameter: the operators of jsonb that are written with one are not
-// used by the engine, which calls their functions.
+// that the operators @>, <@ and @@ stay operators; a : likewise, so
+// that the cast :: stays a cast. Every ? is a parameter: the operators
+// of jsonb that are written with one are not used by the engine, which
+// calls their functions.
+//
+// Three words of the store's statements, which are written as SQLite
+// reads them, are spelled for Postgres too (ADR-0104, item 3):
+//
+//   - user, the name of a column of the engine's tables, is put in
+//     quotes: bare, it is to Postgres the role that is signed in, and
+//     a statement that compared it would be wrong without a warning;
+//   - IS and IS NOT between two values, where a NULL is the same as a
+//     NULL, are IS NOT DISTINCT FROM and IS DISTINCT FROM; before
+//     NULL, TRUE, FALSE and the other words Postgres has after IS they
+//     stay;
+//   - NOCASE, SQLite's collation of names, is the engine's collation
+//     of that kind in the schema.
 func rewrite(q string) *spelled {
-	if !strings.ContainsAny(q, "?@") {
-		return &spelled{text: q}
-	}
 	var b strings.Builder
 	b.Grow(len(q) + 8)
 	s := &spelled{}
@@ -171,10 +183,29 @@ func rewrite(q string) *spelled {
 			b.WriteString(q[i:j])
 			i = j
 		case c == '?':
-			param(source{place: s.places})
-			s.places++
-			i++
-		case c == '@' && i+1 < len(q) && nameStart(q[i+1]) && (i == 0 || !nameByte(q[i-1]) && !strings.ContainsRune("+-*/<>=~!@#%^&|`", rune(q[i-1]))):
+			j := i + 1
+			for j < len(q) && q[j] >= '0' && q[j] <= '9' {
+				j++
+			}
+			if j == i+1 {
+				param(source{place: s.places})
+				s.places++
+			} else {
+				// ?3 is the third argument without a name, and stands
+				// for it wherever it is written.
+				n, _ := strconv.Atoi(q[i+1 : j])
+				key := "?" + q[i+1:j]
+				if at, seen := named[key]; seen {
+					b.WriteByte('$')
+					b.WriteString(strconv.Itoa(at))
+				} else if n > 0 {
+					param(source{place: n - 1})
+					named[key] = len(s.from)
+					s.places = max(s.places, n)
+				}
+			}
+			i = j
+		case (c == '@' || c == ':') && i+1 < len(q) && nameStart(q[i+1]) && (i == 0 || !nameByte(q[i-1]) && !strings.ContainsRune("+-*/<>=~!@#%^&|`:", rune(q[i-1]))):
 			j := i + 1
 			for j < len(q) && nameByte(q[j]) {
 				j++
@@ -188,6 +219,47 @@ func rewrite(q string) *spelled {
 				named[name] = len(s.from)
 			}
 			i = j
+		case nameStart(c) && (i == 0 || !nameByte(q[i-1])):
+			// A word.
+			j := i + 1
+			for j < len(q) && nameByte(q[j]) {
+				j++
+			}
+			word := q[i:j]
+			switch {
+			case strings.EqualFold(word, "user"):
+				b.WriteString(`"user"`)
+			case word == "NOCASE":
+				b.WriteString(`"fado_nocase"`)
+			case word == "IS":
+				// What follows, past a NOT, says which IS it is.
+				next, after := wordAt(q, j)
+				not := next == "NOT"
+				end := j
+				if not {
+					end = after
+					next, _ = wordAt(q, after)
+				}
+				if afterIs[strings.ToUpper(next)] {
+					b.WriteString(word)
+				} else if not {
+					b.WriteString("IS DISTINCT FROM")
+					j = end
+				} else {
+					b.WriteString("IS NOT DISTINCT FROM")
+				}
+			default:
+				b.WriteString(word)
+			}
+			i = j
+		case c >= '0' && c <= '9':
+			// A number, so that the letters of 1e5 are no word.
+			j := i + 1
+			for j < len(q) && (nameByte(q[j]) && q[j] != '$' || q[j] == '.') {
+				j++
+			}
+			b.WriteString(q[i:j])
+			i = j
 		default:
 			b.WriteByte(c)
 			i++
@@ -195,6 +267,26 @@ func rewrite(q string) *spelled {
 	}
 	s.text = b.String()
 	return s
+}
+
+// afterIs are the words Postgres has after IS and IS NOT; before any
+// of them IS stays as it is written.
+var afterIs = map[string]bool{
+	"NULL": true, "TRUE": true, "FALSE": true, "UNKNOWN": true, "DISTINCT": true,
+	"JSON": true, "DOCUMENT": true, "NORMALIZED": true, "NFC": true, "NFD": true, "NFKC": true, "NFKD": true, "OF": true,
+}
+
+// wordAt reads the word that follows the spaces at i, and where it
+// ends; "" where what follows is no word.
+func wordAt(q string, i int) (string, int) {
+	for i < len(q) && (q[i] == ' ' || q[i] == '\t' || q[i] == '\n' || q[i] == '\r') {
+		i++
+	}
+	j := i
+	for j < len(q) && nameByte(q[j]) {
+		j++
+	}
+	return q[i:j], j
 }
 
 func nameStart(c byte) bool {
@@ -248,7 +340,13 @@ func (s *spelled) order(args []driver.NamedValue) ([]driver.NamedValue, error) {
 					kept = append(kept, b)
 				}
 			}
+			for k := range kept {
+				kept[k].Value = given(kept[k].Value)
+			}
 			return kept, nil
+		}
+		for k := range args {
+			args[k].Value = given(args[k].Value)
 		}
 		return args, nil
 	}
@@ -287,6 +385,7 @@ func (s *spelled) order(args []driver.NamedValue) ([]driver.NamedValue, error) {
 		}
 		out[i].Ordinal = i + 1
 		out[i].Name = ""
+		out[i].Value = given(out[i].Value)
 	}
 	return out, nil
 }

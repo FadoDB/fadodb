@@ -297,7 +297,7 @@ func alterDDL(old, c *class) []string {
 		}
 		for _, col := range c.cls.Columns {
 			if _, had := oldCols[strings.ToUpper(col.Name)]; !had || retyped[strings.ToUpper(col.Variable)] && col.Moment == "" {
-				ddl = append(ddl, "ALTER TABLE "+quote(table)+" ADD COLUMN "+quote(col.Name)+" "+sqlType(col.Type.Kind))
+				ddl = append(ddl, "ALTER TABLE "+quote(table)+" ADD COLUMN "+quote(col.Name)+" "+c.be.sqlType(col.Type.Kind))
 			}
 		}
 	}

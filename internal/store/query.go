@@ -44,7 +44,7 @@ func (s *Store) Query(ctx context.Context, f Filter, opts ...Option) ([]*Documen
 	if e != nil {
 		return nil, e
 	}
-	plan, err := query.Compile(f, c.cls, s.sources(), caller(o, c))
+	plan, err := s.compile(f, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		return nil, filterErr(err)
 	}
@@ -382,7 +382,7 @@ func (s *Store) Count(ctx context.Context, f Filter, opts ...Option) (int64, err
 		return 0, e
 	}
 	f.Order, f.Fields, f.Limit, f.Offset = nil, nil, 0, 0
-	plan, err := query.Compile(f, c.cls, s.sources(), caller(o, c))
+	plan, err := s.compile(f, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		return 0, filterErr(err)
 	}
@@ -417,7 +417,7 @@ func (s *Store) Count(ctx context.Context, f Filter, opts ...Option) (int64, err
 	}
 	if o.records(c) {
 		past, err := s.pastCount(ctx, c, o, n, func(p query.Principal) (string, []any, error) {
-			plan, err := query.Compile(f, c.cls, s.sources(), p)
+			plan, err := s.compile(f, c.cls, s.sources(), p)
 			if err != nil {
 				return "", nil, filterErr(err)
 			}
@@ -485,7 +485,7 @@ func (ch *child) loadCurrent(ctx context.Context, db *sql.DB, c *class, docs []*
 // database's (ADR-0042).
 func (s *Store) contextArgs(o options) []any {
 	ctx := contextOf(o.principal, s.clock(o))
-	return formula.NewSQLite().ContextArgs(&ctx)
+	return s.be.contextArgs(&ctx)
 }
 
 func filterErr(err error) error {
@@ -534,6 +534,12 @@ func (s *Store) SQL(ctx context.Context, text string, args []any, opts ...Option
 // runSQL runs the statement on the connection of the SQL endpoint, which
 // one statement holds at a time.
 func (s *Store) runSQL(ctx context.Context, text string, args []any) (*Rows, error) {
+	if s.be.postgres {
+		// The guard of the endpoint is SQLite's own; the one for
+		// Postgres, a role that may read the views and nothing else, is
+		// planned (ADR-0104).
+		return nil, hintf(CodeNotSupported, "", "the read-only SQL endpoint is not there on Postgres yet", "ask with query, count or the functions over a list")
+	}
 	s.sqlMu.Lock()
 	defer s.sqlMu.Unlock()
 	if s.sqlConn == nil {

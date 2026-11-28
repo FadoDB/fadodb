@@ -426,7 +426,7 @@ func (s *Store) spreadFromCopy(ctx context.Context, c *class, o options, flow *F
 // spreadFromStore is how the stays spread, read from the store: the
 // third statement of a flow (ADR-0095).
 func (s *Store) spreadFromStore(ctx context.Context, c *class, o options, flow *Flow) ([]flowStay, error) {
-	plan, err := query.Compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
+	plan, err := s.compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		return nil, filterErr(err)
 	}
@@ -636,7 +636,7 @@ func drillPage(c *class, d drill, rows string, copy bool, bind func(name string,
 // documentsFromStore opens a number over the events and the versions of
 // the store.
 func (s *Store) documentsFromStore(ctx context.Context, c *class, o options, d drill) (*Documents, error) {
-	plan, err := query.Compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
+	plan, err := s.compile(Filter{Class: c.cls.Name}, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		return nil, filterErr(err)
 	}

@@ -221,7 +221,7 @@ func (s *Store) followSQL(c *class, trigger string) (string, []string) {
 		}
 		return quote(source)
 	}
-	d := formula.NewSQLite()
+	d := s.be.dialect()
 	var terms, params []string
 	seen := map[string]bool{}
 	for _, f := range c.follows[strings.ToUpper(trigger)] {
@@ -235,7 +235,7 @@ func (s *Store) followSQL(c *class, trigger string) (string, []string) {
 		sort.Strings(states)
 		term := doc + `."state" IN (` + strings.Join(states, ", ") + ")"
 		l := c.leaves[f.cv.leaf]
-		if stmt, err := query.Kept(f.cv.v.Def.Formula, c.cls, sources, doc, tableOf); err == nil && stmt.Kind == l.typ.Kind && stmt.Scale == l.typ.Scale {
+		if stmt, err := query.KeptFor(s.be.dialect(), f.cv.v.Def.Formula, c.cls, sources, doc, tableOf); err == nil && stmt.Kind == l.typ.Kind && stmt.Scale == l.typ.Scale {
 			differs := "(" + stmt.Value + ") IS NOT " + d.Load(doc+"."+quote(l.column), l.typ.Kind)
 			if l.typ.Kind == formula.KindMoney {
 				differs += " OR (" + stmt.CurrencyOrNull() + ") IS NOT " + doc + "." + quote(l.column+formula.CurrencySuffix)
@@ -260,7 +260,7 @@ func (s *Store) followSQL(c *class, trigger string) (string, []string) {
 	// statement stops at the last document it may take: an index on the
 	// state would have every document of that state read and sorted for
 	// each thousand, so none is used.
-	return "SELECT " + doc + ".rowid, " + doc + `."id" FROM ` + quote(c.table) + " AS " + doc + " NOT INDEXED" +
+	return "SELECT " + doc + ".rowid, " + doc + `."id" FROM ` + quote(c.table) + " AS " + doc + s.be.unindexed() +
 		" WHERE " + doc + ".rowid > :fado_after AND (" + strings.Join(terms, " OR ") + ")" +
 		" ORDER BY " + doc + ".rowid LIMIT " + strconv.Itoa(s.followSize()), params
 }
@@ -474,7 +474,7 @@ func (s *Store) bringMany(ctx context.Context, row *outboxRow, trigger string, r
 	}
 	evalCtx := contextOf(row.principal, now.Unix())
 	named := []any{sql.Named("fado_after", run.after)}
-	named = formula.NewSQLite().ContextArgsFor(&evalCtx, params, named)
+	named = s.be.contextArgsFor(&evalCtx, params, named)
 	rows, err := s.writer.QueryContext(ctx, text, named...)
 	if err != nil {
 		return 0, 0, false, asError(storageErr("find the documents that follow "+trigger, err))

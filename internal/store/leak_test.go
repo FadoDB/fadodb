@@ -22,8 +22,15 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "FAIL: the log of a database does not match its seal as the database closes:\n  %s\n", strings.Join(faults, "\n  "))
 		code = 1
 	}
+	if afterTests != nil {
+		afterTests()
+	}
 	os.Exit(code)
 }
+
+// afterTests, when set, runs once the tests have ended: the tests on
+// Postgres drop the schemas they made there (ADR-0104, item 8).
+var afterTests func()
 
 // maxCheckedAtClose bounds the log a test's database is checked with as
 // it closes: a benchmark's is left alone.
@@ -74,4 +81,13 @@ func sealFaultsFound() []string {
 	sealAtClose.Lock()
 	defer sealAtClose.Unlock()
 	return sealAtClose.faults
+}
+
+// onSQLite skips a test of what only SQLite has, its file, its log or
+// its settings, when the store's tests run on Postgres (ADR-0104).
+func onSQLite(t testing.TB) {
+	t.Helper()
+	if testPath != nil {
+		t.Skip("a test of SQLite's own: its file, its log or its settings")
+	}
 }
