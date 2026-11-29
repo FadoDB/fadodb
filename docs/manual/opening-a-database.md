@@ -151,6 +151,10 @@ The database is a SQLite file, and the two files beside it are
 SQLite's. When the database is closed they are folded in and gone, and
 the database is the one file.
 
+A database may be one schema of a Postgres database instead, opened by
+its address in a program that imports the module `postgres`:
+[A database on Postgres](a-database-on-postgres.md) says what differs.
+
 ## The options
 
 An option is one of two kinds.
@@ -180,7 +184,7 @@ An option is one of two kinds.
 | `Users` | the database keeps its own users, groups and keys, and answers who a key belongs to | the program's | the program says itself who is calling, and the database keeps no users | |
 | `Inbound` | the program takes messages from outside at the inlets of the database (ADR-0065) | the program's | it takes none: an inlet cannot be defined, and a message is answered as one for a name that is no inlet | |
 | `Alone` | the program holds the database alone until it closes it, under the name it gives here | the program's | the program holds nothing | |
-| `SQLReader` | for a database on Postgres, which no program offers yet (ADR-0104): the address of the second user of Postgres that the read-only SQL endpoint reads as | the program's | none; for a SQLite file, naming one is refused, `bad_value` | |
+| `SQLReader` | for [a database on Postgres](a-database-on-postgres.md#the-read-only-sql-command-needs-a-second-user): the address of the second user of Postgres that the `sql` command reads as | the program's | none: on Postgres the `sql` command answers `not_supported`; for a SQLite file, naming one is refused, `bad_value` | |
 | `Analytics` | the analytical engine of the program, which keeps a copy of the documents; see [An analytical engine](#an-analytical-engine) | the program's | none: the database keeps no copy | |
 | `CopyEvery` | how often that copy is fed without being asked | the program's | every 5 seconds | |
 | `Now` | the clock of the database | the program's | the clock of the machine | |

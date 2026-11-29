@@ -1163,11 +1163,12 @@ not Postgres RLS, so behaviour is identical across backends.
 Built of it (ADR-0104): the dialect, `formula.Postgres`, which every
 case of the conformance suite passes on Postgres 17 and later, and the
 module `postgres/` with the driver that spells a statement's parameters
-for Postgres. The store on Postgres is in work: it is the same store,
-with what differs between the two databases asked in one place
-(`internal/store/backend.go`), and a database is one schema. It opens
-in the store's own tests, which GitHub runs on Postgres too, and no
-program offers it yet. The writes of a commit travel to Postgres
+for Postgres. The store on Postgres is the same store, with what
+differs between the two databases asked in one place
+(`internal/store/backend.go`), and a database is one schema. GitHub
+runs the store's own tests on Postgres too, and `fadodb` opens such a
+database by its address; `fadodb-core` links no Postgres driver. The
+writes of a commit travel to Postgres
 together with its `COMMIT`, in one trip. The
 read-only SQL endpoint has no authorizer there: it connects as a second
 user of Postgres, made by the operator, that may read the views and
