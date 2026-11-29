@@ -75,3 +75,27 @@ func TestPostgres_OneWriterAmongPrograms(t *testing.T) {
 		t.Errorf("after the two writes: %d documents, %v", len(docs), err)
 	}
 }
+
+// On Postgres a commit is on disk before it is confirmed, unless the
+// program that makes the database says otherwise (ADR-0104, item 1):
+// a new database is FULL, where one on SQLite is NORMAL, and the fast
+// way is a choice made with the database, as FULL is on SQLite.
+func TestPostgres_HowSureACommitIs(t *testing.T) {
+	if testPath == nil {
+		t.Skip("a test of the store on Postgres, run by postgres/storetests")
+	}
+	ctx := context.Background()
+	s, path := openStore(t, Options{})
+	if s.Synchronous() != "FULL" {
+		t.Errorf("a new database on Postgres is %s", s.Synchronous())
+	}
+	s.Close()
+	if _, err := Open(path, Options{Synchronous: "NORMAL"}); code(err) != CodeBadValue {
+		t.Errorf("opening it again as another: %v", err)
+	}
+	fast, _ := openStore(t, Options{Synchronous: "normal"})
+	var told string
+	if err := fast.writer.QueryRowContext(ctx, "SHOW synchronous_commit").Scan(&told); err != nil || fast.Synchronous() != "NORMAL" || told != "off" {
+		t.Errorf("a database made the fast way is %s, and its writer has synchronous_commit %s: %v", fast.Synchronous(), told, err)
+	}
+}

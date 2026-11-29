@@ -703,6 +703,17 @@ func open(path string, o Options) (*Store, error) {
 		if _, err := s.writer.ExecContext(ctx, "PRAGMA synchronous="+s.synchronous); err != nil {
 			return fail(storageErr("set synchronous", err))
 		}
+	} else if s.synchronous == "NORMAL" {
+		// The fast way, which the program chose when it made the
+		// database: Postgres confirms a commit before it is on disk,
+		// and a server that stops suddenly loses up to a second of
+		// them. A database that is FULL is told nothing: it has what
+		// Postgres is set to, which is every commit on disk unless the
+		// operator set it otherwise for the server, for the user or in
+		// the address.
+		if _, err := s.writer.ExecContext(ctx, "SET synchronous_commit = off"); err != nil {
+			return fail(storageErr("set synchronous", err))
+		}
 	}
 	s.vm.Limits, s.qvm.Limits = s.limits, s.limits
 	s.vm.Executor = (*executor)(s)
@@ -921,6 +932,11 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 		sync := wantSync
 		if sync == "" {
 			sync = "NORMAL"
+			if s.be.postgres {
+				// On Postgres a commit is on disk before it is confirmed
+				// unless the program says otherwise (ADR-0104, item 1).
+				sync = "FULL"
+			}
 		}
 		maxText := wantMaxText
 		if maxText == 0 {
