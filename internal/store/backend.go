@@ -69,7 +69,7 @@ const postgresWriter = `CREATE TABLE IF NOT EXISTS fado_writer ()`
 // write at once. The store reads a document and then writes it, and
 // counts on nobody writing between the two, so on Postgres a write
 // begins by taking a lock that two transactions cannot have at once
-// (ADR-0104, item 44): on a table of the engine's own, fado_writer,
+// (ADR-0104, item 45): on a table of the engine's own, fado_writer,
 // which the reader of the SQL endpoint has no right to lock. It goes
 // with the transaction, however that ends, and costs no trip of its
 // own: it travels with the BEGIN. A write that does not get it within

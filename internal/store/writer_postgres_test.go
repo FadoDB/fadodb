@@ -9,7 +9,7 @@ import (
 )
 
 // Two programs that write to one database on Postgres write one after
-// the other (ADR-0104, item 44): the write of the second waits for the
+// the other (ADR-0104, item 45): the write of the second waits for the
 // first, as it waits for the file on SQLite, and is refused when it
 // has waited too long. The store goes on after such a refusal.
 func TestPostgres_OneWriterAmongPrograms(t *testing.T) {
