@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -61,6 +62,55 @@ var writerWait = 5 * time.Second
 // postgresWriter makes the table the one writer of a database on
 // Postgres is kept by. It holds nothing: it is there to be locked.
 const postgresWriter = `CREATE TABLE IF NOT EXISTS fado_writer ()`
+
+// Exists says whether there is a database at the path: the file of one
+// on SQLite, or on Postgres a schema that holds the engine's tables.
+// A database is made by init and by nothing else (ADR-0059, item 1),
+// so a program asks before it opens one, and asking makes nothing. For
+// a database on Postgres that cannot be asked, the error says why.
+func Exists(path string) (bool, error) {
+	be := backendOf(path)
+	if !be.postgres {
+		info, err := os.Stat(path)
+		return err == nil && !info.IsDir(), nil
+	}
+	if !hasPostgres() {
+		return false, noPostgres()
+	}
+	u, err := url.Parse(path)
+	if err != nil {
+		return false, errf(CodeBadValue, "", "the address of the database is no URL")
+	}
+	q := u.Query()
+	q.Set("fadodb_look", "1")
+	u.RawQuery = q.Encode()
+	db, err := sql.Open(postgresDriver, u.String())
+	if err != nil {
+		return false, storageErr("open "+be.shown(path), err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	var there bool
+	if err := db.QueryRowContext(ctx, "SELECT to_regclass('metadata') IS NOT NULL").Scan(&there); err != nil {
+		return false, storageErr("ask "+be.shown(path), err)
+	}
+	return there, nil
+}
+
+// Shown is the path of a database as it may be shown: the path of a
+// file, or the address of a database on Postgres without its password.
+func Shown(path string) string { return backendOf(path).shown(path) }
+
+// OnPostgres says whether the path is the address of a database on
+// Postgres, and not the path of a file.
+func OnPostgres(path string) bool { return backendOf(path).postgres }
+
+// noPostgres is the refusal of a Postgres address by a program that
+// links no Postgres driver.
+func noPostgres() *Error {
+	return hintf(CodeNotSupported, "", "this program has no Postgres store", "use fadodb, the program that has it; fadodb-core opens SQLite files only. A program in Go imports github.com/MojoHand70/fadodb/postgres")
+}
 
 // begin spells the start of a write.
 //

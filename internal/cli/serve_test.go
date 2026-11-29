@@ -413,6 +413,7 @@ func TestTheChapterOnServing(t *testing.T) {
 		"signon.NAME.company_emails": "false",
 		"analytics.memory":           defaultEngineMemory,
 		"analytics.threads":          "one for each core",
+		"analytics.folder":           "none",
 		"timezone":                   "the database keeps the one it has, UTC when it was never given one",
 	}
 	var all []string

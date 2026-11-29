@@ -198,7 +198,7 @@ did a statement fail.
 
 ### The database under the store
 
-Built with the third step. Of the store's own 478 tests, 454 pass on
+Built with the third step. Of the store's own 479 tests, 455 pass on
 Postgres, none is left that does not, 14 are of what only SQLite has,
 and 10 run only when asked for. The store on Postgres is not finished
 all the same, and a Postgres address is refused outside those tests
@@ -267,8 +267,9 @@ all the same, and a Postgres address is refused outside those tests
     of item 29 being empty was the first condition, and the one writer
     among several programs (item 45) the second: without it two
     programs that write to one database write over each other. Both
-    are met. The refusal goes when a program opens a database on
-    Postgres and the manual says how.
+    are met, and the refusal is gone since `fadodb` opens a database
+    on Postgres and the manual says how (item 47). What is refused now
+    is an address given to a program that links no Postgres driver.
 31. **Not there on Postgres yet**: files kept in a directory, which the
     operator will name.
 
@@ -455,6 +456,10 @@ Mine, for him to strike or change:
       takes the transaction back.
     - Outside a transaction nothing is kept: a write is its own
       commit, and its caller is told only what is done.
+    - No more than 512 statements are kept. A transaction that writes
+      more, a table of a million rows brought in, sends them as it
+      goes, 512 a trip: what is kept is a copy of the caller's values,
+      and is not to grow with the transaction.
     - A `COMMIT` that Postgres answers with `ROLLBACK` is an error.
       Postgres answers so, without an error, when the transaction had
       failed before.
@@ -466,6 +471,34 @@ Mine, for him to strike or change:
       count. The numbers Postgres gives have gaps wherever a
       transaction was taken back and say nothing of the count; the
       writer counts on from its own last event there.
+
+### The programs
+
+47. **`fadodb` opens a database on Postgres, and `fadodb-core` does
+    not.** The owner's word of 2026-11-25 was that the full program is
+    FadoDB and the small one is the core; the Postgres store goes the
+    same way. `fadodb-core` stays the standard library and SQLite, and
+    answers an address with `not_supported` and the name of the
+    program that takes it. A program in Go imports the module
+    `postgres/`. The libraries of C do not link the driver.
+    - **A database is made by `fadodb init` and by nothing else**, on
+      Postgres too (ADR-0059, item 1). The other commands ask whether
+      a database is at the address before they open it, and asking
+      makes nothing, the schema neither.
+    - **An address is shown without its password**, by every command.
+      A password is better kept out of a command's words: the driver
+      reads Postgres's own password file and `PGPASSWORD`.
+    - **The copy for the analytical engine is kept in a folder the
+      settings name**, `analytics.folder`, since nothing stands beside
+      a database on Postgres. Without it the server keeps no copy and
+      answers every question by the store.
+    - **A new database on Postgres is `FULL`** (item 1): a commit is
+      on disk before it is confirmed. One made `NORMAL` by a program
+      in Go has its commits confirmed before they are on disk. A
+      database that is `FULL` is told nothing by the engine, and has
+      what Postgres is set to.
+    - **Files kept in a directory are refused** for a database on
+      Postgres until the operator can name the directory (item 31).
 
 ## Consequences
 

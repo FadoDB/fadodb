@@ -4,10 +4,13 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +19,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/MojoHand70/fadodb/postgres"
 )
 
 // The program with the analytical engine, built and run as an operator
@@ -62,8 +67,111 @@ func TestTheProgramWithTheEngine(t *testing.T) {
 	}
 	dir := t.TempDir()
 	db := filepath.Join(dir, "acme.fado")
-	tool(t, bin, "init", db)
-	tool(t, bin, "user", "add", "olga", "--kind", "person", "--system", "administrators", "--system", "designers", "--db", db)
+	settings := filepath.Join(dir, "settings.json")
+	if err := os.WriteFile(settings, []byte(`{"analytics": {"memory": "512MB", "threads": 2}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	said := runs(t, bin, db, "--settings", settings)
+	if !strings.Contains(said, "beside the database") {
+		t.Errorf("the server did not say where its copy is:\n%s", said)
+	}
+	// The copy stands beside the database.
+	if st, err := os.Stat(db + ".duckdb"); err != nil || st.Size() == 0 {
+		t.Errorf("the copy beside the database: %v", err)
+	}
+}
+
+// The same program on a database on Postgres (ADR-0104): it is made,
+// served and checked by its address, its copy is kept in the folder
+// the settings name, the read-only SQL command reads as the second
+// user, and the password of neither address is printed anywhere.
+func TestTheProgramOnPostgres(t *testing.T) {
+	address := os.Getenv("FADODB_POSTGRES")
+	switch address {
+	case "":
+		t.Skip("FADODB_POSTGRES names no Postgres server")
+	case "must":
+		t.Fatal("FADODB_POSTGRES=must, and no address of a Postgres server was given")
+	}
+	bin := built(t)
+	admin, err := postgres.Open(address, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mark [5]byte
+	if _, err := rand.Read(mark[:]); err != nil {
+		t.Fatal(err)
+	}
+	schema, reader := "fado_p_"+hex.EncodeToString(mark[:]), "fado_pr_"+hex.EncodeToString(mark[:])
+	if _, err := admin.Exec(`CREATE ROLE "` + reader + `" LOGIN PASSWORD 'r3ader-s3cret'`); err != nil {
+		t.Fatalf("make the reader: %v", err)
+	}
+	t.Cleanup(func() {
+		for _, stmt := range []string{`DROP SCHEMA IF EXISTS "` + schema + `" CASCADE`, `DROP OWNED BY "` + reader + `"`, `DROP ROLE "` + reader + `"`} {
+			if _, err := admin.Exec(stmt); err != nil {
+				t.Errorf("%s: %v", stmt, err)
+			}
+		}
+		admin.Close()
+	})
+	u, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	password, _ := u.User.Password()
+	q := u.Query()
+	q.Set("schema", schema)
+	u.RawQuery = q.Encode()
+	db := u.String()
+	u.User = url.UserPassword(reader, "r3ader-s3cret")
+	q.Del("schema")
+	u.RawQuery = q.Encode()
+	readerAddress := u.String()
+
+	dir := t.TempDir()
+	settings := filepath.Join(dir, "settings.json")
+	folder, _ := json.Marshal(dir)
+	if err := os.WriteFile(settings, []byte(`{"analytics": {"memory": "512MB", "threads": 2, "folder": `+string(folder)+`}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Before it is made, there is no database there, and asking makes
+	// none.
+	out, err := exec.Command(bin, "check", db).CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "there is no database at") {
+		t.Errorf("the check of a database that is not made: %v\n%s", err, out)
+	}
+	said := string(out) + runs(t, bin, db, "--settings", settings, "--sql-reader", readerAddress)
+	if !strings.Contains(said, "in the folder "+dir) {
+		t.Errorf("the server did not say where its copy is:\n%s", said)
+	}
+	copies, _ := filepath.Glob(filepath.Join(dir, "*.duckdb"))
+	if len(copies) != 1 {
+		t.Errorf("the copy in the folder: %v", copies)
+	}
+	said += tool(t, bin, "check", db)
+	if !strings.Contains(said, "every seal matches") {
+		t.Errorf("the check of the database:\n%s", said)
+	}
+	out, err = exec.Command(bin, "init", db).CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "exists") {
+		t.Errorf("a database made where one is: %v\n%s", err, out)
+	}
+	said += string(out)
+	// A password stands in an address between a colon and an @.
+	for _, secret := range []string{":" + password + "@", "r3ader-s3cret"} {
+		if strings.Contains(said, secret) {
+			t.Errorf("the program printed a password:\n%s", said)
+		}
+	}
+}
+
+// runs makes the database, serves it with the flags given, asks it
+// what an operator would, and stops the server. It answers everything
+// the program printed on the way.
+func runs(t *testing.T, bin, db string, flags ...string) string {
+	t.Helper()
+	said := tool(t, bin, "init", db)
+	said += tool(t, bin, "user", "add", "olga", "--kind", "person", "--system", "administrators", "--system", "designers", "--system", "analysts", "--db", db)
 	key := ""
 	for _, word := range strings.Fields(tool(t, bin, "key", "new", "olga", "--label", "test", "--db", db)) {
 		if strings.HasPrefix(word, "fado_") {
@@ -73,14 +181,10 @@ func TestTheProgramWithTheEngine(t *testing.T) {
 	if key == "" {
 		t.Fatal("the program printed no key")
 	}
-	settings := filepath.Join(dir, "settings.json")
-	if err := os.WriteFile(settings, []byte(`{"analytics": {"memory": "512MB", "threads": 2}}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
 
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
-	server := exec.CommandContext(ctx, bin, "serve", db, "--listen", "127.0.0.1:0", "--settings", settings)
+	server := exec.CommandContext(ctx, bin, append([]string{"serve", db, "--listen", "127.0.0.1:0"}, flags...)...)
 	server.Cancel = func() error {
 		// Windows has no interrupt to send to another process: the
 		// server is ended there, and the database is the file it left.
@@ -90,7 +194,7 @@ func TestTheProgramWithTheEngine(t *testing.T) {
 		return server.Process.Signal(os.Interrupt)
 	}
 	server.WaitDelay = 10 * time.Second
-	said, err := server.StderrPipe()
+	errs, err := server.StderrPipe()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +205,7 @@ func TestTheProgramWithTheEngine(t *testing.T) {
 	// keeps the copy.
 	lines := make(chan string, 64)
 	go func() {
-		sc := bufio.NewScanner(said)
+		sc := bufio.NewScanner(errs)
 		for sc.Scan() {
 			lines <- sc.Text()
 		}
@@ -113,19 +217,24 @@ func TestTheProgramWithTheEngine(t *testing.T) {
 		select {
 		case line, open := <-lines:
 			if !open {
-				t.Fatalf("the server ended before it served; it keeps the copy: %v", keeps)
+				t.Fatalf("the server ended before it served; it keeps the copy: %v\n%s", keeps, said)
 			}
+			said += line + "\n"
 			if m := served.FindStringSubmatch(line); m != nil {
 				base = m[1]
 			}
 			keeps = keeps || strings.Contains(line, "it keeps a copy of the documents")
 		case <-deadline:
-			t.Fatalf("the server did not say where it serves and that it keeps a copy: %q, %v", base, keeps)
+			t.Fatalf("the server did not say where it serves and that it keeps a copy: %q, %v\n%s", base, keeps, said)
 		}
 	}
+	rest := make(chan string, 1)
 	go func() {
-		for range lines {
+		var b strings.Builder
+		for line := range lines {
+			b.WriteString(line + "\n")
 		}
+		rest <- b.String()
 	}()
 
 	ask := func(command, body string) map[string]any {
@@ -169,12 +278,15 @@ func TestTheProgramWithTheEngine(t *testing.T) {
 	if in["draft"] != 3 || in["review"] != 2 {
 		t.Errorf("the flow the server answered: %v", flow)
 	}
-	// The copy stands beside the database.
-	if st, err := os.Stat(db + ".duckdb"); err != nil || st.Size() == 0 {
-		t.Errorf("the copy beside the database: %v", err)
+	// An analyst's question in SQL, over the view of the class, with
+	// its name in quotes, as both databases take it.
+	rows, _ := ask("sql", `{"statement": "SELECT count(*) FROM \"Invoice\" WHERE state = ?", "args": ["review"]}`)["rows"].([]any)
+	if first, _ := rows[0].([]any); len(rows) != 1 || len(first) != 1 || first[0] != 2.0 {
+		t.Errorf("the SQL command answered: %v", rows)
 	}
 	stop()
 	if err := server.Wait(); err != nil && ctx.Err() == nil {
 		t.Errorf("the server ended with %v", err)
 	}
+	return said + <-rest
 }

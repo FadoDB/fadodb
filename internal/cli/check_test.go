@@ -177,7 +177,7 @@ func TestTheToolLeavesTheQueueAlone(t *testing.T) {
 	if code, _, said := tool("check", typo); code != 1 || !strings.Contains(said, "there is no database at "+typo) {
 		t.Errorf("the check of a database that is not there: exit %d\n%s", code, said)
 	}
-	if exists(typo) {
-		t.Error("the check made a database")
+	if there, err := store.Exists(typo); there || err != nil {
+		t.Errorf("the check made a database: %v %v", there, err)
 	}
 }

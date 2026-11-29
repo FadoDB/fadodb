@@ -19,13 +19,14 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 > ([checking](docs/manual/running-it.md#checking)). Its second step,
 > formulas on Postgres, is built: every case of the conformance suite
 > gives on Postgres 17 and later what it gives everywhere else
-> (ADR-0104). Its third step is in work: the store opens on Postgres in
-> its own tests, and every one of them that is not of SQLite's own
-> passes there, 454 of 478; the read-only SQL endpoint reads there as a
-> second user of Postgres that may read the views and nothing else.
-> One program writes to a database on Postgres at a time, as with a
-> file. The Postgres store is not offered yet: no program opens one,
-> and a database is an SQLite file. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
+> (ADR-0104). Its third step, the store on Postgres, is built: `fadodb`
+> makes, serves and checks a database that is one schema of a Postgres
+> database, by its address
+> ([A database on Postgres](docs/manual/a-database-on-postgres.md)).
+> Every test of the store that is not of SQLite's own passes there, on
+> Postgres 17, 18 and 19. What is left of the phase: the measurements
+> of each store, which are not published yet, and files kept in a
+> directory, which a database on Postgres does not have. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
 > row in an indexed filter, does not, and is open
 > ([docs/perf/v0.8.0.md](docs/perf/v0.8.0.md)). With Phase 9 a program
 > in any language holds a database in its own process through the
@@ -254,8 +255,9 @@ setting is the same in both, and so is every answer.
 | What it is | FadoDB with the analytical engine, DuckDB | the same program in pure Go, without the engine |
 | A question that reads a whole class: a sum, a count, a sorted page, totals by group, the flowchart | milliseconds, at any size | grows with the class; see below |
 | Reading a document, a commit, a list or a count an index narrows | the same | the same |
+| A database on Postgres, by its address | yes | no: files only |
 | Needs from the system | its C and C++ libraries | nothing |
-| Size | 89 MB | 18 MB |
+| Size | 99 MB | 18 MB |
 
 Up to what size `fadodb-core` is enough, measured through the engine,
 on disk, on invoices that were each made, filed and paid:

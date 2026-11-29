@@ -556,13 +556,15 @@ func open(path string, o Options) (*Store, error) {
 	be := backendOf(path)
 	var db *sql.DB
 	if be.postgres {
-		// The store on Postgres is in work (ADR-0104): of the store's own
-		// tests, some do not pass there yet, and only they open one.
-		if testPath == nil {
-			return nil, hintf(CodeNotSupported, "", "the store on Postgres is not finished", "open an SQLite file; ROADMAP.md says how far Postgres is")
-		}
 		if !hasPostgres() {
-			return nil, hintf(CodeNotSupported, "", "this program has no Postgres store", "use a program built with the module postgres/, or import it")
+			return nil, noPostgres()
+		}
+		// Files in a directory stand beside the file of a database, and
+		// a database on Postgres has none: the operator will name the
+		// directory, which is not built (ADR-0104, item 31). The store's
+		// own tests keep it beside the path they named.
+		if o.BlobStore == "dir" && testPath == nil {
+			return nil, hintf(CodeNotSupported, "", "files kept in a directory are not there for a database on Postgres yet", "keep them in the database, which is what is done when nothing is said, or in a store of your own (external)")
 		}
 		if db, err = sql.Open(postgresDriver, path); err != nil {
 			return nil, storageErr("open", err)
@@ -699,6 +701,17 @@ func open(path string, o Options) (*Store, error) {
 	}
 	if !s.be.postgres {
 		if _, err := s.writer.ExecContext(ctx, "PRAGMA synchronous="+s.synchronous); err != nil {
+			return fail(storageErr("set synchronous", err))
+		}
+	} else if s.synchronous == "NORMAL" {
+		// The fast way, which the program chose when it made the
+		// database: Postgres confirms a commit before it is on disk,
+		// and a server that stops suddenly loses up to a second of
+		// them. A database that is FULL is told nothing: it has what
+		// Postgres is set to, which is every commit on disk unless the
+		// operator set it otherwise for the server, for the user or in
+		// the address.
+		if _, err := s.writer.ExecContext(ctx, "SET synchronous_commit = off"); err != nil {
 			return fail(storageErr("set synchronous", err))
 		}
 	}
@@ -919,6 +932,11 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 		sync := wantSync
 		if sync == "" {
 			sync = "NORMAL"
+			if s.be.postgres {
+				// On Postgres a commit is on disk before it is confirmed
+				// unless the program says otherwise (ADR-0104, item 1).
+				sync = "FULL"
+			}
 		}
 		maxText := wantMaxText
 		if maxText == 0 {

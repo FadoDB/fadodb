@@ -8,6 +8,21 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A database on Postgres (ADR-0104). `fadodb` makes, serves and checks
+  a database that is one schema of a Postgres database, by its
+  address: `fadodb init postgres://user@host/database?schema=name`,
+  and the same address wherever a command takes a file. It needs
+  Postgres 17 or later, no extension and no superuser. `fadodb serve
+  --sql-reader` names the second user the read-only SQL command reads
+  as, and the setting `analytics.folder` the folder of the copy for
+  the analytical engine. A new database on Postgres has every commit
+  on disk before it is confirmed. An address is printed without its
+  password. `fadodb-core` opens files only; a program in Go imports
+  the module `postgres`. Not there for a database on Postgres: files
+  kept in a directory. The measurements of this store are not
+  published yet. The chapter is
+  [A database on Postgres](docs/manual/a-database-on-postgres.md).
+
 - The writes of a commit travel to Postgres in one trip, with their
   `COMMIT` (ADR-0104, item 46), in the store on Postgres, which is not
   offered yet. A commit was about ten trips to the server and is
@@ -52,7 +67,7 @@ All notable changes to FadoDB are recorded here. The format follows
   registers the store's driver, and GitHub runs every test of the
   store on Postgres 17, 18 and 19, held to
   `postgres/storetests/not-yet.txt`, which is empty: of the store's
-  478 tests, 454 pass on Postgres, and 14 are of what only SQLite has.
+  479 tests, 455 pass on Postgres, and 14 are of what only SQLite has.
   The seal finds a change made to a Postgres database behind the
   engine's back, as it finds one made to a file.
   The store on Postgres is not finished, and a Postgres address is

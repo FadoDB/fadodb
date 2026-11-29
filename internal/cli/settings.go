@@ -64,7 +64,8 @@ import (
 //	  },
 //	  "analytics": {
 //	    "memory": "2GB",
-//	    "threads": 8
+//	    "threads": 8,
+//	    "folder": "/var/lib/fadodb/copies"
 //	  },
 //	  "timezone": "Europe/Warsaw"
 //	}
@@ -109,6 +110,9 @@ type settings struct {
 	analytics     bool
 	engineMemory  string
 	engineThreads int
+	// engineFolder is where the copy of a database on Postgres is kept:
+	// such a database is no file, and nothing stands beside it.
+	engineFolder string
 	// timezone is the time zone of the database, by which the schedules
 	// of its classes go (ADR-0093), as the database of time zones names
 	// it; empty when the file does not say, and the database then keeps
@@ -127,7 +131,7 @@ var engineMemoryForm = regexp.MustCompile(`^[1-9][0-9]{0,5}(MB|GB)$`)
 // The names a settings file may hold, at each place.
 var (
 	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone"}
-	engineMembers   = []string{"memory", "threads"}
+	engineMembers   = []string{"memory", "threads", "folder"}
 	sessionMembers  = []string{"idle_hours", "days"}
 	grantMembers    = []string{"idle_days"}
 	signonMembers   = []string{"label", "issuer", "client_id", "company_emails"}
@@ -318,6 +322,11 @@ func parseSettings(data []byte) (*settings, error) {
 				return nil, fmt.Errorf("analytics.threads is a whole number of threads from 1 to 1024, and here it is %s", shown(raw))
 			}
 			s.engineThreads = int(n)
+		}
+		if raw, given := an["folder"]; given {
+			if err := json.Unmarshal(raw, &s.engineFolder); err != nil || s.engineFolder == "" {
+				return nil, fmt.Errorf("analytics.folder is the folder the copy of a database on Postgres is kept in, as text, and here it is %s", shown(raw))
+			}
 		}
 	}
 	return s, nil

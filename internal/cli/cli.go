@@ -47,13 +47,13 @@ var (
 // uses, as the server's settings say; nil in the program built without
 // one. A server then keeps no copy of its documents and answers every
 // question by the store.
-var makeEngine func(memory string, threads int) fado.Analytics
+var makeEngine func(memory string, threads int, folder string) fado.Analytics
 
 // Build is what a program built from this package hands to Main: its
 // release, and what makes its analytical engine when it has one.
 type Build struct {
 	Version, Commit, Date string
-	Engine                func(memory string, threads int) fado.Analytics
+	Engine                func(memory string, threads int, folder string) fado.Analytics
 }
 
 // coreNote ends the help of the program without the analytical engine:

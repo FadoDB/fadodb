@@ -2,10 +2,13 @@ package analytics
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"database/sql/driver"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -28,12 +31,53 @@ type Engine struct {
 	Memory string
 	// Threads is how many threads DuckDB uses; 0 is one for each core.
 	Threads int
+	// Folder is where the copy of a database on Postgres is kept. Such
+	// a database is no file, and nothing stands beside it: without a
+	// folder it has no copy, and its questions are answered by the
+	// store. The copy of a database that is a file stands beside the
+	// file, whatever the folder.
+	Folder string
 }
 
 var _ fado.Analytics = Engine{}
 
 // CopyPath is the file of the copy that stands beside a database.
 func CopyPath(database string) string { return database + ".duckdb" }
+
+// copyPath is the file of a database's copy. For a database on
+// Postgres it is in the engine's folder, under the names of the
+// database's host, of the database and of its schema, with a mark of
+// the whole address, so that two databases served from one folder have
+// two copies. The address is the one the store shows, without its
+// password.
+func (e Engine) copyPath(database string) (string, error) {
+	u, err := url.Parse(database)
+	if err != nil || u.Scheme != "postgres" && u.Scheme != "postgresql" {
+		return CopyPath(database), nil
+	}
+	if e.Folder == "" {
+		return "", errors.New("the database is on Postgres, where no file stands beside it: name a folder for its copy, analytics.folder in the settings")
+	}
+	schema := u.Query().Get("schema")
+	if schema == "" {
+		schema = "fadodb"
+	}
+	sum := sha256.Sum256([]byte(database))
+	name := plain(u.Hostname()) + "-" + plain(strings.TrimPrefix(u.Path, "/")) + "-" + plain(schema) + "-" + hex.EncodeToString(sum[:4])
+	return filepath.Join(e.Folder, strings.Trim(name, "-")+".duckdb"), nil
+}
+
+// plain is a text as part of a file's name: its letters and digits, and
+// a dash for everything else.
+func plain(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_') {
+			b[i] = '-'
+		}
+	}
+	return strings.Trim(string(b), "-")
+}
 
 // The table of the copy that keeps how far it was fed, and the table of
 // a feed's own, which lives no longer than the connection, for the ids
@@ -48,7 +92,10 @@ const (
 // cannot read, or one a later DuckDB wrote. Nothing is lost with it:
 // the database feeds an empty copy from the beginning.
 func (e Engine) OpenCopy(ctx context.Context, database string) (fado.Copy, error) {
-	path := CopyPath(database)
+	path, err := e.copyPath(database)
+	if err != nil {
+		return nil, err
+	}
 	// One opening feeds a copy. DuckDB keeps a second program off the
 	// file; inside one program it would hand the same copy to a second
 	// opening, and two feeds would write the same rows twice.

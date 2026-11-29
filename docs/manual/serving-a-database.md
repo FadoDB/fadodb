@@ -77,6 +77,7 @@ each is written.
 | `--settings FILE` | [the settings](#the-settings): what the actions of the database may call, and how much the server takes on | the actions call no host, and the limits are the usual ones |
 | `--secrets-dir DIR` | the directory that holds [the secrets](#the-secrets) of the connections | a secret is read from the environment |
 | `--pages DIR` | the folder of a face, whose files the server hands out at its own address: [the pages of a face](#the-pages-of-a-face) | the server hands out no page but those where people sign in |
+| `--sql-reader ADDR` | for [a database on Postgres](a-database-on-postgres.md#the-read-only-sql-command-needs-a-second-user): the address of the second user of Postgres that the `sql` command reads as | on Postgres the `sql` command answers `not_supported`; a file needs none |
 
 - **A key never travels in the clear by accident.** A key goes with
   every request. So the server refuses to start when it would listen
@@ -137,6 +138,7 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `signon.NAME.company_emails` | the provider's e-mails are the company's own | false |
 | `analytics.memory` | the most memory the analytical engine may take, as text such as `"4GB"` or `"512MB"`; only [a server built with the engine](#a-server-with-the-analytical-engine) takes it | 2GB |
 | `analytics.threads` | how many threads the analytical engine uses | one for each core |
+| `analytics.folder` | for a database on Postgres: the folder its copy is kept in, since nothing stands beside such a database | none: a database on Postgres then has no copy, and every question is answered by the store |
 | `timezone` | the time zone of the database, by which the schedules of its classes go, as `"Europe/Warsaw"`; the database keeps it ([Following the clock](triggered-variables.md#following-the-clock)) | the database keeps the one it has, UTC when it was never given one |
 
 - **The settings are the operator's.** Where the server listens, what
