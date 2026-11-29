@@ -75,7 +75,7 @@ func TestLiveLookup_ByAKeyIsFoundThroughTheIndex(t *testing.T) {
 	s.filters.mu.Lock()
 	var narrowed []string
 	for text := range s.filters.stmts {
-		if strings.Contains(text, ":fak") {
+		if strings.Contains(text, ":fak") || strings.Contains(text, "@fak") {
 			narrowed = append(narrowed, text)
 		}
 	}
@@ -88,20 +88,12 @@ func TestLiveLookup_ByAKeyIsFoundThroughTheIndex(t *testing.T) {
 	}
 	for _, text := range narrowed {
 		args := []any{sql.Named("fak", "north"), sql.Named("fa0", "north")}
-		steps, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+text, args...)
-		if err != nil {
-			t.Fatalf("how SQLite runs %s: %v", text, err)
+		if strings.Contains(text, `"price" = `) {
+			// The key of this one is a price: Postgres takes no text
+			// where an amount goes, not even to say how it would look.
+			args = []any{sql.Named("fak", 200), sql.Named("fa0", 200)}
 		}
-		how := ""
-		for steps.Next() {
-			var id, parent, unused int
-			var detail string
-			if err := steps.Scan(&id, &parent, &unused, &detail); err != nil {
-				t.Fatal(err)
-			}
-			how += detail + "; "
-		}
-		steps.Close()
+		how := planOf(t, s.db, text, args...)
 		if !strings.Contains(how, "SEARCH tbl_Stock USING") || strings.Contains(how, "SCAN tbl_Stock") {
 			t.Errorf("a lookup narrowed to its key runs as: %s\n%s", how, text)
 		}
@@ -188,7 +180,7 @@ func TestLiveLookup_OverAClassByAnIndexedValueIsFoundThroughTheIndex(t *testing.
 	s.filters.mu.Lock()
 	var narrowed []string
 	for text := range s.filters.stmts {
-		if strings.Contains(text, ":fak") {
+		if strings.Contains(text, ":fak") || strings.Contains(text, "@fak") {
 			narrowed = append(narrowed, text)
 		}
 	}
@@ -201,20 +193,7 @@ func TestLiveLookup_OverAClassByAnIndexedValueIsFoundThroughTheIndex(t *testing.
 	}
 	for _, text := range narrowed {
 		args := []any{sql.Named("fak", "Acme"), sql.Named("fa0", "Acme"), sql.Named("user", "wanda")}
-		steps, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+text, args...)
-		if err != nil {
-			t.Fatalf("how SQLite runs %s: %v", text, err)
-		}
-		how := ""
-		for steps.Next() {
-			var id, parent, unused int
-			var detail string
-			if err := steps.Scan(&id, &parent, &unused, &detail); err != nil {
-				t.Fatal(err)
-			}
-			how += detail + "; "
-		}
-		steps.Close()
+		how := planOf(t, s.db, text, args...)
 		if !strings.Contains(how, "SEARCH doc_Invoice USING INDEX") || strings.Contains(how, "SCAN doc_Invoice") {
 			t.Errorf("a lookup narrowed to its key runs as: %s\n%s", how, text)
 		}

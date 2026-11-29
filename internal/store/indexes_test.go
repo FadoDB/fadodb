@@ -8,8 +8,6 @@ import (
 	"sort"
 	"strings"
 	"testing"
-
-	"github.com/MojoHand70/fadodb/internal/query"
 )
 
 // The engine keeps its own indexes (ADR-0075, item 2). Acme's invoices
@@ -285,18 +283,7 @@ func TestIndexes_NoneMakesAnotherQuestionSlow(t *testing.T) {
 	// The newest of a state are read off the end of its index: nothing
 	// is sorted.
 	c, _ := s.class("Invoice")
-	rows, err := s.db.QueryContext(ctx, `EXPLAIN QUERY PLAN SELECT "id" FROM `+quote(c.table)+` WHERE "state" = 'draft' ORDER BY "created_at" DESC LIMIT 50`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var how string
-	for rows.Next() {
-		var a, b, c int
-		var d string
-		rows.Scan(&a, &b, &c, &d)
-		how += d + "\n"
-	}
+	how := planInOrderOf(t, s.db, `SELECT "id" FROM `+quote(c.table)+` WHERE "state" = 'draft' ORDER BY "created_at" DESC LIMIT 50`)
 	if !strings.Contains(how, "doc_Invoice_state") || strings.Contains(how, "TEMP B-TREE") {
 		t.Errorf("the newest drafts are not read off the index on the state:\n%s", how)
 	}
@@ -441,7 +428,7 @@ func TestIndexes_WhatAnotherDefinitionAsksFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := query.CompileOn(Filter{Class: "Invoice"}, on, src.cls, s.sources(), caller(o, src))
+	plan, err := s.compileOn(Filter{Class: "Invoice"}, on, src.cls, s.sources(), caller(o, src))
 	if err != nil {
 		t.Fatal(err)
 	}

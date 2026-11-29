@@ -115,20 +115,7 @@ func TestLookup_ParallelApprovals(t *testing.T) {
 	// SQLite finds the approvals of the purchase through the index of the
 	// variable, not by reading the class.
 	granted := s.plans[&c.byName["GRANTED"].v.Formula.Queries[0]]
-	steps, err := s.writer.QueryContext(ctx, "EXPLAIN QUERY PLAN "+granted.keyedSQL, sql.Named("k", "P-1"), sql.Named("id", "P-1"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	how := ""
-	for steps.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := steps.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		how += detail + "; "
-	}
-	steps.Close()
+	how := planOf(t, s.writer, granted.keyedSQL, sql.Named("k", "P-1"), sql.Named("id", "P-1"))
 	if !strings.Contains(how, "USING INDEX doc_Approval_purchase (purchase=?)") || strings.Contains(how, "SCAN") {
 		t.Errorf("the count of a purchase's approvals runs as: %s", how)
 	}

@@ -6,8 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/MojoHand70/fadodb/internal/query"
 )
 
 // A free question that two indexes fit (ADR-0075, item 10): the store
@@ -92,7 +90,7 @@ func taken(t *testing.T, s *Store, where string, who Principal) (column, how str
 	ctx := context.Background()
 	c, _ := s.class("Invoice")
 	o := options{principal: who}
-	plan, err := query.Compile(Filter{Class: "Invoice", Where: where}, c.cls, s.sources(), caller(o, c))
+	plan, err := s.compile(Filter{Class: "Invoice", Where: where}, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		t.Fatalf("%s: %v", where, err)
 	}
@@ -108,19 +106,7 @@ func taken(t *testing.T, s *Store, where string, who Principal) (column, how str
 	if asked == "" {
 		return column, ""
 	}
-	rows, err := s.db.QueryContext(ctx, `EXPLAIN QUERY PLAN SELECT "id" FROM "Invoice" WHERE `+asked, args...)
-	if err != nil {
-		t.Fatalf("%s: %v", where, err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var a, b, c int
-		var d string
-		if err := rows.Scan(&a, &b, &c, &d); err != nil {
-			t.Fatal(err)
-		}
-		how += d + "\n"
-	}
+	how = planOf(t, s.db, `SELECT "id" FROM "Invoice" WHERE `+asked, args...)
 	return column, how
 }
 
@@ -283,7 +269,7 @@ func TestLook_ADeclaredQuestionNamesItsIndex(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		plan, err := query.CompileOn(Filter{Class: "Invoice"}, on, src.cls, s.sources(), caller(o, src))
+		plan, err := s.compileOn(Filter{Class: "Invoice"}, on, src.cls, s.sources(), caller(o, src))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -303,18 +289,7 @@ func TestLook_ADeclaredQuestionNamesItsIndex(t *testing.T) {
 		if variable == "GLOBEX" && (len(plan.Fits) != 0 || !strings.Contains(asked, `"order" = `) || strings.Contains(asked, `"customer" = :`)) {
 			t.Errorf("the list of an order's invoices does not name the pointer alone: %d fits, %s", len(plan.Fits), asked)
 		}
-		rows, err := s.db.QueryContext(ctx, `EXPLAIN QUERY PLAN SELECT "id" FROM "Invoice" WHERE `+asked, args...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var how string
-		for rows.Next() {
-			var a, b, c int
-			var d string
-			rows.Scan(&a, &b, &c, &d)
-			how += d + "\n"
-		}
-		rows.Close()
+		how := planOf(t, s.db, `SELECT "id" FROM "Invoice" WHERE `+asked, args...)
 		through := map[string]string{"GLOBEX": "doc_Invoice_order", "PLAIN": "doc_Invoice_stage"}[variable]
 		if !strings.Contains(how, through) || strings.Contains(how, "SCAN") {
 			t.Errorf("the list %s is not read through %s:\n%s", variable, through, how)

@@ -747,7 +747,7 @@ func TestAccess_OwnDocumentsThroughTheIndex(t *testing.T) {
 		t.Helper()
 		c, _ := s.class("Doc")
 		o := options{principal: p}
-		compiled, err := query.Compile(query.Filter{Class: "Doc"}, c.cls, s.sources(), caller(o, c))
+		compiled, err := s.compile(query.Filter{Class: "Doc"}, c.cls, s.sources(), caller(o, c))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -755,20 +755,7 @@ func TestAccess_OwnDocumentsThroughTheIndex(t *testing.T) {
 		if compiled.Where != "" {
 			text += " WHERE " + compiled.Where
 		}
-		rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+text, append(append([]any{}, compiled.Args...), s.contextArgs(o)...)...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		var detail string
-		for rows.Next() {
-			var a, b, c int
-			var d string
-			if err := rows.Scan(&a, &b, &c, &d); err != nil {
-				t.Fatal(err)
-			}
-			detail += d + "\n"
-		}
+		detail := planOf(t, s.db, text, append(append([]any{}, compiled.Args...), s.contextArgs(o)...)...)
 		return detail
 	}
 	if detail := plan(clerkAnn); !strings.Contains(detail, "doc_Doc_owner") || strings.Contains(detail, "SCAN") {

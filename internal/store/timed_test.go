@@ -343,23 +343,18 @@ func TestTimed_Filters(t *testing.T) {
 			}
 		}
 	}
-	// SQLite finds the documents past their date through the index.
-	var detail string
-	rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+plan.states[0].filters[0].text,
+	// SQLite finds the documents past their date through the index on
+	// the date. Postgres has two indexes that serve, the one on the date
+	// and the one on the state, and takes the one that leaves fewer
+	// rows by what it knows of them: what is held there is that it
+	// reads through an index and not the whole table.
+	detail := planOf(t, s.db, plan.states[0].filters[0].text,
 		append(append([]any{}, plan.states[0].filters[0].args...), append(s.contextArgs(options{}), sql.Named("due_state", "open"), sql.Named("due_version", 1), sql.Named("due_limit", 10))...)...)
-	if err != nil {
-		t.Fatal(err)
+	served := strings.Contains(detail, "doc_Bill_due")
+	if s.be.postgres {
+		served = strings.Contains(detail, "SEARCH doc_Bill USING INDEX") && !strings.Contains(detail, "SCAN")
 	}
-	for rows.Next() {
-		var a, b, c int
-		var d string
-		if err := rows.Scan(&a, &b, &c, &d); err != nil {
-			t.Fatal(err)
-		}
-		detail += d + "\n"
-	}
-	rows.Close()
-	if !strings.Contains(detail, "doc_Bill_due") {
+	if !served {
 		t.Errorf("the filter of an at over an indexed date does not use the index:\n%s", detail)
 	}
 }

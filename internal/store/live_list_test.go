@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-
-	"github.com/MojoHand70/fadodb/internal/query"
 )
 
 // Acme's orders and invoices (ADR-0076): an order lists the invoices
@@ -430,24 +428,11 @@ func TestLiveList_SeeksTheIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := query.CompileOn(Filter{Class: "Invoice"}, on, src.cls, s.sources(), caller(o, src))
+	plan, err := s.compileOn(Filter{Class: "Invoice"}, on, src.cls, s.sources(), caller(o, src))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.db.QueryContext(ctx, `EXPLAIN QUERY PLAN SELECT "id" FROM "Invoice" WHERE `+plan.Where, append(append([]any{}, plan.Args...), s.contextArgs(o)...)...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var detail string
-	for rows.Next() {
-		var a, b, c int
-		var d string
-		if err := rows.Scan(&a, &b, &c, &d); err != nil {
-			t.Fatal(err)
-		}
-		detail += d + "\n"
-	}
+	detail := planOf(t, s.db, `SELECT "id" FROM "Invoice" WHERE `+plan.Where, append(append([]any{}, plan.Args...), s.contextArgs(o)...)...)
 	if !strings.Contains(detail, "doc_Invoice_order") || strings.Contains(detail, "SCAN") {
 		t.Errorf("the invoices of one order are not read through the index on order:\n%s\n%s", detail, plan.Where)
 	}
