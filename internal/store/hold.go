@@ -22,7 +22,9 @@ import (
 // however it ends, so a hold never outlives its program. The file stays
 // when the hold is gone: a lock file that is removed can be locked twice.
 
-// hold is the hold of this program on a database.
+// hold is the hold of this program on a database of SQLite. One on
+// Postgres is held by a lock of Postgres, on the store's own writer
+// (hold_postgres.go).
 type hold struct{ f *os.File }
 
 // holdTries and holdPause are how often and how far apart a program

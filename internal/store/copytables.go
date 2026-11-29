@@ -107,6 +107,11 @@ func tableLayoutOf(t *table) *tableLayout {
 	}
 	l.laid = CopyTable{Name: l.copy, Columns: cols}
 	l.sel = "SELECT " + strings.Join(quoteAll(columnNames(t.def.Columns)), ", ") + " FROM " + quote(t.name)
+	if t.be.postgres {
+		// SQLite reads a table in the order its rows were first written;
+		// Postgres in no order it promises, so it is told one, the key's.
+		l.sel += " ORDER BY " + strings.Join(quoteAll(t.def.Key), ", ")
+	}
 	return l
 }
 

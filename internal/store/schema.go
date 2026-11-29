@@ -154,14 +154,6 @@ func quoteAll(names []string) []string {
 	return out
 }
 
-func columnDDL(cols []model.Column) string {
-	parts := make([]string, len(cols))
-	for i, c := range cols {
-		parts[i] = quote(c.Name) + " " + sqlType(c.Type.Kind)
-	}
-	return strings.Join(parts, ", ")
-}
-
 func columnNames(cols []model.Column) []string {
 	out := make([]string, len(cols))
 	for i, c := range cols {

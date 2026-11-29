@@ -1,17 +1,13 @@
 # The tests of internal/store that do not pass on Postgres yet (ADR-0104).
 # Written by storetests/run.sh update; the list only gets shorter.
-TestADatabaseHeldAlone
 TestAQuietDatabaseKeepsOneReaderReady
 TestARepeatedKeyReadsItsDocumentOnly
-TestATableKeepsTheHistoryOfItsRows
 TestAccess_Override
 TestAccess_OwnDocumentsThroughTheIndex
 TestActions_RedefinitionMayNotBreakARule
 TestActor_OnEveryEvent
 TestChange_ATableInUse
 TestClassVersions
-TestCopyTables_ChangedByAProgramWithoutTheCopy
-TestCopyTables_HoldTheRowsOfATable
 TestDefineClass
 TestDefineTable
 TestIndexes_NoneMakesAnotherQuestionSlow
@@ -20,7 +16,6 @@ TestLife
 TestLife_WriteStep
 TestLiveFigure_SeeksTheIndex
 TestLiveList_SeeksTheIndex
-TestLiveList_TheSourceKeepsWhatIsListed
 TestLiveLookup_ByAKeyIsFoundThroughTheIndex
 TestLiveLookup_OverAClassByAnIndexedValueIsFoundThroughTheIndex
 TestLook_ADeclaredQuestionNamesItsIndex
@@ -28,10 +23,7 @@ TestLook_ALaterLookCountsNoFurtherThanTheFewest
 TestLook_OnlyWhereTwoIndexesFit
 TestLook_TheIndexThatEndsFirst
 TestLook_TheReadRuleIsAFitToo
-TestLookup
 TestLookup_ParallelApprovals
-TestLookup_StatementPathAgrees
-TestOpenRejectsBadPath
 TestOutbox_TheActionsCommit
 TestReads_EverySQLStatement
 TestRedefinitionRules
@@ -42,7 +34,6 @@ TestSQLThatIsStopped
 TestSaw_ACommandSaysWhichVersionItSaw
 TestSystemTables_WhatTheDatabaseHolds
 TestSystemTables_WhatWasThereBefore
-TestTheHoldEndsWithItsProgram
 TestTimed_Filters
 TestTransitionMany_TheCallRefused
 TestTriggered_Views

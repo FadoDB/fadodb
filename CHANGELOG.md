@@ -16,8 +16,8 @@ All notable changes to FadoDB are recorded here. The format follows
   SQLite is told what the store always wrote. The module `postgres/`
   registers the store's driver, and GitHub runs every test of the
   store on Postgres 17, 18 and 19, held to
-  `postgres/storetests/not-yet.txt`: of the store's 472 tests, 404
-  pass on Postgres, 46 do not yet, and 12 are of what only SQLite has.
+  `postgres/storetests/not-yet.txt`: of the store's 472 tests, 412
+  pass on Postgres, 37 do not yet, and 13 are of what only SQLite has.
   The seal finds a change made to a Postgres database behind the
   engine's back, as it finds one made to a file.
   The store on Postgres is not finished, and a Postgres address is

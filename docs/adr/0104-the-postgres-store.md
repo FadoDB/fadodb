@@ -198,7 +198,7 @@ did a statement fail.
 ### The database under the store
 
 Built with the third step. The store on Postgres is not finished: of
-the store's own 472 tests, 404 pass there, 46 do not yet, and 12 are of
+the store's own 472 tests, 412 pass there, 37 do not yet, and 13 are of
 what only SQLite has. Until none is left, a Postgres address is
 refused outside those tests (item 30).
 
@@ -262,14 +262,23 @@ refused outside those tests (item 30).
     the store's tests, with `not_supported`.
 31. **Not there on Postgres yet**, each refused or on the list: the
     read-only SQL endpoint, whose guard is SQLite's own (planned as a
-    role that may read the views and nothing else); the rows of a
-    table replaced as a whole; a database held alone, and the one
-    writer, by a lock in Postgres; files kept in a directory; a commit
+    role that may read the views and nothing else); the one writer
+    of a database among several programs, by a lock in Postgres;
+    files kept in a directory; a commit
     in one trip (it is a trip for each statement); and a twin, for
     Postgres, of the tests that ask SQLite's planner which index it
     takes. The tests that change a database behind the engine's back,
     to see the seal find it, run on Postgres since the fourth step:
     the seal finds there what it finds in a file.
+
+32. **A database on Postgres is held alone by a lock of Postgres**
+    (ADR-0059, item 7), where one on SQLite is held by a lock on a
+    file beside it: an advisory lock whose number is made from the
+    schema's name, on the connection the store writes through. A
+    program that holds the database alone names itself on that
+    connection, and whoever is refused is told the name. Postgres
+    drops the lock with the connection, however the program ends. It
+    costs a database no connection of its own.
 
 ## Consequences
 

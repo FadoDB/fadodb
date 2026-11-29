@@ -127,3 +127,20 @@ func opensAs(path string) string {
 	}
 	return path
 }
+
+// layoutMark is a number that changes when a database's layout is written
+// to, a table, an index, a view or a trigger made, changed or removed:
+// SQLite's own count of that, or on Postgres the marks Postgres keeps
+// on what its schema holds.
+func layoutMark(t testing.TB, db *sql.DB) int64 {
+	t.Helper()
+	text := "PRAGMA schema_version"
+	if testPath != nil {
+		text = "SELECT count(*) + coalesce(sum(c.xmin::text::bigint), 0) FROM pg_class c WHERE c.relnamespace = current_schema()::regnamespace"
+	}
+	var n int64
+	if err := db.QueryRow(text).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}

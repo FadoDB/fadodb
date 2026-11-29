@@ -636,7 +636,20 @@ func (b backend) replaceInto(table string, key []string, cols ...string) string 
 			sets = append(sets, c+" = excluded."+c)
 		}
 	}
-	return "INSERT INTO " + table + " (" + strings.Join(cols, ", ") + ") VALUES (" + marks(len(cols)) + ") ON CONFLICT (" + strings.Join(key, ", ") + ") DO UPDATE SET " + strings.Join(sets, ", ")
+	then := " DO NOTHING"
+	if len(sets) > 0 {
+		then = " DO UPDATE SET " + strings.Join(sets, ", ")
+	}
+	return "INSERT INTO " + table + " (" + strings.Join(cols, ", ") + ") VALUES (" + marks(len(cols)) + ") ON CONFLICT (" + strings.Join(key, ", ") + ")" + then
+}
+
+// temp is the schema of the tables a connection makes for itself and
+// that go with it.
+func (b backend) temp() string {
+	if b.postgres {
+		return "pg_temp"
+	}
+	return "temp"
 }
 
 // joinFirst joins a table to what stands before it, which the

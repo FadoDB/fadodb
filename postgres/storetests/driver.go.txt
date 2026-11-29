@@ -29,11 +29,18 @@ func init() {
 	}
 	var made sync.Map
 	testPath = func(path string) string {
-		if backendOf(path).postgres {
-			return path
-		}
 		sum := sha256.Sum256([]byte(path))
 		schema := "t_" + hex.EncodeToString(sum[:10])
+		if backendOf(path).postgres {
+			// A test that opens a database again by what the store says
+			// its path is gives the address without its password, which
+			// the store hands to nobody: the schema says which it was.
+			_, named, found := strings.Cut(path, "schema=")
+			if !found {
+				return path
+			}
+			schema, _, _ = strings.Cut(named, "&")
+		}
 		made.Store(schema, true)
 		// A test's commits need not be on disk before they are confirmed.
 		return dsn + sep + "synchronous_commit=off&schema=" + schema
