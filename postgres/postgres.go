@@ -153,13 +153,26 @@ func tuned(cfg *pgx.ConnConfig) {
 // A statement that ends a transaction is sent all the same: a caller
 // that left must not leave a transaction open behind it.
 func left(ctx context.Context, query string) (context.Context, error) {
-	if ctx.Err() == nil {
+	err := ended(ctx)
+	if err == nil {
 		return ctx, nil
 	}
 	if len(query) >= 8 && strings.EqualFold(query[:8], "ROLLBACK") {
 		return context.WithoutCancel(ctx), nil
 	}
-	return ctx, ctx.Err()
+	return ctx, err
+}
+
+// ended answers the error of a context that has ended, and nil for one
+// that goes on. It asks the context's Done, as pgx and database/sql
+// do, and asks Err only of one that is done.
+func ended(ctx context.Context) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	default:
+		return nil
+	}
 }
 
 func quoteIdent(name string) string {
@@ -233,7 +246,7 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 }
 
 func (c *conn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {
-	if err := ctx.Err(); err != nil {
+	if err := ended(ctx); err != nil {
 		return nil, err
 	}
 	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, o)
@@ -272,7 +285,7 @@ type stmt struct {
 func (s *stmt) NumInput() int { return -1 }
 
 func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
-	if err := ctx.Err(); err != nil {
+	if err := ended(ctx); err != nil {
 		return nil, err
 	}
 	args, err := s.s.order(args)
@@ -283,7 +296,7 @@ func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 }
 
 func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
-	if err := ctx.Err(); err != nil {
+	if err := ended(ctx); err != nil {
 		return nil, err
 	}
 	args, err := s.s.order(args)
