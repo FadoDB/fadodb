@@ -25,6 +25,10 @@ Published per tagged release, with the budgets from
   an action the program carries out; the sizes of the libraries. The
   rows of the earlier phases are v0.8.0's: the code is the same but for
   the name of a passkey.
+- [v0.10.0](v0.10.0.md): Postgres, Phase 10: the store measured on its
+  two databases, SQLite in the program and Postgres 19 beside it, with
+  commits waited for on disk and not; the budgets on each; batches,
+  the opening and a range before and after their mends; the sizes.
 
 The end-to-end suite is the `bench` package: scenarios written against
 database/sql so that the same one runs on every storage engine. Each
@@ -108,6 +112,14 @@ FADODB_BENCH_DIR=/path/on/disk FADODB_BENCH_COMMITS=200000 go test -count=1 -tim
 go test -run '^$' -bench '^Benchmark(WhoIsCalling|SessionCaller|PassCaller|PasswordChecked)$' -benchmem -count=3 ./internal/store/
 FADODB_BENCH_DIR=/path/on/disk FADODB_BENCH_DOCS=1000000 go test -run '^$' -bench '^Benchmark(LiveList|LiveFigure)' -benchmem -count=3 ./internal/store/
 ```
+
+The store's campaigns run on Postgres since v0.10.0, from the store's
+test program built in the module `postgres/` as
+`postgres/storetests/run.sh` builds it, with `FADODB_POSTGRES` naming
+the server; [v0.10.0](v0.10.0.md#how-to-run-it) has the commands.
+`FADODB_BENCH_SYNC` makes the commit campaign's database `NORMAL` or
+`FULL` on either store; without it a database is made as its store
+makes it, `NORMAL` in a file and `FULL` on Postgres.
 
 A campaign of a million commits a row runs longer than the ten minutes
 `go test` allows by default, so give it a `-timeout`.

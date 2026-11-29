@@ -500,6 +500,53 @@ Mine, for him to strike or change:
     - **Files kept in a directory are refused** for a database on
       Postgres until the operator can name the directory (item 31).
 
+### Notes on `pg_duckdb`
+
+The plan of the phase asks for notes on `pg_duckdb`: could the
+questions that read everything be answered inside Postgres, with no
+copy beside it? What follows was read on 2026-11-29 in the project's
+own pages and in DuckDB's. Nothing of it was run.
+
+48. **The copy stays, on Postgres as on SQLite** (ADR-0089). The store
+    feeds a DuckDB file that the program holds, and the questions that
+    read everything are answered from it. Nothing of that depends on
+    which database is under the store, and it asks nothing of the
+    Postgres server.
+    - **What `pg_duckdb` is.** An extension of Postgres, kept in the
+      DuckDB organisation on GitHub, that runs a query in DuckDB's
+      engine inside Postgres: over the tables Postgres holds, with the
+      setting `duckdb.force_execution`, and over Parquet and other
+      files. Its documents name MotherDuck as the place to keep a
+      table in columns, and advise temporary tables for most others.
+    - **What it asks of the server.** Its guide to building it names
+      it in `shared_preload_libraries` and starts the server again.
+      Unless a role is named (`duckdb.postgres_role`), only superusers
+      may use DuckDB through it. FadoDB asks a Postgres server for no
+      extension and no superuser, so it runs wherever Postgres 17
+      does.
+    - **How ready it says it is.** The notes of release 1.0.0 say "now
+      ready for production". Those of 1.2.0 call that release
+      experimental and not ready for production use, for serious
+      issues its users had reported and that were not resolved. Those
+      of the latest, 1.2.2 of 2026-11-23, say neither.
+    - **What it would buy was not measured.** Its pages promise speed
+      for totals, windows and joins over the tables Postgres holds.
+      The copy answers those from columns in a file of the program's
+      own, was measured in [v0.8.0](../perf/v0.8.0.md), and is fed by
+      the same code on both stores.
+    - **What is worth knowing beside it.** DuckDB has an extension of
+      its own, `postgres`, that attaches a Postgres database to a
+      DuckDB process, `ATTACH … (TYPE postgres, READ_ONLY)`, and reads
+      it at `REPEATABLE READ` unless told otherwise. The engine does
+      not use it: the store feeds the copy. It would be a way to fill
+      a copy from the beginning faster than document by document,
+      should that ever be the slow part. Not tried.
+
+    Sources: the README, `docs/compilation.md`, `docs/settings.md`,
+    `docs/gotchas_and_syntax.md` and the release notes of
+    `github.com/duckdb/pg_duckdb`, and
+    `duckdb.org/docs/2.0/core_extensions/postgres/overview`.
+
 ### Fewer trips at opening and in a batch
 
 Asked for by the owner on 2026-11-29, when the first measurements
@@ -590,7 +637,11 @@ answers the range in 0.03 ms.
   each store.
 - **Postgres is slower than SQLite for a commit and always will be**:
   SQLite is in the program, and Postgres is a trip away. In one trip
-  it is twice SQLite's time, inside every budget of ADR-0012.
+  it is twice SQLite's time, inside every budget of ADR-0012. That was
+  the forecast. Measured with the store, Postgres beside the program
+  and a commit not waited for on disk, a transition is three trips and
+  0.28 ms where SQLite takes 0.06 ms: four and a half times, inside
+  the budgets (see Performance).
 - **Nothing changes for SQLite**, for the programs, or for a database
   that exists.
 
@@ -620,3 +671,31 @@ deeply nested expression may not be written into the statement by the
 planner, and then runs as calls of SQL functions. It is measured with
 the store, where a filter and a rule run for real, and published for
 each store.
+
+### Measured with the store
+
+Published on 2026-11-29 in [docs/perf/v0.10.0.md](../perf/v0.10.0.md):
+the store on its two databases, SQLite in the program and Postgres 19
+beside it on one machine, three rounds each.
+
+| The middle round of three | Budget | SQLite | Postgres 19 |
+|---|---|---|---|
+| A transition's commit, p99, not waited for on disk | under 2 ms | 0.24 ms | 0.62 ms |
+| Transitions a second, the same | at least 2,000 | 12,500 | 3,416 |
+| Documents made a second, 1,000 a call, the same | at least 10,000 | 22,050 | 11,195 |
+| Documents moved a second, 1,000 a call, the same | at least 15,000 | 26,305 | 15,120 |
+| A transition with every commit on disk, at the median | | 4.2 ms | 2.2 ms |
+| One document by an indexed value among 1,000,000 | under 10 ms | 0.014 ms | 0.078 ms |
+| Opening a database of fifty classes | under 50 ms | 35 ms | 38 ms |
+
+- **A database on Postgres is made `FULL`** (item 47), and so measured
+  neither database holds the two budgets of a single commit on the
+  disk they were measured on: 431 transitions a second on Postgres and
+  213 on SQLite. The budgets were set, and always measured, with a
+  commit not waited for on disk.
+- **Moves in batches stand at their budget on Postgres**, one round of
+  three under it, and with every commit on disk two of three.
+- **Every figure is of a Postgres beside the program.** One on another
+  machine was not measured.
+- What else the measuring found, and what it did not measure, is on
+  the page.

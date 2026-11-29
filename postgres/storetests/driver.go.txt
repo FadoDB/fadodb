@@ -51,6 +51,11 @@ func init() {
 		}
 		made.Store(schema, true)
 		// A test's commits need not be on disk before they are confirmed.
+		// A campaign measures a database as it is made: every commit on
+		// disk first, unless the campaign made it the fast way.
+		if os.Getenv("FADODB_BENCH_DIR") != "" {
+			return dsn + sep + "schema=" + schema
+		}
 		return dsn + sep + "synchronous_commit=off&schema=" + schema
 	}
 	reader := os.Getenv("FADODB_POSTGRES_READER")

@@ -27,7 +27,8 @@ import (
 // disk; FADODB_BENCH_COMMITS sizes it, 100,000 by default, and
 // FADODB_BENCH_WAL_MB sets the log size at which the checkpointer
 // truncates, 64 by default, so that the policy of ADR-0035 item 7 can be
-// measured with the real commit. It prints a Markdown table with -v.
+// measured with the real commit. FADODB_BENCH_SYNC makes the database
+// NORMAL or FULL. It prints a Markdown table with -v.
 func TestCommitCampaign(t *testing.T) {
 	dir := os.Getenv("FADODB_BENCH_DIR")
 	if dir == "" {
@@ -44,6 +45,10 @@ func TestCommitCampaign(t *testing.T) {
 		}
 	}()
 	var opts Options
+	// FADODB_BENCH_SYNC makes the database NORMAL or FULL; without it
+	// the database is what its store makes it, NORMAL in a file and
+	// FULL on Postgres.
+	opts.Synchronous = os.Getenv("FADODB_BENCH_SYNC")
 	if v, err := strconv.Atoi(os.Getenv("FADODB_BENCH_WAL_MB")); err == nil && v > 0 {
 		opts.WALLimit = int64(v) << 20
 	}
