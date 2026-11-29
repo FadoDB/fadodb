@@ -23,6 +23,8 @@ COPY bench bench
 COPY cmd cmd
 COPY fado fado
 COPY internal internal
+# The Postgres store, which fadodb links (ADR-0104).
+COPY postgres postgres
 COPY LICENSE THIRD_PARTY_NOTICES.md ./
 
 # fadodb-core is pure Go, so it is built for the machine the image is
