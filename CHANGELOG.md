@@ -122,7 +122,9 @@ All notable changes to FadoDB are recorded here. The format follows
   VM and SQLite gave 0, since the step was taken for larger than it
   is; DuckDB and Postgres gave 10 all along. Found by the generated
   formulas on Postgres. Eleven cases in the conformance suite hold it
-  on every evaluator.
+  on every evaluator. The browser VM's package becomes `fadodb-vm`
+  4.1.1, so that the next release publishes it: 4.1.0, the one on npm,
+  rounds as before.
 
 ## [0.9.0] - 2026-11-28
 
