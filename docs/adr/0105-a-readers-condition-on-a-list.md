@@ -267,5 +267,22 @@ what `query` already is, on one more command.
 ## Performance
 
 No hot path of a commit is touched. A list read without `where` goes
-through the code it went through, with one more comparison of a
-string; the gate's `BenchmarkLiveList` holds it.
+through the code it went through, with one more look at a text that
+is empty, and a compiled question is no larger than it was.
+
+The full bench gate of 2026-11-29, five placements and five rounds,
+this change beside main, on the benchmarks that read a list or ask a
+question. Time is the best placement's median; the gate passed, and no
+benchmark of its set moved in allocations or in bytes.
+
+| Benchmark | main | with this change | allocations, both |
+|---|---|---|---|
+| `BenchmarkLiveList`: the hundred invoices of one order, among 10,000 | 298.1 µs | 292.6 µs | 4,308 |
+| `BenchmarkLiveFigure`: the sum of a column of that list | 57.88 µs | 57.28 µs | 288 |
+| `BenchmarkQueryLook`: a `query` two indexes fit, with the looks into both | 143.0 µs | 140.0 µs | 1,806 |
+| `BenchmarkDraftsOfOneOrder`: the drafts of one order, a `query`, in a class with every index | 140.6 µs | 138.9 µs | 678 |
+
+None of the four differences in time is one the gate can tell from
+chance. A list read with a `where` has no benchmark of its own yet:
+it is the statement of the list with one more condition in it, and
+what that costs is the reader's condition's to say.
