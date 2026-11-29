@@ -120,7 +120,7 @@ func TestTriggered_Views(t *testing.T) {
 	}
 	history, _ := s.History(ctx, "Quote", doc.ID)
 	sent := history[1].ValidFrom
-	rows, err := s.SQL(ctx, `SELECT locked, locked__asof, locked__error, locked__at, margin, margin__asof, margin__error, margin__at FROM Quote`, nil, asSetup)
+	rows, err := s.SQL(ctx, `SELECT locked, locked__asof, locked__error, locked__at, margin, margin__asof, margin__error, margin__at FROM "Quote"`, nil, asSetup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestTriggered_Views(t *testing.T) {
 	if len(rows.Rows) != 1 || !reflect.DeepEqual(rows.Rows[0], want) {
 		t.Errorf("the view: %v, want %v", rows.Rows, want)
 	}
-	rows, err = s.SQL(ctx, `SELECT version, locked__asof, locked__at FROM Quote_history ORDER BY version`, nil, asSetup)
+	rows, err = s.SQL(ctx, `SELECT version, locked__asof, locked__at FROM "Quote_history" ORDER BY version`, nil, asSetup)
 	if err != nil {
 		t.Fatal(err)
 	}

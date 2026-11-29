@@ -105,11 +105,11 @@ func TestActor_OnEveryEvent(t *testing.T) {
 	}
 	// One statement over a view answers which steps an agent took and for
 	// whom, and the view of stays says what moved the document each time.
-	rows, err := s.SQL(ctx, `SELECT kind, actor_id, actor_for FROM Trip_events WHERE actor_kind = 'agent'`, nil, asSetup)
+	rows, err := s.SQL(ctx, `SELECT kind, actor_id, actor_for FROM "Trip_events" WHERE actor_kind = 'agent'`, nil, asSetup)
 	if err != nil || len(rows.Rows) != 1 || fmt.Sprint(rows.Rows[0]) != "[created agent-7 ann]" {
 		t.Errorf("the steps an agent took: %v %v", err, rows)
 	}
-	rows, err = s.SQL(ctx, `SELECT state, entered_by, entered_by_kind, entered_for, left_by, left_by_kind FROM Trip_states ORDER BY entry_version`, nil, asSetup)
+	rows, err = s.SQL(ctx, `SELECT state, entered_by, entered_by_kind, entered_for, left_by, left_by_kind FROM "Trip_states" ORDER BY entry_version`, nil, asSetup)
 	if err != nil {
 		t.Fatal(err)
 	}

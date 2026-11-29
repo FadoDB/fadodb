@@ -170,6 +170,18 @@ type Options struct {
 	// keeps in memory what it has read of it. Without it a program
 	// holds nothing, and is refused only a database held alone.
 	Alone string
+	// SQLReader is the address of the user the read-only SQL endpoint
+	// reads as on Postgres (ADR-0104, item 33), as
+	// postgres://reader:password@host:port/database: the same server
+	// and database as the database's own address, and a second user of
+	// Postgres, made by the operator, that may sign in and has no other
+	// right. The engine lets it read the views of the classes and of
+	// the tables, and Postgres refuses it the rest. A user that may do
+	// more is refused when the database is opened. Without it the
+	// endpoint answers not_supported on Postgres; everything else
+	// works. On SQLite the endpoint needs no user, and naming one is an
+	// error.
+	SQLReader string
 	// Users says that the database keeps its own users, groups and keys
 	// (ADR-0057): the calls that keep them work, their commands are
 	// offered, and Authenticate answers who a key belongs to. It is how
@@ -339,6 +351,11 @@ type Store struct {
 	// authorizer, made on first use; sqlMu serialises its statements.
 	sqlMu   sync.Mutex
 	sqlConn *sql.Conn
+	// readerDB is the endpoint's connection on Postgres, the reader's
+	// (ADR-0104, item 33), and sqlReader that user's name; both are set
+	// when the database is opened and not changed after.
+	readerDB  *sql.DB
+	sqlReader string
 
 	stop   chan struct{}
 	done   chan struct{}
@@ -517,6 +534,11 @@ func open(path string, o Options) (*Store, error) {
 	if o.MaxBlob < 0 {
 		return nil, errf(CodeBadValue, "", "the blob limit is not negative")
 	}
+	if o.SQLReader != "" && !backendOf(path).postgres {
+		// Said before the file is touched: a database that is not opened
+		// is not made either.
+		return nil, hintf(CodeBadValue, "", "SQLReader is for a database on Postgres", "leave it out: on SQLite the read-only SQL endpoint needs no user of its own")
+	}
 	funcs, err := checkFuncs(o.Actions)
 	if err != nil {
 		return nil, err
@@ -693,6 +715,11 @@ func open(path string, o Options) (*Store, error) {
 	// The schedules of the classes (ADR-0093): each has a row that waits
 	// for its next moment, by the clock of the database's time zone.
 	if err := s.openSchedules(ctx, s.rezoned); err != nil {
+		return fail(err)
+	}
+	// The reader of the read-only SQL endpoint on Postgres, and its
+	// rights on the views.
+	if err := s.openReader(ctx, o.SQLReader); err != nil {
 		return fail(err)
 	}
 	if s.be.postgres {
@@ -1539,6 +1566,9 @@ func (s *Store) Close() error {
 	if s.sqlConn != nil {
 		s.sqlConn.Close()
 		s.sqlConn = nil
+	}
+	if s.readerDB != nil {
+		s.readerDB.Close()
 	}
 	s.sqlMu.Unlock()
 	err := s.writer.Close()

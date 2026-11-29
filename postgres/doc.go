@@ -22,6 +22,14 @@
 // this package. The address's parameter schema names the schema of the
 // Postgres database that the FadoDB database is.
 //
+// The read-only SQL endpoint has a driver of its own, ReaderDriverName
+// (ADR-0104, items 33 to 40). It connects as a second user of
+// Postgres, the reader, that may read the views and nothing else, and
+// its connections can only ask: one statement that answers rows, in a
+// transaction that reads only and is rolled back. A caller's statement
+// is Postgres's SQL as it stands; only its ? are spelled. A reader
+// that may do more than read is refused when it connects.
+//
 // The formulas' dialect for Postgres is formula.Postgres, in the core,
 // which imports no driver. This module runs the conformance suite and
 // the property test of the formula language, and the store's own tests

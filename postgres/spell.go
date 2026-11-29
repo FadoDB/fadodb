@@ -49,7 +49,7 @@ func spell(query string) *spelled {
 	if s, ok := spellings.Load(query); ok {
 		return s.(*spelled)
 	}
-	s := rewrite(query)
+	s := rewrite(query, true)
 	if len(query) <= spellingMax {
 		if spelt.Add(1) > spellingsKept {
 			spellings.Clear()
@@ -87,7 +87,12 @@ func spell(query string) *spelled {
 //     stay;
 //   - NOCASE, SQLite's collation of names, is the engine's collation
 //     of that kind in the schema.
-func rewrite(q string) *spelled {
+//
+// A statement that is not the store's own, one a caller of the
+// read-only SQL endpoint wrote, is Postgres's SQL as it stands: only
+// its ? are spelled, and neither a name after @ or : nor the three
+// words.
+func rewrite(q string, own bool) *spelled {
 	var b strings.Builder
 	b.Grow(len(q) + 8)
 	s := &spelled{}
@@ -205,7 +210,7 @@ func rewrite(q string) *spelled {
 				}
 			}
 			i = j
-		case (c == '@' || c == ':') && i+1 < len(q) && nameStart(q[i+1]) && (i == 0 || !nameByte(q[i-1]) && !strings.ContainsRune("+-*/<>=~!@#%^&|`:", rune(q[i-1]))):
+		case own && (c == '@' || c == ':') && i+1 < len(q) && nameStart(q[i+1]) && (i == 0 || !nameByte(q[i-1]) && !strings.ContainsRune("+-*/<>=~!@#%^&|`:", rune(q[i-1]))):
 			j := i + 1
 			for j < len(q) && nameByte(q[j]) {
 				j++
@@ -219,7 +224,7 @@ func rewrite(q string) *spelled {
 				named[name] = len(s.from)
 			}
 			i = j
-		case nameStart(c) && (i == 0 || !nameByte(q[i-1])):
+		case own && nameStart(c) && (i == 0 || !nameByte(q[i-1])):
 			// A word.
 			j := i + 1
 			for j < len(q) && nameByte(q[j]) {
