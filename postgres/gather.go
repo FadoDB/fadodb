@@ -28,6 +28,9 @@ import (
 // beginning, the reading of the document, and the writes with their
 // COMMIT.
 //
+// No more than keptMost statements are kept: a transaction that writes
+// more, a table of many rows brought in, sends them as it goes.
+//
 // What a kept statement would have been refused for is told by the
 // statement it is sent with or before. The store takes any refusal in
 // a transaction the same way: it takes the transaction back.
@@ -53,6 +56,11 @@ func (c *conn) Gather(ctx context.Context) error {
 	c.gather, c.commit = true, commitName
 	return nil
 }
+
+// keptMost is the most statements kept for one trip. A commit keeps a
+// dozen. A transaction that writes more than this many sends them in
+// trips of this many.
+const keptMost = 512
 
 // commitName is the name COMMIT is prepared under, so that it goes in
 // the trip of the writes without being described first.

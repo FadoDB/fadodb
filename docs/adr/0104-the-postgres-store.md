@@ -456,6 +456,10 @@ Mine, for him to strike or change:
       takes the transaction back.
     - Outside a transaction nothing is kept: a write is its own
       commit, and its caller is told only what is done.
+    - No more than 512 statements are kept. A transaction that writes
+      more, a table of a million rows brought in, sends them as it
+      goes, 512 a trip: what is kept is a copy of the caller's values,
+      and is not to grow with the transaction.
     - A `COMMIT` that Postgres answers with `ROLLBACK` is an error.
       Postgres answers so, without an error, when the transaction had
       failed before.

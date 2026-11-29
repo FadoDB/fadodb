@@ -378,7 +378,17 @@ func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 	}
 	c := s.c
 	if c.gathers() && !s.answers {
-		return c.keep(s.name, args), nil
+		kept := c.keep(s.name, args)
+		// A transaction that writes very much, a table of a million
+		// rows brought in, sends what is kept as it goes: what is kept
+		// is a copy of the caller's values, and is not to grow with
+		// the transaction.
+		if len(c.kept) >= keptMost {
+			if err := c.send(ctx, false); err != nil {
+				return nil, err
+			}
+		}
+		return kept, nil
 	}
 	if err := c.send(ctx, false); err != nil {
 		return nil, err

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strconv"
 	"testing"
 )
 
@@ -169,6 +170,47 @@ func TestGather_TheWritesOfATransactionTravelTogether(t *testing.T) {
 	}
 	if rowsOf(t, other, `id IN ('d', 'e')`) != 0 {
 		t.Error("a write of a transaction that was taken back is there")
+	}
+}
+
+// A transaction that writes very much does not keep it all: what is
+// kept is sent every keptMost statements, and the memory of a table of
+// a million rows brought in is that of a few hundred of them.
+func TestGather_AVeryLargeTransactionIsSentAsItGoes(t *testing.T) {
+	ctx := context.Background()
+	w, other, pid := writerOf(t)
+	ins, err := w.PrepareContext(ctx, `INSERT INTO g (id, n) VALUES (?, ?)`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ins.Close()
+	if _, err := w.ExecContext(ctx, `BEGIN`); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < keptMost-1; i++ {
+		if _, err := ins.ExecContext(ctx, strconv.Itoa(i), i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if wrote(t, other, pid) {
+		t.Fatalf("%d writes were sent before they had to be", keptMost-1)
+	}
+	if _, err := ins.ExecContext(ctx, "the last of the trip", 0); err != nil {
+		t.Fatal(err)
+	}
+	if !wrote(t, other, pid) {
+		t.Errorf("%d writes are kept, and none was sent", keptMost)
+	}
+	for i := keptMost; i < 3*keptMost+7; i++ {
+		if _, err := ins.ExecContext(ctx, strconv.Itoa(i), i); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := w.ExecContext(ctx, `COMMIT`); err != nil {
+		t.Fatal(err)
+	}
+	if n := rowsOf(t, other, `TRUE`); n != 3*keptMost+7 {
+		t.Errorf("%d rows of the %d written are there", n, 3*keptMost+7)
 	}
 }
 
