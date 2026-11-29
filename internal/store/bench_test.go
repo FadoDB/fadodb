@@ -402,10 +402,18 @@ func BenchmarkFilter(b *testing.B) {
 	// u7 owns one ticket in a hundred, and the one the equality finds.
 	half := n/2 - (n/2)%100 + 7
 	u7 := As(Principal{ID: "u7", Groups: []string{"callers"}})
+	// The documents are made a thousand a call, in the order of their
+	// numbers: what is measured is the reading, and a database a trip
+	// away, Postgres, would take hours to be given four million one by
+	// one with every commit on disk.
 	start := time.Now()
 	for _, class := range []string{"Ticket", "Guarded", "Owned", "Ruled"} {
-		for i := 0; i < n; i++ {
-			if _, err := s.Create(ctx, class, Values{"number": fmt.Sprintf("T-%07d", i), "priority": float64(i % 7), "owner": fmt.Sprintf("u%d", i%100)}); err != nil {
+		for from := 0; from < n; from += 1000 {
+			docs := make([]Values, 0, 1000)
+			for i := from; i < from+1000 && i < n; i++ {
+				docs = append(docs, Values{"number": fmt.Sprintf("T-%07d", i), "priority": float64(i % 7), "owner": fmt.Sprintf("u%d", i%100)})
+			}
+			if _, err := s.CreateMany(ctx, class, docs); err != nil {
 				b.Fatal(err)
 			}
 		}

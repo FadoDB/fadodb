@@ -42,6 +42,15 @@ func TestCompile_Prefilter(t *testing.T) {
 		{`paid = FALSE`, `("paid" = :f0 OR "paid" IS NULL) AND (`},
 		{`shipping.city = "Sopot"`, `"shipping__city" = :f0 AND (`},
 		{`number = "A" AND priority > 2`, `"number" = :f0 AND "priority" > :f1 AND (`},
+		// A range: the end no blank satisfies leaves no blank row, so the
+		// other is asked on the bare column too (ADR-0104, item 51).
+		{`number >= "A" AND number < "B"`, `"number" >= :f0 AND "number" < :f1 AND (`},
+		{`priority < 9 AND priority > 2`, `"priority" < :f0 AND "priority" > :f1 AND (`},
+		{`number = "A" AND number < "B"`, `"number" = :f0 AND "number" < :f1 AND (`},
+		// A blank is in the range: both ends keep the blank rows.
+		{`priority >= -1 AND priority < 2`, `("priority" >= :f0 OR "priority" IS NULL) AND ("priority" < :f1 OR "priority" IS NULL) AND (`},
+		// The end of another column says nothing of this one's blanks.
+		{`number >= "A" AND priority < 2`, `"number" >= :f0 AND ("priority" < :f1 OR "priority" IS NULL) AND (`},
 		{`state = "draft"`, `"state" = :f0 AND (`},
 		{`STATE() = "draft"`, `"state" = :f0 AND (`},
 		{`"draft" = State()`, `"state" = :f0 AND (`},

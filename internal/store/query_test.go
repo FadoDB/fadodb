@@ -77,6 +77,11 @@ func TestQuery(t *testing.T) {
 		{"the literal on the left", Filter{Class: "Invoice", Where: "2 < priority"}, "A-2 B-1"},
 		{"a row whose formula errors does not match", Filter{Class: "Invoice", Where: "1 / priority > 0"}, "A-1 A-2 B-1"},
 		{"AND of comparisons", Filter{Class: "Invoice", Where: "priority >= 1 AND status = \"open\""}, "A-1 B-1"},
+		{"a range of a number leaves the blank out", Filter{Class: "Invoice", Where: "priority > 1 AND priority < 5"}, "A-2"},
+		{"the same, its ends the other way round", Filter{Class: "Invoice", Where: "priority < 5 AND priority > 0"}, "A-1 A-2"},
+		{"a range a blank is in", Filter{Class: "Invoice", Where: "priority >= -1 AND priority < 2"}, "A-1 B-2"},
+		{"a range of a text", Filter{Class: "Invoice", Where: "number >= \"A-2\" AND number < \"B-2\""}, "A-2 B-1"},
+		{"a range of a text a blank is in", Filter{Class: "Invoice", Where: "notes >= \"\" AND notes < \"g\""}, "A-1 B-1 B-2"},
 		{"OR", Filter{Class: "Invoice", Where: "priority = 1 OR number = \"B-2\""}, "A-1 B-2"},
 		{"a system column", Filter{Class: "Invoice", Where: "state = \"draft\" AND version > 1"}, "A-2"},
 		{"by id", Filter{Class: "Invoice", Where: "id = \"" + ids[2] + "\""}, "B-1"},
@@ -297,5 +302,51 @@ func TestSQL(t *testing.T) {
 	}
 	if rows, err := s.SQL(ctx, `SELECT count(*) FROM "Invoice"`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(5) {
 		t.Errorf("the endpoint sees the commit: %v %s", err, dump(rows))
+	}
+}
+
+// A range of an indexed variable is asked with both its ends on the
+// bare column, so the index of the variable finds its documents on
+// both databases. With "OR number IS NULL" beside the upper end,
+// Postgres read neither end through the index: among a million
+// documents it walked half of them for ten (ADR-0104, item 51).
+func TestQuery_ARangeGoesThroughItsIndex(t *testing.T) {
+	s, _ := openStore(t, Options{})
+	ctx := context.Background()
+	const ticket = `{"name": "Ticket", "variables": {"number": {"type": "text", "index": true}, "priority": {"type": "number", "index": true}}, "states": {"initial": "open", "list": ["open"]}}`
+	if _, err := s.defineOpen(ctx, []byte(ticket), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 40; i++ {
+		v := Values{"number": "T-" + strconv.Itoa(100+i), "priority": i%9 + 1}
+		if i%10 == 0 {
+			// A ticket with neither: a blank is under every number.
+			v = Values{}
+		}
+		if _, err := s.Create(ctx, "Ticket", v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, _ := s.class("Ticket")
+	o := options{}
+	for _, tc := range []struct {
+		where, column string
+		found         int
+	}{
+		{`number >= "T-110" AND number < "T-115"`, "number", 4},
+		{`priority > 2 AND priority <= 4`, "priority", 8},
+	} {
+		plan, err := s.compile(Filter{Class: "Ticket", Where: tc.where}, c.cls, s.sources(), caller(o, c))
+		if err != nil {
+			t.Fatalf("%s: %v", tc.where, err)
+		}
+		how := planOf(t, s.db, `SELECT "id" FROM "Ticket" WHERE `+plan.Where, append(append([]any{}, plan.Args...), s.contextArgs(o)...)...)
+		if !strings.Contains(how, "USING INDEX doc_Ticket_"+tc.column+" ("+tc.column+">") || !strings.Contains(how, " AND "+tc.column+"<") || strings.Contains(how, "SCAN") {
+			t.Errorf("%s is not read through both ends of the index of %s:\n%s", tc.where, tc.column, how)
+		}
+		docs, err := s.Query(ctx, Filter{Class: "Ticket", Where: tc.where})
+		if err != nil || len(docs) != tc.found {
+			t.Errorf("%s: %d documents, want %d (%v)", tc.where, len(docs), tc.found, err)
+		}
 	}
 }

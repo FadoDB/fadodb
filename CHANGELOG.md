@@ -67,7 +67,7 @@ All notable changes to FadoDB are recorded here. The format follows
   registers the store's driver, and GitHub runs every test of the
   store on Postgres 17, 18 and 19, held to
   `postgres/storetests/not-yet.txt`, which is empty: of the store's
-  480 tests, 456 pass on Postgres, and 14 are of what only SQLite has.
+  481 tests, 457 pass on Postgres, and 14 are of what only SQLite has.
   The seal finds a change made to a Postgres database behind the
   engine's back, as it finds one made to a file.
   The store on Postgres is not finished, and a Postgres address is
@@ -131,6 +131,15 @@ All notable changes to FadoDB are recorded here. The format follows
   again for it (#264). The SQLite it carries is 3.54.1, as before.
 
 ### Fixed
+
+- A range of an indexed variable is read through its index on Postgres
+  (ADR-0104, item 51), in the store on Postgres, which is not released
+  yet. A question such as `number >= "T-5" AND number < "T-6"` was
+  asked so that Postgres took neither end through the index: among
+  1,000,000 documents it took 31 ms for ten of them, and takes 0.15
+  ms. The second end is now asked on the bare column, as the first is,
+  wherever the first leaves no empty value. The answer is the same on
+  both databases, and SQLite takes what it took.
 
 - Two faults of the store on Postgres, which is not offered yet, found
   by the store's own tests (ADR-0104, items 41 and 42). A caller that
