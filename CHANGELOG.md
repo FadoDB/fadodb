@@ -8,6 +8,14 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- One program writes at a time to a database on Postgres (ADR-0104,
+  item 45), in the store on Postgres, which is not offered yet. SQLite
+  lets one program write to a file at a time, and the store counts on
+  it; on Postgres a write begins by taking a lock two transactions
+  cannot have at once, in the trip of its `BEGIN`. A write that waits
+  longer than five seconds for another program's is refused, as on
+  SQLite.
+
 - One reader is kept ready on Postgres, as on SQLite, and the store's
   tests that ask which index serves a statement ask Postgres too
   (ADR-0104, items 43 and 44).

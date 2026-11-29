@@ -23,8 +23,9 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 > its own tests, and every one of them that is not of SQLite's own
 > passes there, 453 of 477; the read-only SQL endpoint reads there as a
 > second user of Postgres that may read the views and nothing else.
-> The Postgres store is not offered yet: two programs that write to one
-> database are not kept apart there, and a database is an SQLite file. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
+> One program writes to a database on Postgres at a time, as with a
+> file. The Postgres store is not offered yet: no program opens one,
+> and a database is an SQLite file. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
 > row in an indexed filter, does not, and is open
 > ([docs/perf/v0.8.0.md](docs/perf/v0.8.0.md)). With Phase 9 a program
 > in any language holds a database in its own process through the
