@@ -9,8 +9,11 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgconn/ctxwatch"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/stdlib"
 
@@ -66,6 +69,7 @@ func (storeDriver) OpenConnector(address string) (driver.Connector, error) {
 		return nil, fmt.Errorf("postgres: the address is not one Postgres takes")
 	}
 	cfg.RuntimeParams["search_path"] = quoteIdent(schema)
+	tuned(cfg)
 	return &storeConnector{connector: connector{stdlib.GetConnector(*cfg)}, schema: schema}, nil
 }
 
@@ -109,7 +113,53 @@ func Open(address, schema string) (*sql.DB, error) {
 	if schema != "" {
 		cfg.RuntimeParams["search_path"] = quoteIdent(schema)
 	}
+	tuned(cfg)
 	return sql.OpenDB(connector{stdlib.GetConnector(*cfg)}), nil
+}
+
+// stopWait is how long a statement whose caller left is given to stop
+// in Postgres before its connection is closed instead.
+const stopWait = 5 * time.Second
+
+// tuned sets what every connection of the engine has (ADR-0104, items
+// 41 and 42).
+//
+// A statement is described each time it is sent, and nothing of it is
+// kept by its text. pgx keeps, unless told otherwise, the kinds of a
+// statement's parameters under the statement's text, for every
+// connection. The engine gives a table another shape while it runs: the
+// same INSERT then went out with the kinds of the columns that were,
+// and a text was refused where a whole number had been. The statements
+// the engine sends over and over it prepares itself, and closes when
+// the class or the table they read is defined again.
+//
+// A statement whose caller leaves is stopped in Postgres, and its
+// connection stays. pgx's own way is to close the connection, which is
+// right for a program that has a pool of them and wrong for the store,
+// which writes through one connection for as long as it is open.
+func tuned(cfg *pgx.ConnConfig) {
+	cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+	cfg.BuildContextWatcherHandler = func(pc *pgconn.PgConn) ctxwatch.Handler {
+		return &pgconn.CancelRequestContextWatcherHandler{Conn: pc, DeadlineDelay: stopWait}
+	}
+}
+
+// left answers the error of a context that has ended, before a
+// statement is sent on it. pgx answers such a statement as one that
+// may be tried again on another connection, and database/sql then
+// closes the connection it was sent on: the store lost its writer's
+// connection, and every write after it, to one caller that had left.
+//
+// A statement that ends a transaction is sent all the same: a caller
+// that left must not leave a transaction open behind it.
+func left(ctx context.Context, query string) (context.Context, error) {
+	if ctx.Err() == nil {
+		return ctx, nil
+	}
+	if len(query) >= 8 && strings.EqualFold(query[:8], "ROLLBACK") {
+		return context.WithoutCancel(ctx), nil
+	}
+	return ctx, ctx.Err()
 }
 
 func quoteIdent(name string) string {
@@ -136,6 +186,10 @@ func (c connector) Driver() driver.Driver { return c.Connector.Driver() }
 type conn struct{ driver.Conn }
 
 func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+	ctx, err := left(ctx, query)
+	if err != nil {
+		return nil, err
+	}
 	s := spell(query)
 	inner, err := c.Conn.(driver.ConnPrepareContext).PrepareContext(ctx, s.text)
 	if err != nil {
@@ -149,8 +203,12 @@ func (c *conn) Prepare(query string) (driver.Stmt, error) {
 }
 
 func (c *conn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
+	ctx, err := left(ctx, query)
+	if err != nil {
+		return nil, err
+	}
 	s := spell(query)
-	args, err := s.order(args)
+	args, err = s.order(args)
 	if err != nil {
 		return nil, err
 	}
@@ -158,8 +216,12 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 }
 
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
+	ctx, err := left(ctx, query)
+	if err != nil {
+		return nil, err
+	}
 	s := spell(query)
-	args, err := s.order(args)
+	args, err = s.order(args)
 	if err != nil {
 		return nil, err
 	}
@@ -171,6 +233,9 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 }
 
 func (c *conn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, o)
 }
 
@@ -207,6 +272,9 @@ type stmt struct {
 func (s *stmt) NumInput() int { return -1 }
 
 func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	args, err := s.s.order(args)
 	if err != nil {
 		return nil, err
@@ -215,6 +283,9 @@ func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 }
 
 func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	args, err := s.s.order(args)
 	if err != nil {
 		return nil, err
