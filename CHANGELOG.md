@@ -19,8 +19,8 @@ All notable changes to FadoDB are recorded here. The format follows
   on disk before it is confirmed. An address is printed without its
   password. `fadodb-core` opens files only; a program in Go imports
   the module `postgres`. Not there for a database on Postgres: files
-  kept in a directory. The measurements of this store are not
-  published yet. The chapter is
+  kept in a directory. Each store is measured in
+  [docs/perf/v0.10.0.md](docs/perf/v0.10.0.md). The chapter is
   [A database on Postgres](docs/manual/a-database-on-postgres.md).
 
 - The writes of a commit travel to Postgres in one trip, with their
@@ -119,6 +119,16 @@ All notable changes to FadoDB are recorded here. The format follows
   [A condition of the reader's own](docs/manual/lists.md#a-condition-of-the-readers-own).
 
 ### Changed
+
+- The campaigns measure a database on Postgres as they measure a
+  file. `FADODB_BENCH_SYNC` makes the commit campaign's database
+  `NORMAL` or `FULL`; with `FADODB_BENCH_DIR` set the store's test
+  program on Postgres asks the server for nothing of its own, so a
+  database is measured as it is made. The opening campaign runs on
+  Postgres too, the opening and the closing, and leaves out the check
+  of the log that the tests run as a database closes: since the seal
+  of the log its row for closing had held that check, 338 ms where a
+  closing takes 4 to 5.
 
 - Fewer trips to Postgres at opening and in a batch (ADR-0104, items 49
   and 50). A database on Postgres that is made is not made again when

@@ -166,7 +166,7 @@ and needs no backup: the engine makes it again when it is lost.
 | The copy for the analytical engine | beside the file | in the folder the settings name |
 | What the server's counts say of its size | the size of the file and of its latest commits | nothing: `fadodb_database_bytes` is 0. Postgres has its own counts |
 | A backup | a copy of the file; see [Running it](running-it.md) | Postgres's work, with Postgres's tools. This manual has not played one |
-| How fast | [docs/perf](../perf/README.md) | a commit takes three trips to the server. The measurements of this store are not published yet |
+| How fast | [docs/perf](../perf/README.md) | a commit takes three trips to the server. With Postgres beside the program a transition took 2.2 ms, most of it the wait for the disk, and 0.28 ms in a database made the fast way, where a file took 0.06 ms: [the measurements of each store](../perf/v0.10.0.md) |
 
 Not planned: reading from a second Postgres server that follows the
 first.

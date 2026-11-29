@@ -34,7 +34,8 @@ import (
 // default. ADR-0056 measured 300 databases of four classes.
 //
 // It runs only with FADODB_BENCH_DIR set to a directory on a real disk.
-// It prints a Markdown table with -v.
+// It prints a Markdown table with -v. On Postgres, where a database is
+// no file to copy, it measures the opening and stops there.
 func TestOpenCampaign(t *testing.T) {
 	dir := os.Getenv("FADODB_BENCH_DIR")
 	if dir == "" {
@@ -48,6 +49,10 @@ func TestOpenCampaign(t *testing.T) {
 	if v, err := strconv.Atoi(os.Getenv("FADODB_BENCH_HELD")); err == nil && v > 0 {
 		held = v
 	}
+	// The tests check the log of a database as it closes (ADR-0103). The
+	// campaign measures the closing a program sees, without that check.
+	defer func(check func(*Store)) { atClose = check }(atClose)
+	atClose = nil
 	base := filepath.Join(dir, fmt.Sprintf("open-%d", time.Now().UnixNano()))
 	if err := os.MkdirAll(base, 0o700); err != nil {
 		t.Fatal(err)
@@ -80,12 +85,17 @@ func TestOpenCampaign(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A database on Postgres is no file: it has no size of its own to
+	// read, and no copy to make.
+	aFile := !s.be.postgres
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	info, err := os.Stat(first)
-	if err != nil {
-		t.Fatal(err)
+	var info os.FileInfo
+	if aFile {
+		if info, err = os.Stat(first); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	// Opened and closed, one after the other.
@@ -109,6 +119,13 @@ func TestOpenCampaign(t *testing.T) {
 	}
 	sort.Slice(took, func(i, j int) bool { return took[i] < took[j] })
 	sort.Slice(closed, func(i, j int) bool { return closed[i] < closed[j] })
+	if !aFile {
+		// What the copies of a database hold open is measured for
+		// files. On Postgres the campaign measures the opening.
+		t.Logf("\n| | |\n|---|---|\n| Defining %d classes | %s |\n| Opening it, the median of %d | %s |\n| Opening it, the slowest | %s |\n| Closing it, the median | %s |",
+			classes, defined.Round(time.Millisecond), opens, took[opens/2].Round(100*time.Microsecond), took[opens-1].Round(100*time.Microsecond), closed[opens/2].Round(100*time.Microsecond))
+		return
+	}
 
 	// Fifty copies of it, held open at once.
 	paths := []string{first}
