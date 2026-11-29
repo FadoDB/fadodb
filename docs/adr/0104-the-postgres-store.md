@@ -198,7 +198,7 @@ did a statement fail.
 
 ### The database under the store
 
-Built with the third step. Of the store's own 478 tests, 454 pass on
+Built with the third step. Of the store's own 479 tests, 455 pass on
 Postgres, none is left that does not, 14 are of what only SQLite has,
 and 10 run only when asked for. The store on Postgres is not finished
 all the same, and a Postgres address is refused outside those tests
