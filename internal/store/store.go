@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -351,6 +353,9 @@ type Store struct {
 	// authorizer, made on first use; sqlMu serialises its statements.
 	sqlMu   sync.Mutex
 	sqlConn *sql.Conn
+	// ahead holds the rows a batch on Postgres read ahead for its
+	// documents (ahead_postgres.go), under mu; nil outside a batch.
+	ahead map[aheadKey]*docRow
 	// readerDB is the endpoint's connection on Postgres, the reader's
 	// (ADR-0104, item 33), and sqlReader that user's name; both are set
 	// when the database is opened and not changed after.
@@ -882,6 +887,47 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 	return nil
 }
 
+// engineTables are the statements that make the engine's own tables,
+// with their indexes and, on SQLite, their triggers.
+func engineTables() []string {
+	return append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...)
+}
+
+// layoutKey, in metadata, says which of the engine's own tables a
+// Postgres schema holds: a mark of the statements that make them.
+const layoutKey = "postgres_layout"
+
+// postgresLayout is the mark of what this engine makes in a Postgres
+// schema before the classes: every statement of it, so that an engine
+// that makes one table more makes it in a database of the engine
+// before.
+func postgresLayout() string {
+	h := sha256.New()
+	for _, list := range [][]string{postgresSetup, engineTables(), postgresEngineTriggers, postgresEngineIndexes} {
+		for _, stmt := range list {
+			h.Write([]byte(stmt))
+			h.Write([]byte{0})
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil)[:12])
+}
+
+// laidOut says whether the schema holds the engine's own tables as
+// this engine makes them. It asks without failing, in the transaction
+// that opens the database: a schema with no table of metadata yet is
+// simply not laid out.
+func (s *Store) laidOut(ctx context.Context, layout string) bool {
+	var there bool
+	if err := s.writer.QueryRowContext(ctx, "SELECT to_regclass('metadata') IS NOT NULL").Scan(&there); err != nil || !there {
+		return false
+	}
+	var have string
+	if err := s.writer.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key = ?", layoutKey).Scan(&have); err != nil {
+		return false
+	}
+	return have == layout
+}
+
 // init creates the engine's tables when the database is new and reads
 // the metadata.
 func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, wantIndexed int, wantQuestion time.Duration, wantBlobs string, wantMaxBlob int64, wantZone string) error {
@@ -893,14 +939,27 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 		_, _ = w.ExecContext(ctx, "ROLLBACK")
 		return err
 	}
+	// A database on Postgres that holds the engine's own tables as this
+	// engine makes them is not made again (ADR-0104, item 49). "Make it
+	// if it is not there" costs SQLite nothing; on Postgres each such
+	// statement is a trip to the server and a write to the list of what
+	// the schema holds, and there are more than a hundred of them.
+	laid, layout := false, ""
 	if s.be.postgres {
+		layout = postgresLayout()
+		laid = s.laidOut(ctx, layout)
+	}
+	if s.be.postgres && !laid {
 		for _, stmt := range postgresSetup {
 			if _, err := w.ExecContext(ctx, stmt); err != nil {
 				return rollback(storageErr("prepare the schema", err))
 			}
 		}
 	}
-	for _, ddl := range append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...) {
+	for _, ddl := range engineTables() {
+		if laid {
+			break
+		}
 		if s.be.postgres && strings.HasPrefix(ddl, "CREATE TRIGGER") {
 			continue
 		}
@@ -909,9 +968,14 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 		}
 	}
 	if s.be.postgres {
-		for _, stmt := range append(append([]string(nil), postgresEngineTriggers...), postgresEngineIndexes...) {
-			if _, err := w.ExecContext(ctx, stmt); err != nil {
-				return rollback(storageErr("create the engine tables", err))
+		if !laid {
+			for _, stmt := range append(append([]string(nil), postgresEngineTriggers...), postgresEngineIndexes...) {
+				if _, err := w.ExecContext(ctx, stmt); err != nil {
+					return rollback(storageErr("create the engine tables", err))
+				}
+			}
+			if _, err := w.ExecContext(ctx, "INSERT INTO metadata (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", layoutKey, layout); err != nil {
+				return rollback(storageErr("write the metadata", err))
 			}
 		}
 		if err := s.be.keepFunctions(ctx, w); err != nil {

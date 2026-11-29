@@ -431,11 +431,14 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			reader = cmd.stored
 		}
 		var err error
-		if before, err = reader.scanW(reader.w.selectCurrent.QueryRowContext(ctx, cmd.id), false); err != nil {
-			if err == sql.ErrNoRows {
-				return nil, noDocument(reader, cmd.id)
+		// A batch on Postgres read the rows of its documents ahead.
+		if before = s.aheadRow(reader, cmd.id, false); before == nil {
+			if before, err = reader.scanW(reader.w.selectCurrent.QueryRowContext(ctx, cmd.id), false); err != nil {
+				if err == sql.ErrNoRows {
+					return nil, noDocument(reader, cmd.id)
+				}
+				return nil, storageErr("read the document", err)
 			}
-			return nil, storageErr("read the document", err)
 		}
 		beforeClass = reader
 		if before.classVersion != reader.cls.Version && before.classVersion != 0 {
@@ -1292,6 +1295,7 @@ func (s *Store) write(ctx context.Context, c *class, before, after *docRow, kids
 	if c.brought {
 		s.wroteSubstitution()
 	}
+	s.aheadWritten(c, after.id)
 	// What the version writes is sealed with its event (ADR-0103).
 	s.seal.start(len(c.children))
 	// Every value is boxed once and bound wherever it goes: to the current
@@ -1406,6 +1410,7 @@ func (s *Store) writeDelete(ctx context.Context, c *class, before *docRow, secs 
 	if _, err := c.w.closeHistory.ExecContext(ctx, secs, before.id, before.version); err != nil {
 		return storageErr("close the history row", err)
 	}
+	s.aheadWritten(c, before.id)
 	if _, err := c.w.deleteCurrent.ExecContext(ctx, before.id); err != nil {
 		return storageErr("delete the current row", err)
 	}

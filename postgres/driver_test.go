@@ -130,3 +130,62 @@ func TestDriver_ATableOfAnotherShape(t *testing.T) {
 		t.Errorf("the row of the first shape again: %d %v", n, err)
 	}
 }
+
+// A statement is prepared in Postgres when it is first run, not when
+// the engine takes it (ADR-0104, item 49): a database that is opened
+// takes more than eighty, and runs few of them in its first minute. A
+// statement that is wrong is refused when it is run.
+func TestDriver_AStatementIsPreparedWhenItIsFirstRun(t *testing.T) {
+	db := openPostgres(t)
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	prepared := func() int {
+		t.Helper()
+		var n int
+		if err := conn.QueryRowContext(ctx, `SELECT count(*) FROM pg_prepared_statements WHERE name LIKE 'fado\_%'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	was := prepared()
+	one, err := conn.PrepareContext(ctx, `SELECT 41 + ?`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong, err := conn.PrepareContext(ctx, `SELECT nothing FROM nowhere`)
+	if err != nil {
+		t.Fatalf("a statement that is wrong was refused before it was run: %v", err)
+	}
+	if now := prepared(); now != was {
+		t.Errorf("%d statements were prepared in Postgres before any was run", now-was)
+	}
+	var n int
+	if err := one.QueryRowContext(ctx, 1).Scan(&n); err != nil || n != 42 {
+		t.Errorf("the statement, run: %d %v", n, err)
+	}
+	if now := prepared(); now != was+1 {
+		t.Errorf("after the first run %d statements are prepared, want 1", now-was)
+	}
+	if err := one.QueryRowContext(ctx, 2).Scan(&n); err != nil || n != 43 {
+		t.Errorf("the statement, run again: %d %v", n, err)
+	}
+	if now := prepared(); now != was+1 {
+		t.Errorf("a statement was prepared again: %d", now-was)
+	}
+	if _, err := wrong.QueryContext(ctx); stateOf(err) != "42P01" {
+		t.Errorf("a statement that is wrong, run: %v", err)
+	}
+	if err := wrong.Close(); err != nil {
+		t.Errorf("closing a statement that was never prepared: %v", err)
+	}
+	if err := one.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if now := prepared(); now != was {
+		t.Errorf("a statement that was closed is still prepared: %d", now-was)
+	}
+}

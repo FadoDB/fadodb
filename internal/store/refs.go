@@ -115,12 +115,17 @@ func (s *Store) pointsAtOne(ctx context.Context, cmd *command, variable, ref str
 	if t.who {
 		read = t.w.selectCurrent
 	}
-	row, err := t.scanW(read.QueryRowContext(ctx, id), !t.who)
-	if err != nil {
-		if err == sql.ErrNoRows {
-			return gone()
+	// A batch of creates on Postgres read the documents it points at
+	// ahead.
+	row := s.aheadRow(t, id, !t.who)
+	if row == nil {
+		var err error
+		if row, err = t.scanW(read.QueryRowContext(ctx, id), !t.who); err != nil {
+			if err == sql.ErrNoRows {
+				return gone()
+			}
+			return "", &Error{Code: CodeStorage, Variable: variable, Message: "read the document the ref points at: " + err.Error()}
 		}
-		return "", &Error{Code: CodeStorage, Variable: variable, Message: "read the document the ref points at: " + err.Error()}
 	}
 	if cmd.engine || t.brought && cmd.o.principal.content() {
 		return as, nil

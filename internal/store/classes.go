@@ -200,6 +200,9 @@ type writeStmts struct {
 	// came from (ADR-0047, item 4), for a read that only evaluates
 	// formulas of a class none of which asks for them.
 	selectLean *sql.Stmt
+	// currentMany and leanMany read the same rows for many documents,
+	// on Postgres, where a batch reads ahead.
+	currentMany, leanMany string
 	// update writes an existing row and updateSystem its system columns
 	// alone; upsert writes a new one.
 	update, updateSystem *sql.Stmt
@@ -619,7 +622,14 @@ func (c *class) prepare(ctx context.Context, writer *sql.Conn, db *sql.DB) error
 			lean = append(lean, col)
 		}
 	}
-	prepW(&c.w.selectLean, "SELECT "+strings.Join(append(lean, c.atExprs(c.table)...), ", ")+" FROM "+quote(c.table)+` WHERE "id" = ?`)
+	selectLean := "SELECT " + strings.Join(append(lean, c.atExprs(c.table)...), ", ") + " FROM " + quote(c.table) + ` WHERE "id" = ?`
+	prepW(&c.w.selectLean, selectLean)
+	if c.be.postgres {
+		// The same rows for many documents in one question, which a
+		// batch reads ahead (ADR-0104, item 50).
+		c.w.currentMany = strings.TrimSuffix(selectCurrent, "?") + "ANY(?)"
+		c.w.leanMany = strings.TrimSuffix(selectLean, "?") + "ANY(?)"
+	}
 	prepW(&c.w.upsert, "INSERT INTO "+quote(c.table)+" ("+strings.Join(current, ", ")+") VALUES ("+marks(len(current))+`) ON CONFLICT ("id") DO UPDATE SET `+strings.Join(sets, ", "))
 	prepW(&c.w.closeHistory, "UPDATE "+quote(c.history)+` SET "valid_to" = ? WHERE "id" = ? AND "version" = ?`)
 	// An existing row is updated, which costs SQLite less than an insert

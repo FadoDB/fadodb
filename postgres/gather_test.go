@@ -290,3 +290,89 @@ func stateOfErr(err error) string {
 	}
 	return ""
 }
+
+// A question that follows kept writes travels with them, in one trip,
+// and its rows are handed on as every row of the driver is: a whole
+// number of any width as one of 64 bits, a truth as 1 or 0 (ADR-0104,
+// item 50). A question that answers a kind the driver does not hand on
+// itself is asked in a trip of its own, after what was kept.
+func TestGather_AQuestionTravelsWithWhatWasKept(t *testing.T) {
+	ctx := context.Background()
+	w, other, pid := writerOf(t)
+	if _, err := other.Exec(`CREATE TABLE k (id TEXT PRIMARY KEY, yes BOOLEAN, small SMALLINT, mid INTEGER, big BIGINT, num DOUBLE PRECISION, body BYTEA, gone TEXT, exact NUMERIC(10,2))`); err != nil {
+		t.Fatal(err)
+	}
+	prepared := func(text string) *sql.Stmt {
+		st, err := w.PrepareContext(ctx, text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { st.Close() })
+		return st
+	}
+	ins := prepared(`INSERT INTO k (id, yes, small, mid, big, num, body, exact) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+	sel := prepared(`SELECT id, yes, small, mid, big, num, body, gone FROM k WHERE id = ?`)
+	exact := prepared(`SELECT id, exact FROM k WHERE id = ?`)
+	if _, err := w.ExecContext(ctx, `BEGIN`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ins.ExecContext(ctx, "a", true, 7, 70000, int64(1)<<40, 1.5, []byte{1, 2}, "12.50"); err != nil {
+		t.Fatal(err)
+	}
+	if wrote(t, other, pid) {
+		t.Fatal("the write was sent before the question")
+	}
+	got := make([]any, 8)
+	dest := make([]any, 8)
+	for i := range got {
+		dest[i] = &got[i]
+	}
+	if err := sel.QueryRowContext(ctx, "a").Scan(dest...); err != nil {
+		t.Fatal(err)
+	}
+	if got[0] != "a" || got[1] != int64(1) || got[2] != int64(7) || got[3] != int64(70000) || got[4] != int64(1)<<40 || got[5] != 1.5 || string(got[6].([]byte)) != "\x01\x02" || got[7] != nil {
+		t.Errorf("the row that travelled with what was kept: %#v", got)
+	}
+	if !wrote(t, other, pid) {
+		t.Error("what was kept did not travel with the question")
+	}
+	// The same row asked alone is the same row.
+	alone := make([]any, 8)
+	for i := range alone {
+		dest[i] = &alone[i]
+	}
+	if err := sel.QueryRowContext(ctx, "a").Scan(dest...); err != nil {
+		t.Fatal(err)
+	}
+	for i := range got {
+		if b, ok := got[i].([]byte); ok {
+			if string(b) != string(alone[i].([]byte)) {
+				t.Errorf("column %d: %v with what was kept, %v alone", i, got[i], alone[i])
+			}
+		} else if got[i] != alone[i] {
+			t.Errorf("column %d: %#v with what was kept, %#v alone", i, got[i], alone[i])
+		}
+	}
+	// A kind the driver does not hand on itself.
+	if _, err := ins.ExecContext(ctx, "b", false, 1, 2, 3, 0.5, nil, "0.10"); err != nil {
+		t.Fatal(err)
+	}
+	var id, amount string
+	if err := exact.QueryRowContext(ctx, "b").Scan(&id, &amount); err != nil || id != "b" || amount != "0.10" {
+		t.Errorf("a question of another kind after a kept write: %q %q %v", id, amount, err)
+	}
+	// What a kept write is refused for is the answer of the question
+	// it travels with.
+	if _, err := ins.ExecContext(ctx, "a", true, 1, 2, 3, 0.5, nil, "0.10"); err != nil {
+		t.Fatalf("a kept write was refused as it was given: %v", err)
+	}
+	if err := sel.QueryRowContext(ctx, "a").Scan(dest...); stateOfErr(err) != "23505" {
+		t.Errorf("the question after a write of a row that was there: %v", err)
+	}
+	if _, err := w.ExecContext(ctx, `ROLLBACK`); err != nil {
+		t.Fatal(err)
+	}
+	if rowsOf(t, other, `TRUE`) != 0 {
+		t.Error("a write of the transaction that was taken back is there")
+	}
+}

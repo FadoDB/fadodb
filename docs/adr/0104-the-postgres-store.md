@@ -198,7 +198,7 @@ did a statement fail.
 
 ### The database under the store
 
-Built with the third step. Of the store's own 479 tests, 455 pass on
+Built with the third step. Of the store's own 480 tests, 456 pass on
 Postgres, none is left that does not, 14 are of what only SQLite has,
 and 10 run only when asked for. The store on Postgres is not finished
 all the same, and a Postgres address is refused outside those tests
@@ -499,6 +499,51 @@ Mine, for him to strike or change:
       what Postgres is set to.
     - **Files kept in a directory are refused** for a database on
       Postgres until the operator can name the directory (item 31).
+
+### Fewer trips at opening and in a batch
+
+Asked for by the owner on 2026-11-29, when the first measurements
+showed three rows of the engine's budgets missed on Postgres: the
+opening of a database, creates in batches and moves in batches. In all
+three the time was trips to the server, not Postgres's work.
+
+49. **A database that is made is not made again when it is opened,
+    and a statement is prepared when it is first run.** Opening made
+    239 trips for a small database.
+    - 115 of them ran the engine's own "make this table if it is not
+      there", which costs SQLite nothing and on Postgres is a trip
+      each and a write to the list of what the schema holds. A mark of
+      those statements is kept in `metadata`; a schema that has this
+      engine's mark is not made again, and one of an engine that made
+      one table fewer is.
+    - 84 prepared the statements of the engine and of the classes,
+      one trip each, before the first command could be taken. The
+      driver now takes a statement without a trip and prepares it in
+      Postgres when it is first run. A statement that is wrong is
+      refused then, not when it is taken.
+    Opening the same database makes 39 trips.
+50. **A batch reads its documents in one question, and what the
+    connection keeps travels with the read that follows it.** A batch
+    made two trips for every document: one to read it, and one before
+    that to send the writes of the document before, since what is kept
+    goes before any read (item 46).
+    - **What is kept travels in the trip of the read**, before it,
+      where the read is a prepared statement whose columns are truths,
+      whole numbers, numbers, texts or bytes: the driver hands those
+      rows on itself. A read that answers another kind is asked in a
+      trip of its own, as before.
+    - **A batch reads ahead.** On Postgres a batch of moves asks for
+      the rows of all its documents in one question before the first,
+      and a batch of creates for the documents its pointers point at.
+      Each command takes its row from what was read. A row read ahead
+      is used once, and is dropped the moment the transaction writes
+      its document, so a document written by an earlier command of the
+      batch is read again. Nobody else writes meanwhile: the batch
+      holds the writer's lock (item 45). A pointer inside a list or an
+      object is read when its create comes to it. Nothing is read
+      ahead on SQLite, where a read costs next to nothing.
+    A batch of 1,000 creates makes 22 trips where it made 2,001, and
+    one of 1,000 moves 20.
 
 ## Consequences
 

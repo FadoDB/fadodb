@@ -39,6 +39,11 @@ func (s *Store) CreateMany(ctx context.Context, class string, docs []Values, opt
 	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return nil, storageErr("begin", err)
 	}
+	defer s.aheadEnd()
+	if err := s.readAheadRefs(ctx, c, docs); err != nil {
+		_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+		return nil, err
+	}
 	out := make([]*Document, 0, len(docs))
 	queued := 0
 	for i, values := range docs {
@@ -176,6 +181,11 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 	undo := func() {
 		_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
 		s.wakeAt = 0
+	}
+	defer s.aheadEnd()
+	if err := s.readAhead(ctx, c, ids, false); err != nil {
+		undo()
+		return nil, err
 	}
 	out := make([]MoveOutcome, len(ids))
 	cmd := command{op: opTransition, c: c, transition: name, values: values, o: o, takenBack: preview}
