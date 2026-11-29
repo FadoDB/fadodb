@@ -123,6 +123,17 @@ jobs:
         env:
           FADODB_POSTGRES: postgres://fadodb:fadodb@localhost:5432/fadodb
         run: make postgres-store
+      # The program an operator runs, built and tried on a database on
+      # Postgres: made, served with its copy and its reader, asked in
+      # SQL and checked. It links DuckDB, which is large to fetch, and
+      # what differs between the versions of Postgres is held by the
+      # two steps above: so on the oldest Postgres the engine takes.
+      - name: Build fadodb and try it on a database on Postgres ${{ matrix.postgres }}
+        if: matrix.postgres == 17
+        working-directory: analytics
+        env:
+          FADODB_POSTGRES: postgres://fadodb:fadodb@localhost:5432/fadodb
+        run: go test -count=1 -run TestTheProgramOnPostgres ./cmd/fadodb/
 
   image:
     name: image / ${{ matrix.machine }}
