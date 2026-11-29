@@ -105,6 +105,16 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- Fewer trips to Postgres at opening and in a batch (ADR-0104, items 49
+  and 50). A database on Postgres that is made is not made again when
+  it is opened, and a statement is prepared when it is first run:
+  opening a small database makes 39 trips to the server where it made
+  239. A batch of moves reads its documents in one question, a batch
+  of creates the documents its pointers point at, and what the
+  connection keeps travels in the trip of the read that follows: 1,000
+  creates in one call make 22 trips where they made 2,001. Nothing
+  changes on SQLite.
+
 - `fadodb check` checks the seal of the log after the files, and ends
   with 1 when a seal does not match.
 - The engine schema is 17. A database of schema 13 to 16 is brought to

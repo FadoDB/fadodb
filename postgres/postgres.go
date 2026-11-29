@@ -221,25 +221,20 @@ type conn struct {
 	kept   []kept
 }
 
-// PrepareContext prepares a statement under a name of the driver's
-// own. It is run by that name from then on, in one trip, alone or
-// among the statements a writer sends together.
+// PrepareContext takes a statement to be prepared. It is prepared in
+// Postgres when it is first run (ready), under a name of the driver's
+// own, and run by that name from then on, in one trip, alone or among
+// the statements a writer sends together.
+//
+// A database that is opened prepares more than eighty statements, and
+// each was a trip to the server before the first command could be
+// taken; most of them are not run in the first minute (ADR-0104, item
+// 49).
 func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
-	ctx, err := left(ctx, query)
-	if err != nil {
+	if _, err := left(ctx, query); err != nil {
 		return nil, err
 	}
-	if err := c.send(ctx, false); err != nil {
-		return nil, err
-	}
-	s := spell(query)
-	c.prepared++
-	name := "fado_" + strconv.Itoa(c.prepared)
-	sd, err := c.pc.Prepare(ctx, name, s.text)
-	if err != nil {
-		return nil, err
-	}
-	return &stmt{c: c, name: name, s: s, answers: len(sd.Fields) > 0}, nil
+	return &stmt{c: c, s: spell(query)}, nil
 }
 
 func (c *conn) Prepare(query string) (driver.Stmt, error) {
@@ -330,14 +325,40 @@ func (c *conn) IsValid() bool {
 	return true
 }
 
-// stmt is a prepared statement: its name in Postgres, and the order
-// its arguments go in.
+// stmt is a prepared statement: its name in Postgres, once it has
+// one, and the order its arguments go in.
 type stmt struct {
-	c    *conn
+	c *conn
+	// name is "" until the statement is first run.
 	name string
 	s    *spelled
-	// answers says that the statement answers rows.
-	answers bool
+	// answers says that the statement answers rows, and plain that
+	// every column of them is of a kind the driver hands on itself
+	// (askWithKept).
+	answers, plain bool
+}
+
+// ready prepares the statement in Postgres, the first time it is run.
+// What the connection keeps is not sent for it: preparing reads no
+// row.
+func (s *stmt) ready(ctx context.Context) error {
+	if s.name != "" {
+		return nil
+	}
+	c := s.c
+	c.prepared++
+	name := "fado_" + strconv.Itoa(c.prepared)
+	sd, err := c.pc.Prepare(ctx, name, s.s.text)
+	if err != nil {
+		return err
+	}
+	s.name, s.answers, s.plain = name, len(sd.Fields) > 0, true
+	for _, f := range sd.Fields {
+		if !plainKinds[f.DataTypeOID] {
+			s.plain = false
+		}
+	}
+	return nil
 }
 
 // closeWait is how long the closing of a statement may take.
@@ -346,6 +367,9 @@ const closeWait = 5 * time.Second
 func (s *stmt) Close() error {
 	ctx, cancel := context.WithTimeout(context.Background(), closeWait)
 	defer cancel()
+	if s.name == "" {
+		return nil
+	}
 	// What was kept may be of this statement, and is sent before it
 	// goes; what that says is told by the statement that follows.
 	_ = s.c.send(ctx, false)
@@ -376,6 +400,9 @@ func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 	if err != nil {
 		return nil, err
 	}
+	if err := s.ready(ctx); err != nil {
+		return nil, err
+	}
 	c := s.c
 	if c.gathers() && !s.answers {
 		kept := c.keep(s.name, args)
@@ -403,6 +430,14 @@ func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driv
 	args, err := s.s.order(args)
 	if err != nil {
 		return nil, err
+	}
+	if err := s.ready(ctx); err != nil {
+		return nil, err
+	}
+	// What the connection keeps goes in the trip of this question,
+	// before it, where the driver can hand on its answer itself.
+	if len(s.c.kept) > 0 && s.plain {
+		return s.c.askWithKept(ctx, s.name, args)
 	}
 	if err := s.c.send(ctx, false); err != nil {
 		return nil, err

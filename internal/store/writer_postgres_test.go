@@ -99,3 +99,47 @@ func TestPostgres_HowSureACommitIs(t *testing.T) {
 		t.Errorf("a database made the fast way is %s, and its writer has synchronous_commit %s: %v", fast.Synchronous(), told, err)
 	}
 }
+
+// A database on Postgres that is made is not made again when it is
+// opened (ADR-0104, item 49): the opening rewrites no row of the list
+// of what the schema holds, where it rewrote every one of them, and
+// its engine's tables are still all there.
+func TestPostgres_AnOpeningMakesNothingAgain(t *testing.T) {
+	if testPath == nil {
+		t.Skip("a test of the store on Postgres, run by postgres/storetests")
+	}
+	s, path := openStore(t, Options{})
+	defineInvoice(t, s)
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	db := behind(t, path)
+	defer db.Close()
+	// Postgres marks every row with the transaction that wrote it.
+	written := func() (mark string, rows int) {
+		t.Helper()
+		if err := db.QueryRow(`SELECT md5(string_agg(type || ' ' || name || ' ' || xmin::text, ',' ORDER BY type, name)), count(*) FROM fado_objects`).Scan(&mark, &rows); err != nil {
+			t.Fatal(err)
+		}
+		return mark, rows
+	}
+	before, rows := written()
+	if rows < 40 {
+		t.Fatalf("the schema lists %d things, fewer than the engine's own tables", rows)
+	}
+	for i := 0; i < 2; i++ {
+		again, err := Open(path, Options{Now: (&clock{now: start}).Now, Outbox: OutboxOptions{Manual: true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := again.Create(context.Background(), "Invoice", sampleValues(), As(alice)); err != nil {
+			t.Errorf("a commit after the opening: %v", err)
+		}
+		if err := again.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after, _ := written(); after != before {
+		t.Error("an opening of a database that was made wrote the list of what its schema holds again")
+	}
+}

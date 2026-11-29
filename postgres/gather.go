@@ -5,10 +5,12 @@ import (
 	"context"
 	"database/sql/driver"
 	"errors"
+	"io"
 	"reflect"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // A commit in one trip (ADR-0104, item 7).
@@ -151,6 +153,114 @@ func (c *conn) send(ctx context.Context, commit bool) error {
 		first = err
 	}
 	return first
+}
+
+// plainKinds are the kinds of column the driver hands on itself when a
+// question travels with what was kept: truths, whole numbers, numbers,
+// texts and bytes, which is what the engine's own tables and the
+// tables of the classes hold. A question that answers another kind is
+// asked in a trip of its own, after what was kept, as before.
+var plainKinds = map[uint32]bool{
+	pgtype.BoolOID: true, pgtype.ByteaOID: true, pgtype.NameOID: true, pgtype.Int8OID: true, pgtype.Int2OID: true, pgtype.Int4OID: true,
+	pgtype.TextOID: true, pgtype.OIDOID: true, pgtype.Float4OID: true, pgtype.Float8OID: true, pgtype.BPCharOID: true, pgtype.VarcharOID: true,
+}
+
+// askWithKept sends what was kept and, in the same trip, a question
+// that has to see it: a commit in a batch reads its document after the
+// writes of the commit before it, and each was a trip of its own, two
+// for every document of the batch (ADR-0104, item 50). What a kept
+// statement is refused for is the answer of the question.
+func (c *conn) askWithKept(ctx context.Context, name string, args []driver.NamedValue) (driver.Rows, error) {
+	b := &pgx.Batch{}
+	for _, k := range c.kept {
+		b.Queue(k.name, k.args...)
+	}
+	vals := make([]any, len(args))
+	for i, a := range args {
+		vals[i] = a.Value
+	}
+	b.Queue(name, vals...)
+	br := c.pc.SendBatch(ctx, b)
+	var first error
+	for i := range c.kept {
+		tag, err := br.Exec()
+		l := c.kept[i].late
+		l.done, l.rows, l.err = true, tag.RowsAffected(), err
+		if err != nil && first == nil {
+			first = err
+		}
+		c.kept[i] = kept{}
+	}
+	c.kept = c.kept[:0]
+	if first != nil {
+		br.Close()
+		return nil, first
+	}
+	found, err := br.Query()
+	if err != nil {
+		br.Close()
+		return nil, err
+	}
+	fields := found.FieldDescriptions()
+	cols := make([]string, len(fields))
+	for i, f := range fields {
+		cols[i] = f.Name
+	}
+	return &askedRows{br: br, rows: found, cols: cols}, nil
+}
+
+// askedRows are the rows of a question that travelled with what was
+// kept, handed on as the driver hands on every row: a whole number of
+// any width as one of 64 bits, and a truth as 1 or 0.
+type askedRows struct {
+	br   pgx.BatchResults
+	rows pgx.Rows
+	cols []string
+}
+
+func (r *askedRows) Columns() []string { return r.cols }
+
+func (r *askedRows) Close() error {
+	r.rows.Close()
+	err := r.rows.Err()
+	if cerr := r.br.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+func (r *askedRows) Next(dest []driver.Value) error {
+	if !r.rows.Next() {
+		if err := r.rows.Err(); err != nil {
+			return err
+		}
+		return io.EOF
+	}
+	vals, err := r.rows.Values()
+	if err != nil {
+		return err
+	}
+	for i, v := range vals {
+		switch x := v.(type) {
+		case int16:
+			dest[i] = int64(x)
+		case int32:
+			dest[i] = int64(x)
+		case uint32:
+			dest[i] = int64(x)
+		case float32:
+			dest[i] = float64(x)
+		case bool:
+			if x {
+				dest[i] = int64(1)
+			} else {
+				dest[i] = int64(0)
+			}
+		default:
+			dest[i] = v
+		}
+	}
+	return nil
 }
 
 // drop forgets what was kept: the transaction is being taken back.
