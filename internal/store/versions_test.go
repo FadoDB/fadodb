@@ -75,7 +75,7 @@ func TestClassVersions(t *testing.T) {
 		t.Errorf("v2 document: %s", dump(c))
 	}
 	// The views follow the current version.
-	rows, err := s.SQL(ctx, `SELECT title_text, discount, class_version FROM Ticket ORDER BY title_text`, nil, asSetup)
+	rows, err := s.SQL(ctx, `SELECT title_text, discount, class_version FROM "Ticket" ORDER BY title_text`, nil, asSetup)
 	if err != nil || len(rows.Rows) != 3 || rows.Rows[0][1] != nil || rows.Rows[0][2] != int64(1) || rows.Rows[2][1] != int64(50) || rows.Rows[2][2] != int64(2) {
 		t.Errorf("view: %v %s", err, dump(rows))
 	}
@@ -126,7 +126,7 @@ func TestClassVersions(t *testing.T) {
 	}
 	historyAll := func() int {
 		var n int
-		s.db.QueryRow("SELECT count(*) FROM doc_Ticket_history").Scan(&n)
+		s.db.QueryRow(`SELECT count(*) FROM "doc_Ticket_history"`).Scan(&n)
 		return n
 	}
 	e0, h0 := eventsAll(), historyAll()

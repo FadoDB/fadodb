@@ -273,7 +273,8 @@ func (s *Store) makes(ctx context.Context, on execer, stmt string) error {
 			return err
 		}
 	}
-	return nil
+	// A view is the reader's to read from the moment it is there.
+	return s.letRead(ctx, on, stmt)
 }
 
 // madeStatement is one statement with its values.

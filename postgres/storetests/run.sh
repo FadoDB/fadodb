@@ -20,6 +20,11 @@
 #
 # STORETESTS_AT_ONCE is how many tests run at once (4), and
 # STORETESTS_KEEP a directory to keep what each failing test said.
+#
+# The read-only SQL endpoint reads as a second user of Postgres (item
+# 33). The tests make one, fadodb_test_reader, on a server whose user
+# may make users, as GitHub's is. On another server
+# FADODB_POSTGRES_READER names the address of a user that is there.
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"

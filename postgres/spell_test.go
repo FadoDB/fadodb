@@ -43,7 +43,7 @@ func TestRewrite(t *testing.T) {
 		{"CREATE FUNCTION f() RETURNS trigger AS $fado$ BEGIN x IS y; user := :a; END $fado$", "CREATE FUNCTION f() RETURNS trigger AS $fado$ BEGIN x IS y; user := :a; END $fado$", nil},
 		{"SELECT 1e5, 2.5e-3, 'user IS x'", "SELECT 1e5, 2.5e-3, 'user IS x'", nil},
 	} {
-		got := rewrite(tc.in)
+		got := rewrite(tc.in, true)
 		if got.text != tc.want || !reflect.DeepEqual(got.from, tc.from) {
 			t.Errorf("%s\n  got  %s %v\n  want %s %v", tc.in, got.text, got.from, tc.want, tc.from)
 		}
@@ -64,7 +64,7 @@ func TestOrder(t *testing.T) {
 	}
 	// The arguments go in the order of the statement, one for a name
 	// written twice, and what the statement does not name is left out.
-	s := rewrite("SELECT @b, ?, @a, @b, ?")
+	s := rewrite("SELECT @b, ?, @a, @b, ?", true)
 	got, err := s.order([]driver.NamedValue{nv("", 1), nv("a", "A"), nv("unused", "U"), nv("b", "B"), nv("", 2)})
 	if err != nil {
 		t.Fatal(err)
@@ -79,7 +79,7 @@ func TestOrder(t *testing.T) {
 		t.Error("a ? with no argument is taken")
 	}
 	// A statement with nothing to spell takes its arguments as they are.
-	plain := rewrite("SELECT $1, $2")
+	plain := rewrite("SELECT $1, $2", true)
 	in := []driver.NamedValue{{Ordinal: 1, Value: 1}, {Ordinal: 2, Value: 2}}
 	if got, err := plain.order(in); err != nil || !reflect.DeepEqual(got, in) {
 		t.Errorf("got %v, %v", got, err)
@@ -114,5 +114,26 @@ func TestSpell_KeepsABoundedNumber(t *testing.T) {
 	}
 	if s := spell("SELECT @a, @a"); s != spell("SELECT @a, @a") {
 		t.Error("a statement spelled twice is not kept")
+	}
+}
+
+// A caller's statement, one the read-only SQL endpoint is asked, is
+// Postgres's SQL as it stands: only its ? are spelled (ADR-0104, item
+// 38).
+func TestRewrite_ACallersStatement(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{`SELECT number FROM "Invoice" WHERE total > ? AND paid = ?`, `SELECT number FROM "Invoice" WHERE total > $1 AND paid = $2`},
+		{`SELECT ?2, ?1, ?2`, `SELECT $1, $2, $1`},
+		{`SELECT $1, $2`, `SELECT $1, $2`},
+		// What the store's own statements have spelled stays.
+		{`SELECT user, a IS b, c IS NOT d FROM t ORDER BY n COLLATE NOCASE`, `SELECT user, a IS b, c IS NOT d FROM t ORDER BY n COLLATE NOCASE`},
+		{`SELECT @ -5, a @> b, arr[:n], x::int, :name`, `SELECT @ -5, a @> b, arr[:n], x::int, :name`},
+		// A ? in a text, in a quoted name, in a comment or between
+		// dollar quotes is no parameter.
+		{`SELECT '?', "a?", $$ ? $$, $q$ ? $q$ -- ?` + "\n" + `/* ? */ , ?`, `SELECT '?', "a?", $$ ? $$, $q$ ? $q$ -- ?` + "\n" + `/* ? */ , $1`},
+	} {
+		if got := rewrite(tc.in, false); got.text != tc.want {
+			t.Errorf("%s\n got %s\nwant %s", tc.in, got.text, tc.want)
+		}
 	}
 }

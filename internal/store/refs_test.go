@@ -219,7 +219,13 @@ func TestRef_KeptAsItsClassIsWritten(t *testing.T) {
 	if _, err := s.writer.ExecContext(ctx, `UPDATE `+quote(inv.table)+` SET "order" = 'order:ORD-17' WHERE id = 'FV-3'`); err != nil {
 		t.Fatal(err)
 	}
-	odd, err := s.SQL(ctx, `SELECT id, "order" FROM Invoice WHERE "order" NOT GLOB 'Order:*'`, nil, asSetup)
+	// A pattern that minds the case of its letters is GLOB to SQLite
+	// and LIKE to Postgres.
+	pattern := `"order" NOT GLOB 'Order:*'`
+	if s.be.postgres {
+		pattern = `"order" NOT LIKE 'Order:%'`
+	}
+	odd, err := s.SQL(ctx, `SELECT id, "order" FROM "Invoice" WHERE `+pattern, nil, asSetup)
 	if err != nil || len(odd.Rows) != 1 || odd.Rows[0][0] != "FV-3" {
 		t.Errorf("the pointers kept in another case: %v, %v; want FV-3 alone", odd, err)
 	}

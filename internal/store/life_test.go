@@ -158,7 +158,7 @@ func TestLife(t *testing.T) {
 
 	// The view of stays has a row for every entry, with who made each
 	// move, by which transition, from where and how, at both ends.
-	rows, err := s.SQL(ctx, `SELECT id, state, entry_version, exit_version, entered_by, entered_from, entered_via, entered_how, left_by, left_via, left_how FROM Claim_states ORDER BY id, entry_version`, nil, asSetup)
+	rows, err := s.SQL(ctx, `SELECT id, state, entry_version, exit_version, entered_by, entered_from, entered_via, entered_how, left_by, left_via, left_how FROM "Claim_states" ORDER BY id, entry_version`, nil, asSetup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,10 +188,16 @@ func TestLife(t *testing.T) {
 	}
 	// The views of the documents and of their history show who, and the
 	// view of events the origin as a word.
+	// The originsOf of a document's events in one text: each database has
+	// its own word for it.
+	originsOf := `(SELECT group_concat(origin, ',') FROM (SELECT origin FROM "Claim_events" e WHERE e.doc_id = c.id AND origin IS NOT NULL ORDER BY e.after_version))`
+	if s.be.postgres {
+		originsOf = `(SELECT string_agg(e.origin, ',' ORDER BY e.after_version) FROM "Claim_events" e WHERE e.doc_id = c.id AND e.origin IS NOT NULL)`
+	}
 	rows, err = s.SQL(ctx, `SELECT c.id, c.created_by, c.updated_by, c.state_entered_by, c.state_entered_from,
-  (SELECT count(*) FROM Claim_history h WHERE h.id = c.id AND h.updated_by = 'bob'),
-  (SELECT group_concat(origin, ',') FROM (SELECT origin FROM Claim_events e WHERE e.doc_id = c.id AND origin IS NOT NULL ORDER BY e.after_version))
- FROM Claim c ORDER BY c.id`, nil, asSetup)
+  (SELECT count(*) FROM "Claim_history" h WHERE h.id = c.id AND h.updated_by = 'bob'),
+  `+originsOf+`
+ FROM "Claim" c ORDER BY c.id`, nil, asSetup)
 
 	if err != nil {
 		t.Fatal(err)
@@ -292,11 +298,16 @@ func TestLife_WriteStep(t *testing.T) {
 	if _, err := s.Create(ctx, "Claim", Values{"amount": "10.00", "note": "n"}, WithID("C-1"), As(ann)); err != nil {
 		t.Fatal(err)
 	}
+	// A truth is 1 to SQLite and true to Postgres (ADR-0104, item 38).
+	yes := "1"
+	if s.be.postgres {
+		yes = "true"
+	}
 	stored := func() string {
 		t.Helper()
 		rows, err := s.SQL(ctx, `SELECT c.state, c.version, c.amount, c.note, c.came, c.updated_by, h.state, h.version, h.amount, h.note, h.came, h.updated_by, h.valid_to,
-  (SELECT p.valid_to IS NOT NULL FROM Claim_history p WHERE p.id = c.id AND p.version = c.version - 1)
- FROM Claim c JOIN Claim_history h ON h.id = c.id AND h.version = c.version`, nil, asSetup)
+  (SELECT p.valid_to IS NOT NULL FROM "Claim_history" p WHERE p.id = c.id AND p.version = c.version - 1)
+ FROM "Claim" c JOIN "Claim_history" h ON h.id = c.id AND h.version = c.version`, nil, asSetup)
 
 		if err != nil {
 			t.Fatal(err)
@@ -307,20 +318,20 @@ func TestLife_WriteStep(t *testing.T) {
 	if _, err := s.Transition(ctx, "Claim", "C-1", "submit", nil, As(bob)); err != nil {
 		t.Fatal(err)
 	}
-	if got := stored(); got != "[[review 2 1000 n draft bob review 2 1000 n draft bob <nil> 1]]" {
+	if got := stored(); got != "[[review 2 1000 n draft bob review 2 1000 n draft bob <nil> "+yes+"]]" {
 		t.Errorf("after a transition whose trigger changed a value: %s", got)
 	}
 	if _, err := s.Transition(ctx, "Claim", "C-1", "again", nil, As(ann)); err != nil {
 		t.Fatal(err)
 	}
-	if got := stored(); got != "[[review 3 1000 n review ann review 3 1000 n review ann <nil> 1]]" {
+	if got := stored(); got != "[[review 3 1000 n review ann review 3 1000 n review ann <nil> "+yes+"]]" {
 		t.Errorf("after a return into the same state: %s", got)
 	}
 	// A set writes its value, and a set that changes nothing is no commit.
 	if _, err := s.Set(ctx, "Claim", "C-1", Values{"note": "m"}, As(bob)); err != nil {
 		t.Fatal(err)
 	}
-	if got := stored(); got != "[[review 4 1000 m review bob review 4 1000 m review bob <nil> 1]]" {
+	if got := stored(); got != "[[review 4 1000 m review bob review 4 1000 m review bob <nil> "+yes+"]]" {
 		t.Errorf("after a set: %s", got)
 	}
 	d, err := s.Set(ctx, "Claim", "C-1", Values{"note": "m"}, As(ann))
@@ -337,11 +348,11 @@ func TestLife_WriteStep(t *testing.T) {
 	if _, err := s.Set(ctx, "Claim", "C-2", Values{"amount": least}, As(bob)); err != nil {
 		t.Skipf("the smallest amount is not accepted: %v", err)
 	}
-	rows, err := s.SQL(ctx, `SELECT c.version, c.amount = h.amount, c.amount <> 0 FROM Claim c JOIN Claim_history h ON h.id = c.id AND h.version = c.version WHERE c.id = 'C-2'`, nil, asSetup)
+	rows, err := s.SQL(ctx, `SELECT c.version, c.amount = h.amount, c.amount <> 0 FROM "Claim" c JOIN "Claim_history" h ON h.id = c.id AND h.version = c.version WHERE c.id = 'C-2'`, nil, asSetup)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := fmt.Sprint(rows.Rows); got != "[[2 1 1]]" {
+	if got := fmt.Sprint(rows.Rows); got != "[[2 "+yes+" "+yes+"]]" {
 		t.Errorf("a set from zero to the smallest amount: %s", got)
 	}
 	if d, err := s.Get(ctx, "Claim", "C-2"); err != nil || fmt.Sprint(d.Values["amount"]) != least {

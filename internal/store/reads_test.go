@@ -226,7 +226,7 @@ func TestReads_TheAnswerOfAChange(t *testing.T) {
 func TestReads_EverySQLStatement(t *testing.T) {
 	s, _ := acme(t)
 	ctx := context.Background()
-	out, err := s.SQL(ctx, `SELECT employee, salary FROM SalaryReview WHERE salary > ?`, []any{20000}, As(acmeMarek))
+	out, err := s.SQL(ctx, `SELECT employee, salary FROM "SalaryReview" WHERE salary > ?`, []any{20000}, As(acmeMarek))
 	if err != nil || len(out.Rows) != 3 {
 		t.Fatalf("the statement: %v %s", err, dump(out))
 	}
@@ -245,7 +245,7 @@ func TestReads_EverySQLStatement(t *testing.T) {
 		t.Fatalf("%d statements recorded, want 3: %s", len(reads), dump(reads))
 	}
 	first := reads[0]
-	if first.By != "marek" || first.Statement != `SELECT employee, salary FROM SalaryReview WHERE salary > ?` || !reflect.DeepEqual(first.Args, []any{20000.0}) ||
+	if first.By != "marek" || first.Statement != `SELECT employee, salary FROM "SalaryReview" WHERE salary > ?` || !reflect.DeepEqual(first.Args, []any{20000.0}) ||
 		first.Rows == nil || *first.Rows != 3 || first.Failure != "" || first.Reason != "" || first.Documents != nil {
 		t.Errorf("the entry of the statement: %s", dump(first))
 	}

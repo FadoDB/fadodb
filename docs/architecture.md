@@ -1167,7 +1167,10 @@ for Postgres. The store on Postgres is in work: it is the same store,
 with what differs between the two databases asked in one place
 (`internal/store/backend.go`), and a database is one schema. It opens
 in the store's own tests, which GitHub runs on Postgres too, and no
-program offers it yet; a commit sent in one trip is planned.
+program offers it yet; a commit sent in one trip is planned. The
+read-only SQL endpoint has no authorizer there: it connects as a second
+user of Postgres, made by the operator, that may read the views and
+nothing else, and Postgres refuses the rest (ADR-0104, items 33 to 40).
 
 ### Class versions and migrations
 
