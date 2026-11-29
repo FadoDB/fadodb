@@ -631,6 +631,12 @@ func open(path string, o Options) (*Store, error) {
 			db.Close()
 			return nil, err
 		}
+		// What the one writer is kept by, before the first write begins.
+		if _, err := s.writer.ExecContext(ctx, postgresWriter); err != nil {
+			s.writer.Close()
+			db.Close()
+			return nil, storageErr("prepare the schema", err)
+		}
 	}
 	fail := func(err error) (*Store, error) {
 		// What was prepared before the failure is released, so that the

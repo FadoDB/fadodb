@@ -346,6 +346,11 @@ func (s *Store) loadSeal(ctx context.Context) error {
 // transaction is written yet.
 func (s *Store) beginWriter(ctx context.Context, stmt string) error {
 	if _, err := s.writer.ExecContext(ctx, s.be.begin(stmt)); err != nil {
+		if s.be.postgres {
+			// The transaction began and its lock was not got: it is
+			// ended, so that the next write begins a new one.
+			_, _ = s.writer.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		}
 		return err
 	}
 	s.seal.begin()
