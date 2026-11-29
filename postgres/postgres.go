@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
+	"errors"
 	"fmt"
 	"net/url"
 	"strconv"
@@ -188,7 +189,7 @@ func (c connector) Connect(ctx context.Context) (driver.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &conn{inner}, nil
+	return &conn{Conn: inner, pc: inner.(*stdlib.Conn).Conn()}, nil
 }
 
 func (c connector) Driver() driver.Driver { return c.Connector.Driver() }
@@ -196,19 +197,37 @@ func (c connector) Driver() driver.Driver { return c.Connector.Driver() }
 // conn is one connection. What database/sql asks of a connection
 // beyond the three methods every driver has, it asks by a type
 // assertion, so each of those is passed on by name.
-type conn struct{ driver.Conn }
+type conn struct {
+	driver.Conn
+	pc *pgx.Conn
+	// prepared counts the statements prepared on the connection, for
+	// their names.
+	prepared int
+	// What the writer of a store keeps to send together (gather.go).
+	gather bool
+	commit string
+	kept   []kept
+}
 
+// PrepareContext prepares a statement under a name of the driver's
+// own. It is run by that name from then on, in one trip, alone or
+// among the statements a writer sends together.
 func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
 	ctx, err := left(ctx, query)
 	if err != nil {
 		return nil, err
 	}
+	if err := c.send(ctx, false); err != nil {
+		return nil, err
+	}
 	s := spell(query)
-	inner, err := c.Conn.(driver.ConnPrepareContext).PrepareContext(ctx, s.text)
+	c.prepared++
+	name := "fado_" + strconv.Itoa(c.prepared)
+	sd, err := c.pc.Prepare(ctx, name, s.text)
 	if err != nil {
 		return nil, err
 	}
-	return &stmt{Stmt: inner, s: s}, nil
+	return &stmt{c: c, name: name, s: s, answers: len(sd.Fields) > 0}, nil
 }
 
 func (c *conn) Prepare(query string) (driver.Stmt, error) {
@@ -218,6 +237,22 @@ func (c *conn) Prepare(query string) (driver.Stmt, error) {
 func (c *conn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	ctx, err := left(ctx, query)
 	if err != nil {
+		return nil, err
+	}
+	if c.gather {
+		switch query {
+		case "COMMIT":
+			// With what was kept, in the same trip.
+			if err := c.send(ctx, true); err != nil {
+				return nil, err
+			}
+			return driver.RowsAffected(0), nil
+		case "ROLLBACK":
+			// What was kept is not sent to be taken back.
+			c.drop()
+		}
+	}
+	if err := c.send(ctx, false); err != nil {
 		return nil, err
 	}
 	s := spell(query)
@@ -231,6 +266,9 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	ctx, err := left(ctx, query)
 	if err != nil {
+		return nil, err
+	}
+	if err := c.send(ctx, false); err != nil {
 		return nil, err
 	}
 	s := spell(query)
@@ -249,10 +287,18 @@ func (c *conn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, erro
 	if err := ended(ctx); err != nil {
 		return nil, err
 	}
+	if err := c.send(ctx, false); err != nil {
+		return nil, err
+	}
 	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, o)
 }
 
-func (c *conn) Ping(ctx context.Context) error { return c.Conn.(driver.Pinger).Ping(ctx) }
+func (c *conn) Ping(ctx context.Context) error {
+	if err := c.send(ctx, false); err != nil {
+		return err
+	}
+	return c.Conn.(driver.Pinger).Ping(ctx)
+}
 
 // CheckNamedValue takes every argument as it is, a named one too: pgx
 // converts the values, and order has put them in their places.
@@ -272,17 +318,43 @@ func (c *conn) IsValid() bool {
 	return true
 }
 
-// stmt is a prepared statement: pgx's, with the order its arguments
-// go in.
+// stmt is a prepared statement: its name in Postgres, and the order
+// its arguments go in.
 type stmt struct {
-	driver.Stmt
-	s *spelled
+	c    *conn
+	name string
+	s    *spelled
+	// answers says that the statement answers rows.
+	answers bool
+}
+
+// closeWait is how long the closing of a statement may take.
+const closeWait = 5 * time.Second
+
+func (s *stmt) Close() error {
+	ctx, cancel := context.WithTimeout(context.Background(), closeWait)
+	defer cancel()
+	// What was kept may be of this statement, and is sent before it
+	// goes; what that says is told by the statement that follows.
+	_ = s.c.send(ctx, false)
+	if s.c.pc.IsClosed() {
+		return nil
+	}
+	return s.c.pc.Deallocate(ctx, s.name)
 }
 
 // NumInput says the number of arguments is not known beforehand: a
 // named argument the statement does not use may be given, and is left
 // out.
 func (s *stmt) NumInput() int { return -1 }
+
+func (s *stmt) Exec([]driver.Value) (driver.Result, error) {
+	return nil, errors.New("postgres: a statement is run with its context")
+}
+
+func (s *stmt) Query([]driver.Value) (driver.Rows, error) {
+	return nil, errors.New("postgres: a statement is run with its context")
+}
 
 func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
 	if err := ended(ctx); err != nil {
@@ -292,7 +364,14 @@ func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 	if err != nil {
 		return nil, err
 	}
-	return s.Stmt.(driver.StmtExecContext).ExecContext(ctx, args)
+	c := s.c
+	if c.gathers() && !s.answers {
+		return c.keep(s.name, args), nil
+	}
+	if err := c.send(ctx, false); err != nil {
+		return nil, err
+	}
+	return c.Conn.(driver.ExecerContext).ExecContext(ctx, s.name, args)
 }
 
 func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
@@ -303,7 +382,10 @@ func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driv
 	if err != nil {
 		return nil, err
 	}
-	found, err := s.Stmt.(driver.StmtQueryContext).QueryContext(ctx, args)
+	if err := s.c.send(ctx, false); err != nil {
+		return nil, err
+	}
+	found, err := s.c.Conn.(driver.QueryerContext).QueryContext(ctx, s.name, args)
 	if err != nil {
 		return nil, err
 	}

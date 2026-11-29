@@ -8,6 +8,13 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- The writes of a commit travel to Postgres in one trip, with their
+  `COMMIT` (ADR-0104, item 46), in the store on Postgres, which is not
+  offered yet. A commit was about ten trips to the server and is
+  three: 0.35 ms where it was 0.62 ms, on Postgres 19 on the same
+  machine with commits not waited for on disk. A `COMMIT` that
+  Postgres answers by taking the transaction back is an error.
+
 - One program writes at a time to a database on Postgres (ADR-0104,
   item 45), in the store on Postgres, which is not offered yet. SQLite
   lets one program write to a file at a time, and the store counts on

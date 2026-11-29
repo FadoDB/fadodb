@@ -101,7 +101,8 @@ and open too. The store below is built on it.
    address names the database and the schema. One customer is one
    schema or one database, as the operator likes (ADR-0056). Planned.
 7. **A commit goes to Postgres in one trip**, by the measurement above.
-   Planned.
+   Built: the writes of a commit and its `COMMIT` travel together
+   (item 46).
 8. **Every test of the store runs on both stores**, on GitHub too, and
    so do the suites of `conformance/`. Built for the store's tests
    (item 29); the list of those not passing on Postgres yet is what is
@@ -269,8 +270,7 @@ all the same, and a Postgres address is refused outside those tests
     are met. The refusal goes when a program opens a database on
     Postgres and the manual says how.
 31. **Not there on Postgres yet**: files kept in a directory, which the
-    operator will name; and a commit in one trip (it is a trip for each
-    statement).
+    operator will name.
 
 32. **A database on Postgres is held alone by a lock of Postgres**
     (ADR-0059, item 7), where one on SQLite is held by a lock on a
@@ -430,6 +430,42 @@ Mine, for him to strike or change:
     The reader of the SQL endpoint has no right on the table and
     cannot take the lock (item 40). A preview, which writes and takes
     everything back, waits its turn too.
+
+### A commit in one trip
+
+46. **The writes of a commit travel together** (item 7, built). The
+    store never reads what a write of a commit answers: it asks
+    neither how many rows a write changed nor whether it met a row
+    that was there. So the connection the store writes through keeps
+    the writes of a transaction as they are given and sends them in
+    one trip: before a statement that has to see them, a read, and
+    with the `COMMIT`, which travels with them. A commit is three
+    trips where it was about ten: its beginning with the writer's
+    lock, the reading of the document, and the writes with their
+    `COMMIT`.
+    - Measured on 2026-11-29 with the store's own benchmark of a
+      transition, Postgres 19 on the same machine, commits not waited
+      for on disk: 0.35 ms a commit where it was 0.62 ms, about 2,850
+      a second against 1,600. SQLite the same hour: 0.07 ms. The
+      figures of each store with every commit on disk are published
+      with the measurements of this phase.
+    - What a kept write would have been refused for is told by the
+      statement it is sent with or before, most often the `COMMIT`.
+      The store takes any refusal in a transaction the same way: it
+      takes the transaction back.
+    - Outside a transaction nothing is kept: a write is its own
+      commit, and its caller is told only what is done.
+    - A `COMMIT` that Postgres answers with `ROLLBACK` is an error.
+      Postgres answers so, without an error, when the transaction had
+      failed before.
+    - The driver prepares a statement under a name of its own, and
+      sends the kept ones by their names, so that the trip needs no
+      describing first.
+    - An event is written without asking Postgres for the number of
+      its row. On SQLite that number tells the writer it has not lost
+      count. The numbers Postgres gives have gaps wherever a
+      transaction was taken back and say nothing of the count; the
+      writer counts on from its own last event there.
 
 ## Consequences
 
