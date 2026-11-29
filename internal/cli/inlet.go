@@ -129,8 +129,8 @@ func runInlet(args []string, stdout, stderr io.Writer) int {
 		}
 		defer os.RemoveAll(dir)
 		against, opened.Alone = filepath.Join(dir, "empty.fado"), ""
-	} else if !exists(against) {
-		return noDatabase(name, against, stderr)
+	} else if code, stop := missing(name, against, stderr); stop {
+		return code
 	}
 	db, err := fado.Open(against, opened)
 	if err != nil {

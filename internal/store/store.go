@@ -556,13 +556,15 @@ func open(path string, o Options) (*Store, error) {
 	be := backendOf(path)
 	var db *sql.DB
 	if be.postgres {
-		// The store on Postgres is in work (ADR-0104): of the store's own
-		// tests, some do not pass there yet, and only they open one.
-		if testPath == nil {
-			return nil, hintf(CodeNotSupported, "", "the store on Postgres is not finished", "open an SQLite file; ROADMAP.md says how far Postgres is")
-		}
 		if !hasPostgres() {
-			return nil, hintf(CodeNotSupported, "", "this program has no Postgres store", "use a program built with the module postgres/, or import it")
+			return nil, noPostgres()
+		}
+		// Files in a directory stand beside the file of a database, and
+		// a database on Postgres has none: the operator will name the
+		// directory, which is not built (ADR-0104, item 31). The store's
+		// own tests keep it beside the path they named.
+		if o.BlobStore == "dir" && testPath == nil {
+			return nil, hintf(CodeNotSupported, "", "files kept in a directory are not there for a database on Postgres yet", "keep them in the database, which is what is done when nothing is said, or in a store of your own (external)")
 		}
 		if db, err = sql.Open(postgresDriver, path); err != nil {
 			return nil, storageErr("open", err)

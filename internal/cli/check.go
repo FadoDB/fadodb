@@ -45,8 +45,8 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	// A database is made by init and by nothing else (ADR-0059, item 1).
-	if !exists(args[0]) {
-		return noDatabase("fadodb check", args[0], stderr)
+	if code, stop := missing("fadodb check", args[0], stderr); stop {
+		return code
 	}
 	s, err := store.Open(args[0], store.Options{Outbox: leavesTheQueue})
 	if err != nil {
@@ -70,7 +70,7 @@ func runCheck(args []string, stdout, stderr io.Writer) int {
 			tables++
 		}
 	}
-	fmt.Fprintf(stdout, "%s: %d classes, %d tables, %d blobs checked", args[0], len(s.Classes()), tables, check.Checked)
+	fmt.Fprintf(stdout, "%s: %d classes, %d tables, %d blobs checked", store.Shown(args[0]), len(s.Classes()), tables, check.Checked)
 	if len(check.Mismatched) == 0 {
 		fmt.Fprint(stdout, ", all match")
 	} else {

@@ -132,8 +132,8 @@ func runDefinition(what string, args []string, stdout, stderr io.Writer) int {
 		}
 		defer os.RemoveAll(dir)
 		against, opened = filepath.Join(dir, "empty.fado"), fado.Options{Outbox: leavesTheQueue}
-	} else if !exists(against) {
-		return noDatabase(name, against, stderr)
+	} else if code, stop := missing(name, against, stderr); stop {
+		return code
 	}
 	// An action is checked as the server would take it: with the hosts
 	// its settings let an action call, and none when it is told nothing

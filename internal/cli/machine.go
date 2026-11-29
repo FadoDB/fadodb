@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/MojoHand70/fadodb/fado"
+	"github.com/MojoHand70/fadodb/internal/store"
 )
 
 // The commands that work on a database on the machine that holds it
@@ -27,7 +28,10 @@ Usage:
   fadodb init FILE [flags]
 
 Makes an empty database at FILE, which must not exist, closed to every
-user of the machine but the one who made it. What is fixed when a
+user of the machine but the one who made it. FILE may be the address
+of a database on Postgres instead, as
+postgres://user@host:5432/database?schema=name: the database is then
+made in that schema, which must hold none. What is fixed when a
 database is made is said here:
 
   --max-text N     the longest text a variable holds, in characters
@@ -147,16 +151,29 @@ func asked(name, usage string, err error, stderr io.Writer) int {
 	return 2
 }
 
-// exists reports whether there is a database at the path.
-func exists(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && !info.IsDir()
+// missing says whether a command has to stop because there is no
+// database at the path, a file or the address of a database on
+// Postgres, and with what it stops: a database is made by init and by
+// nothing else. A database on Postgres that cannot be asked stops the
+// command too, and the command says why.
+func missing(name, path string, stderr io.Writer) (code int, stop bool) {
+	there, err := store.Exists(path)
+	switch {
+	case err != nil:
+		fmt.Fprintf(stderr, "%s: %v\n", name, err)
+		return 1, true
+	case !there:
+		return noDatabase(name, path, stderr), true
+	}
+	return 0, false
 }
 
 // noDatabase is what a command says when it is given a path with no
-// database: a database is made by init and by nothing else.
+// database. The address of a database on Postgres is shown without its
+// password.
 func noDatabase(name, path string, stderr io.Writer) int {
-	fmt.Fprintf(stderr, "%s: there is no database at %s\n  make one with: fadodb init %s\n", name, path, path)
+	shown := store.Shown(path)
+	fmt.Fprintf(stderr, "%s: there is no database at %s\n  make one with: fadodb init %s\n", name, shown, shown)
 	return 1
 }
 
@@ -175,8 +192,18 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		return asked(name, initUsage, errors.New("give the file of the database to make"), stderr)
 	}
 	path := rest[0]
-	if _, err := os.Stat(path); err == nil {
-		fmt.Fprintf(stderr, "%s: %s exists; a database is made where there is none\n", name, path)
+	// A file of any kind is in the way of a new database; on Postgres,
+	// a schema that holds one already.
+	there, err := store.Exists(path)
+	if _, serr := os.Stat(path); err == nil && serr == nil {
+		there = true
+	}
+	if err != nil {
+		fmt.Fprintf(stderr, "%s: %v\n", name, err)
+		return 1
+	}
+	if there {
+		fmt.Fprintf(stderr, "%s: %s exists; a database is made where there is none\n", name, store.Shown(path))
 		return 1
 	}
 	db, err := fado.Open(path, fado.Options{Users: true, Alone: name, Outbox: leavesTheQueue, MaxText: *maxText, BlobStore: *blobs, MaxBlob: *maxBlob})
@@ -188,8 +215,10 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "made the database %s\n", path)
-	fmt.Fprintf(stderr, "next, its first administrator and a key:\n  fadodb user add olga --kind person --system administrators --db %s\n  fadodb key new olga --label laptop --db %s\nthen serve it:\n  fadodb serve %s\n", path, path, path)
+	// The address of a database on Postgres is shown without its password.
+	shown := store.Shown(path)
+	fmt.Fprintf(stdout, "made the database %s\n", shown)
+	fmt.Fprintf(stderr, "next, its first administrator and a key:\n  fadodb user add olga --kind person --system administrators --db %s\n  fadodb key new olga --label laptop --db %s\nthen serve it:\n  fadodb serve %s\n", shown, shown, shown)
 	return 0
 }
 
@@ -200,8 +229,8 @@ func openOnTheMachine(name, path string, stderr io.Writer) (*fado.DB, int) {
 		fmt.Fprintf(stderr, "%s: say which database, with --db FILE\n", name)
 		return nil, 2
 	}
-	if !exists(path) {
-		return nil, noDatabase(name, path, stderr)
+	if code, stop := missing(name, path, stderr); stop {
+		return nil, code
 	}
 	db, err := fado.Open(path, fado.Options{Users: true, Alone: name, Outbox: leavesTheQueue})
 	if err != nil {

@@ -14,6 +14,10 @@ import (
 	"github.com/MojoHand70/fadodb/analytics"
 	"github.com/MojoHand70/fadodb/fado"
 	"github.com/MojoHand70/fadodb/internal/cli"
+
+	// The Postgres store: this program opens a database on Postgres
+	// too, by its address (ADR-0104). The program in pure Go does not.
+	_ "github.com/MojoHand70/fadodb/postgres"
 )
 
 // Set by the release build through -ldflags. A plain "go build" leaves
@@ -27,7 +31,7 @@ var (
 
 func main() {
 	os.Exit(cli.Main(os.Args[1:], os.Stdout, os.Stderr, cli.Build{Version: version, Commit: commit, Date: date,
-		Engine: func(memory string, threads int) fado.Analytics {
-			return analytics.Engine{Memory: memory, Threads: threads}
+		Engine: func(memory string, threads int, folder string) fado.Analytics {
+			return analytics.Engine{Memory: memory, Threads: threads, Folder: folder}
 		}}))
 }

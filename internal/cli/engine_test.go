@@ -57,7 +57,7 @@ func (standInWriter) Empty(string) error            { return nil }
 func withEngine(t *testing.T, e *standInEngine) {
 	t.Helper()
 	old := makeEngine
-	makeEngine = func(memory string, threads int) fado.Analytics {
+	makeEngine = func(memory string, threads int, folder string) fado.Analytics {
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		e.memory, e.threads = memory, threads

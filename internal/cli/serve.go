@@ -31,7 +31,8 @@ Usage:
   fadodb serve FILE [flags]
 
 Serves the database at FILE, which fadodb init made, to callers who
-send a key of a user of the database:
+send a key of a user of the database. FILE may be the address of a
+database on Postgres instead:
 
   POST /v1/<command>     a command, its object as the body
   POST /v1/subscribe     the stream of changes: a reply that stays open
@@ -67,6 +68,9 @@ Told nothing, it listens on this machine only, at 127.0.0.1:8080.
   --pages DIR        the folder of a face, whose files the server hands
                      out at its own address: FadoDB Workshop's, or one
                      of your own
+  --sql-reader ADDR  for a database on Postgres: the address of the
+                     second user of Postgres that the read-only SQL
+                     command reads as, which may read nothing else
 
 A key travels with every request, so the server refuses to listen
 beyond this machine in the clear unless --plain-http says that it may.
@@ -112,7 +116,8 @@ list the hosts they may call:
     },
     "analytics": {
       "memory": "2GB",
-      "threads": 8
+      "threads": 8,
+      "folder": "/var/lib/fadodb/copies"
     },
     "timezone": "Europe/Warsaw"
   }
@@ -196,6 +201,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	settingsFile := fs.String("settings", "", "")
 	secretsDir := fs.String("secrets-dir", "", "")
 	pagesDir := fs.String("pages", "", "")
+	sqlReader := fs.String("sql-reader", "", "")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return asked(name, serveUsage, err, stderr)
@@ -278,14 +284,25 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		if memory == "" {
 			memory = defaultEngineMemory
 		}
-		opened.Analytics = makeEngine(memory, told.engineThreads)
+		opened.Analytics = makeEngine(memory, told.engineThreads, told.engineFolder)
 	case told.analytics:
 		fmt.Fprintf(stderr, "%s: the settings %s name the analytical engine, and this program is built without it\n", name, *settingsFile)
 		return 2
 	}
-	if !exists(path) {
-		return noDatabase(name, path, stderr)
+	if code, stop := missing(name, path, stderr); stop {
+		return code
 	}
+	// The copy of a database on Postgres is kept in a folder the
+	// settings name; one that is not there is found now.
+	if store.OnPostgres(path) && told.engineFolder != "" {
+		if info, err := os.Stat(told.engineFolder); err != nil || !info.IsDir() {
+			fmt.Fprintf(stderr, "%s: the settings %s: analytics.folder names %s, and there is no folder there\n", name, *settingsFile, told.engineFolder)
+			return 2
+		}
+	}
+	// The user the read-only SQL endpoint reads as, for a database on
+	// Postgres (ADR-0104, item 33).
+	opened.SQLReader = *sqlReader
 
 	db, err := fado.Open(path, opened)
 	if err != nil {
@@ -351,10 +368,14 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	if encrypted {
 		scheme = "https"
 	}
-	fmt.Fprintf(stderr, "%s: serving %s at %s://%s\n", name, path, scheme, ln.Addr())
+	fmt.Fprintf(stderr, "%s: serving %s at %s://%s\n", name, store.Shown(path), scheme, ln.Addr())
 	if opened.Analytics != nil {
 		if st := db.CopyState(); st.Kept {
-			fmt.Fprintf(stderr, "%s: it keeps a copy of the documents for the questions that read everything, beside the database\n", name)
+			where := "beside the database"
+			if store.OnPostgres(path) {
+				where = "in the folder " + told.engineFolder
+			}
+			fmt.Fprintf(stderr, "%s: it keeps a copy of the documents for the questions that read everything, %s\n", name, where)
 		} else {
 			fmt.Fprintf(stderr, "%s: it keeps no copy of the documents, and answers every question by the store: %v\n", name, st.Err)
 		}
