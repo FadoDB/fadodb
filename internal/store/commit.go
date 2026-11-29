@@ -1449,22 +1449,19 @@ func (s *Store) writeEventArgs(ctx context.Context, eventID, class, docID any, e
 	// The override is of the command, and its own event, the first it
 	// writes, keeps it; what follows in its chain is the engine's.
 	s.acting.override, s.acting.reason = nil, nil
-	var row int64
-	if s.be.postgres {
-		// Postgres answers the number of the row with the statement. It
-		// is read into a variable of this branch: one read through Scan
-		// lives on the heap, and the commit on SQLite is not to pay an
-		// allocation for it (the benchmark gate counts them).
-		var answered int64
-		if err := s.stmts.insertEvent.QueryRowContext(ctx, args...).Scan(&answered); err != nil {
-			return storageErr("write the event", err)
-		}
-		row = answered
-	} else {
-		res, err := s.stmts.insertEvent.ExecContext(ctx, args...)
-		if err != nil {
-			return storageErr("write the event", err)
-		}
+	res, err := s.stmts.insertEvent.ExecContext(ctx, args...)
+	if err != nil {
+		return storageErr("write the event", err)
+	}
+	// The row the event was written at tells the writer that it has not
+	// lost count (wrote). SQLite answers it with the write. Postgres is
+	// not asked: the event travels with the other writes of the commit
+	// and its COMMIT, in one trip (ADR-0104, item 7), and the numbers
+	// Postgres gives the rows have gaps wherever a transaction was
+	// taken back, so they say nothing of the count. The writer of a
+	// database on Postgres counts on from its own last event.
+	row := s.seal.last.row + 1
+	if !s.be.postgres {
 		if row, err = res.LastInsertId(); err != nil {
 			return storageErr("write the event", err)
 		}

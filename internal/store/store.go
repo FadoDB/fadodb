@@ -631,6 +631,17 @@ func open(path string, o Options) (*Store, error) {
 			db.Close()
 			return nil, err
 		}
+		// The writes of a commit travel together (ADR-0104, item 7).
+		if err := s.writer.Raw(func(dc any) error {
+			if g, ok := dc.(interface{ Gather(context.Context) error }); ok {
+				return g.Gather(ctx)
+			}
+			return nil
+		}); err != nil {
+			s.writer.Close()
+			db.Close()
+			return nil, storageErr("prepare the writer", err)
+		}
 		// What the one writer is kept by, before the first write begins.
 		if _, err := s.writer.ExecContext(ctx, postgresWriter); err != nil {
 			s.writer.Close()
@@ -1064,8 +1075,8 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	prep(&s.stmts.lookupKey, "SELECT kind, class, doc_id, after_version, command_hash, event_id FROM events WHERE command_key = ?")
 	prep(&s.stmts.lastOfCommand, lastOfCommandSQL)
 	// The last column is the event's seal (ADR-0103).
-	prep(&s.stmts.insertEvent, s.be.rowOf("INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, seal)"+
-		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"))
+	prep(&s.stmts.insertEvent, "INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, seal)"+
+		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 	prep(&s.stmts.sealAgain, "UPDATE events SET seal = ? WHERE rowid = ?")
 	prep(&s.stmts.insertEventDoc, "INSERT INTO event_docs (event_id, class, doc_id, qualifier) VALUES (?, ?, ?, ?)")
 	prep(&s.stmts.selectLife, lifeSQL)

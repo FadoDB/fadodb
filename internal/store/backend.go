@@ -410,15 +410,6 @@ func objectName(word string) string {
 	return word
 }
 
-// rowOf spells an INSERT so that the number of the row it writes is
-// known: SQLite keeps it for the connection, Postgres answers it.
-func (b backend) rowOf(insert string) string {
-	if b.postgres {
-		return insert + " RETURNING rowid"
-	}
-	return insert
-}
-
 // columnDDL declares the columns of the variables or of the columns of
 // a table, each with the type of its kind.
 func (b backend) columnDDL(cols []model.Column) string {
