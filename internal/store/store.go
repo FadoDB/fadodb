@@ -696,8 +696,9 @@ func open(path string, o Options) (*Store, error) {
 		return fail(err)
 	}
 	if s.be.postgres {
-		// Postgres looks after its own log.
-		close(s.done)
+		// Postgres looks after its own log. What is left of the
+		// checkpointer's work is the one reader it keeps ready.
+		go s.keepReady()
 	} else {
 		ckpt, err := db.Conn(ctx)
 		if err != nil {
@@ -723,6 +724,27 @@ func open(path string, o Options) (*Store, error) {
 	// The copy in the analytical engine, when the program gave one.
 	s.startCopy(ctx, o.Analytics, o.CopyEvery)
 	return s, nil
+}
+
+// keepReady keeps one connection that reads ready for as long as a
+// database on Postgres is open, as the checkpointer does for one on
+// SQLite: asking after the database takes the connection that was used
+// last and gives it back, which starts its quarter of a minute again.
+// The others go when nobody has used them for that long, so a quiet
+// database holds two connections on the server, this one and the
+// writer's.
+func (s *Store) keepReady() {
+	defer close(s.done)
+	t := time.NewTicker(readerIdle / 3)
+	defer t.Stop()
+	for {
+		select {
+		case <-s.stop:
+			return
+		case <-t.C:
+			_ = s.db.PingContext(context.Background())
+		}
+	}
 }
 
 // createPrivate makes the file of a new database, empty and closed to

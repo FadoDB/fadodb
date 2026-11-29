@@ -614,7 +614,12 @@ func TestActions_RedefinitionMayNotBreakARule(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := place(t, s, Values{"item": "old"})
-	if _, err := s.writer.ExecContext(ctx, `UPDATE outbox SET args = json_set(args, '$.amount', '1.0000') WHERE doc_id = ?`, old); err != nil {
+	// Each database has its own word for setting a key of a JSON text.
+	amount := `UPDATE outbox SET args = json_set(args, '$.amount', '1.0000') WHERE doc_id = ?`
+	if s.be.postgres {
+		amount = `UPDATE outbox SET args = jsonb_set(args::jsonb, '{amount}', '"1.0000"')::text WHERE doc_id = ?`
+	}
+	if _, err := s.writer.ExecContext(ctx, amount, old); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.DefineAction(ctx, []byte(`{"name": "books.post", "params": {"order": {"type": "text", "required": true}, "period": {"type": "text", "required": true}}}`), asSetup); err != nil {

@@ -169,9 +169,9 @@ func TestSystemTables_WhatTheDatabaseHolds(t *testing.T) {
 
 	// Opened again, the database has them still, the class that reads
 	// them compiles, and the views are not written again.
-	var before string
-	if err := s.db.QueryRowContext(ctx, "SELECT group_concat(sql, ';') FROM sqlite_master WHERE type = 'view' AND name LIKE 'System%'").Scan(&before); err != nil {
-		t.Fatal(err)
+	before := viewsLike(t, s.db, "System")
+	if before == "" {
+		t.Fatal("the database has no view of a system table")
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
@@ -189,7 +189,7 @@ func TestSystemTables_WhatTheDatabaseHolds(t *testing.T) {
 		t.Errorf("the apps opened again: %v", got)
 	}
 	var after string
-	if err := again.db.QueryRowContext(ctx, "SELECT group_concat(sql, ';') FROM sqlite_master WHERE type = 'view' AND name LIKE 'System%'").Scan(&after); err != nil || after != before {
+	if after = viewsLike(t, again.db, "System"); after != before {
 		t.Errorf("the views opened again: %v\n%s\n%s", err, before, after)
 	}
 	if doc, err = again.Set(ctx, "Expense", doc.ID, Values{"approver": "ann"}, As(root), past); err != nil || doc.Values["approver_name"] != "Ann Kowalska" {
@@ -210,7 +210,7 @@ func TestSystemTables_WhatWasThereBefore(t *testing.T) {
 	}
 	// What a database of the release before holds: a table of its own
 	// named SystemGroups, and no view of the engine's under that name.
-	if _, err := s.writer.ExecContext(ctx, `DROP VIEW "SystemGroups"`); err != nil {
+	if err := s.makes(ctx, s.writer, `DROP VIEW "SystemGroups"`); err != nil {
 		t.Fatal(err)
 	}
 	mine := `{"name":"SystemGroups","columns":{"code":"text"},"key":["code"]}`
@@ -218,8 +218,8 @@ func TestSystemTables_WhatWasThereBefore(t *testing.T) {
 	if len(diags) > 0 {
 		t.Fatal(diags)
 	}
-	for _, ddl := range newTable(def, []byte(mine)).createDDL() {
-		if _, err := s.writer.ExecContext(ctx, ddl); err != nil {
+	for _, ddl := range newTable(def, []byte(mine)).in(s.be).createDDL() {
+		if err := s.makes(ctx, s.writer, ddl); err != nil {
 			t.Fatal(err)
 		}
 	}
