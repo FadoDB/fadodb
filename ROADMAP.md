@@ -1,6 +1,6 @@
 # Roadmap
 
-**Current status: Phase 9, embedding, was released as v0.9.0 on 2026-11-28, and Phase 8, the analytical engine, as v0.8.0 the same day. Phase 10, Postgres, began on 2026-11-28 with the seal of the log (ADR-0103), built before the Postgres store; formulas on Postgres are built (ADR-0104); the store on Postgres is in work, every test of the store that is not of SQLite's own passing there, 453 of 477, and is not offered yet. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the row in an indexed filter, does not, and is open ([docs/perf/v0.8.0.md](docs/perf/v0.8.0.md)).**
+**Current status: Phase 9, embedding, was released as v0.9.0 on 2026-11-28, and Phase 8, the analytical engine, as v0.8.0 the same day. Phase 10, Postgres, began on 2026-11-28 with the seal of the log (ADR-0103), built before the Postgres store; formulas on Postgres are built (ADR-0104); the store on Postgres is in work, every test of the store that is not of SQLite's own passing there, 454 of 478, and is not offered yet. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the row in an indexed filter, does not, and is open ([docs/perf/v0.8.0.md](docs/perf/v0.8.0.md)).**
 The Go API (`fado`) opens a database file, defines schemas, classes and
 explicit tables, and creates, changes, reads and deletes documents as
 commits: assignments and defaults, the auto recalculation, typed history

@@ -21,7 +21,7 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 > gives on Postgres 17 and later what it gives everywhere else
 > (ADR-0104). Its third step is in work: the store opens on Postgres in
 > its own tests, and every one of them that is not of SQLite's own
-> passes there, 453 of 477; the read-only SQL endpoint reads there as a
+> passes there, 454 of 478; the read-only SQL endpoint reads there as a
 > second user of Postgres that may read the views and nothing else.
 > One program writes to a database on Postgres at a time, as with a
 > file. The Postgres store is not offered yet: no program opens one,
