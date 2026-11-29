@@ -3,8 +3,6 @@ package store
 import (
 	"strings"
 	"testing"
-
-	"github.com/MojoHand70/fadodb/internal/query"
 )
 
 // Acme's order with figures over the list of its invoices (ADR-0081):
@@ -346,25 +344,11 @@ func TestLiveFigure_SeeksTheIndex(t *testing.T) {
 	}
 	read := *on
 	read.Reads = []string{"net"}
-	plan, err := query.CompileOn(Filter{Class: "Invoice"}, &read, src.cls, s.sources(), caller(o, src))
+	plan, err := s.compileOn(Filter{Class: "Invoice"}, &read, src.cls, s.sources(), caller(o, src))
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.db.QueryContext(ctx, `EXPLAIN QUERY PLAN SELECT SUM("net") FROM (SELECT * FROM "Invoice" WHERE `+plan.Where+`)`, append(append([]any{}, plan.Args...), s.contextArgs(o)...)...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var how []string
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		how = append(how, detail)
-	}
-	if text := strings.Join(how, "; "); !strings.Contains(text, "doc_Invoice_order") || strings.Contains(text, "SCAN") {
+	if text := planOf(t, s.db, `SELECT SUM("net") FROM (SELECT * FROM "Invoice" WHERE `+plan.Where+`)`, append(append([]any{}, plan.Args...), s.contextArgs(o)...)...); !strings.Contains(text, "doc_Invoice_order") || strings.Contains(text, "SCAN") {
 		t.Errorf("the figure finds its rows by %q; want the index doc_Invoice_order and no scan", text)
 	}
 }

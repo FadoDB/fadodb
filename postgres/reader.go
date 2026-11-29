@@ -64,10 +64,10 @@ func (readerDriver) OpenConnector(address string) (driver.Connector, error) {
 	}
 	cfg.RuntimeParams["search_path"] = quoteIdent(schema)
 	cfg.RuntimeParams["default_transaction_read_only"] = "on"
-	// A caller's statement is described and then run, and nothing of it
-	// is kept: no two are alike, and a statement kept from before a
-	// class was defined again would fail once after it.
-	cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
+	// As every connection of the engine: a caller's statement is
+	// described and then run, and nothing of it is kept; one whose
+	// caller leaves is stopped in Postgres, and the connection stays.
+	tuned(cfg)
 	return &readerConnector{inner: stdlib.GetConnector(*cfg), schema: schema}, nil
 }
 
@@ -248,6 +248,9 @@ func (c *readerConn) ResetSession(ctx context.Context) error {
 func (c *readerConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	if c.open {
 		return nil, errOneAtATime
+	}
+	if err := ended(ctx); err != nil {
+		return nil, err
 	}
 	s := rewrite(query, false)
 	args, err := s.order(args)

@@ -332,6 +332,10 @@ func TestReader_AUserThatMayDoMoreIsRefused(t *testing.T) {
 // statement after it runs.
 func TestReader_AStatementThatIsStopped(t *testing.T) {
 	admin, _, _, name, door := shown(t)
+	var was int
+	if err := door.QueryRow(`SELECT pg_backend_pid()`).Scan(&was); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	began := time.Now()
@@ -361,5 +365,11 @@ func TestReader_AStatementThatIsStopped(t *testing.T) {
 	}
 	if got, err := asked(door, `SELECT count(*) FROM "Invoice"`); err != nil || got[0][0] != int64(3) {
 		t.Errorf("the statement after one that was stopped: %v %v", got, err)
+	}
+	// And it ran on the connection the stopped one ran on: stopping a
+	// statement costs the endpoint no connection (ADR-0104, item 42).
+	var now int
+	if err := door.QueryRow(`SELECT pg_backend_pid()`).Scan(&now); err != nil || now != was {
+		t.Errorf("the connection after a statement that was stopped is another: %d, was %d, %v", now, was, err)
 	}
 }

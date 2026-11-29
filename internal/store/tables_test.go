@@ -80,7 +80,13 @@ func TestDefineTable(t *testing.T) {
 	rows.Close()
 	// With the history of the rows and its three triggers (ADR-0099,
 	// step 3).
-	if got := strings.Join(names, " "); got != "index:sqlite_autoindex_tbl_Rates_1 index:tbl_Rates__history_key index:tbl_Rates_name table:tbl_Rates table:tbl_Rates__history trigger:tbl_Rates__changed trigger:tbl_Rates__removed trigger:tbl_Rates__since view:Rates" {
+	// SQLite lists the index it makes for the key itself; Postgres's is
+	// part of the table.
+	wantObjects := "index:sqlite_autoindex_tbl_Rates_1 index:tbl_Rates__history_key index:tbl_Rates_name table:tbl_Rates table:tbl_Rates__history trigger:tbl_Rates__changed trigger:tbl_Rates__removed trigger:tbl_Rates__since view:Rates"
+	if s.be.postgres {
+		wantObjects = strings.TrimPrefix(wantObjects, "index:sqlite_autoindex_tbl_Rates_1 ")
+	}
+	if got := strings.Join(names, " "); got != wantObjects {
 		t.Errorf("objects: %s", got)
 	}
 	var n int

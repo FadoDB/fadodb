@@ -197,10 +197,11 @@ did a statement fail.
 
 ### The database under the store
 
-Built with the third step. The store on Postgres is not finished: of
-the store's own 477 tests, 429 pass there, 24 do not yet, and 14 are of
-what only SQLite has. Until none is left, a Postgres address is
-refused outside those tests (item 30).
+Built with the third step. Of the store's own 477 tests, 453 pass on
+Postgres, none is left that does not, 14 are of what only SQLite has,
+and 10 run only when asked for. The store on Postgres is not finished
+all the same, and a Postgres address is refused outside those tests
+(item 30).
 
 20. **`backend` in `internal/store` says which database is under a
     store**, read from the address: `postgres://` or `postgresql://`
@@ -258,17 +259,17 @@ refused outside those tests (item 30).
     never sees it. GitHub runs every test of the store on Postgres 17,
     18 and 19 and fails a pull request when a test that is not listed
     fails, and when a listed one passes. The list only gets shorter.
-30. **Until the list is empty a Postgres address is refused** outside
-    the store's tests, with `not_supported`.
-31. **Not there on Postgres yet**, each refused or on the list: the
-    one writer of a database among several programs, by a lock in
-    Postgres;
-    files kept in a directory; a commit
-    in one trip (it is a trip for each statement); and a twin, for
-    Postgres, of the tests that ask SQLite's planner which index it
-    takes. The tests that change a database behind the engine's back,
-    to see the seal find it, run on Postgres since the fourth step:
-    the seal finds there what it finds in a file.
+    It is empty since 2026-11-29: every test of the store passes on
+    Postgres, or is of what only SQLite has.
+30. **A Postgres address is refused** outside the store's tests, with
+    `not_supported`, until the store on Postgres is finished. The list
+    of item 29 being empty was the first condition and is met. The
+    second is the one writer among several programs (item 31): without
+    it two programs that write to one database write over each other.
+31. **Not there on Postgres yet**: the one writer of a database among
+    several programs, by a lock in Postgres; files kept in a directory,
+    which the operator will name; and a commit in one trip (it is a
+    trip for each statement).
 
 32. **A database on Postgres is held alone by a lock of Postgres**
     (ADR-0059, item 7), where one on SQLite is held by a lock on a
@@ -368,6 +369,50 @@ Mine, for him to strike or change:
     - The reader is named with `Options.SQLReader`, by a program that
       embeds the engine. `fadodb serve` gets its option when it opens
       a database on Postgres (item 30).
+
+### The driver, as the store's own tests left it
+
+41. **A statement is described each time it is sent.** pgx keeps,
+    unless it is told otherwise, the kinds of a statement's parameters
+    and of its columns under the statement's text, for every
+    connection. The engine gives a table another shape while it runs.
+    The same `INSERT` then went out with the kinds of the columns that
+    were, and a text was refused where a whole number had been; a
+    question answered "cached plan must not change result type". So
+    nothing is kept under a statement's text. The statements the engine
+    sends over and over it prepares itself, and closes when the class
+    or the table they read is defined again; they are sent in one trip
+    as before.
+42. **A caller that left does not cost the store its connection.** The
+    store writes through one connection for as long as it is open. A
+    statement on a context that had ended was answered by pgx as one to
+    try on another connection, and `database/sql` closed the connection
+    it was sent on: after one such caller every write failed until the
+    program was started again. The driver answers the context's own
+    error before such a statement is sent. A `ROLLBACK` is sent all the
+    same, so that a caller that left leaves no transaction open. A
+    statement that is running when its caller leaves is stopped in
+    Postgres itself, by Postgres's own request to cancel, and its
+    connection stays; only one that does not stop within five seconds
+    has its connection closed.
+43. **One reader is kept ready on Postgres**, as the checkpointer keeps
+    one on SQLite: a quiet database holds two connections on the
+    server, that one and the writer's, and the first read after a quiet
+    spell opens none.
+44. **The tests that ask which index serves a statement ask both
+    databases.** They read the lines of SQLite's `EXPLAIN QUERY PLAN`.
+    One helper gives those lines on SQLite and the same words made
+    from Postgres's own plan: a search through an index, a reading of
+    every row, a sort. Postgres chooses by what a way costs, and the
+    table of a test has a handful of rows, which Postgres would rather
+    read whole whatever index there is. So it is asked with reading
+    every row made dear, and where a test holds that nothing is
+    sorted, with sorting made dear too. What a test holds on Postgres
+    is that an index can serve the statement, which decides it at the
+    size where it matters; on SQLite, as before, that it does. Where
+    two indexes serve, the one on a date and the one on a state,
+    Postgres takes the one that leaves fewer rows by what it knows of
+    them, and the test holds that it reads through an index.
 
 ## Consequences
 

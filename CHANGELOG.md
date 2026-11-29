@@ -8,6 +8,10 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- One reader is kept ready on Postgres, as on SQLite, and the store's
+  tests that ask which index serves a statement ask Postgres too
+  (ADR-0104, items 43 and 44).
+
 - The read-only SQL endpoint on Postgres (ADR-0104, items 33 to 40),
   in the store on Postgres, which is not offered yet. SQLite shows the
   engine every table a statement touches before it runs; Postgres has
@@ -32,8 +36,8 @@ All notable changes to FadoDB are recorded here. The format follows
   SQLite is told what the store always wrote. The module `postgres/`
   registers the store's driver, and GitHub runs every test of the
   store on Postgres 17, 18 and 19, held to
-  `postgres/storetests/not-yet.txt`: of the store's 477 tests, 429
-  pass on Postgres, 24 do not yet, and 14 are of what only SQLite has.
+  `postgres/storetests/not-yet.txt`, which is empty: of the store's
+  477 tests, 453 pass on Postgres, and 14 are of what only SQLite has.
   The seal finds a change made to a Postgres database behind the
   engine's back, as it finds one made to a file.
   The store on Postgres is not finished, and a Postgres address is
@@ -87,6 +91,16 @@ All notable changes to FadoDB are recorded here. The format follows
   again for it (#264). The SQLite it carries is 3.54.1, as before.
 
 ### Fixed
+
+- Two faults of the store on Postgres, which is not offered yet, found
+  by the store's own tests (ADR-0104, items 41 and 42). A caller that
+  had left before its statement was sent cost the store its connection
+  for writing, and every write after it failed until the program was
+  started again: the driver now answers the caller's leaving itself,
+  ends a transaction all the same, and stops a running statement in
+  Postgres without closing its connection. And a table given another
+  shape got its rows with the kinds of the columns that were: a
+  statement is now described each time it is sent.
 
 - `ROUND` of an exact value that drops nineteen digits rounds: 6.3
   held with 18 places is 10 to the nearest ten. The Go VM, the browser

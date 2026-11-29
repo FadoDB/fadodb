@@ -4,8 +4,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-
-	"github.com/MojoHand70/fadodb/internal/query"
 )
 
 // REF makes a pointer a ref compares with (ADR-0076, item 10): REF() is
@@ -254,24 +252,11 @@ func TestRef_AnsweredThroughTheIndex(t *testing.T) {
 	src, _ := s.class("Invoice")
 	o := options{principal: liveEwa}
 	for _, where := range []string{`order = REF("Order", "ORD-17")`, `REF("Order", "ORD-17") = order AND number <> "x"`} {
-		plan, err := query.CompileOn(Filter{Class: "Invoice", Where: where}, nil, src.cls, s.sources(), caller(o, src))
+		plan, err := s.compileOn(Filter{Class: "Invoice", Where: where}, nil, src.cls, s.sources(), caller(o, src))
 		if err != nil {
 			t.Fatal(err)
 		}
-		rows, err := s.db.QueryContext(ctx, `EXPLAIN QUERY PLAN SELECT "id" FROM "Invoice" WHERE `+plan.Where, append(append([]any{}, plan.Args...), s.contextArgs(o)...)...)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var detail string
-		for rows.Next() {
-			var a, b, c int
-			var d string
-			if err := rows.Scan(&a, &b, &c, &d); err != nil {
-				t.Fatal(err)
-			}
-			detail += d + "\n"
-		}
-		rows.Close()
+		detail := planOf(t, s.db, `SELECT "id" FROM "Invoice" WHERE `+plan.Where, append(append([]any{}, plan.Args...), s.contextArgs(o)...)...)
 		if !strings.Contains(detail, "doc_Invoice_order") || strings.Contains(detail, "SCAN") {
 			t.Errorf("%s is not read through the index on order:\n%s\n%s", where, detail, plan.Where)
 		}

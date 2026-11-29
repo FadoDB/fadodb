@@ -212,23 +212,19 @@ func TestDefineClass(t *testing.T) {
 	if got := strings.Join(names, " "); got != want {
 		t.Errorf("objects:\n%s\nwant\n%s", got, want)
 	}
-	cols, err := s.db.Query("SELECT name, type FROM pragma_table_info('doc_Invoice_history')")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var colList []string
-	for cols.Next() {
-		var n, typ string
-		cols.Scan(&n, &typ)
-		colList = append(colList, n+" "+typ)
-	}
-	cols.Close()
+	colList := columnTypes(t, s.db, "doc_Invoice_history")
 	wantCols := "id TEXT title TEXT state TEXT version INTEGER class_version INTEGER created_at INTEGER updated_at INTEGER state_entered_at INTEGER valid_from INTEGER valid_to INTEGER actor_id TEXT event_id TEXT " +
 		"number TEXT customer TEXT issued INTEGER due INTEGER owner TEXT status TEXT discount INTEGER net INTEGER net_currency TEXT priority REAL parts REAL notes TEXT settings TEXT " +
 		"shipping__line1 TEXT shipping__line2 TEXT shipping__city TEXT shipping__postal_code TEXT shipping__region TEXT shipping__country TEXT " +
 		"contact__id TEXT contact__name TEXT contact__email TEXT contact__phone TEXT contact__avatar TEXT total INTEGER total_currency TEXT ship_city TEXT per_part REAL label TEXT " +
 		// who made the document and where it came from, after the variables (ADR-0047)
 		"created_by TEXT updated_by TEXT state_entered_by TEXT state_entered_from TEXT"
+	if s.be.postgres {
+		// The same columns with Postgres's words for their types; the
+		// days of a date are a number there (ADR-0104, item 10).
+		wantCols = strings.NewReplacer("issued INTEGER due INTEGER", "issued double precision due double precision",
+			" TEXT", " text", " INTEGER", " bigint", " REAL", " double precision").Replace(wantCols)
+	}
 	if got := strings.Join(colList, " "); got != wantCols {
 		t.Errorf("history columns:\n%s\nwant\n%s", got, wantCols)
 	}
@@ -806,29 +802,12 @@ func TestARepeatedKeyReadsItsDocumentOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := s.db.QueryContext(ctx, "EXPLAIN QUERY PLAN "+lastOfCommandSQL, "Invoice", doc.ID, "an event")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var plan []string
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		plan = append(plan, detail)
-	}
-	if got := strings.Join(plan, "; "); !strings.Contains(got, "USING INDEX events_class_doc") || strings.Contains(got, "SCAN") {
+	if got := planOf(t, s.db, lastOfCommandSQL, "Invoice", doc.ID, "an event"); !strings.Contains(got, "USING INDEX events_class_doc") || strings.Contains(got, "SCAN") {
 		t.Errorf("the versions of a repeated command are found by: %s", got)
 	}
 	// And the same holds for the key itself.
-	var detail string
-	var a, b, c int
-	if err := s.db.QueryRowContext(ctx, "EXPLAIN QUERY PLAN SELECT kind, class, doc_id, after_version, command_hash, event_id FROM events WHERE command_key = ?", "create-42").Scan(&a, &b, &c, &detail); err != nil ||
-		!strings.Contains(detail, "USING INDEX events_command_key") {
-		t.Errorf("a key is found by: %s %v", detail, err)
+	if detail := planOf(t, s.db, "SELECT kind, class, doc_id, after_version, command_hash, event_id FROM events WHERE command_key = ?", "create-42"); !strings.Contains(detail, "USING INDEX events_command_key") {
+		t.Errorf("a key is found by: %s", detail)
 	}
 }
 

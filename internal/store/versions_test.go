@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -253,10 +254,12 @@ func TestRedefinitionRules(t *testing.T) {
 	if doc, err := s.Set(ctx, "Ticket", a.ID, Values{"urgent": "yes"}); err != nil || doc.Values["urgent"] != "yes" || doc.ClassVersion != 4 {
 		t.Errorf("after the type change: %v %s", err, dump(doc))
 	}
-	var typ string
-	s.db.QueryRow("SELECT type FROM pragma_table_info('doc_Ticket') WHERE name = 'urgent'").Scan(&typ)
-	if typ != "TEXT" {
-		t.Errorf("the column is %s", typ)
+	text := "urgent TEXT"
+	if s.be.postgres {
+		text = "urgent text"
+	}
+	if cols := columnTypes(t, s.db, "doc_Ticket"); !slices.Contains(cols, text) {
+		t.Errorf("the column is not a text: %v", cols)
 	}
 }
 

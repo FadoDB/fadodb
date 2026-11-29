@@ -1,0 +1,132 @@
+package postgres
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"testing"
+	"time"
+)
+
+// backendOf is the number Postgres gives the connection's own process:
+// the same number is the same connection.
+func backendOf(t *testing.T, conn *sql.Conn) int {
+	t.Helper()
+	var pid int
+	if err := conn.QueryRowContext(context.Background(), `SELECT pg_backend_pid()`).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	return pid
+}
+
+// A caller that has left does not cost the store its connection
+// (ADR-0104, item 42). The store writes through one connection for as
+// long as it is open; a statement on a context that had ended was
+// answered as one to try on another connection, and database/sql
+// closed the one it had.
+func TestDriver_ACallerThatLeftLeavesTheConnection(t *testing.T) {
+	db := openPostgres(t)
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	was := backendOf(t, conn)
+
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := conn.ExecContext(ended, `SELECT 1`); !errors.Is(err, context.Canceled) {
+		t.Errorf("a statement on a context that ended: %v", err)
+	}
+	var one int
+	if err := conn.QueryRowContext(ended, `SELECT 1`).Scan(&one); !errors.Is(err, context.Canceled) {
+		t.Errorf("a question on a context that ended: %v", err)
+	}
+	if _, err := conn.PrepareContext(ended, `SELECT 1`); !errors.Is(err, context.Canceled) {
+		t.Errorf("a statement prepared on a context that ended: %v", err)
+	}
+	if now := backendOf(t, conn); now != was {
+		t.Fatalf("the connection after a caller that had left is another: %d, was %d", now, was)
+	}
+
+	// A transaction is ended whatever became of its caller.
+	for _, stmt := range []string{`BEGIN`, `CREATE TEMP TABLE left_open (a int)`} {
+		if _, err := conn.ExecContext(ctx, stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
+	}
+	if _, err := conn.ExecContext(ended, `ROLLBACK`); err != nil {
+		t.Errorf("a rollback by a caller that left: %v", err)
+	}
+	var there sql.NullString
+	if err := conn.QueryRowContext(ctx, `SELECT to_regclass('pg_temp.left_open')::text`).Scan(&there); err != nil || there.Valid {
+		t.Errorf("the transaction of a caller that left is still open: %v %v", there, err)
+	}
+
+	// A statement whose caller leaves while it runs is stopped in
+	// Postgres, and the connection stays.
+	late, stop := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer stop()
+	began := time.Now()
+	if _, err := conn.ExecContext(late, `SELECT pg_sleep(60)`); err == nil || time.Since(began) > 10*time.Second {
+		t.Errorf("a statement whose time was up: %v after %s", err, time.Since(began))
+	}
+	if now := backendOf(t, conn); now != was {
+		t.Errorf("the connection after a statement that was stopped is another: %d, was %d", now, was)
+	}
+	// And inside a transaction: the transaction is rolled back and the
+	// connection goes on.
+	if _, err := conn.ExecContext(ctx, `BEGIN`); err != nil {
+		t.Fatal(err)
+	}
+	late2, stop2 := context.WithTimeout(ctx, 100*time.Millisecond)
+	defer stop2()
+	if _, err := conn.ExecContext(late2, `SELECT pg_sleep(60)`); err == nil {
+		t.Errorf("a statement in a transaction whose time was up was not stopped")
+	}
+	if _, err := conn.ExecContext(late2, `ROLLBACK`); err != nil {
+		t.Errorf("the rollback after it: %v", err)
+	}
+	if now := backendOf(t, conn); now != was {
+		t.Errorf("the connection after a transaction that was stopped is another: %d, was %d", now, was)
+	}
+}
+
+// A table that is given another shape takes its rows in the new one
+// (ADR-0104, item 41): the kinds of a statement's parameters are asked
+// each time, not kept under the statement's text.
+func TestDriver_ATableOfAnotherShape(t *testing.T) {
+	db := openPostgres(t)
+	insert := `INSERT INTO shaped (code, d) VALUES (?, ?)`
+	for _, stmt := range []string{`CREATE TABLE shaped (code TEXT, d BIGINT)`} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// One connection, so that the statement is sent twice on the same.
+	db.SetMaxOpenConns(1)
+	if _, err := db.Exec(insert, "a", 15000); err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{`DROP TABLE shaped`, `CREATE TABLE shaped (code TEXT, d TEXT)`} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec(insert, "a", "1.5000"); err != nil {
+		t.Errorf("a text into the column that was a whole number: %v", err)
+	}
+	var d string
+	if err := db.QueryRow(`SELECT d FROM shaped WHERE code = ?`, "a").Scan(&d); err != nil || d != "1.5000" {
+		t.Errorf("the row of the new shape: %q %v", d, err)
+	}
+	// And a question whose columns changed.
+	if _, err := db.Exec(`DROP TABLE shaped; CREATE TABLE shaped (code TEXT, d BIGINT); INSERT INTO shaped VALUES ('a', 7)`); err != nil {
+		t.Fatal(err)
+	}
+	var n int64
+	if err := db.QueryRow(`SELECT d FROM shaped WHERE code = ?`, "a").Scan(&n); err != nil || n != 7 {
+		t.Errorf("the row of the first shape again: %d %v", n, err)
+	}
+}

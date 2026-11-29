@@ -93,6 +93,51 @@ func onSQLite(t testing.TB) {
 	}
 }
 
+// columnTypes are the columns of a table with the type each was made
+// with, in the database's own words: SQLite's TEXT, INTEGER and REAL,
+// or Postgres's text, bigint, double precision and boolean.
+func columnTypes(t testing.TB, db *sql.DB, table string) []string {
+	t.Helper()
+	text := "SELECT name, type FROM pragma_table_info(?)"
+	if testPath != nil {
+		text = "SELECT column_name::text, data_type::text FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND column_name <> 'rowid' ORDER BY ordinal_position"
+	}
+	rows, err := db.Query(text, table)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name, typ string
+		if err := rows.Scan(&name, &typ); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, name+" "+typ)
+	}
+	return out
+}
+
+// viewsLike are the statements that made the views whose names begin
+// as given, in the order of the names, in one text.
+func viewsLike(t testing.TB, db *sql.DB, begins string) string {
+	t.Helper()
+	rows, err := db.Query("SELECT sql FROM "+catalogue()+" WHERE type = 'view' AND name LIKE ? ORDER BY name", begins+"%")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var all []string
+	for rows.Next() {
+		var text string
+		if err := rows.Scan(&text); err != nil {
+			t.Fatal(err)
+		}
+		all = append(all, text)
+	}
+	return strings.Join(all, ";")
+}
+
 // catalogue is the table that lists what the database of a test holds:
 // SQLite's own, or the engine's on Postgres (ADR-0104, item 21).
 func catalogue() string {

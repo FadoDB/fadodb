@@ -1575,7 +1575,7 @@ fadodb/
   api/                   openapi.json, json schemas for class and wire documents
   analytics/             the DuckDB module: the analytical engine, its copy of the documents and the feed (ADR-0089)
   analytics/cmd/fadodb/  the program fadodb: internal/cli with DuckDB linked in
-  postgres/              the Postgres module: the driver over pgx, the conformance suite and the store's own tests on Postgres (ADR-0104); the store on Postgres is in work
+  postgres/              the Postgres module: the driver over pgx, the conformance suite and the store's own tests on Postgres (ADR-0104); the store on Postgres is in work, and every test of the store passes there
   cabi/                  the library of C: c-shared build and fadodb.h, libfadodb-core and, with the tag duckdb, libfadodb; a module of its own
   web/vm/                TypeScript VM, zero dependencies, built to one plain JavaScript file
   clients/py/            the Python client, over HTTP and through the library of C
