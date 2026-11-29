@@ -67,7 +67,7 @@ All notable changes to FadoDB are recorded here. The format follows
   registers the store's driver, and GitHub runs every test of the
   store on Postgres 17, 18 and 19, held to
   `postgres/storetests/not-yet.txt`, which is empty: of the store's
-  479 tests, 455 pass on Postgres, and 14 are of what only SQLite has.
+  480 tests, 456 pass on Postgres, and 14 are of what only SQLite has.
   The seal finds a change made to a Postgres database behind the
   engine's back, as it finds one made to a file.
   The store on Postgres is not finished, and a Postgres address is
