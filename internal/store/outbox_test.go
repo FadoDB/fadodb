@@ -98,7 +98,7 @@ func TestOutbox_TheActionsCommit(t *testing.T) {
 		t.Errorf("the event of the outcome: %s", dump(ran))
 	}
 	// The view of the class's actions, for the SQL endpoint.
-	view, err := s.SQL(ctx, `SELECT "key", doc_id, action, status, attempts, error_code FROM Order_actions`, nil, asSetup)
+	view, err := s.SQL(ctx, `SELECT "key", doc_id, action, status, attempts, error_code FROM "Order_actions"`, nil, asSetup)
 	if err != nil || !reflect.DeepEqual(view.Rows, [][]any{{q.Key, order.ID, "create", "done", int64(1), nil}}) {
 		t.Errorf("Order_actions: %v, %v", err, view)
 	}

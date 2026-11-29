@@ -161,7 +161,7 @@ func TestSQLThatIsStopped(t *testing.T) {
 	// Four invoices joined sixteen times are four billion rows.
 	var from []string
 	for i := 0; i < 16; i++ {
-		from = append(from, "Invoice t"+strconv.Itoa(i))
+		from = append(from, `"Invoice" t`+strconv.Itoa(i))
 	}
 	slow := `SELECT count(*) FROM ` + strings.Join(from, ", ")
 
@@ -185,12 +185,12 @@ func TestSQLThatIsStopped(t *testing.T) {
 	time.AfterFunc(50*time.Millisecond, leave)
 	stopped(left, "its caller left")
 
-	if rows, err := s.SQL(context.Background(), `SELECT count(*) FROM Invoice`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(4) {
+	if rows, err := s.SQL(context.Background(), `SELECT count(*) FROM "Invoice"`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(4) {
 		t.Errorf("the statement after one that was stopped: %v %s", err, dump(rows))
 	}
 	// A statement that is wrong is still the caller's to mend.
 	var e *Error
-	if _, err := s.SQL(context.Background(), `SELECT nothing FROM Invoice`, nil, asSetup); !errors.As(err, &e) || e.Code != CodeBadValue {
+	if _, err := s.SQL(context.Background(), `SELECT nothing FROM "Invoice"`, nil, asSetup); !errors.As(err, &e) || e.Code != CodeBadValue {
 		t.Errorf("a statement that names no column: %v", err)
 	}
 }
@@ -200,56 +200,86 @@ func TestSQL(t *testing.T) {
 	ctx := context.Background()
 	seedInvoices(t, s)
 	setupTables(t, s)
-	rows, err := s.SQL(ctx, `SELECT number, total, total_currency FROM Invoice WHERE priority > ? ORDER BY number`, []any{2}, asSetup)
+	rows, err := s.SQL(ctx, `SELECT number, total, total_currency FROM "Invoice" WHERE priority > ? ORDER BY number`, []any{2}, asSetup)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Join(rows.Columns, ",") != "number,total,total_currency" || len(rows.Rows) != 2 || rows.Rows[0][0] != "A-2" || rows.Rows[0][1] != int64(1800) || rows.Rows[0][2] != "PLN" {
 		t.Errorf("rows: %s", dump(rows))
 	}
-	if rows, err := s.SQL(ctx, `SELECT count(*) AS n FROM Invoice_lines`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(1) {
+	if rows, err := s.SQL(ctx, `SELECT count(*) AS n FROM "Invoice_lines"`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(1) {
 		t.Errorf("lines view: %v %s", err, dump(rows))
 	}
-	if rows, err := s.SQL(ctx, `SELECT h.number, h.version FROM Invoice_history h WHERE h.valid_to IS NOT NULL ORDER BY h.number`, nil, asSetup); err != nil || len(rows.Rows) != 2 {
+	if rows, err := s.SQL(ctx, `SELECT h.number, h.version FROM "Invoice_history" h WHERE h.valid_to IS NOT NULL ORDER BY h.number`, nil, asSetup); err != nil || len(rows.Rows) != 2 {
 		t.Errorf("history view: %v %s", err, dump(rows))
 	}
-	if rows, err := s.SQL(ctx, `SELECT kind, count(*) FROM Invoice_events GROUP BY kind ORDER BY kind`, nil, asSetup); err != nil || len(rows.Rows) != 3 {
+	if rows, err := s.SQL(ctx, `SELECT kind, count(*) FROM "Invoice_events" GROUP BY kind ORDER BY kind`, nil, asSetup); err != nil || len(rows.Rows) != 3 {
 		t.Errorf("events view: %v %s", err, dump(rows))
 	}
-	if rows, err := s.SQL(ctx, `SELECT code, rate FROM Rates ORDER BY code`, nil, asSetup); err != nil || len(rows.Rows) != 2 {
+	if rows, err := s.SQL(ctx, `SELECT code, rate FROM "Rates" ORDER BY code`, nil, asSetup); err != nil || len(rows.Rows) != 2 {
 		t.Errorf("table view: %v %s", err, dump(rows))
 	}
 	if rows, err := s.SQL(ctx, `SELECT upper('x') AS u, 1 + 1 AS two`, nil, asSetup); err != nil || rows.Rows[0][0] != "X" || rows.Rows[0][1] != int64(2) {
 		t.Errorf("functions: %v %s", err, dump(rows))
 	}
+	// A total is a whole number on both databases.
+	if rows, err := s.SQL(ctx, `SELECT sum(total), sum(priority) FROM "Invoice"`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(5800) || rows.Rows[0][1] != 9.0 {
+		t.Errorf("a total: %v %s", err, dump(rows))
+	}
 	// Reading no column, count(*) or SELECT 1, is allowed over a view and
 	// reveals nothing over the table behind it.
-	if rows, err := s.SQL(ctx, `SELECT count(*), (SELECT 1 FROM Invoice LIMIT 1) FROM Invoice`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(4) {
+	if rows, err := s.SQL(ctx, `SELECT count(*), (SELECT 1 FROM "Invoice" LIMIT 1) FROM "Invoice"`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(4) {
 		t.Errorf("count over a view: %v %s", err, dump(rows))
 	}
-	for _, text := range []string{
-		`SELECT * FROM doc_Invoice`,
-		`SELECT * FROM doc_Invoice_history`,
-		`SELECT * FROM tbl_Rates`,
+	refused := []string{
+		`SELECT * FROM "doc_Invoice"`,
+		`SELECT * FROM "doc_Invoice_history"`,
+		`SELECT * FROM "tbl_Rates"`,
 		`SELECT * FROM events`,
 		`SELECT * FROM classes`,
 		`SELECT count(*) FROM classes`,
 		`SELECT count(*) FROM events`,
-		`SELECT * FROM sqlite_master`,
-		`SELECT count(*) FROM sqlite_master`,
-		`DELETE FROM doc_Invoice`,
-		`INSERT INTO Rates (code) VALUES ('X')`,
-		`UPDATE tbl_Rates SET rate = 1`,
-		`CREATE TABLE t (a)`,
-		`DROP VIEW Invoice`,
-		`PRAGMA journal_mode`,
-		`ATTACH DATABASE ':memory:' AS m`,
+		`DELETE FROM "doc_Invoice"`,
+		`INSERT INTO "Rates" (code) VALUES ('X')`,
+		`UPDATE "tbl_Rates" SET rate = 1`,
+		`CREATE TABLE t (a TEXT)`,
+		`DROP VIEW "Invoice"`,
 		`BEGIN`,
-	} {
+	}
+	if s.be.postgres {
+		// What Postgres has where SQLite has its list of tables, its
+		// settings and its other files; and the ways a statement could
+		// leave the reader it runs as (ADR-0104, items 33 to 36).
+		refused = append(refused,
+			`SELECT * FROM fado_objects`,
+			`SELECT count(*) FROM fado_objects`,
+			`SELECT * FROM fado_keys`,
+			`SELECT * FROM pg_authid`,
+			`SELECT set_config('role', session_user, false), (SELECT count(*) FROM events)`,
+			`WITH gone AS (DELETE FROM "doc_Invoice" RETURNING id) SELECT count(*) FROM gone`,
+			`SET search_path = pg_catalog`,
+			`SET default_transaction_read_only = off`,
+			`COMMIT`,
+			`DO $$ BEGIN PERFORM 1; END $$`,
+			`COPY "Invoice" TO STDOUT`,
+		)
+	} else {
+		refused = append(refused,
+			`SELECT * FROM sqlite_master`,
+			`SELECT count(*) FROM sqlite_master`,
+			`PRAGMA journal_mode`,
+			`ATTACH DATABASE ':memory:' AS m`,
+		)
+	}
+	for _, text := range refused {
 		_, err := s.SQL(ctx, text, nil, asSetup)
 		if code(err) != CodeNotAllowed {
 			t.Errorf("%s: want not_allowed, got %v", text, err)
 		}
+	}
+	// Two statements in one text are not run, on either database.
+	if _, err := s.SQL(ctx, `SELECT 1; DELETE FROM "doc_Invoice"`, nil, asSetup); err == nil {
+		t.Errorf("two statements in one text were run")
 	}
 	if _, err := s.SQL(ctx, `SELECT FROM`, nil, asSetup); code(err) != CodeBadValue {
 		t.Errorf("a syntax error: %v", err)
@@ -265,7 +295,7 @@ func TestSQL(t *testing.T) {
 	if _, err := s.Create(ctx, "Invoice", Values{"number": "D-1"}); err != nil {
 		t.Errorf("a commit after SQL: %v", err)
 	}
-	if rows, err := s.SQL(ctx, `SELECT count(*) FROM Invoice`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(5) {
+	if rows, err := s.SQL(ctx, `SELECT count(*) FROM "Invoice"`, nil, asSetup); err != nil || rows.Rows[0][0] != int64(5) {
 		t.Errorf("the endpoint sees the commit: %v %s", err, dump(rows))
 	}
 }

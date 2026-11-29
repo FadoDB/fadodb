@@ -8,6 +8,22 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- The read-only SQL endpoint on Postgres (ADR-0104, items 33 to 40),
+  in the store on Postgres, which is not offered yet. SQLite shows the
+  engine every table a statement touches before it runs; Postgres has
+  no such look, so there the endpoint connects as a second user of
+  Postgres, the reader, whom the operator makes and names with
+  `Options.SQLReader`. The engine lets the reader read each view as it
+  makes it, and Postgres refuses it the engine's own tables and every
+  write. A reader that may do more than read is refused when the
+  database is opened: a superuser, a member of the engine's own user,
+  one with a right on a table. A statement runs alone, in a
+  transaction that reads only and is rolled back, and one that answers
+  no rows is not run. A caller's statement is Postgres's SQL: the view
+  of a class is written in quotes, `"Invoice"`, and a truth is `true`
+  or `false`. Without a reader the endpoint answers `not_supported` on
+  Postgres, and everything else works. On SQLite nothing changes.
+
 - The database under the store (ADR-0104, Proposed), the third step
   of Phase 10. The store asks one small part, `backend`, what differs
   between SQLite and Postgres: the type of a column, the number of a
@@ -16,8 +32,8 @@ All notable changes to FadoDB are recorded here. The format follows
   SQLite is told what the store always wrote. The module `postgres/`
   registers the store's driver, and GitHub runs every test of the
   store on Postgres 17, 18 and 19, held to
-  `postgres/storetests/not-yet.txt`: of the store's 472 tests, 412
-  pass on Postgres, 37 do not yet, and 13 are of what only SQLite has.
+  `postgres/storetests/not-yet.txt`: of the store's 477 tests, 429
+  pass on Postgres, 24 do not yet, and 14 are of what only SQLite has.
   The seal finds a change made to a Postgres database behind the
   engine's back, as it finds one made to a file.
   The store on Postgres is not finished, and a Postgres address is

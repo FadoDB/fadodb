@@ -1,6 +1,6 @@
 # ADR-0104: The Postgres store: one store, and Postgres under it
 
-- Status: Proposed; amends ADR-0035 (item 4)
+- Status: Proposed; amends ADR-0035 (item 4) and, for Postgres, ADR-0038 (item 5, how the read-only SQL endpoint is guarded)
 - Date: 2026-11-28
 
 ## Context
@@ -198,7 +198,7 @@ did a statement fail.
 ### The database under the store
 
 Built with the third step. The store on Postgres is not finished: of
-the store's own 472 tests, 412 pass there, 37 do not yet, and 13 are of
+the store's own 477 tests, 429 pass there, 24 do not yet, and 14 are of
 what only SQLite has. Until none is left, a Postgres address is
 refused outside those tests (item 30).
 
@@ -261,9 +261,8 @@ refused outside those tests (item 30).
 30. **Until the list is empty a Postgres address is refused** outside
     the store's tests, with `not_supported`.
 31. **Not there on Postgres yet**, each refused or on the list: the
-    read-only SQL endpoint, whose guard is SQLite's own (planned as a
-    role that may read the views and nothing else); the one writer
-    of a database among several programs, by a lock in Postgres;
+    one writer of a database among several programs, by a lock in
+    Postgres;
     files kept in a directory; a commit
     in one trip (it is a trip for each statement); and a twin, for
     Postgres, of the tests that ask SQLite's planner which index it
@@ -279,6 +278,96 @@ refused outside those tests (item 30).
     connection, and whoever is refused is told the name. Postgres
     drops the lock with the connection, however the program ends. It
     costs a database no connection of its own.
+
+### The read-only SQL endpoint on Postgres
+
+His, ruled by the owner on 2026-11-29: yes.
+
+33. **On Postgres the endpoint reads as a second user of Postgres, the
+    reader, whom the operator makes and names to the engine in a
+    second address.** SQLite shows the program that embeds it every
+    table and function a statement touches before it runs, and the
+    endpoint is guarded that way (ADR-0038, item 5). Postgres has no
+    such look. What it has is users, each with rights of its own. The
+    reader may read the views of the classes and of the tables and
+    nothing else, so Postgres itself refuses the engine's own tables,
+    whatever a statement says. The engine switching its own connection
+    to a weaker user for the one statement is no guard: a `SELECT` can
+    call `set_config('role', ...)` and switch back (tried on Postgres
+    19). The other way was the engine making the user itself: its own
+    user would need the right to make users, and the engine would keep
+    the reader's password.
+
+Mine, for him to strike or change:
+
+34. **The engine gives the reader its rights**: the use of the schema,
+    and the reading of each view as the view is made, in the
+    transaction that makes it. When a database is opened, the views
+    that lack the right get it; a database whose reader has them is
+    not written to. A right is given and never taken back: a reader
+    that is no longer named keeps its rights until the operator drops
+    the user.
+35. **A reader that may do more than read is refused**, when the
+    database is opened and at every connection it makes after: a
+    superuser; the user the engine's tables belong to, or a member of
+    it (it could turn into that user inside a statement); one that may
+    make things in the schema (the engine's statements would call a
+    function of its making); one with a right on a table or a counter
+    of the schema, or a right to write through a view. The guard is
+    what Postgres lets the reader do, so the engine asks Postgres what
+    that is. The endpoint holds no connection while it is quiet, so
+    the next statement after a quarter of a minute is looked at again.
+36. **The reader's address is of the same server and database as the
+    engine's.** Another one is refused when the database is opened: an
+    analyst would read some other database and nobody would see it.
+    Reading from a copy of the database that follows it is not built
+    and not planned.
+37. **One statement that answers rows, in a transaction that reads
+    only and is rolled back.** A statement is described before it is
+    run. One that answers no rows is refused and not run: `BEGIN`,
+    `COMMIT`, `SET`, `DO`, `PREPARE`, `LOCK` and `COPY` among them.
+    Two statements in one text Postgres does not describe. What a
+    statement sets for the session, the role, the search path, the
+    kind of its transaction, goes with the rollback. A lock it took
+    for the session is let go after it.
+38. **A caller's statement is Postgres's SQL**, and the manual will say
+    what differs from SQLite. A name without quotes is read in small
+    letters, so the view of a class is written `"Invoice"`; the
+    endpoint says so when it is asked for `Invoice`. The functions are
+    Postgres's. A truth is `true` or `false`, where SQLite answers 1
+    or 0. A total of whole numbers, which Postgres counts in a number
+    of any length, is answered as a whole number, as SQLite's is, and
+    not as the text the driver makes of it. A parameter is `?`, as on
+    SQLite, or Postgres's `$1`. A
+    caller can read, in Postgres's own catalogue, the names of the
+    tables and how a view is written, and no row of a table.
+39. **The refusals have the engine's codes.** What Postgres refuses
+    for want of a right or because the transaction reads only, and
+    what the reader's connection does not run, is `not_allowed`. A
+    statement that is wrong is `bad_value`, with Postgres's words. A
+    connection that broke is `storage`. A reader that got a right too
+    many while the database was open closes the endpoint with
+    `not_supported` until the right is taken back. With no reader
+    named the endpoint answers `not_supported` and says how it is set
+    up; everything else works. A statement that answers more than
+    10,000 rows is stopped in Postgres, and so is one whose time is
+    up; their rows are not read to the end.
+40. **Three limits.**
+    - A view that leaves rows out is no wall in Postgres: an error
+      message can show a value of a row the view leaves out. Every
+      event and every action belongs to a class, whose own view shows
+      it, and the endpoint is for those who read every document
+      (ADR-0049, item 12). So it shows nothing its caller may not
+      read.
+    - Any user of a Postgres database can take any advisory lock, the
+      one of item 32 among them. A caller of the endpoint can hold it
+      for as long as its statement runs, and a program that opens the
+      database in that time is refused. The lock of the one writer
+      among several programs (item 31) will therefore be one the
+      reader has no right to take, on a table of the engine's.
+    - The reader is named with `Options.SQLReader`, by a program that
+      embeds the engine. `fadodb serve` gets its option when it opens
+      a database on Postgres (item 30).
 
 ## Consequences
 

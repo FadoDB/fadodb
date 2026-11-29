@@ -534,15 +534,24 @@ func (s *Store) SQL(ctx context.Context, text string, args []any, opts ...Option
 // runSQL runs the statement on the connection of the SQL endpoint, which
 // one statement holds at a time.
 func (s *Store) runSQL(ctx context.Context, text string, args []any) (*Rows, error) {
-	if s.be.postgres {
-		// The guard of the endpoint is SQLite's own; the one for
-		// Postgres, a role that may read the views and nothing else, is
-		// planned (ADR-0104).
-		return nil, hintf(CodeNotSupported, "", "the read-only SQL endpoint is not there on Postgres yet", "ask with query, count or the functions over a list")
+	if s.be.postgres && s.readerDB == nil {
+		return nil, hintf(CodeNotSupported, "", "the read-only SQL endpoint is not set up for this database", "on Postgres it reads as a user of its own that may read the views and nothing else: make one in Postgres, and give its address to the program that opens the database (SQLReader)")
 	}
 	s.sqlMu.Lock()
 	defer s.sqlMu.Unlock()
-	if s.sqlConn == nil {
+	// asked is where the statement is run: the endpoint's connection,
+	// which SQLite guards, or on Postgres the reader's.
+	var asked interface {
+		QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	}
+	// stop ends a statement that answers too many rows where its rows
+	// come from a server: the rest are not read to be thrown away.
+	stop, turned := func() {}, sqlErr
+	if s.be.postgres {
+		asked, turned = s.readerDB, s.readerErr
+		ctx, stop = context.WithCancel(ctx)
+		defer stop()
+	} else if s.sqlConn == nil {
 		conn, err := s.db.Conn(ctx)
 		if err != nil {
 			return nil, storageErr("open the SQL connection", err)
@@ -563,6 +572,9 @@ func (s *Store) runSQL(ctx context.Context, text string, args []any) (*Rows, err
 		}
 		s.sqlConn = conn
 	}
+	if !s.be.postgres {
+		asked = s.sqlConn
+	}
 	// A statement that was stopped, because the time its caller gave it
 	// was up or because its caller left, did not fail by what it says:
 	// that is the storage's word, as with every other read, and no
@@ -571,9 +583,9 @@ func (s *Store) runSQL(ctx context.Context, text string, args []any) (*Rows, err
 		if ctx.Err() != nil {
 			return storageErr("run the statement", ctx.Err())
 		}
-		return sqlErr(err)
+		return turned(err)
 	}
-	rows, err := s.sqlConn.QueryContext(ctx, text, args...)
+	rows, err := asked.QueryContext(ctx, text, args...)
 	if err != nil {
 		return nil, failed(err)
 	}
@@ -585,6 +597,7 @@ func (s *Store) runSQL(ctx context.Context, text string, args []any) (*Rows, err
 	out := &Rows{Columns: cols}
 	for rows.Next() {
 		if len(out.Rows) >= MaxSQLRows {
+			stop()
 			return nil, hintf(CodeTooManyRows, "", fmt.Sprintf("the statement returns more than %d rows", MaxSQLRows), "add a LIMIT, or filter further")
 		}
 		vals := make([]any, len(cols))

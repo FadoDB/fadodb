@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -18,6 +19,13 @@ import (
 // the Postgres that FADODB_POSTGRES names, the same schema for the same
 // path, so that a test that closes its database and opens it again
 // finds it. The schemas are dropped when the tests end.
+//
+// The read-only SQL endpoint reads as a second user (item 33). The
+// tests make one of their own on the server the first time a database
+// is opened, fadodb_test_reader, which may sign in and nothing more,
+// and leave it there for the runs beside this one and after it. Where
+// the user of the tests may not make users, FADODB_POSTGRES_READER
+// names the address of one that is there.
 func init() {
 	dsn := os.Getenv("FADODB_POSTGRES")
 	if dsn == "" || dsn == "must" {
@@ -44,6 +52,31 @@ func init() {
 		made.Store(schema, true)
 		// A test's commits need not be on disk before they are confirmed.
 		return dsn + sep + "synchronous_commit=off&schema=" + schema
+	}
+	reader := os.Getenv("FADODB_POSTGRES_READER")
+	var once sync.Once
+	testReader = func() string {
+		once.Do(func() {
+			if reader != "" {
+				return
+			}
+			db, err := sql.Open("pgx", dsn)
+			if err == nil {
+				defer db.Close()
+				_, err = db.Exec(`DO $$ BEGIN CREATE ROLE fadodb_test_reader LOGIN PASSWORD 'reader'; ` +
+					`EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL; END $$`)
+			}
+			if err != nil {
+				panic("storetests: the user of the tests cannot make the reader of the SQL endpoint (" + err.Error() + "); name one in FADODB_POSTGRES_READER")
+			}
+			u, err := url.Parse(dsn)
+			if err != nil {
+				panic("storetests: FADODB_POSTGRES is no URL")
+			}
+			u.User = url.UserPassword("fadodb_test_reader", "reader")
+			reader = u.String()
+		})
+		return reader
 	}
 	afterTests = func() {
 		db, err := sql.Open("pgx", dsn)

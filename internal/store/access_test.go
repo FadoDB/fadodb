@@ -1026,7 +1026,7 @@ func TestAccess_Override(t *testing.T) {
 		t.Errorf("the events of her own memo: %v", got)
 	}
 	// Every override, by whom, of which rule and why, is one statement.
-	rows, err := s.SQL(ctx, `SELECT kind, actor_id, override, reason FROM Memo_events WHERE override IS NOT NULL ORDER BY ts, event_id`, nil, asSetup)
+	rows, err := s.SQL(ctx, `SELECT kind, actor_id, override, reason FROM "Memo_events" WHERE override IS NOT NULL ORDER BY ts, event_id`, nil, asSetup)
 	if err != nil || len(rows.Rows) != 2 || fmt.Sprint(rows.Rows[0]) != "[set cora /access/read /access/update the owner left the company]" {
 		t.Errorf("the overrides of the class: %v %v", err, rows)
 	}

@@ -49,7 +49,7 @@ func TestRoles_SystemGroups(t *testing.T) {
 		"RetryAction":  func(o Option) error { return s.RetryAction(ctx, "none:0", o) },
 	}
 	analyse := map[string]call{
-		"SQL": func(o Option) error { _, err := s.SQL(ctx, `SELECT count(*) FROM Memo`, nil, o); return err },
+		"SQL": func(o Option) error { _, err := s.SQL(ctx, `SELECT count(*) FROM "Memo"`, nil, o); return err },
 	}
 	refused := func(what string, err error, group string) {
 		t.Helper()
