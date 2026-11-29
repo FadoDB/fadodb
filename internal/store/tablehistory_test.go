@@ -177,10 +177,7 @@ func TestATableKeepsTheHistoryOfItsRows(t *testing.T) {
 		}
 	}
 	check(s)
-	var layout int
-	if err := s.db.QueryRow("PRAGMA schema_version").Scan(&layout); err != nil {
-		t.Fatal(err)
-	}
+	layout := layoutMark(t, s.db)
 	// What a lookup reads is the row as it is.
 	if rows, err := s.TableRows(ctx, "Rates"); err != nil || len(rows) != 1 || rows[0]["rate"] != "3.9500" {
 		t.Errorf("the rows read %v, %v", rows, err)
@@ -193,9 +190,8 @@ func TestATableKeepsTheHistoryOfItsRows(t *testing.T) {
 	}
 	defer again.Close()
 	check(again)
-	var reopened int
-	if err := again.db.QueryRow("PRAGMA schema_version").Scan(&reopened); err != nil || reopened != layout {
-		t.Errorf("opening the database again wrote its layout: %d, then %d, %v", layout, reopened, err)
+	if reopened := layoutMark(t, again.db); reopened != layout {
+		t.Errorf("opening the database again wrote its layout: %d, then %d", layout, reopened)
 	}
 	cl.at(15, 0)
 	if _, err := again.ImportRows(ctx, "Rates", []Values{{"currency": "USD", "rate": "3.9600"}}, tess); err != nil {

@@ -448,9 +448,9 @@ func Open(path string, o Options) (*Store, error) {
 		return nil, errf(CodeBadValue, "", "a database path is required")
 	}
 	var held *hold
-	if testPath != nil || backendOf(path).postgres {
-		// A database on Postgres has no file to hold. Holding it alone,
-		// by a lock in Postgres, comes with its one writer (ADR-0104).
+	if backendOf(addressOf(path)).postgres {
+		// A database on Postgres is held by a lock of Postgres, on the
+		// connection the store writes through: open takes it.
 	} else if o.Alone != "" {
 		now := time.Now
 		if o.Now != nil {
@@ -477,6 +477,15 @@ func Open(path string, o Options) (*Store, error) {
 // opened at in place of the path the test names: the store's tests run
 // on Postgres through it (ADR-0104, item 8).
 var testPath func(path string) string
+
+// addressOf is where a database is opened: the path, or the address a
+// test moves it to (testPath).
+func addressOf(path string) string {
+	if testPath != nil {
+		return testPath(path)
+	}
+	return path
+}
 
 // open is Open once the database is known to be free.
 func open(path string, o Options) (*Store, error) {
@@ -590,6 +599,16 @@ func open(path string, o Options) (*Store, error) {
 	if s.writer, err = db.Conn(ctx); err != nil {
 		db.Close()
 		return nil, storageErr("open the writer connection", err)
+	}
+	if be.postgres {
+		// Held alone, or refused when another program holds it so
+		// (ADR-0059, item 7): the lock is on this connection, and goes
+		// with it.
+		if err := holdPostgres(ctx, s.writer, path, o.Alone, s.now()); err != nil {
+			s.writer.Close()
+			db.Close()
+			return nil, err
+		}
 	}
 	fail := func(err error) (*Store, error) {
 		// What was prepared before the failure is released, so that the

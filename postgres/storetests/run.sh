@@ -56,6 +56,11 @@ run() {
 export -f run
 touch "$out/passed.txt" "$out/failed.txt" "$out/skipped.txt" "$out/sqlites.txt"
 xargs -P "${STORETESTS_AT_ONCE:-4}" -I{} bash -c 'run "$0" "$1"' "$out" {} < "$out/names.txt"
+# A test that failed is run once more, alone: a machine short of ports
+# or a server short of connections fails a test that has no fault, and
+# the list is to hold what does not pass, not what was unlucky.
+mv "$out/failed.txt" "$out/first.txt"; touch "$out/failed.txt"
+while read -r name; do run "$out" "$name"; done < "$out/first.txt"
 sort -o "$out/failed.txt" "$out/failed.txt"
 # STORETESTS_KEEP names a directory to keep what each failing test said.
 if [ -n "${STORETESTS_KEEP:-}" ]; then

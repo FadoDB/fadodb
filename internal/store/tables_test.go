@@ -502,6 +502,7 @@ func TestCanonKey(t *testing.T) {
 }
 
 func TestOpenRejectsBadPath(t *testing.T) {
+	onSQLite(t)
 	if _, err := Open(filepath.Join(t.TempDir(), "missing", "dir", "x.fado"), Options{}); err == nil {
 		t.Error("a missing directory opened")
 	}

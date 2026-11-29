@@ -63,9 +63,12 @@ func TestADatabaseHeldAlone(t *testing.T) {
 	}
 	tool.Close()
 
-	// The lock file stays, and says nothing when nobody holds.
-	if text, err := os.ReadFile(path + ".lock"); err != nil || len(text) != 0 {
-		t.Errorf("the lock file after the last hold: %q, %v", text, err)
+	// The lock file stays, and says nothing when nobody holds. On
+	// Postgres the hold is a lock of Postgres, and there is no file.
+	if testPath == nil {
+		if text, err := os.ReadFile(path + ".lock"); err != nil || len(text) != 0 {
+			t.Errorf("the lock file after the last hold: %q, %v", text, err)
+		}
 	}
 }
 

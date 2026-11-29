@@ -320,13 +320,19 @@ func (t *table) keyColumns() ([]model.Column, []int) {
 func (t *table) replacing(ctx context.Context, w *sql.Conn) (*sql.Stmt, error) {
 	keys, _ := t.keyColumns()
 	cols := quoteAll(columnNames(t.def.Columns))
-	for _, ddl := range []string{"DROP TABLE IF EXISTS temp.fado_replace",
-		"CREATE TEMP TABLE fado_replace (" + columnDDL(t.def.Columns) + ", PRIMARY KEY (" + strings.Join(quoteAll(columnNames(keys)), ", ") + ")) WITHOUT ROWID"} {
+	list := t.be.temp() + ".fado_replace"
+	// SQLite keeps the list by its key and nothing beside it.
+	keyed := ", PRIMARY KEY (" + strings.Join(quoteAll(columnNames(keys)), ", ") + "))"
+	if !t.be.postgres {
+		keyed += " WITHOUT ROWID"
+	}
+	for _, ddl := range []string{"DROP TABLE IF EXISTS " + list,
+		"CREATE TEMP TABLE fado_replace (" + t.be.columnDDL(t.def.Columns) + keyed} {
 		if _, err := w.ExecContext(ctx, ddl); err != nil {
 			return nil, storageErr("replace the rows of "+t.def.Name, err)
 		}
 	}
-	st, err := w.PrepareContext(ctx, "INSERT OR REPLACE INTO temp.fado_replace ("+strings.Join(cols, ", ")+") VALUES ("+marks(len(cols))+")")
+	st, err := w.PrepareContext(ctx, t.be.replaceInto(list, quoteAll(columnNames(keys)), cols...))
 	if err != nil {
 		return nil, storageErr("replace the rows of "+t.def.Name, err)
 	}
@@ -343,11 +349,18 @@ func (t *table) replaced(ctx context.Context, w *sql.Conn) error {
 	for i, c := range keys {
 		same[i] = "r." + quote(c.Name) + " = " + quote(t.name) + "." + quote(c.Name)
 	}
+	list := t.be.temp() + ".fado_replace"
+	// SQLite reads the list in the order of its key, which is how it
+	// keeps it; Postgres is told the order.
+	inOrder := ""
+	if t.be.postgres {
+		inOrder = " ORDER BY " + strings.Join(quoteAll(columnNames(keys)), ", ")
+	}
 	for _, text := range []string{
-		"INSERT INTO " + quote(t.name) + " (" + cols + ", " + quote(sinceColumn) + ") SELECT " + cols + ", " + t.tokenSQL() + " FROM temp.fado_replace WHERE true" +
+		"INSERT INTO " + quote(t.name) + " (" + cols + ", " + quote(sinceColumn) + ") SELECT " + cols + ", " + t.tokenSQL() + " FROM " + list + " WHERE true" + inOrder +
 			" ON CONFLICT (" + strings.Join(quoteAll(t.def.Key), ", ") + ")" + t.conflictSQL(),
-		"DELETE FROM " + quote(t.name) + " WHERE NOT EXISTS (SELECT 1 FROM temp.fado_replace r WHERE " + strings.Join(same, " AND ") + ")",
-		"DROP TABLE temp.fado_replace",
+		"DELETE FROM " + quote(t.name) + " WHERE NOT EXISTS (SELECT 1 FROM " + list + " r WHERE " + strings.Join(same, " AND ") + ")",
+		"DROP TABLE " + list,
 	} {
 		if _, err := w.ExecContext(ctx, text); err != nil {
 			return storageErr("replace the rows of "+t.def.Name, err)
