@@ -89,6 +89,35 @@ func TestTooWide_AQuestionNoIndexServesIsStopped(t *testing.T) {
 	if v, err := s.LivePage(ctx, LiveRead{Class: "Order", ID: "ORD-1", Variable: "remarked", Limit: 7}, As(liveEwa)); err != nil || len(v.Rows) != 7 {
 		t.Errorf("the list of an order whose condition no index serves: %v, %v; want its first seven rows", v, err)
 	}
+	// Read with a condition of its reader's own, the list is a question
+	// somebody wrote, as far as that condition goes (ADR-0105): one that
+	// no index serves is stopped as a query is, and told which variable
+	// an index is needed on; one that an index serves is answered.
+	for _, tc := range []struct {
+		name, where string
+		variable    string // "" when the list is answered
+		fix         string
+		found       int
+	}{
+		{"by a variable that has no index", `number >= "FV-0000" AND ` + heavy, "number", `number has no index: say "index": true on it in the class Invoice`, 0},
+		{"by what is no comparison with a value", heavy, "note", `note has no index: say "index": true on it in the class Invoice`, 0},
+		{"by a variable a designer indexed", `customer = "Globex"`, "", "", 4},
+		{"by a variable a designer indexed, and heavy work on the four it finds", `customer = "Globex" AND NOT (` + heavy + `)`, "", "", 4},
+		{"by the id", `id = "nobody"`, "", "", 0},
+	} {
+		v, err := s.LivePage(ctx, LiveRead{Class: "Order", ID: "ORD-1", Variable: "remarked", Where: tc.where}, As(liveEwa))
+		if tc.variable == "" {
+			if err != nil || len(v.Rows) != tc.found {
+				t.Errorf("the list with a reader's condition %s: %v, %v; want %d rows", tc.name, v, err, tc.found)
+			}
+			continue
+		}
+		e, ok := err.(*Error)
+		if !ok || e.Code != CodeTooWide || e.Variable != tc.variable || !strings.Contains(e.Hint, tc.fix) ||
+			!strings.Contains(e.Message, "the question was stopped after 0.005 seconds: no index serves it, so it reads the documents of Invoice one by one") {
+			t.Errorf("the list with a reader's condition %s: %v; want too_wide about %s with the fix %q", tc.name, err, tc.variable, tc.fix)
+		}
+	}
 	// A caller who left is told so, and not that the question was wide.
 	gone, cancel := context.WithCancel(ctx)
 	cancel()

@@ -229,6 +229,60 @@ func TestLists(t *testing.T) {
 		}
 	}
 
+	// A condition of the reader's own (ADR-0105): the command and its
+	// answer as the chapter shows them, each row of its table, and what
+	// it says is refused.
+	var narrowed fado.LiveRead
+	if err := json.Unmarshal(jsoncAt(t, page, "the narrowed command"), &narrowed); err != nil {
+		t.Fatal(err)
+	}
+	if narrowed.Where == "" {
+		t.Error("the narrowed command of the chapter has no where")
+	}
+	if got, err := db.LivePage(ctx, narrowed, people["Ewa"]); err != nil {
+		t.Errorf("the narrowed command: %v", err)
+	} else if answered, _ := json.Marshal(got); squeeze(answered) != squeeze(jsoncAt(t, page, "the narrowed answer")) {
+		t.Errorf("the narrowed command answers %s, and the chapter shows %s", squeeze(answered), squeeze(jsoncAt(t, page, "the narrowed answer")))
+	}
+	for _, row := range rows(marked(t, page, "the narrowed list")) {
+		who, with, want, more := row[0], row[1], row[2], row[3]
+		read := fado.LiveRead{}
+		if err := json.Unmarshal([]byte("{"+with+"}"), &read); err != nil || read.Where == "" {
+			t.Fatalf("the chapter asks with %s: %v", with, err)
+		}
+		read.Class, read.ID, read.Variable = "Order", "ORD-17", "invoices"
+		got, err := db.LivePage(ctx, read, people[who])
+		if err != nil || listed(got) != want || got.More != (more == "yes") {
+			t.Errorf("%s asks with %s: the engine answers %v, %v, and the chapter says %s, more %s", who, with, got, err, want, more)
+		}
+	}
+	if _, err := db.DefineTable(ctx, []byte(`{"name": "bands", "columns": {"code": "text", "least": "number"}, "key": ["code"]}`), setup); err != nil {
+		t.Fatal(err)
+	}
+	narrow := func(who, variable, where string) string {
+		_, err := db.LivePage(ctx, fado.LiveRead{Class: "Order", ID: "ORD-17", Variable: variable, Where: where}, people[who])
+		var refusal *fado.Error
+		if !errors.As(err, &refusal) {
+			return fmt.Sprintf("answered, %v", err)
+		}
+		if refusal.Code != "not_allowed" && refusal.Code != "forbidden" && refusal.Variable != "where" {
+			t.Errorf("the condition %s is refused about %q, and the chapter says a refusal names the member where", where, refusal.Variable)
+		}
+		return refusal.Code
+	}
+	heldBy(t, page, "the condition refused", map[string][]string{
+		"a name the listed class has not":           {narrow("Ewa", "invoices", `nothing = 1`)},
+		"what is no condition":                      {narrow("Ewa", "invoices", `number`)},
+		"a variable of the order, as THIS.customer": {narrow("Ewa", "invoices", `THIS.customer = "Globex"`)},
+		"a LOOKUP": {narrow("Ewa", "invoices", `LOOKUP(bands, least, code = "a") > 0`)},
+		"a variable the reader may read in no state":     {narrow("Jan", "invoices", `margin > 5`), narrow("Piotr", "invoices", `margin > 5 OR TRUE`)},
+		"any condition, on a variable that is one value": {narrow("Ewa", "count", `net > 100`), narrow("Jan", "total", `TRUE`)},
+	}, func(code string) string { return code })
+	// REF() with nothing in it is the listed document, never the order.
+	if got, err := db.LivePage(ctx, fado.LiveRead{Class: "Order", ID: "ORD-17", Variable: "invoices", Where: `REF() = REF("Invoice", "FV-3")`}, people["Ewa"]); err != nil || listed(got) != "FV-3" {
+		t.Errorf("REF() in a reader's condition: %v, %v, and the chapter says it is the listed document", got, err)
+	}
+
 	// Nothing is kept: the order does not carry its list, and one more
 	// invoice is in it at once, with the order where it was.
 	before, err := db.Get(ctx, "Order", "ORD-17", people["Jan"])

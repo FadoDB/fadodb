@@ -169,7 +169,11 @@ func TestTables_FromTheCopyAreTheStores(t *testing.T) {
 					}
 				}
 				for list, sorted := range lists {
-					for _, read := range []fado.LiveRead{{}, {Limit: 3}, {Limit: 3, Offset: 3}, {Order: []string{"-qty"}, Limit: 4}, {Order: []string{"since", "sku"}, Limit: 50}, {Fields: []string{"sku"}, Limit: 5, Offset: 38}} {
+					// The last two carry a condition of the reader's own
+					// (ADR-0105): the copy finds the page under both
+					// conditions, as the store does.
+					for _, read := range []fado.LiveRead{{}, {Limit: 3}, {Limit: 3, Offset: 3}, {Order: []string{"-qty"}, Limit: 4}, {Order: []string{"since", "sku"}, Limit: 50}, {Fields: []string{"sku"}, Limit: 5, Offset: 38},
+						{Where: `qty > 5`}, {Where: `fresh AND price > 3`, Limit: 3, Offset: 1}} {
 						read.Class, read.ID, read.Variable = "Shelf", shelf, list
 						before := withCopy.CopyState().Answers
 						v, err := withCopy.LivePage(ctx, read, who...)

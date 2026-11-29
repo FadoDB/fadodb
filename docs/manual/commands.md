@@ -313,6 +313,7 @@ Works a live variable of a document out for the caller, now: one value, or the l
 | `class` | text | needed | the name of the class |
 | `id` | text | needed | the id of the document |
 | `variable` | text | needed | the live variable: one that says "mode": "live" in its class |
+| `where` | text |  | for a list: a condition of the reader's own, a formula over the rows as the where of query is; the list answers the rows that meet its own condition and this one, and every row of the list when left out |
 | `order` | list of texts |  | for a list: the columns to sort by, a leading "-" for descending; the order of the formula when left out |
 | `limit` | whole number |  | for a list: the most rows to answer; 1,000 when left out, 10,000 at most |
 | `offset` | whole number |  | for a list: how many rows to skip |

@@ -1,6 +1,6 @@
 # ADR-0075: The engine makes its own indexes, and says which question it cannot serve
 
-- Status: Accepted; amends ADR-0013 (what `index` on a variable means), ADR-0014 (the indexes of a document table), ADR-0038 (a filter that no index serves), ADR-0046 (item 10: the index of a key is the engine's to make)
+- Status: Accepted; amends ADR-0013 (what `index` on a variable means), ADR-0014 (the indexes of a document table), ADR-0038 (a filter that no index serves), ADR-0046 (item 10: the index of a key is the engine's to make); amended by ADR-0105 (Proposed: a list read with a condition of its reader's own is stopped as a free question when no index serves the two conditions together)
 - Date: 2026-11-20
 
 ## Context

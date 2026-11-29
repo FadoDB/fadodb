@@ -62,6 +62,11 @@ type Plan struct {
 	// Led says the condition compares an indexed column on the bare
 	// column, so that it leads the store to an index by itself.
 	Led bool
+	// Asked says the question is a list read with a condition of its
+	// reader's own beside the list's (ADR-0105): that part is a question
+	// somebody wrote, so the whole is stopped as one when no index
+	// serves it (ADR-0075, item 6).
+	Asked bool
 	// Served says an index serves the question: the caller's condition,
 	// or the read rule, offers the store a comparison of an indexed
 	// column, or the question has no condition and no order of its own
@@ -200,7 +205,10 @@ func Compile(f Filter, cls *model.Class, sources formula.Sources, p Principal) (
 // order's id in its where.
 type On struct {
 	// Cond is the condition, parsed, nil for none, and Src the formula
-	// its positions point into. The filter's own Where is not read.
+	// its positions point into. The filter's own Where is the reader's
+	// condition on the list (ADR-0105): it is bound as the where of a
+	// filter that stands alone, so nothing of the document the list is
+	// read on is read by it, and both conditions hold of every row.
 	Cond formula.Node
 	Src  string
 	// Scope are the variables of the document, and Value the value of
@@ -252,6 +260,11 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 	// of the class, or a value of the document a list is read on.
 	bound := quoted
 	var node formula.Node
+	// asked is the condition a reader puts on a list, beside the list's
+	// own (ADR-0105), and readerOpts what it is bound with: what the
+	// where of a filter that stands alone is bound with.
+	var asked formula.Node
+	readerOpts, readerNotBlank := opts, notBlank
 	// given are the values of the document a list is read on, each a
 	// parameter of the statement.
 	var given []any
@@ -262,6 +275,11 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 		// read on, of whatever class that is.
 		opts.Class, opts.Loose = "", true
 		bound, notBlank = on.bound(quoted, d, &given), func(n formula.Node) bool { return isRef(n) || isNamed(n) || p.named(n) || on.holds(n) }
+		if strings.TrimSpace(f.Where) != "" {
+			if asked, err = formula.Parse(f.Where); err != nil {
+				return nil, formulaError(err)
+			}
+		}
 	} else if strings.TrimSpace(f.Where) != "" {
 		if node, err = formula.Parse(f.Where); err != nil {
 			return nil, formulaError(err)
@@ -277,22 +295,26 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 	// item 10).
 	var own, rule offer
 	var readable string
-	if node != nil {
+	// part binds one condition over the rows of the class and answers
+	// its program and what it offers the store: the exact predicate and
+	// the comparisons on bare columns beside it, their parameters named
+	// with prefix.
+	part := func(src string, node formula.Node, opts formula.BindOptions, bound func(formula.Slot) string, prefix string, notBlank func(formula.Node) bool) (*formula.Program, offer, error) {
 		prog, err := formula.BindNode(src, node, scope, opts)
 		if err != nil {
-			return nil, formulaError(err)
+			return nil, offer{}, formulaError(err)
 		}
 		if e := noLive(cls, prog, "where"); e != nil {
-			return nil, e
+			return nil, offer{}, e
 		}
 		if len(prog.Folds) > 0 {
-			return nil, &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
+			return nil, offer{}, &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
 				Message: "a filter may not work a figure out of the lines or tags of a document yet; it runs inside the query as a predicate (ADR-0081)",
 				Hint:    "keep the figure in a computed variable and filter on that variable"}
 		}
 		for _, c := range prog.Classes {
 			if c == formula.ClassLookup || c == formula.ClassQuery {
-				return nil, &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
+				return nil, offer{}, &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
 					Message: "a filter may use pure and context functions only; it runs inside the query as a predicate",
 					Hint:    "move the lookup into a computed variable and filter on that variable"}
 			}
@@ -300,36 +322,57 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 		if prog.ReadsStates {
 			// What a life says of a state is read from the events of one
 			// document (ADR-0047, item 6); the view of stays has it for all.
-			return nil, &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
+			return nil, offer{}, &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
 				Message: "a filter may not call a function of a state; it runs inside the query as a predicate, and those functions read the events of one document",
 				Hint:    "query the " + cls.Name + "_states view, which has every stay of every document, or keep the answer in a triggered variable and filter on that"}
 		}
 		if prog.Result.Kind != formula.KindBool && prog.Result.Kind != formula.KindNull {
-			return nil, &Error{Code: CodeBadFormula, Element: "where", Pos: -1,
+			return nil, offer{}, &Error{Code: CodeBadFormula, Element: "where", Pos: -1,
 				Message: "the filter must be a condition, got " + prog.Result.String(), Hint: "compare it, for example <> 0 or <> \"\""}
 		}
 		// STATE() and ID() are the row's columns here (ADR-0040): the
 		// function and the bare column spell the same predicate.
 		stmt, err := formula.GenerateSQLBound(prog, d, formula.SQLBinding{Column: bound, Row: quoteIdent})
 		if err != nil {
-			return nil, &Error{Code: CodeBadFormula, Element: "where", Pos: -1, Message: err.Error()}
+			return nil, offer{}, &Error{Code: CodeBadFormula, Element: "where", Pos: -1, Message: err.Error()}
 		}
 		where := d.Cond(formula.SQLExpr{Val: stmt.Value, Kind: formula.KindBool})
 		if stmt.Error != "" {
 			where = "(" + stmt.Error + ") IS NULL AND " + where
 		}
-		terms, args := prefilter(node, src, cols, d, constantOf(src, scope, opts, d, bound), "f", notBlank)
-		own = offer{terms: terms, args: args, exact: where}
+		terms, args := prefilter(node, src, cols, d, constantOf(src, scope, opts, d, bound), prefix, notBlank)
+		return prog, offer{terms: terms, args: args, exact: where}, nil
+	}
+	// readerProg is the reader's condition on a list, bound, and
+	// readerFirst where its comparisons begin among those of own.
+	var readerProg *formula.Program
+	readerFirst := 0
+	if node != nil {
+		if plan.Prog, own, err = part(src, node, opts, bound, "f", notBlank); err != nil {
+			return nil, err
+		}
+	}
+	if asked != nil {
+		// Both conditions hold of every row the list answers: the
+		// reader's narrows the list and never widens it.
+		var theirs offer
+		if readerProg, theirs, err = part(f.Where, asked, readerOpts, quoted, "w", readerNotBlank); err != nil {
+			return nil, err
+		}
+		readerFirst = len(own.terms)
+		own, plan.Asked = own.and(theirs), true
+	}
+	if node != nil || asked != nil {
+		where := own.exact
 		if pre := own.bare(everyTerm); pre != "" {
 			where = pre + " AND (" + where + ")"
 		}
-		for i := range terms {
-			led = led || terms[i].indexed
+		for i := range own.terms {
+			led = led || own.terms[i].indexed
 		}
 		plan.Led = led
 		plan.Where = where
-		plan.Args = args
-		plan.Prog = prog
+		plan.Args = own.args
 	}
 	// The read rule of the class (ADR-0049, item 5): one more predicate,
 	// from the formula the Go VM runs for a read by id, so that a filter
@@ -439,8 +482,11 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 			}
 			return nil
 		}
-		if plan.Prog != nil {
-			for _, sl := range plan.Prog.Slots {
+		for _, prog := range []*formula.Program{plan.Prog, readerProg} {
+			if prog == nil {
+				continue
+			}
+			for _, sl := range prog.Slots {
 				if err := consider(sl.Name, -1); err != nil {
 					return nil, err
 				}
@@ -497,9 +543,15 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 	for i := range rule.terms {
 		plan.Narrowed = plan.Narrowed || rule.terms[i].indexed
 	}
-	plan.Served = plan.Narrowed || node == nil && len(f.Order) == 0
+	plan.Served = plan.Narrowed || node == nil && asked == nil && len(f.Order) == 0
 	if !plan.Served && len(own.terms) > 0 {
-		plan.Lacks = own.terms[0].col
+		// Of a list read with a condition of its reader's, the column
+		// that condition compares, when it compares one: the question
+		// is the reader's to change.
+		if readerFirst == len(own.terms) {
+			readerFirst = 0
+		}
+		plan.Lacks = own.terms[readerFirst].col
 	}
 	return plan, nil
 }
@@ -513,6 +565,22 @@ type offer struct {
 	args  []any
 	exact string
 	whole bool
+}
+
+// and is the offer with another beside it, both of which hold: the
+// comparisons of each, and the two exact predicates joined.
+func (o offer) and(more offer) offer {
+	if o.exact == "" {
+		return more
+	}
+	out := offer{exact: "(" + o.exact + ") AND (" + more.exact + ")"}
+	out.terms = append(o.terms[:len(o.terms):len(o.terms)], more.terms...)
+	for i := len(o.terms); i < len(out.terms); i++ {
+		out.terms[i].lo += len(o.args)
+		out.terms[i].hi += len(o.args)
+	}
+	out.args = append(o.args[:len(o.args):len(o.args)], more.args...)
+	return out
 }
 
 // everyTerm keeps every comparison of an offer.

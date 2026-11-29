@@ -14,6 +14,11 @@ import (
 // Value and Ref of on are the condition and what it reads of that
 // document, as for a list over a class.
 type TableFilter struct {
+	// Where is a condition of the reader's own on the list (ADR-0105):
+	// a formula over the columns of the table, which reads nothing of
+	// the document the list is read on. Both conditions hold of every
+	// row answered; empty is every row of the list.
+	Where string
 	// Order lists columns to sort by, a leading "-" for descending;
 	// empty is by the key of the table.
 	Order []string
@@ -56,37 +61,59 @@ func CompileTableFor(d formula.Dialect, f TableFilter, on *On, src *formula.Sour
 	}
 	quoted := quoter(cols)
 	var given []any
-	if on != nil && on.Cond != nil {
-		opts := formula.BindOptions{Sources: sources, This: on.Scope}
-		prog, err := formula.BindNode(on.Src, on.Cond, scope, opts)
+	// part binds one condition over the rows of the table and answers
+	// its program and its predicate. The list's own reads the values of
+	// the document it is read on; a reader's reads the columns alone.
+	part := func(src string, node formula.Node, opts formula.BindOptions, bound func(formula.Slot) string, hint string) (*formula.Program, string, error) {
+		prog, err := formula.BindNode(src, node, scope, opts)
 		if err != nil {
-			return nil, formulaError(err)
+			return nil, "", formulaError(err)
 		}
 		for _, c := range prog.Classes {
 			if c == formula.ClassLookup || c == formula.ClassQuery {
-				return nil, &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
-					Message: "the condition of a list looks nothing up; it runs inside the query as a predicate",
-					Hint:    "move the lookup into a computed variable of the document, and compare with THIS.<variable>"}
+				return nil, "", &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
+					Message: "the condition of a list looks nothing up; it runs inside the query as a predicate", Hint: hint}
 			}
 		}
 		if prog.ReadsStates || len(prog.Folds) > 0 {
-			return nil, &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
+			return nil, "", &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
 				Message: "the condition of a list over a table reads the columns of the table and the values of the document, and nothing of a state's life or of a list"}
 		}
 		if prog.Result.Kind != formula.KindBool && prog.Result.Kind != formula.KindNull {
-			return nil, &Error{Code: CodeBadFormula, Element: "where", Pos: -1,
+			return nil, "", &Error{Code: CodeBadFormula, Element: "where", Pos: -1,
 				Message: "the condition must be a condition, got " + prog.Result.String(), Hint: "compare it, for example <> 0 or <> \"\""}
 		}
-		stmt, err := formula.GenerateSQLBound(prog, d, formula.SQLBinding{Column: on.bound(quoted, d, &given), Row: quoteIdent})
+		stmt, err := formula.GenerateSQLBound(prog, d, formula.SQLBinding{Column: bound, Row: quoteIdent})
 		if err != nil {
-			return nil, &Error{Code: CodeBadFormula, Element: "where", Pos: -1, Message: err.Error()}
+			return nil, "", &Error{Code: CodeBadFormula, Element: "where", Pos: -1, Message: err.Error()}
 		}
 		where := d.Cond(formula.SQLExpr{Val: stmt.Value, Kind: formula.KindBool})
 		if stmt.Error != "" {
 			where = "(" + stmt.Error + ") IS NULL AND " + where
 		}
-		plan.Where = where
-		plan.Prog = prog
+		return prog, where, nil
+	}
+	if on != nil && on.Cond != nil {
+		if plan.Prog, plan.Where, err = part(on.Src, on.Cond, formula.BindOptions{Sources: sources, This: on.Scope}, on.bound(quoted, d, &given),
+			"move the lookup into a computed variable of the document, and compare with THIS.<variable>"); err != nil {
+			return nil, err
+		}
+	}
+	if strings.TrimSpace(f.Where) != "" {
+		// The reader's own condition (ADR-0105): both hold of every row.
+		asked, err := formula.Parse(f.Where)
+		if err != nil {
+			return nil, formulaError(err)
+		}
+		_, where, err := part(f.Where, asked, formula.BindOptions{Sources: sources}, quoted, "compare the columns of the table with values")
+		if err != nil {
+			return nil, err
+		}
+		if plan.Where == "" {
+			plan.Where = where
+		} else {
+			plan.Where = "(" + plan.Where + ") AND (" + where + ")"
+		}
 	}
 	// Order: what is asked, then the key of the table, so that a page
 	// is the same page each time it is read.

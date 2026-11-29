@@ -101,7 +101,11 @@ func TestTotals_FromTheCopyAreTheStores(t *testing.T) {
 		for name, who := range map[string][]fado.Option{"ewa, who reads all": {ewa}, "jan": {jan}, "dan, on duty": {dan}, "somebody who reads none": {nobody}, "a content administrator with a reason": root} {
 			readsAll := name == "ewa, who reads all" || name == "a content administrator with a reason"
 			for list, narrowed := range lists {
-				for _, read := range []fado.LiveRead{{}, {Limit: 2}, {Limit: 2, Offset: 2}, {Order: []string{"-count_id"}}} {
+				// The last two carry a condition of the reader's own
+				// (ADR-0105), which no index serves: the copy counts
+				// the documents both conditions leave, as the store does.
+				for _, read := range []fado.LiveRead{{}, {Limit: 2}, {Limit: 2, Offset: 2}, {Order: []string{"-count_id"}},
+					{Where: `net > 40`}, {Where: `NOT urgent AND owner <> "ola"`, Limit: 2, Offset: 1}} {
 					if list == "largest" && len(read.Order) > 0 {
 						continue // it has no count to be sorted by
 					}

@@ -1,6 +1,6 @@
 # ADR-0090: A total among the columns of a QUERY: one line for each group
 
-- Status: Proposed; follows ADR-0089 (step 3, its third part); amends ADR-0016 (the `groupby` place of `QUERY` is not written: the plain columns group), ADR-0076 (item 9: a column of a `QUERY` may be a total, and the plain columns then group; item 8: such a line is no document and has no `id`), ADR-0089 (item 6: which engine answers it)
+- Status: Proposed; follows ADR-0089 (step 3, its third part); amends ADR-0016 (the `groupby` place of `QUERY` is not written: the plain columns group), ADR-0076 (item 9: a column of a `QUERY` may be a total, and the plain columns then group; item 8: such a line is no document and has no `id`), ADR-0089 (item 6: which engine answers it); amended by ADR-0105 (Proposed: a list of totals read with a condition of its reader's own counts the documents the condition leaves)
 - Date: 2026-11-25
 
 ## Context
