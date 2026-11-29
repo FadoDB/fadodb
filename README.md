@@ -24,9 +24,11 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 > database, by its address
 > ([A database on Postgres](docs/manual/a-database-on-postgres.md)).
 > Every test of the store that is not of SQLite's own passes there, on
-> Postgres 17, 18 and 19. What is left of the phase: the measurements
-> of each store, which are not published yet, and files kept in a
-> directory, which a database on Postgres does not have. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
+> Postgres 17, 18 and 19. Each store is measured
+> ([docs/perf/v0.10.0.md](docs/perf/v0.10.0.md)): beside the program a
+> transition takes 0.28 ms on Postgres where SQLite takes 0.06 ms,
+> when a commit is not waited for on disk. Not there for a database on
+> Postgres: files kept in a directory, which is planned. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
 > row in an indexed filter, does not, and is open
 > ([docs/perf/v0.8.0.md](docs/perf/v0.8.0.md)). With Phase 9 a program
 > in any language holds a database in its own process through the

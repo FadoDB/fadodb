@@ -9,8 +9,9 @@ its store on SQLite, the statechart, rules and actions with the outbox,
 access, the command set with its HTTP door, the server and the door for
 agents, the browser VM, the analytical engine, which keeps a copy of
 the documents in DuckDB (ADR-0089), and the library of C (ADR-0101).
-The Postgres store is design (Phase 10, ADR-0104); of it, formulas on
-Postgres are built. Where a design below was
+The store on Postgres is built too (Phase 10, ADR-0104), and measured
+beside the one on SQLite ([docs/perf/v0.10.0.md](perf/v0.10.0.md)); it
+is not released. Where a design below was
 dropped or replaced, its section says what is there instead, with the
 record: the native and attached tables in DuckDB (ADR-0094), the lite
 build with an analytical engine on SQLite, the mining views. See
@@ -1168,9 +1169,10 @@ differs between the two databases asked in one place
 (`internal/store/backend.go`), and a database is one schema. GitHub
 runs the store's own tests on Postgres too, and `fadodb` opens such a
 database by its address; `fadodb-core` links no Postgres driver. The
-writes of a commit travel to Postgres
-together with its `COMMIT`, in one trip. The
-read-only SQL endpoint has no authorizer there: it connects as a second
+writes of a commit travel to Postgres together with its `COMMIT`, in
+one trip, a batch reads its documents in one question, and a database
+that is made is not made again when it is opened (items 46, 49 and
+50). The read-only SQL endpoint has no authorizer there: it connects as a second
 user of Postgres, made by the operator, that may read the views and
 nothing else, and Postgres refuses the rest (ADR-0104, items 33 to 40).
 
@@ -1577,7 +1579,7 @@ fadodb/
   api/                   openapi.json, json schemas for class and wire documents
   analytics/             the DuckDB module: the analytical engine, its copy of the documents and the feed (ADR-0089)
   analytics/cmd/fadodb/  the program fadodb: internal/cli with DuckDB linked in
-  postgres/              the Postgres module: the driver over pgx, the conformance suite and the store's own tests on Postgres (ADR-0104); the store on Postgres is in work, and every test of the store passes there
+  postgres/              the Postgres module: the driver over pgx, the conformance suite and the store's own tests on Postgres (ADR-0104); the store on Postgres is built, and every test of the store that is not of SQLite's own passes there
   cabi/                  the library of C: c-shared build and fadodb.h, libfadodb-core and, with the tag duckdb, libfadodb; a module of its own
   web/vm/                TypeScript VM, zero dependencies, built to one plain JavaScript file
   clients/py/            the Python client, over HTTP and through the library of C
