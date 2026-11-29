@@ -198,7 +198,7 @@ did a statement fail.
 
 ### The database under the store
 
-Built with the third step. Of the store's own 480 tests, 456 pass on
+Built with the third step. Of the store's own 481 tests, 457 pass on
 Postgres, none is left that does not, 14 are of what only SQLite has,
 and 10 run only when asked for. The store on Postgres is not finished
 all the same, and a Postgres address is refused outside those tests
@@ -544,6 +544,39 @@ three the time was trips to the server, not Postgres's work.
       ahead on SQLite, where a read costs next to nothing.
     A batch of 1,000 creates makes 22 trips where it made 2,001, and
     one of 1,000 moves 20.
+
+### A range through its index
+
+Found on 2026-11-29 by the measurements of the phase. Among 1,000,000
+documents, ten by a range of an indexed variable took 31 ms on
+Postgres, where one by its value took 0.08 ms, and where SQLite
+answers the range in 0.03 ms.
+
+51. **A range of an indexed variable is asked with both its ends on
+    the bare column.** Beside its exact condition a question carries
+    each of its comparisons on the bare column, which an index answers
+    (ADR-0041). An empty value reads as "" or as 0, so where an empty
+    value satisfies a comparison, `number < "T-5"`, the comparison
+    lets the empty rows through beside it: `(number < ? OR number IS
+    NULL)`.
+    - A range is two comparisons: `number >= ? AND (number < ? OR
+      number IS NULL)`. SQLite reads both ends through the index.
+      Postgres read neither: asked for the first ten in the order of
+      their ids, it walked the documents in that order and dropped
+      those outside the range, half a million of them.
+    - A comparison that no empty value satisfies, the lower end here,
+      leaves no empty row. Another comparison of the same variable is
+      then asked alone: `number >= ? AND number < ?`, a range of the
+      index on both databases. The answer is the same, since the exact
+      condition is asked beside it as before.
+    - A range an empty value is inside, `priority >= -1 AND priority <
+      2`, keeps the empty rows at both its ends, as before. How
+      Postgres reads that one among many documents was not measured.
+
+    Measured among 1,000,000 documents, three runs each, in the
+    engine's own `BenchmarkFilter`: on Postgres 19 the ten documents
+    take 0.146 to 0.149 ms where they took 30.8 to 33.1 ms; on SQLite
+    29.1 to 29.6 µs where they took 30.5 to 32.4 µs.
 
 ## Consequences
 

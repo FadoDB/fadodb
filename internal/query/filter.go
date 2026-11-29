@@ -1402,6 +1402,10 @@ func formulaError(err error) *Error {
 // offers the store beside the exact condition.
 type bare struct {
 	sql string
+	// alone is the comparison by itself, where sql lets the blank rows
+	// through beside it; strict says no blank row satisfies sql.
+	alone  string
+	strict bool
 	// col is the column compared, as the table names it.
 	col string
 	// indexed says the column has an index; fits, that the comparison is
@@ -1427,7 +1431,8 @@ func ofDocument(n formula.Node) bool {
 // prefilter adds, for each comparison of a column with a literal in the
 // top-level AND of the formula, the comparison on the bare column, which
 // an index answers. When a blank would satisfy the comparison, the blank
-// rows are kept with "OR column IS NULL". Money columns, and literals that
+// rows are kept with "OR column IS NULL", unless another comparison of
+// the same column leaves no blank row. Money columns, and literals that
 // do not fit the column's scale, are left to the exact predicate.
 func prefilter(n formula.Node, src string, cols map[string]column, d formula.Dialect, constant func(formula.Node) (string, formula.Kind, bool), prefix string, notBlank func(formula.Node) bool) (terms []bare, args []any) {
 	var walk func(formula.Node)
@@ -1483,7 +1488,7 @@ func prefilter(n formula.Node, src string, cols map[string]column, d formula.Dia
 				// The value is not blank, so no blank column equals it:
 				// the bare comparison is exact, and seeks the index as
 				// one with a literal does.
-				terms = append(terms, bare{sql: quoteIdent(c.name) + " = " + val, col: c.name, indexed: c.indexed, fits: c.indexed, ofDoc: ofDocument(expr), lo: len(args), hi: len(args)})
+				terms = append(terms, bare{sql: quoteIdent(c.name) + " = " + val, strict: true, col: c.name, indexed: c.indexed, fits: c.indexed, ofDoc: ofDocument(expr), lo: len(args), hi: len(args)})
 				return
 			}
 			val = "COALESCE(" + val + ", " + zero + ")"
@@ -1501,13 +1506,33 @@ func prefilter(n formula.Node, src string, cols map[string]column, d formula.Dia
 		name := fmt.Sprintf("%s%d", prefix, len(args))
 		term := quoteIdent(col.name) + " " + op + " " + d.Param(name)
 		blank := zeroSatisfies(op, c)
+		t := bare{sql: term, strict: !blank, col: col.name, indexed: col.indexed, fits: col.indexed && op == "=" && !blank, lo: len(args), hi: len(args) + 1}
 		if blank {
-			term = "(" + term + " OR " + quoteIdent(col.name) + " IS NULL)"
+			t.sql, t.alone = "("+term+" OR "+quoteIdent(col.name)+" IS NULL)", term
 		}
-		terms = append(terms, bare{sql: term, col: col.name, indexed: col.indexed, fits: col.indexed && op == "=" && !blank, lo: len(args), hi: len(args) + 1})
+		terms = append(terms, t)
 		args = append(args, sql.Named(name, val))
 	}
 	walk(n)
+	// A comparison no blank satisfies leaves no blank row, so another of
+	// the same column need not let one through beside it: number >= "A"
+	// AND number < "B" is asked with both ends on the bare column, a
+	// range of its index. With "OR number IS NULL" beside the second,
+	// Postgres reads neither end through the index (ADR-0104, item 51).
+	// The terms are of one AND, and the exact predicate is asked beside
+	// every one of them.
+	for i := range terms {
+		t := &terms[i]
+		if t.alone == "" {
+			continue
+		}
+		for j := range terms {
+			if terms[j].strict && terms[j].col == t.col {
+				t.sql, t.alone = t.alone, ""
+				break
+			}
+		}
+	}
 	return terms, args
 }
 
