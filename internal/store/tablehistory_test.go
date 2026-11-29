@@ -269,7 +269,7 @@ func TestATableThatKeepsNoHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := s.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name LIKE 'tbl_Prices%' AND type IN ('table', 'trigger')").Scan(&n); err != nil || n != 2 {
+	if err := s.db.QueryRow("SELECT count(*) FROM " + catalogue() + " WHERE name LIKE 'tbl_Prices%' AND type IN ('table', 'trigger')").Scan(&n); err != nil || n != 2 {
 		t.Errorf("the table and its trigger are %d objects, %v", n, err)
 	}
 	sameLines(t, "the rows", rowsOfTable(t, s, "Prices", "sku", "price"),
@@ -330,7 +330,7 @@ func TestAVersionOfATableCarriesItsHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := s.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name = 'tbl_Rates__history'").Scan(&n); err != nil || n != 0 {
+	if err := s.db.QueryRow("SELECT count(*) FROM " + catalogue() + " WHERE name = 'tbl_Rates__history'").Scan(&n); err != nil || n != 0 {
 		t.Errorf("the history after history false: %d, %v", n, err)
 	}
 	cl.at(14, 0)
@@ -380,7 +380,7 @@ func TestAVersionOfATableCarriesItsHistory(t *testing.T) {
 	if err := s.RemoveTable(ctx, "Rates", asSetup); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name LIKE 'tbl_Rates%'").Scan(&n); err != nil || n != 0 {
+	if err := s.db.QueryRow("SELECT count(*) FROM " + catalogue() + " WHERE name LIKE 'tbl_Rates%'").Scan(&n); err != nil || n != 0 {
 		t.Errorf("the table removed leaves %d objects, %v", n, err)
 	}
 	if err := s.db.QueryRow("SELECT count(*) FROM metadata WHERE key IN ('rows:RATES', 'history:RATES')").Scan(&n); err != nil || n != 0 {
@@ -399,6 +399,7 @@ func TestAVersionOfATableCarriesItsHistory(t *testing.T) {
 // then. Its rows have no moment; a change after keeps them as they were,
 // "before".
 func TestATableFromSchema15KeepsItsHistory(t *testing.T) {
+	onSQLite(t)
 	cl := historyClock()
 	s, path := openStore(t, Options{Now: cl.Now})
 	ctx := context.Background()

@@ -361,7 +361,11 @@ func (s *Store) Reads(ctx context.Context, f ReadsFilter, opts ...Option) ([]Rea
 		add("class = ?", name)
 	}
 	if f.ID != "" {
-		add("EXISTS (SELECT 1 FROM json_each(documents) WHERE value = ?)", f.ID)
+		if s.be.postgres {
+			add("EXISTS (SELECT 1 FROM "+s.be.jsonEach("documents", "d")+" WHERE d.value = ?)", f.ID)
+		} else {
+			add("EXISTS (SELECT 1 FROM json_each(documents) WHERE value = ?)", f.ID)
+		}
 	}
 	if f.Table != "" {
 		name := f.Table

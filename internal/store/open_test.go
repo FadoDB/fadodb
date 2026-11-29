@@ -2,7 +2,6 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"testing"
 
@@ -29,10 +28,7 @@ func storedBefore(t *testing.T, s *Store, path string, o Options, earlier string
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := behind(t, path)
 	stored := string(opened([]byte(earlier)))
 	for _, stmt := range []string{`UPDATE classes SET json = ? WHERE name = ?`, `UPDATE class_versions SET json = ? WHERE class = ?`} {
 		res, err := raw.Exec(stmt, stored, cls.Name)

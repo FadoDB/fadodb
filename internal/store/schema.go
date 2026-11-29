@@ -189,11 +189,10 @@ func (c *class) tableDDL() []string {
 		"CREATE INDEX " + quote(c.history+"_valid") + " ON " + quote(c.history) + ` ("id", "valid_from")`,
 	}
 	if c.be.postgres {
-		// The documents are followed, and the versions fed to the copy,
-		// in the order they were written.
-		ddl = append(ddl,
-			"CREATE INDEX "+quote(c.table+"_rowid")+" ON "+quote(c.table)+" (rowid)",
-			"CREATE INDEX "+quote(c.history+"_rowid")+" ON "+quote(c.history)+" (rowid)")
+		// The versions are fed to the copy in the order they were
+		// written. The index of the documents' own order is one of the
+		// indexes of the class (indexes), which follow its definition.
+		ddl = append(ddl, "CREATE INDEX "+quote(c.history+"_rowid")+" ON "+quote(c.history)+" (rowid)")
 	}
 	for _, ix := range c.indexes() {
 		ddl = append(ddl, ix.ddl)
@@ -227,6 +226,11 @@ func (c *class) indexes() []index {
 		{c.table + "_state", made("state")},
 		{c.table + "_created_at", alone("created_at")},
 		{c.table + "_updated_at", alone("updated_at")},
+	}
+	if c.be.postgres {
+		// The documents are followed in the order they were written, by
+		// the counter of their rows, which SQLite has for nothing.
+		out = append(out, index{c.table + "_rowid", "CREATE INDEX " + quote(c.table+"_rowid") + " ON " + quote(c.table) + " (rowid)"})
 	}
 	kept := map[string]bool{}
 	for _, col := range c.cls.Columns {

@@ -67,7 +67,7 @@ func TestDefineTable(t *testing.T) {
 	if !ok || tbl.Version != 1 || tbl.Binding != "sqlite" || len(tbl.Columns) != 5 {
 		t.Errorf("table %+v %v", tbl, ok)
 	}
-	rows, err := s.db.Query("SELECT type, name FROM sqlite_master WHERE name LIKE '%Rates%' ORDER BY type, name")
+	rows, err := s.db.Query("SELECT type, name FROM " + catalogue() + " WHERE name LIKE '%Rates%' ORDER BY type, name")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestDefineTable(t *testing.T) {
 		t.Errorf("objects: %s", got)
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT count(*) FROM Rates WHERE fee_currency = 'EUR'`).Scan(&n); err != nil || n != 1 {
+	if err := s.db.QueryRow(`SELECT count(*) FROM "Rates" WHERE fee_currency = 'EUR'`).Scan(&n); err != nil || n != 1 {
 		t.Errorf("view: %d %v", n, err)
 	}
 	// The rows come back in key order, in the wire shape.
