@@ -1,0 +1,77 @@
+package store
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+)
+
+// Two programs that write to one database on Postgres write one after
+// the other (ADR-0104, item 45): the write of the second waits for the
+// first, as it waits for the file on SQLite, and is refused when it
+// has waited too long. The store goes on after such a refusal.
+func TestPostgres_OneWriterAmongPrograms(t *testing.T) {
+	if testPath == nil {
+		t.Skip("a test of the store on Postgres, run by postgres/storetests")
+	}
+	ctx := context.Background()
+	s, path := openStore(t, Options{})
+	defineInvoice(t, s)
+
+	// Another program, in the middle of a write of its own.
+	other := behind(t, path)
+	defer other.Close()
+	theirs, err := other.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := theirs.ExecContext(ctx, `LOCK TABLE fado_writer IN EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	defer func(was time.Duration) { writerWait = was }(writerWait)
+	writerWait = 300 * time.Millisecond
+
+	began := time.Now()
+	_, err = s.Create(ctx, "Invoice", sampleValues(), As(alice))
+	var e *Error
+	if !errors.As(err, &e) || e.Code != CodeStorage || !strings.HasPrefix(e.Message, "begin: ") {
+		t.Fatalf("a write beside another program's: %v", err)
+	}
+	if waited := time.Since(began); waited < 250*time.Millisecond || waited > 5*time.Second {
+		t.Errorf("the write waited %s for the other program; it is given %s", waited, writerWait)
+	}
+	// A preview writes nothing and waits its turn all the same: it reads
+	// what it would write over.
+	if _, err := s.Preview(ctx, "Invoice", "", sampleValues(), "", As(alice)); !errors.As(err, &e) || e.Code != CodeStorage {
+		t.Errorf("a preview beside another program's write: %v", err)
+	}
+
+	// The other program is done: the write that waits gets its turn.
+	writerWait = 10 * time.Second
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Create(ctx, "Invoice", sampleValues(), As(alice))
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		t.Fatalf("the write did not wait for the other program: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := theirs.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("the write after the other program's: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the write still waits after the other program is done")
+	}
+	if docs, err := s.Query(ctx, Filter{Class: "Invoice"}); err != nil || len(docs) != 1 {
+		t.Errorf("after the two writes: %d documents, %v", len(docs), err)
+	}
+}

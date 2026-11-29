@@ -197,7 +197,7 @@ did a statement fail.
 
 ### The database under the store
 
-Built with the third step. Of the store's own 477 tests, 453 pass on
+Built with the third step. Of the store's own 478 tests, 454 pass on
 Postgres, none is left that does not, 14 are of what only SQLite has,
 and 10 run only when asked for. The store on Postgres is not finished
 all the same, and a Postgres address is refused outside those tests
@@ -263,13 +263,14 @@ all the same, and a Postgres address is refused outside those tests
     Postgres, or is of what only SQLite has.
 30. **A Postgres address is refused** outside the store's tests, with
     `not_supported`, until the store on Postgres is finished. The list
-    of item 29 being empty was the first condition and is met. The
-    second is the one writer among several programs (item 31): without
-    it two programs that write to one database write over each other.
-31. **Not there on Postgres yet**: the one writer of a database among
-    several programs, by a lock in Postgres; files kept in a directory,
-    which the operator will name; and a commit in one trip (it is a
-    trip for each statement).
+    of item 29 being empty was the first condition, and the one writer
+    among several programs (item 45) the second: without it two
+    programs that write to one database write over each other. Both
+    are met. The refusal goes when a program opens a database on
+    Postgres and the manual says how.
+31. **Not there on Postgres yet**: files kept in a directory, which the
+    operator will name; and a commit in one trip (it is a trip for each
+    statement).
 
 32. **A database on Postgres is held alone by a lock of Postgres**
     (ADR-0059, item 7), where one on SQLite is held by a lock on a
@@ -413,6 +414,22 @@ Mine, for him to strike or change:
     two indexes serve, the one on a date and the one on a state,
     Postgres takes the one that leaves fewer rows by what it knows of
     them, and the test holds that it reads through an index.
+
+### One writer
+
+45. **One program writes at a time** (ADR-0103, item 3). SQLite lets
+    one program write to a file at a time, and the store counts on it:
+    it reads a document and then writes it, with nobody writing
+    between the two. Postgres lets any number write at once. So a
+    write on Postgres begins by taking a lock that two transactions
+    cannot have at once, on a table of the engine's own that holds
+    nothing, `fado_writer`. It travels with the `BEGIN`, in the same
+    trip, and goes with the transaction however that ends. A write
+    that waits longer than five seconds for another program's is
+    refused, as SQLite refuses one that waited that long for the file.
+    The reader of the SQL endpoint has no right on the table and
+    cannot take the lock (item 40). A preview, which writes and takes
+    everything back, waits its turn too.
 
 ## Consequences
 

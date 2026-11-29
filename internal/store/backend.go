@@ -6,7 +6,9 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"net/url"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/MojoHand70/fadodb/internal/formula"
 	"github.com/MojoHand70/fadodb/internal/model"
@@ -51,13 +53,34 @@ func hasPostgres() bool {
 	return false
 }
 
-// begin spells the start of a write. SQLite takes the writer's lock at
-// once with IMMEDIATE; Postgres has one writer by the store's own lock.
+// writerWait is how long a write on Postgres waits for the write of
+// another program before it gives up, as a write on SQLite waits for
+// the file (busy_timeout).
+var writerWait = 5 * time.Second
+
+// postgresWriter makes the table the one writer of a database on
+// Postgres is kept by. It holds nothing: it is there to be locked.
+const postgresWriter = `CREATE TABLE IF NOT EXISTS fado_writer ()`
+
+// begin spells the start of a write.
+//
+// SQLite lets one program write to a file at a time, and IMMEDIATE
+// takes that turn as the transaction begins. Postgres lets any number
+// write at once. The store reads a document and then writes it, and
+// counts on nobody writing between the two, so on Postgres a write
+// begins by taking a lock that two transactions cannot have at once
+// (ADR-0104, item 45): on a table of the engine's own, fado_writer,
+// which the reader of the SQL endpoint has no right to lock. It goes
+// with the transaction, however that ends, and costs no trip of its
+// own: it travels with the BEGIN. A write that does not get it within
+// writerWait is refused, as SQLite refuses one that waited that long
+// for the file.
 func (b backend) begin(stmt string) string {
-	if b.postgres && stmt == "BEGIN IMMEDIATE" {
-		return "BEGIN"
+	if !b.postgres {
+		return stmt
 	}
-	return stmt
+	return "BEGIN; SET LOCAL lock_timeout = " + strconv.FormatInt(writerWait.Milliseconds(), 10) +
+		"; LOCK TABLE fado_writer IN EXCLUSIVE MODE; SET LOCAL lock_timeout TO DEFAULT"
 }
 
 // sqlType is the type of a column that holds values of the kind.
