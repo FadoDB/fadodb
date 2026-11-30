@@ -6,6 +6,16 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-30
+
+Phase 10, Postgres, started on 2026-11-28 with the seal of the log, and
+its steps were all merged by 2026-11-30. A FadoDB database can be kept
+on Postgres: `fadodb` and the library of C with the analytical engine,
+`libfadodb`, open one by its address, and `fadodb-core` and
+`libfadodb-core` open files only. Each store is measured in
+[docs/perf/v0.10.0.md](docs/perf/v0.10.0.md). The release carries the
+browser VM as `fadodb-vm` 4.1.1.
+
 ### Added
 
 - `libfadodb`, the library of C with the analytical engine, opens a
@@ -43,7 +53,7 @@ All notable changes to FadoDB are recorded here. The format follows
   Postgres answers by taking the transaction back is an error.
 
 - One program writes at a time to a database on Postgres (ADR-0104,
-  item 45), in the store on Postgres, which is not offered yet. SQLite
+  item 45). SQLite
   lets one program write to a file at a time, and the store counts on
   it; on Postgres a write begins by taking a lock two transactions
   cannot have at once, in the trip of its `BEGIN`. A write that waits
@@ -54,8 +64,8 @@ All notable changes to FadoDB are recorded here. The format follows
   tests that ask which index serves a statement ask Postgres too
   (ADR-0104, items 43 and 44).
 
-- The read-only SQL endpoint on Postgres (ADR-0104, items 33 to 40),
-  in the store on Postgres, which is not offered yet. SQLite shows the
+- The read-only SQL endpoint on Postgres (ADR-0104, items 33 to 40).
+  SQLite shows the
   engine every table a statement touches before it runs; Postgres has
   no such look, so there the endpoint connects as a second user of
   Postgres, the reader, whom the operator makes and names with
@@ -170,15 +180,14 @@ All notable changes to FadoDB are recorded here. The format follows
 ### Fixed
 
 - A range of an indexed variable is read through its index on Postgres
-  (ADR-0104, item 51), in the store on Postgres, which is not released
-  yet. A question such as `number >= "T-5" AND number < "T-6"` was
+  (ADR-0104, item 51). A question such as `number >= "T-5" AND number < "T-6"` was
   asked so that Postgres took neither end through the index: among
   1,000,000 documents it took 31 ms for ten of them, and takes 0.15
   ms. The second end is now asked on the bare column, as the first is,
   wherever the first leaves no empty value. The answer is the same on
   both databases, and SQLite takes what it took.
 
-- Two faults of the store on Postgres, which is not offered yet, found
+- Two faults of the store on Postgres, found before it was offered
   by the store's own tests (ADR-0104, items 41 and 42). A caller that
   had left before its statement was sent cost the store its connection
   for writing, and every write after it failed until the program was
@@ -3520,7 +3529,8 @@ Project scaffold. Nothing to run beyond `fadodb version`.
 - Contributing guide, code of conduct, security policy, issue and pull request
   templates, roadmap.
 
-[Unreleased]: https://github.com/MojoHand70/fadodb/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/MojoHand70/fadodb/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.10.0
 [0.9.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.9.0
 [0.8.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.8.0
 [0.7.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.7.0

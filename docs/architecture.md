@@ -10,8 +10,8 @@ access, the command set with its HTTP door, the server and the door for
 agents, the browser VM, the analytical engine, which keeps a copy of
 the documents in DuckDB (ADR-0089), and the library of C (ADR-0101).
 The store on Postgres is built too (Phase 10, ADR-0104), and measured
-beside the one on SQLite ([docs/perf/v0.10.0.md](perf/v0.10.0.md)); it
-is not released. Where a design below was
+beside the one on SQLite ([docs/perf/v0.10.0.md](perf/v0.10.0.md)),
+and released as v0.10.0. Where a design below was
 dropped or replaced, its section says what is there instead, with the
 record: the native and attached tables in DuckDB (ADR-0094), the lite
 build with an analytical engine on SQLite, the mining views. See
