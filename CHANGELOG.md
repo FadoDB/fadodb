@@ -8,6 +8,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- `libfadodb`, the library of C with the analytical engine, opens a
+  database on Postgres (ADR-0104, item 52): an address where it takes
+  a path, and with it the Python package in a program's own process,
+  `fadodb.open("postgres://…")`. Two options are for such a database:
+  `sql_reader`, the address of the user the `sql` command reads as,
+  and `analytics.folder`, the folder its copy is kept in.
+  `libfadodb-core` opens files only, and answers an address with
+  `not_supported` and the name of the library that takes it. The full
+  library is about 5 MB larger for the driver; the small one is as it
+  was.
+
 - A database on Postgres (ADR-0104). `fadodb` makes, serves and checks
   a database that is one schema of a Postgres database, by its
   address: `fadodb init postgres://user@host/database?schema=name`,
@@ -18,7 +29,8 @@ All notable changes to FadoDB are recorded here. The format follows
   the analytical engine. A new database on Postgres has every commit
   on disk before it is confirmed. An address is printed without its
   password. `fadodb-core` opens files only; a program in Go imports
-  the module `postgres`. Not there for a database on Postgres: files
+  the module `postgres`, and a program of another language loads
+  `libfadodb`. Not there for a database on Postgres: files
   kept in a directory. Each store is measured in
   [docs/perf/v0.10.0.md](docs/perf/v0.10.0.md). The chapter is
   [A database on Postgres](docs/manual/a-database-on-postgres.md).

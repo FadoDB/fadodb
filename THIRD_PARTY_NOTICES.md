@@ -19,16 +19,16 @@ release is built for, and a test holds it to them:
 | github.com/dustin/go-humanize | v1.1.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | github.com/go-viper/mapstructure/v2 | v2.5.0 | fadodb, libfadodb |
 | github.com/google/uuid | v1.6.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
-| github.com/jackc/pgpassfile | v1.0.0 | fadodb |
-| github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | fadodb |
-| github.com/jackc/pgx/v5 | v5.13.0 | fadodb |
-| github.com/jackc/puddle/v2 | v2.2.3 | fadodb |
+| github.com/jackc/pgpassfile | v1.0.0 | fadodb, libfadodb |
+| github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | fadodb, libfadodb |
+| github.com/jackc/pgx/v5 | v5.13.0 | fadodb, libfadodb |
+| github.com/jackc/puddle/v2 | v2.2.3 | fadodb, libfadodb |
 | github.com/mattn/go-isatty | v0.0.24 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | github.com/ncruces/go-strftime | v1.1.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | fadodb, fadodb-core, libfadodb, libfadodb-core |
-| golang.org/x/sync | v0.25.0 | fadodb |
+| golang.org/x/sync | v0.25.0 | fadodb, libfadodb |
 | golang.org/x/sys | v0.49.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
-| golang.org/x/text | v0.44.0 | fadodb |
+| golang.org/x/text | v0.44.0 | fadodb, libfadodb |
 | modernc.org/libc | v1.80.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | modernc.org/mathutil | v1.7.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | modernc.org/memory | v1.12.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |

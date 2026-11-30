@@ -47,8 +47,9 @@ These live in their own Go modules so their weight and cgo never reach the core.
 
 The libraries of C, `cabi/` (ADR-0101, ADR-0102), are a module of their
 own because they need cgo. `libfadodb-core` adds no dependency to those
-of the core. `libfadodb`, built with the tag `duckdb`, adds the module
-`analytics/` above, and is linked to DuckDB's own shared library, which
+of the core. `libfadodb`, built with the tag `duckdb`, adds the modules
+`analytics/` and `postgres/` above, as the program `fadodb` does
+(ADR-0104, item 52), and is linked to DuckDB's own shared library, which
 travels beside it: `scripts/library.sh` takes it from DuckDB's release
 for the version the Go driver is built from (`duckdb-release.json` in
 `github.com/duckdb/duckdb-go-bindings`), refuses a file whose checksum

@@ -134,6 +134,18 @@ jobs:
         env:
           FADODB_POSTGRES: postgres://fadodb:fadodb@localhost:5432/fadodb
         run: go test -count=1 -run TestTheProgramOnPostgres ./cmd/fadodb/
+      # The full library of C opens a database on Postgres too, as the
+      # full program does (ADR-0104, item 52): its code, built with the
+      # analytical engine, makes a database there, writes and reads it,
+      # keeps its copy in a folder and asks it in SQL as the reader. On
+      # the oldest Postgres, for the reason above.
+      - name: Try the full library on a database on Postgres ${{ matrix.postgres }}
+        if: matrix.postgres == 17
+        working-directory: cabi
+        env:
+          CGO_ENABLED: "1"
+          FADODB_POSTGRES: postgres://fadodb:fadodb@localhost:5432/fadodb
+        run: go test -count=1 -tags duckdb -run TestTheLibraryOnPostgres .
 
   image:
     name: image / ${{ matrix.machine }}

@@ -480,7 +480,8 @@ Mine, for him to strike or change:
     same way. `fadodb-core` stays the standard library and SQLite, and
     answers an address with `not_supported` and the name of the
     program that takes it. A program in Go imports the module
-    `postgres/`. The libraries of C do not link the driver.
+    `postgres/`. Of the libraries of C, the full one links the driver
+    and the small one does not (item 52).
     - **A database is made by `fadodb init` and by nothing else**, on
       Postgres too (ADR-0059, item 1). The other commands ask whether
       a database is at the address before they open it, and asking
@@ -624,6 +625,44 @@ answers the range in 0.03 ms.
     engine's own `BenchmarkFilter`: on Postgres 19 the ten documents
     take 0.146 to 0.149 ms where they took 30.8 to 33.1 ms; on SQLite
     29.1 to 29.6 µs where they took 30.5 to 32.4 µs.
+
+### The full library
+
+His, ruled by the owner on 2026-11-30: Postgres is in everything full
+and in nothing core, and there is no program of its own for it. Asked
+whether the full library of C should open Postgres as the full program
+does: "yes it should".
+
+52. **`libfadodb` opens a database on Postgres, and `libfadodb-core`
+    does not.** `libfadodb`, the library with DuckDB, links the driver
+    as `fadodb` does, and takes an address where it takes a path.
+    `libfadodb-core` stays the standard library and SQLite, and answers
+    an address with `not_supported` and the names of the program and
+    of the library that take it. Item 47 had neither library link the
+    driver; that was mine, and it is struck. The Python package in the
+    program's own process is this library, so `fadodb.open` takes an
+    address too.
+
+    Mine within it, for him to strike or change:
+    - **`fado_open` makes the database when none is at the address**,
+      as it makes a file that is not there. Only the program keeps
+      making to `fadodb init` (item 47).
+    - **Two options more, named as `fadodb serve` names them**:
+      `sql_reader`, the address of the user the read-only SQL command
+      reads as (item 33), and `analytics.folder`, where the copy is
+      kept (item 47). `sql_reader` is refused for a file, which needs
+      no such user. A folder that is not there is refused before
+      anything is made. Without a folder the database keeps no copy,
+      and its questions are answered by the store.
+    - **It is tried in Go, not from C, on GitHub**: the library's code
+      built with the analytical engine makes a database on Postgres
+      17, writes and reads it, keeps its copy and asks it in SQL as
+      the reader. From Python it was tried by hand, once, on Postgres
+      19: no test plays that.
+
+    `libfadodb` for Linux on Intel is 22,995,384 bytes where it was
+    18,028,056, about 5 MB more; `libfadodb-core` is 17,175,416 where
+    it was 17,171,320.
 
 ## Consequences
 

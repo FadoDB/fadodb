@@ -16,6 +16,7 @@ import (
 	"github.com/MojoHand70/fadodb/fado"
 	"github.com/MojoHand70/fadodb/fado/outbound"
 	"github.com/MojoHand70/fadodb/internal/secret"
+	"github.com/MojoHand70/fadodb/internal/store"
 )
 
 // The library in Go: the databases it opened and what each function of
@@ -66,9 +67,26 @@ func openDatabase(path, options string, f host) (n uint64, refusal []byte) {
 		return 0, refuse(&fado.Error{Code: codeBadValue, Message: "fado_open was given no file",
 			Hint: "give the path of the database file; it is made when it does not exist"})
 	}
-	o, names, e := readOptions(options)
+	o, names, folder, e := readOptions(options)
 	if e != nil {
 		return 0, refuse(e)
+	}
+	// The user the read-only SQL command reads as is of a database on
+	// Postgres (ADR-0104, item 33); a file needs none.
+	if o.SQLReader != "" && !store.OnPostgres(path) {
+		return 0, refuse(&fado.Error{Code: codeBadValue, Path: "/sql_reader",
+			Message: "sql_reader is for a database on Postgres, and this one is a file",
+			Hint:    "leave it out: in a file the read-only SQL command needs no user of its own"})
+	}
+	// The copy of a database on Postgres is kept in a folder the
+	// options name; one that is not there is found now, as fadodb serve
+	// finds it (ADR-0104, item 47).
+	if folder != "" && store.OnPostgres(path) {
+		if info, err := os.Stat(folder); err != nil || !info.IsDir() {
+			return 0, refuse(&fado.Error{Code: codeBadValue, Path: "/analytics/folder",
+				Message: "analytics.folder names " + folder + ", and there is no folder there",
+				Hint:    "make the folder, or name one that is there: the copy of a database on Postgres is kept in it"})
+		}
 	}
 	switch {
 	case len(names) > 0 && f == nil:
@@ -205,12 +223,10 @@ func firstLines(s string, n int) string {
 // readOptions reads the options of fado_open (ADR-0101, item 4): a JSON
 // object whose members are named as the settings of fadodb serve name
 // the same things.
-func readOptions(text string) (fado.Options, []string, *fado.Error) {
-	var o fado.Options
-	var names []string
+func readOptions(text string) (o fado.Options, names []string, folder string, e *fado.Error) {
 	members, e := readObject(text, "the options")
 	if e != nil {
-		return o, nil, e
+		return o, nil, "", e
 	}
 	var calls outbound.Options
 	var secrets string
@@ -236,19 +252,24 @@ func readOptions(text string) (fado.Options, []string, *fado.Error) {
 		case "blob_store":
 			err = json.Unmarshal(raw, &o.BlobStore)
 			if err == nil && o.BlobStore == "external" {
-				return o, nil, &fado.Error{Code: codeBadValue, Path: "/blob_store",
+				return o, nil, "", &fado.Error{Code: codeBadValue, Path: "/blob_store",
 					Message: "a blob store of the embedder's is a Go value, which the options of the library cannot hold",
 					Hint:    "sqlite keeps the files in the database file and dir in a directory beside it"}
 			}
 		case "host_answers_for":
 			err = json.Unmarshal(raw, &o.HostAnswersFor)
+		case "sql_reader":
+			// The user the read-only SQL command reads as, for a
+			// database on Postgres (ADR-0104, item 33): --sql-reader
+			// of fadodb serve.
+			err = json.Unmarshal(raw, &o.SQLReader)
 		case "outbox":
 			if e := readOutbox(raw, &o.Outbox); e != nil {
-				return o, nil, e
+				return o, nil, "", e
 			}
 		case "outbound":
 			if e := readOutbound(raw, &calls); e != nil {
-				return o, nil, e
+				return o, nil, "", e
 			}
 		case "secrets_dir":
 			err = json.Unmarshal(raw, &secrets)
@@ -256,20 +277,20 @@ func readOptions(text string) (fado.Options, []string, *fado.Error) {
 			err = json.Unmarshal(raw, &names)
 		case "analytics":
 			if engine == nil {
-				return o, nil, &fado.Error{Code: codeBadValue, Path: "/analytics",
+				return o, nil, "", &fado.Error{Code: codeBadValue, Path: "/analytics",
 					Message: "this library is " + whichLibrary() + ", which has no analytical engine",
 					Hint:    "libfadodb, the library with DuckDB, takes the options of its engine; leave analytics out here"}
 			}
-			if e := readAnalytics(raw, &memory, &threads); e != nil {
-				return o, nil, e
+			if e := readAnalytics(raw, &memory, &threads, &folder); e != nil {
+				return o, nil, "", e
 			}
 		default:
-			return o, nil, &fado.Error{Code: codeBadJSON, Path: pointer(name),
+			return o, nil, "", &fado.Error{Code: codeBadJSON, Path: pointer(name),
 				Message: "the options have no member " + strconv.Quote(name),
-				Hint:    "the options are synchronous, timezone, max_text, max_indexed_rows, max_question_seconds, max_blob_bytes, blob_store, host_answers_for, outbox, outbound, secrets_dir, actions and, in libfadodb, analytics"}
+				Hint:    "the options are synchronous, timezone, max_text, max_indexed_rows, max_question_seconds, max_blob_bytes, blob_store, host_answers_for, sql_reader, outbox, outbound, secrets_dir, actions and, in libfadodb, analytics"}
 		}
 		if err != nil {
-			return o, nil, wrongType(name, "the options", err)
+			return o, nil, "", wrongType(name, "the options", err)
 		}
 	}
 	// The database sends requests only when the options list a host,
@@ -279,7 +300,7 @@ func readOptions(text string) (fado.Options, []string, *fado.Error) {
 	if len(calls.Hosts) > 0 || len(calls.Connections) > 0 {
 		sender, err := outbound.Allow(calls)
 		if err != nil {
-			return o, nil, &fado.Error{Code: codeBadValue, Path: "/outbound", Message: "the outbound hosts: " + err.Error(),
+			return o, nil, "", &fado.Error{Code: codeBadValue, Path: "/outbound", Message: "the outbound hosts: " + err.Error(),
 				Hint: "a host is slack.com, .slack.com for every host under it, books.internal:8443 with its port, or http://localhost:8080 over http"}
 		}
 		o.Outbound = sender
@@ -288,14 +309,15 @@ func readOptions(text string) (fado.Options, []string, *fado.Error) {
 	// The library with DuckDB keeps a copy of every database it opens,
 	// as fadodb serve does (ADR-0102, item 6).
 	if engine != nil {
-		o.Analytics = engine(memory, threads)
+		o.Analytics = engine(memory, threads, folder)
 	}
-	return o, names, nil
+	return o, names, folder, nil
 }
 
 // readAnalytics reads the options of the analytical engine, in the
-// words of the settings of fadodb serve: {"memory": "2GB", "threads": 8}.
-func readAnalytics(text []byte, memory *string, threads *int) *fado.Error {
+// words of the settings of fadodb serve: {"memory": "2GB", "threads":
+// 8}, and "folder" for the copy of a database on Postgres.
+func readAnalytics(text []byte, memory *string, threads *int, folder *string) *fado.Error {
 	members, e := readObject(string(text), "the analytics")
 	if e != nil {
 		e.Path = "/analytics" + e.Path
@@ -308,10 +330,12 @@ func readAnalytics(text []byte, memory *string, threads *int) *fado.Error {
 			err = json.Unmarshal(raw, memory)
 		case "threads":
 			err = json.Unmarshal(raw, threads)
+		case "folder":
+			err = json.Unmarshal(raw, folder)
 		default:
 			return &fado.Error{Code: codeBadJSON, Path: "/analytics" + pointer(name),
 				Message: "the analytics have no member " + strconv.Quote(name),
-				Hint:    "analytics takes memory, such as 2GB, and threads, a whole number"}
+				Hint:    "analytics takes memory, such as 2GB, threads, a whole number, and folder, where the copy of a database on Postgres is kept"}
 		}
 		if err != nil {
 			e := wrongType(name, "the analytics", err)

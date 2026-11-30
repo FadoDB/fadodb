@@ -16,6 +16,11 @@ everything are answered from it. It is linked to DuckDB's own library,
 which travels beside it ([ADR-0102](../docs/adr/0102-the-programs-own-actions-and-the-library-with-duckdb.md)).
 `libfadodb-core` is the engine of `fadodb-core`, without it.
 
+`libfadodb` opens a database on Postgres too, by its address in place
+of the path, as `fadodb` does; `libfadodb-core` opens files only and
+answers an address with `not_supported`
+([A database on Postgres](../docs/manual/a-database-on-postgres.md)).
+
 and [`fadodb.h`](fadodb.h) declares its functions:
 
 ```c

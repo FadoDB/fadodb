@@ -99,7 +99,10 @@ DuckDB, before `libfadodb-core`. A database opened through `libfadodb`
 keeps a copy of its documents in DuckDB beside its file, and the
 questions that read everything, such as `flow`, are answered from it;
 `fadodb.open(path, options={"analytics": {"memory": "2GB"}})` tells it
-how much it may take. `scripts/library.sh build` builds both into
+how much it may take. Through `libfadodb` the path may be the address
+of a database on Postgres, `fadodb.open("postgres://user@host/database?schema=name")`;
+`libfadodb-core` opens files only
+([A database on Postgres](../../docs/manual/a-database-on-postgres.md)). `scripts/library.sh build` builds both into
 `bin/library/`. A process holds one library, and opens
 as many databases through it as it needs. Every call may be made from
 any thread: the library lets go of Python's lock while it works.

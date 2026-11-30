@@ -39,6 +39,7 @@ func TestTheEnginesOptions(t *testing.T) {
 		{`{"analytics": {"memory": 2}}`, "/analytics/memory"},
 		{`{"analytics": {"threads": "eight"}}`, "/analytics/threads"},
 		{`{"analytics": {"cores": 8}}`, "/analytics/cores"},
+		{`{"analytics": {"folder": 5}}`, "/analytics/folder"},
 	} {
 		got, refusal := openDatabase(filepath.Join(t.TempDir(), "x.fado"), c.options, nil)
 		if got != 0 {
