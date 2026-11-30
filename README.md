@@ -10,26 +10,23 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 [how it works](docs/manual/how-it-works.md) and
 [your first application](docs/manual/first-application.md).
 
-> **Status: Phase 9, embedding, is done and released as v0.9.0
-> (2026-11-28), and Phase 8, the analytical engine, as v0.8.0 the same
-> day. Phase 10, Postgres, began on 2026-11-28 with the seal of the log
-> (ADR-0103), built before the Postgres store and on main since that
-> day: every event is sealed, chained to the one before, and `fadodb
-> check` finds a change made to the file behind the engine's back
-> ([checking](docs/manual/running-it.md#checking)). Its second step,
-> formulas on Postgres, is built: every case of the conformance suite
-> gives on Postgres 17 and later what it gives everywhere else
-> (ADR-0104). Its third step, the store on Postgres, is built: `fadodb`
+> **Status: Phase 10, Postgres, is done and released as v0.10.0
+> (2026-11-30). A FadoDB database can be kept on Postgres: `fadodb`
 > makes, serves and checks a database that is one schema of a Postgres
 > database, by its address
-> ([A database on Postgres](docs/manual/a-database-on-postgres.md)).
-> Every test of the store that is not of SQLite's own passes there, on
-> Postgres 17, 18 and 19. Each store is measured
-> ([docs/perf/v0.10.0.md](docs/perf/v0.10.0.md)): beside the program a
-> transition takes 0.28 ms on Postgres where SQLite takes 0.06 ms,
-> when a commit is not waited for on disk. The library of C with
-> DuckDB, `libfadodb`, opens a database on Postgres too; the small
-> program and the small library open files only. Not there for a
+> ([A database on Postgres](docs/manual/a-database-on-postgres.md)),
+> and the library of C with DuckDB, `libfadodb`, opens one too; the
+> small program and the small library open files only. Every case of
+> the conformance suite gives on Postgres 17 and later what it gives
+> everywhere else, and every test of the store that is not of SQLite's
+> own passes there, on Postgres 17, 18 and 19 (ADR-0104). Each store is
+> measured ([docs/perf/v0.10.0.md](docs/perf/v0.10.0.md)): beside the
+> program a transition takes 0.28 ms on Postgres where SQLite takes
+> 0.06 ms, when a commit is not waited for on disk. The phase began
+> with the seal of the log (ADR-0103): every event is sealed, chained
+> to the one before, and `fadodb check` finds a change made to a
+> database behind the engine's back
+> ([checking](docs/manual/running-it.md#checking)). Not there for a
 > database on Postgres: files kept in a directory, which is planned. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
 > row in an indexed filter, does not, and is open
 > ([docs/perf/v0.8.0.md](docs/perf/v0.8.0.md)). With Phase 9 a program
