@@ -119,6 +119,11 @@ type LiveRead struct {
 	Class    string `json:"class"`
 	ID       string `json:"id"`
 	Variable string `json:"variable"`
+	// Where is a condition of the reader's own on a list (ADR-0105), a
+	// formula over the rows as the where of a filter is: the list then
+	// has the rows that meet its own condition and this one. Empty is
+	// every row of the list.
+	Where string `json:"where,omitempty"`
 	// Order lists the columns to sort by, a leading "-" for descending;
 	// empty is the order the formula gives.
 	Order []string `json:"order,omitempty"`
@@ -152,8 +157,11 @@ func (s *Store) Live(ctx context.Context, class, id, variable string, opts ...Op
 // condition: so the reader gets the documents the source's read rule
 // gives them, and in each the columns its rights let them see
 // (ADR-0076, item 2), and the order, the limit and the offset go into
-// the one statement. The document itself is read on the writer's turn,
-// as for a single value; the list is read beside the writer.
+// the one statement. So does a condition of the reader's own, Where
+// (ADR-0105): it narrows the list in that statement, and is held to
+// what the where of a query is held to. The document itself is read on
+// the writer's turn, as for a single value; the list is read beside
+// the writer.
 func (s *Store) LivePage(ctx context.Context, r LiveRead, opts ...Option) (*LiveValue, error) {
 	id, variable := r.ID, r.Variable
 	c, e := s.class(r.Class)
@@ -184,8 +192,8 @@ func (s *Store) LivePage(ctx context.Context, r LiveRead, opts ...Option) (*Live
 	// figures out of (ADR-0081).
 	var lists []*cvar
 	if q == nil {
-		if len(r.Order) > 0 || r.Limit != 0 || r.Offset != 0 || len(r.Fields) > 0 {
-			return nil, hintf(CodeNotAllowed, cv.v.Name, cv.v.Name+" is one value and no list, so it has no order, limit, offset or fields", "leave them out")
+		if strings.TrimSpace(r.Where) != "" || len(r.Order) > 0 || r.Limit != 0 || r.Offset != 0 || len(r.Fields) > 0 {
+			return nil, hintf(CodeNotAllowed, cv.v.Name, cv.v.Name+" is one value and no list, so it has no where, order, limit, offset or fields", "leave them out")
 		}
 		if lists, e = s.figureLists(ctx, c, cv, opts); e != nil {
 			return nil, e
@@ -374,7 +382,7 @@ func listOn(c *class, q *model.Query, row *docRow) (*query.On, error) {
 // answers the page of it the caller asked for.
 func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on *query.On, r LiveRead, o options) (*LiveValue, error) {
 	q := v.Query
-	f := Filter{Class: src.cls.Name, Order: r.Order, Limit: r.Limit, Offset: r.Offset}
+	f := Filter{Class: src.cls.Name, Where: r.Where, Order: r.Order, Limit: r.Limit, Offset: r.Offset}
 	if len(f.Order) == 0 {
 		f.Order = q.Order
 	}

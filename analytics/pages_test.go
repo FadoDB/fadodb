@@ -128,7 +128,11 @@ func TestPages_FromTheCopyAreTheStores(t *testing.T) {
 			}
 		}
 		for list, sorts := range lists {
-			for _, read := range []fado.LiveRead{{}, {Limit: 3}, {Limit: 3, Offset: 3}, {Order: []string{"-number"}, Limit: 4}} {
+			// The last three carry a condition of the reader's own
+			// (ADR-0105), which no index serves: the copy finds the
+			// page under both conditions, as the store does.
+			for _, read := range []fado.LiveRead{{}, {Limit: 3}, {Limit: 3, Offset: 3}, {Order: []string{"-number"}, Limit: 4},
+				{Where: `net > 40`}, {Where: `NOT urgent AND owner <> "ola"`, Limit: 3, Offset: 1}, {Where: `due > DATE(2026, 1, 1)`, Order: []string{"-number"}, Limit: 4}} {
 				read.Class, read.ID, read.Variable = "Books", "acme", list
 				before := withCopy.CopyState().Answers
 				v, err := withCopy.LivePage(ctx, read, who...)

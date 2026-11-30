@@ -60,7 +60,7 @@ line says so. Copy `0000-template.md` to start.
 | [0052](0052-system-groups-and-the-content-administrator.md) | System groups: who runs the database, who designs, who reads everything and who may act on any document | Accepted, amended by 0057, 0059, 0067, 0083 |
 | [0053](0053-acting-for-somebody.md) | Acting for somebody: a recorded substitution for people and assistants | Accepted, amended by 0071 |
 | [0054](0054-the-screen-on-a-layout-component.md) | The screen on a layout component: `mobile` and `desktop` | Withdrawn by 0069 |
-| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099 |
+| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099, 0105 |
 | [0056](0056-one-database-for-each-customer.md) | One database for each customer, and a server that serves one database | Accepted |
 | [0057](0057-users-groups-and-keys.md) | Who is calling: users, groups and keys, kept in the database | Accepted, amended by 0071, 0086, 0088 |
 | [0058](0058-the-stream-of-changes.md) | The stream of changes: the log read forward, over plain HTTP | Accepted, amended by 0067, 0064 |
@@ -80,8 +80,8 @@ line says so. Copy `0000-template.md` to start.
 | [0072](0072-the-size-budget-of-the-core-program.md) | The size budget of the core program: 20 MB | Accepted |
 | [0073](0073-the-server-hands-out-the-pages-of-a-face.md) | The server hands out the pages of a face from a folder, and has none of its own | Accepted |
 | [0074](0074-the-engine-hands-out-its-list-of-functions.md) | The engine hands out its list of functions | Accepted |
-| [0075](0075-the-engine-makes-its-own-indexes.md) | The engine makes its own indexes, and says which question it cannot serve | Accepted |
-| [0076](0076-a-value-worked-out-when-it-is-read.md) | A value worked out when it is read: the mode `live`, the list of other documents, and what a `ref` compares with | Accepted, amended by 0078 |
+| [0075](0075-the-engine-makes-its-own-indexes.md) | The engine makes its own indexes, and says which question it cannot serve | Accepted, amended by 0105 |
+| [0076](0076-a-value-worked-out-when-it-is-read.md) | A value worked out when it is read: the mode `live`, the list of other documents, and what a `ref` compares with | Accepted, amended by 0078, 0105 |
 | [0077](0077-the-app.md) | The app, a name for the classes that belong together | Accepted, amended by 0079 |
 | [0078](0078-a-decision-stands-on-what-the-document-holds.md) | A decision stands on what the document holds: the version a command saw, who may bring a value again, and what a condition saw | Accepted, amended by 0099 |
 | [0079](0079-a-table-belongs-to-an-app.md) | A table belongs to an app | Proposed |
@@ -95,7 +95,7 @@ line says so. Copy `0000-template.md` to start.
 | [0087](0087-a-database-made-with-a-starter.md) | A database made with a starter | Withdrawn by the owner |
 | [0088](0088-people-sign-in-with-a-passkey.md) | People sign in with a passkey, invited by a link | Proposed |
 | [0089](0089-the-copy-beside-the-documents.md) | The copy beside the documents: how the analytical engine is fed and asked | Proposed |
-| [0090](0090-totals-by-group-in-a-query.md) | A total among the columns of a QUERY: one line for each group | Proposed |
+| [0090](0090-totals-by-group-in-a-query.md) | A total among the columns of a QUERY: one line for each group | Proposed, amended by 0105 |
 | [0091](0091-a-kept-value-that-follows-its-table.md) | A kept value that follows its table | Proposed |
 | [0092](0092-the-app-system-and-its-tables.md) | The app System and its tables: what the database holds, read as any table | Proposed |
 | [0093](0093-a-kept-value-that-follows-the-clock.md) | A kept value that follows the clock, and the time zone of a database | Proposed |
@@ -109,3 +109,4 @@ line says so. Copy `0000-template.md` to start.
 | [0102](0102-the-programs-own-actions-and-the-library-with-duckdb.md) | The program's own actions through the library, and the library with DuckDB | Proposed |
 | [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Proposed |
 | [0104](0104-the-postgres-store.md) | The Postgres store: one store, and Postgres under it | Proposed |
+| [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Proposed |

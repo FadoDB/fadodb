@@ -468,7 +468,7 @@ func runTransitions(c *call) error {
 
 // runLive works a live variable out for the caller (ADR-0076, item 7).
 func runLive(c *call) error {
-	r := store.LiveRead{Class: c.text("class"), ID: c.text("id"), Variable: c.text("variable")}
+	r := store.LiveRead{Class: c.text("class"), ID: c.text("id"), Variable: c.text("variable"), Where: c.text("where")}
 	var e *store.Error
 	if r.Order, e = c.texts("order"); e != nil {
 		return e

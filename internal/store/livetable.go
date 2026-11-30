@@ -74,7 +74,7 @@ func (s *Store) liveTable(ctx context.Context, t *table, v *model.Variable, on *
 	if refusal != nil {
 		return nil, refusal
 	}
-	f := query.TableFilter{Order: r.Order, Limit: r.Limit, Offset: r.Offset}
+	f := query.TableFilter{Where: r.Where, Order: r.Order, Limit: r.Limit, Offset: r.Offset}
 	if len(f.Order) == 0 {
 		f.Order = q.Order
 	}

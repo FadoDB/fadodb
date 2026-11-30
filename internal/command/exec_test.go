@@ -750,6 +750,66 @@ func TestALiveValueIsACommand(t *testing.T) {
 	}
 }
 
+// A list takes a condition of its reader's own, as query takes a where
+// (ADR-0105): the command hands it to the list, the list answers the
+// rows that meet both, and a refusal names the member.
+func TestAListTakesAReadersCondition(t *testing.T) {
+	s := open(t)
+	open := `"states": {"initial": "open", "list": ["open"], "descriptions": {"open": "It is there."}}, "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}`
+	run(t, s, dan, "define_class", `{"definition": {"name": "Parcel", "title": "label", "variables": {
+  "label":  {"type": "text", "description": "What is written on it."},
+  "of":     {"type": "ref", "class": "Order", "description": "The order it carries."},
+  "weight": {"type": "number", "description": "What it weighs, in kilograms."}}, `+open+`}}`)
+	run(t, s, dan, "define_class", `{"definition": {"name": "Order", "title": "number", "variables": {
+  "number":  {"type": "text", "description": "Its number."},
+  "parcels": {"mode": "live", "formula": "QUERY(Parcel, {label, weight}, of = REF(), {label})", "description": "The parcels that carry it."},
+  "heavy":   {"mode": "live", "formula": "COUNTIF(parcels, weight > 10)", "description": "How many of them are heavy."}}, `+open+`}}`)
+	run(t, s, bob, "create", `{"class": "Order", "id": "ORD-17", "values": {"number": "ORD-17"}}`)
+	run(t, s, bob, "create", `{"class": "Order", "id": "ORD-18", "values": {"number": "ORD-18"}}`)
+	for _, p := range []string{
+		`{"class": "Parcel", "id": "P-1", "values": {"label": "books", "of": "Order:ORD-17", "weight": 12}}`,
+		`{"class": "Parcel", "id": "P-2", "values": {"label": "pens", "of": "Order:ORD-17", "weight": 1}}`,
+		`{"class": "Parcel", "id": "P-3", "values": {"label": "desks", "of": "Order:ORD-17", "weight": 40}}`,
+		`{"class": "Parcel", "id": "P-4", "values": {"label": "lamps", "of": "Order:ORD-18", "weight": 30}}`,
+	} {
+		run(t, s, bob, "create", p)
+	}
+	listed := func(got map[string]any) string {
+		var ids []string
+		for _, r := range got["rows"].([]any) {
+			ids = append(ids, r.(map[string]any)["id"].(string))
+		}
+		return strings.Join(ids, " ")
+	}
+	if got := run(t, s, ann, "live", `{"class": "Order", "id": "ORD-17", "variable": "parcels"}`); listed(got) != "P-1 P-3 P-2" {
+		t.Errorf("the list answered %v", got)
+	}
+	got := run(t, s, ann, "live", `{"class": "Order", "id": "ORD-17", "variable": "parcels", "where": "weight > 10"}`)
+	if listed(got) != "P-1 P-3" || got["more"] != false {
+		t.Errorf("the list with a condition answered %v, want the two heavy parcels of the order", got)
+	}
+	got = run(t, s, ann, "live", `{"class": "Order", "id": "ORD-17", "variable": "parcels", "where": "weight > 10", "order": ["-weight"], "limit": 1}`)
+	if listed(got) != "P-3" || got["more"] != true {
+		t.Errorf("the first of the heavy parcels answered %v, want the heaviest and more", got)
+	}
+	// The same documents as the Go call names.
+	want, err := s.LivePage(context.Background(), store.LiveRead{Class: "Order", ID: "ORD-17", Variable: "parcels", Where: "weight > 10"}, store.As(ann))
+	if err != nil || len(want.Rows) != 2 || want.Rows[0].ID != "P-1" || want.Rows[1].ID != "P-3" {
+		t.Errorf("the Go call answered %v, %v", want, err)
+	}
+	for _, tc := range []struct{ object, code, about string }{
+		{`{"class": "Order", "id": "ORD-17", "variable": "parcels", "where": "nothing > 10"}`, store.CodeBadFormula, "where"},
+		{`{"class": "Order", "id": "ORD-17", "variable": "parcels", "where": "THIS.number = \"ORD-17\""}`, store.CodeBadFormula, "where"},
+		{`{"class": "Order", "id": "ORD-17", "variable": "parcels", "where": 7}`, CodeBadJSON, ""},
+		{`{"class": "Order", "id": "ORD-17", "variable": "heavy", "where": "weight > 10"}`, store.CodeNotAllowed, "heavy"},
+	} {
+		e := refused(t, s, ann, "live", tc.object)
+		if e.Code != tc.code || e.Variable != tc.about || tc.code == CodeBadJSON && e.Path != "/where" {
+			t.Errorf("live %s was refused with %+v, want %s about %s", tc.object, e, tc.code, tc.about)
+		}
+	}
+}
+
 // A ref is checked when a command sets it, and get_class says what
 // points at a class (ADR-0076, items 11 and 12).
 func TestAPointerIsCheckedAndListed(t *testing.T) {

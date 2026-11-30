@@ -67,7 +67,7 @@ All notable changes to FadoDB are recorded here. The format follows
   registers the store's driver, and GitHub runs every test of the
   store on Postgres 17, 18 and 19, held to
   `postgres/storetests/not-yet.txt`, which is empty: of the store's
-  481 tests, 457 pass on Postgres, and 14 are of what only SQLite has.
+  490 tests, 466 pass on Postgres, and 14 are of what only SQLite has.
   The seal finds a change made to a Postgres database behind the
   engine's back, as it finds one made to a file.
   The store on Postgres is not finished, and a Postgres address is
@@ -102,6 +102,21 @@ All notable changes to FadoDB are recorded here. The format follows
   with an SQLite tool, behind the engine's back, is found. Whoever holds
   the file can still work every seal out again; the signed seals that
   stop that are planned.
+
+- A list takes a condition of its reader's own (ADR-0105, Proposed).
+  The command `live` has one more member, `where`, written as the
+  `where` of `query` is; in Go it is `LiveRead.Where`. The list then
+  answers the rows that meet its own condition and the reader's, in
+  the one question, so `limit`, `offset` and `more` are of the rows
+  that are left. It may name what `query` lets the reader name on the
+  listed class, by the same read rights, and nothing of the document
+  the list belongs to. A list of totals counts the documents the
+  condition leaves; a list over a table takes a condition over its
+  columns; a variable that is one value takes none. A list read with a
+  `where` that no index serves is stopped with `too_wide`, as a
+  `query` is; a list read without one is never stopped, as before.
+  Not built: a condition on a total itself. The section is
+  [A condition of the reader's own](docs/manual/lists.md#a-condition-of-the-readers-own).
 
 ### Changed
 

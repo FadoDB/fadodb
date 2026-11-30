@@ -191,9 +191,11 @@ func (s *Store) find(ctx context.Context, c *class, o options, plan *query.Plan,
 	defer s.filters.release(st)
 	// A free question that no index serves runs for as long as the
 	// database allows, and no longer (ADR-0075, item 6). A list of a
-	// document is a declared question, and is not stopped.
+	// document is a declared question, and is not stopped; one read
+	// with a condition of its reader's own is a question somebody
+	// wrote, as far as that condition goes (ADR-0105).
 	asked, stop := ctx, func() {}
-	if command == "query" {
+	if command == "query" || plan.Asked {
 		asked, stop = s.bounded(ctx, plan)
 	}
 	defer stop()

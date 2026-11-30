@@ -135,11 +135,12 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 	// The rows that are counted: the list's own condition, the read rule
 	// of the class and the read rights of what the list names, written
 	// by the filter compiler as for a list of documents (ADR-0041,
-	// ADR-0049).
+	// ADR-0049); and a condition of the reader's own, which narrows the
+	// documents before they are grouped (ADR-0105).
 	read := *on
 	read.Reads = append(read.Reads[:len(read.Reads):len(read.Reads)], lay.reads...)
 	rows := func(p query.Principal) (*query.Plan, error) {
-		return s.compileOn(Filter{Class: src.cls.Name, Limit: r.Limit, Offset: r.Offset}, &read, src.cls, s.sources(), p)
+		return s.compileOn(Filter{Class: src.cls.Name, Where: r.Where, Limit: r.Limit, Offset: r.Offset}, &read, src.cls, s.sources(), p)
 	}
 	plan, err := rows(caller(o, src))
 	if err != nil {
@@ -204,7 +205,7 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 	switch {
 	case s.feeder == nil:
 	case !plan.Narrowed, copyStoreFirst == 0:
-		lines, have = s.totalsFromCopy(ctx, src, lay, order, &read, plan, o, width)
+		lines, have = s.totalsFromCopy(ctx, src, lay, order, &read, r.Where, plan, o, width)
 	default:
 		moment, done := context.WithTimeout(ctx, copyStoreFirst)
 		got, merr := inStore(moment)
@@ -214,7 +215,7 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 		case merr == nil:
 			lines, have = got, true
 		case passed:
-			lines, have = s.totalsFromCopy(ctx, src, lay, order, &read, plan, o, width)
+			lines, have = s.totalsFromCopy(ctx, src, lay, order, &read, r.Where, plan, o, width)
 		default:
 			return nil, merr
 		}
@@ -334,9 +335,9 @@ func (s *Store) logCounted(ctx context.Context, src *class, o options, where str
 // the documents the reader may read there (ADR-0089, items 6 and 7). It
 // answers the rows as the store's statement gives them, width cells
 // each, or false when the store has to answer: CopyState keeps why.
-func (s *Store) totalsFromCopy(ctx context.Context, src *class, lay *totalsOf, order []formula.TotalsOrder, read *query.On, plan *query.Plan, o options, width int) ([][]any, bool) {
+func (s *Store) totalsFromCopy(ctx context.Context, src *class, lay *totalsOf, order []formula.TotalsOrder, read *query.On, where string, plan *query.Plan, o options, width int) ([][]any, bool) {
 	d := formula.NewDuckDB().WithLimits(s.limits)
-	asked, err := query.CompileFor(d, Filter{Class: src.cls.Name}, read, src.cls, s.sources(), caller(o, src))
+	asked, err := query.CompileFor(d, Filter{Class: src.cls.Name, Where: where}, read, src.cls, s.sources(), caller(o, src))
 	if err != nil {
 		// The store says what is wrong with the question.
 		return nil, false

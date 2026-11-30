@@ -177,6 +177,7 @@ the limit and the offset go into the one question.
 
 | Member of the command | What it says |
 |---|---|
+| `where` | a condition of the reader's own, which narrows the list; see [A condition of the reader's own](#a-condition-of-the-readers-own) |
 | `order` | the columns to sort by, a leading `-` for descending; the order of the formula when left out |
 | `limit` | the most rows to answer; 1,000 when left out, 10,000 at most |
 | `offset` | how many rows to skip |
@@ -192,6 +193,105 @@ Ewa reads the invoices of ORD-17:
 | `"limit": 2` | FV-1, FV-2 | yes |
 | `"limit": 2, "offset": 2` | FV-3 | no |
 | `"limit": 3` | FV-1, FV-2, FV-3 | no |
+
+## A condition of the reader's own
+
+The formula says which documents the list has, and that is the same
+for everybody: the invoices of this order. A reader often wants fewer
+of them: the ones over 100, the drafts, the ones Piotr wrote. The
+command takes a condition of the reader's own, `where`, written as the
+`where` of the command [`query`](commands.md#query) is written. Ewa
+asks for the invoices of ORD-17 over 100, the largest first:
+
+<!-- the narrowed command -->
+```jsonc
+{"class": "Order", "id": "ORD-17", "variable": "invoices", "where": "net > 100", "order": ["-net"], "limit": 50}
+```
+
+<!-- the narrowed answer -->
+```jsonc
+{
+  "columns": [
+    {"name": "number", "type": "text", "label": "Number"},
+    {"name": "net", "type": "money(2)", "label": "Net amount"},
+    {"name": "state", "type": "text"},
+    {"name": "margin", "type": "money(2)", "label": "Margin"}
+  ],
+  "rows": [
+    {"id": "FV-2", "number": "FV-2", "net": "1000.00 PLN", "state": "draft", "margin": "10.00 PLN"},
+    {"id": "FV-1", "number": "FV-1", "net": "250.00 PLN", "state": "draft", "margin": "10.00 PLN"}
+  ],
+  "more": false
+}
+```
+
+The list answers the invoices that meet **both** conditions: its own,
+`order = REF()`, and Ewa's. So a reader's condition narrows a list and
+never widens it. Whatever Ewa writes, she gets no invoice of another
+order, and Piotr gets no invoice he may not read.
+
+<!-- the narrowed list -->
+| Who asks | With | The rows | More follow |
+|---|---|---|---|
+| Ewa | `"where": "net > 100"` | FV-1, FV-2 | no |
+| Ewa | `"where": "owner = \"piotr\""` | FV-3 | no |
+| Ewa | `"where": "state = \"draft\" AND number <> \"FV-2\""` | FV-1, FV-3 | no |
+| Ewa | `"where": "net > 50", "limit": 2` | FV-1, FV-2 | yes |
+| Ewa | `"where": "net > 50", "limit": 2, "offset": 2` | FV-3 | no |
+| Ewa | `"where": "order = REF(\"Order\", \"ORD-18\")"` | none | no |
+| Ewa | `"where": "margin > 5"` | FV-1, FV-2, FV-3 | no |
+| Jan | `"where": "net > 100"` | FV-1, FV-2 | no |
+| Piotr | `"where": "net > 100"` | none | no |
+| Piotr | `"where": "owner = \"jan\" OR TRUE"` | FV-3 | no |
+
+- **It is asked in the one question.** The engine does not read the
+  list and then leave rows out: the two conditions, the read rule,
+  the order, the limit and the offset are one question to the
+  invoices. So `limit`, `offset` and `more` are of the rows the
+  condition leaves, and a page of fifty out of twenty thousand
+  invoices is found where the invoices lie. A page that narrowed the
+  rows it holds would miss every invoice beyond them.
+- **What it may name** is what the `where` of `query` may name: any
+  stored variable of the listed class, whether the list shows it or
+  not, its system columns, `STATE()` and `ID()`, the reader and the
+  clock. Ewa asks by the owner, which is no column of `invoices`.
+- **The read rights hold.** A variable the reader may read in some
+  states only meets the condition in the documents where they may
+  read it. One they may read in no state refuses the condition with
+  `forbidden`: Jan may not ask by the margin.
+- **It reads nothing of the order.** `THIS.name` belongs to the
+  formula of the list, which the designer wrote; a reader's condition
+  that writes it is refused. `REF()` with nothing in it is the listed
+  document itself, as in a `query`, and never the order.
+- **A list of totals** counts the documents the condition leaves; see
+  [Totals by group](#totals-by-group). **A list over a table** takes a
+  condition over the columns of the table. **One value takes none**:
+  a figure such as `count` read with a `where` is refused.
+- **Nothing of it is kept.** The condition is the reader's text, read
+  each time it is asked, against the listed class as it then is.
+
+<!-- the condition refused -->
+| A reader's condition | Is refused with |
+|---|---|
+| a name the listed class has not | `bad_formula` |
+| what is no condition | `bad_formula` |
+| a variable of the order, as `THIS.customer` | `bad_formula` |
+| a `LOOKUP` | `not_allowed` |
+| a variable the reader may read in no state | `forbidden` |
+| any condition, on a variable that is one value | `not_allowed` |
+
+A refusal names the member, `where`, and the place in the formula, as
+a refusal of a `query` does.
+
+On a large class the list is still read through its own index: the
+invoices of one order are found by the pointer, and the reader's
+condition is asked of those. A list that reads a whole class, read
+with a condition that no index serves, is a question somebody wrote:
+it is stopped as a `query` is, with `too_wide`; see
+[A large class](#a-large-class).
+
+**Not built yet** (ADR-0105): a condition on a total itself, such as
+"the people with more than two invoices".
 
 ## Nothing is kept
 
@@ -308,7 +408,10 @@ too_wide: the question was stopped after 5 seconds: no index serves it, so it re
 ```
 
 A question an index serves is never stopped, and neither is a list of
-a document. The five seconds are the database's, set with
+a document, read as its formula writes it. A list read with
+[a condition of the reader's own](#a-condition-of-the-readers-own) is
+stopped in the same way when no index serves the two conditions
+together. The five seconds are the database's, set with
 `MaxQuestion` when it is opened; see
 [Opening a database](opening-a-database.md). A question over
 everything is the analyst's, asked with `sql`.
@@ -650,6 +753,10 @@ It is read with the command `live`, as any list. Ewa asks:
   lines, and `more` says that lines follow. `fields` is refused: the
   columns say what the lines are grouped by, so a reader cannot take
   some of them.
+- **The reader's condition is of the documents.** `where` is asked of
+  each invoice before the invoices are grouped, so the totals count
+  what it leaves: with `"where": "net > 100"`, each person's invoices
+  over 100. It names variables of the listed class, never a total.
 
 <!-- the totals page -->
 | Ewa asks `by_owner` with | The lines | More follow |
@@ -658,6 +765,8 @@ It is read with the command `live`, as any list. Ewa asks:
 | `"order": ["sum_net"]` | piotr, 1, 70.00 PLN; jan, 3, 1255.00 PLN | no |
 | `"order": ["-owner"], "limit": 1` | piotr, 1, 70.00 PLN | yes |
 | `"limit": 1, "offset": 1` | piotr, 1, 70.00 PLN | no |
+| `"where": "net > 100"` | jan, 2, 1250.00 PLN | no |
+| `"where": "state = \"draft\" AND net < 100"` | jan, 1, 5.00 PLN; piotr, 1, 70.00 PLN | no |
 
 What a list of totals names, a group or what a total runs over, is
 read in a document only where the state of the document lets the

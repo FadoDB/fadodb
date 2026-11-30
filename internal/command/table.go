@@ -278,6 +278,7 @@ var commands = []*Command{
 		Answer: answer("transitions", "the transitions, in the order of the class"), takes: asReader, run: runTransitions},
 	{Group: Documents, Name: "live", Mark: Reads, Call: "Live", Does: "Works a live variable of a document out for the caller, now: one value, or the list a QUERY gives. Nothing is kept.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), req("variable", Text, `the live variable: one that says "mode": "live" in its class`),
+			opt("where", Text, "for a list: a condition of the reader's own, a formula over the rows as the where of query is; the list answers the rows that meet its own condition and this one, and every row of the list when left out"),
 			opt("order", Texts, `for a list: the columns to sort by, a leading "-" for descending; the order of the formula when left out`),
 			opt("limit", Integer, "for a list: the most rows to answer; 1,000 when left out, 10,000 at most"), opt("offset", Integer, "for a list: how many rows to skip"),
 			opt("fields", Texts, "for a list: the columns to answer; every one when left out")},

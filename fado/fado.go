@@ -1097,6 +1097,13 @@ func (db *DB) Live(ctx context.Context, class, id, variable string, opts ...Opti
 // what to sort by, how many rows at most, how many to skip and which
 // columns. The formula says which documents the list has; the caller
 // says which of them to read, and the engine reads no more than that.
+//
+// Where is a condition of the caller's own on the list (ADR-0105),
+// written as the Where of a Filter: the list then answers the rows that
+// meet its own condition and this one, in the one question, so the page
+// and More are of those rows. It may name what a Query of the listed
+// class lets the caller name, and nothing of the document the list is
+// read on.
 func (db *DB) LivePage(ctx context.Context, read LiveRead, opts ...Option) (*LiveValue, error) {
 	return db.s.LivePage(ctx, read, opts...)
 }

@@ -4431,6 +4431,10 @@
                   "variable": {
                     "description": "the live variable: one that says \"mode\": \"live\" in its class",
                     "type": "string"
+                  },
+                  "where": {
+                    "description": "for a list: a condition of the reader's own, a formula over the rows as the where of query is; the list answers the rows that meet its own condition and this one, and every row of the list when left out",
+                    "type": "string"
                   }
                 },
                 "required": [
