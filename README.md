@@ -11,7 +11,7 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 [your first application](docs/manual/first-application.md).
 
 > **Status: Phase 10, Postgres, is done and released as v0.10.0
-> (2026-11-30). A FadoDB database can be kept on Postgres: `fadodb`
+> (2026-11-30), and Phase 11, the optional AI layer, is in progress. A FadoDB database can be kept on Postgres: `fadodb`
 > makes, serves and checks a database that is one schema of a Postgres
 > database, by its address
 > ([A database on Postgres](docs/manual/a-database-on-postgres.md)),
