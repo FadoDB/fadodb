@@ -34,10 +34,14 @@ postgres://acme_app@db.acme.example:5432/acme?schema=orders
 Two FadoDB databases may live in one Postgres database, each in a
 schema of its own.
 
-**Which program.** `fadodb` opens a database on Postgres. `fadodb-core`,
-the small program, opens files only, and answers `not_supported` to an
-address. A program in Go imports `github.com/MojoHand70/fadodb/postgres`
-beside `fado`, and opens the address as it opens a path.
+**Which program.** `fadodb` opens a database on Postgres, and so does
+`libfadodb`, the library of C with the analytical engine, for a
+program of another language that holds a database in its own process
+([in a program of another language](other-languages.md#the-library)).
+`fadodb-core`, the small program, and `libfadodb-core`, the small
+library, open files only, and answer `not_supported` to an address. A
+program in Go imports `github.com/MojoHand70/fadodb/postgres` beside
+`fado`, and opens the address as it opens a path.
 
 ## What Postgres has to offer
 

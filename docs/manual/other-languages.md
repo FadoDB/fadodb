@@ -77,7 +77,30 @@ A release has each in an archive with `fadodb.h`:
 `bin/library/`, with Go and a C compiler, and `make library` the small
 one into `bin/`. `libfadodb` takes the options of its engine,
 `{"analytics": {"memory": "2GB", "threads": 8}}`, which
-`libfadodb-core` refuses. [`cabi/fadodb.h`](../../cabi/fadodb.h) declares its functions;
+`libfadodb-core` refuses.
+
+`libfadodb` opens a database on Postgres too, as `fadodb` does: its
+address stands where the path of a file stands, and `fado_open` makes
+the database when none is there
+([A database on Postgres](a-database-on-postgres.md)). `libfadodb-core`
+opens files only, and answers an address with `not_supported`. Two
+options are for a database on Postgres, named as `fadodb serve` names
+them: `sql_reader`, the address of the user of Postgres the `sql`
+command reads as, and `folder` among the options of the engine, the
+folder the copy is kept in, since nothing stands beside such a
+database:
+
+```
+{"sql_reader": "postgres://acme_reader@db.acme.example:5432/acme",
+ "analytics": {"folder": "/var/lib/acme/copies"}}
+```
+
+Without `sql_reader` the `sql` command answers `not_supported`, and
+without the folder the database keeps no copy and answers every
+question by the store. A test opens a database on Postgres through the
+library's code on each push; the programs of this chapter open files.
+
+[`cabi/fadodb.h`](../../cabi/fadodb.h) declares its functions;
 these five are the ones every program uses:
 
 ```c

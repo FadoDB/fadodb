@@ -1168,7 +1168,9 @@ for Postgres. The store on Postgres is the same store, with what
 differs between the two databases asked in one place
 (`internal/store/backend.go`), and a database is one schema. GitHub
 runs the store's own tests on Postgres too, and `fadodb` opens such a
-database by its address; `fadodb-core` links no Postgres driver. The
+database by its address, and so does `libfadodb`, the library of C
+with the analytical engine; `fadodb-core` and `libfadodb-core` link no
+Postgres driver. The
 writes of a commit travel to Postgres together with its `COMMIT`, in
 one trip, a batch reads its documents in one question, and a database
 that is made is not made again when it is opened (items 46, 49 and

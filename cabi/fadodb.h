@@ -54,6 +54,18 @@ typedef uint64_t fado_db;
  *                   "connections": {"slack": ["slack.com"]}},
  *      "secrets_dir": "/etc/books/secrets"}
  *
+ * libfadodb, the library with DuckDB, also takes the options of its
+ * engine, and opens a database on Postgres: path is then its address,
+ * postgres://user@host:5432/database?schema=name, and two options are
+ * for it, the address of the user the sql command reads as and the
+ * folder the copy is kept in:
+ *
+ *     {"analytics": {"memory": "2GB", "threads": 8,
+ *                    "folder": "/var/lib/books/copies"},
+ *      "sql_reader": "postgres://books_reader@host:5432/database"}
+ *
+ * libfadodb-core refuses analytics, and an address with not_supported.
+ *
  * Every member may be left out. outbound lists the hosts the declared
  * actions of the database may call, in the words of the settings of
  * fadodb serve; without it the database sends no request. The secret
