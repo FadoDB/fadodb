@@ -8,6 +8,19 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Claude reads a link a person gives: a sample definition,
+  `claude.read_link`, is `claude.ask` with Anthropic's web fetch tool,
+  at most three pages unless the rule says more. Anthropic fetches the
+  page, so the database still calls `api.anthropic.com` alone, and the
+  action definition has the parts it had: no format changed. The answer
+  comes back in parts, a text Claude wrote or the address of a page it
+  fetched; a run that stopped half way says `pause_turn`.
+  `docs/actions.md`, "Reading a link", has a supplier Bob proposes and
+  Ann approves, and says plainly that a page can carry instructions, so
+  that no rule acts on the answer alone. Checked on every push against
+  a stand-in that answers as Anthropic does when Claude fetches a page,
+  not yet against the service itself.
+
 - A rule sends a file its document holds, a scan or a PDF, to a service
   that reads it (ADR-0107, Proposed). An action definition takes a
   parameter of the type `file`: a rule gives it the name of a variable
