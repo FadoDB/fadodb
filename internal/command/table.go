@@ -638,7 +638,8 @@ var commands = []*Command{
 	{Group: Users, Users: true, Name: "end_grant", Mark: Writes, Call: "EndGrant", Does: "Ends a grant: its passes are refused, and its agent's substitution is withdrawn. An administrator ends any, a person their own.",
 		Fields: []Field{req("grant", Text, "the id of the grant, as list_grants shows it")}, takes: asWriter, run: runEndGrant},
 	{Group: Users, Users: true, Name: "whoami", Mark: Reads, Call: "Whoami", Does: "Answers who the database takes the caller for.",
-		Answer: answer("user", theUser, "for", "the id of whoever the caller acts for, when the command names one"), takes: asCaller, run: runWhoami},
+		Answer: answer("user", theUser, "for", "the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client",
+			"acts_with", "when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means"), takes: asCaller, run: runWhoami},
 }
 
 // NotCommands are the methods of fado.DB that are not commands, each

@@ -1471,6 +1471,18 @@ func runWhoami(c *call) error {
 	if acts != "" {
 		c.next("for")
 		c.out = strconv.AppendQuote(c.out, acts)
+		with, err := c.s.ActsWith(c.ctx, c.opts...)
+		if err != nil {
+			return err
+		}
+		if with != nil {
+			text, err := Marshal(with)
+			if err != nil {
+				return err
+			}
+			c.next("acts_with")
+			c.out = append(c.out, text...)
+		}
 	}
 	c.close()
 	return nil

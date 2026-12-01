@@ -57,6 +57,7 @@ func TestTheModernFormOverHTTP(t *testing.T) {
 	}
 	says := readAnswer(t, discovered).result(t, `"discover-1"`)["instructions"].(string)
 	if !strings.Contains(says, "sent as whoever each request proves to be: the agent a person connected acts for that person, with that person's groups") ||
+		!strings.Contains(says, "whoami answers who that is, and for an agent that acts for a person the groups and system groups it acts with, under acts_with") ||
 		strings.Contains(says, "whose key this door was given") {
 		t.Errorf("the door at the server says of itself: %s", says)
 	}
