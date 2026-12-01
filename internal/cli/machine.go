@@ -173,7 +173,7 @@ func missing(name, path string, stderr io.Writer) (code int, stop bool) {
 // password.
 func noDatabase(name, path string, stderr io.Writer) int {
 	shown := store.Shown(path)
-	fmt.Fprintf(stderr, "%s: there is no database at %s\n  make one with: fadodb init %s\n", name, shown, shown)
+	fmt.Fprintf(stderr, "%s: there is no database at %s\n  make one with: %s init %s\n", name, shown, self(), shown)
 	return 1
 }
 
@@ -218,7 +218,8 @@ func runInit(args []string, stdout, stderr io.Writer) int {
 	// The address of a database on Postgres is shown without its password.
 	shown := store.Shown(path)
 	fmt.Fprintf(stdout, "made the database %s\n", shown)
-	fmt.Fprintf(stderr, "next, its first administrator and a key:\n  fadodb user add olga --kind person --system administrators --db %s\n  fadodb key new olga --label laptop --db %s\nthen serve it:\n  fadodb serve %s\n", shown, shown, shown)
+	me := self()
+	fmt.Fprintf(stderr, "next, its first administrator and a key:\n  %s user add olga --kind person --system administrators --db %s\n  %s key new olga --label laptop --db %s\nthen serve it:\n  %s serve %s\n", me, shown, me, shown, me, shown)
 	return 0
 }
 

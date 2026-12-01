@@ -6,6 +6,13 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `fadodb-core` named the other program in its hints: after `init` it
+  told the user to type `fadodb user add`, `fadodb key new` and
+  `fadodb serve`, and where there was no database, `fadodb init`. Each
+  hint now names the program that is running.
+
 ## [0.10.0] - 2026-11-30
 
 Phase 10, Postgres, started on 2026-11-28 with the seal of the log, and
