@@ -38,7 +38,7 @@ line says so. Copy `0000-template.md` to start.
 | [0030](0030-benchmark-gate-measures-the-minimum-over-placements.md) | The benchmark gate measures the minimum over code placements | Accepted, amended 2026-11-28 |
 | [0031](0031-named-schemas-and-object-values.md) | Named schemas and object values | Accepted, amended by 0068 |
 | [0032](0032-predefined-vocabulary-and-object-presentation.md) | A predefined vocabulary of objects, and how an object is presented | Accepted, amended by 0069 |
-| [0033](0033-attachments-as-file-values-behind-a-blob-store.md) | Attachments are File values; the bytes live behind a blob store | Accepted, amended by 0049, 0052, 0055, 0067 |
+| [0033](0033-attachments-as-file-values-behind-a-blob-store.md) | Attachments are File values; the bytes live behind a blob store | Accepted, amended by 0049, 0052, 0055, 0067, 0107 |
 | [0034](0034-range-constraints-on-numeric-variables.md) | Range constraints on numeric variables | Accepted, amended by 0069 |
 | [0035](0035-sqlite-is-the-transactional-store.md) | SQLite is the transactional store, by measurement | Accepted |
 | [0036](0036-in-memory-index-for-lookups-in-commits.md) | An in-memory index serves LOOKUP inside commits, by measurement | Accepted |
@@ -50,7 +50,7 @@ line says so. Copy `0000-template.md` to start.
 | [0042](0042-a-moment-the-caller-chooses.md) | A moment the caller chooses, for previews and reads | Accepted |
 | [0043](0043-rules-inside-the-commit.md) | Rules inside the commit: triggers, synchronous actions and triggered variables | Accepted, amended by 0044, 0078 |
 | [0044](0044-the-outbox.md) | The outbox: what a commit queues, the worker and the engine's own actions | Accepted, amended by 0047, 0049, 0050, 0051 |
-| [0045](0045-actions-are-an-extension-point.md) | Actions are an extension point: definitions, declared HTTP actions, registered Go actions, connections and results | Accepted, amended by 0051, 0085 |
+| [0045](0045-actions-are-an-extension-point.md) | Actions are an extension point: definitions, declared HTTP actions, registered Go actions, connections and results | Accepted, amended by 0051, 0085, 0107 |
 | [0046](0046-formulas-that-read-other-documents.md) | Formulas that read other documents: a class as the source of LOOKUP, with COUNT, SUM, MIN and MAX | Accepted, amended by 0051, 0075, 0076, 0078, 0081 |
 | [0047](0047-time.md) | Time: a document's life in formulas, what is due, and timed transitions | Accepted, amended by 0052 |
 | [0048](0048-moving-many-documents-in-one-command.md) | Moving many documents in one command: `TransitionMany`, the refused reported and the rest moved | Accepted, amended by 0078 |
@@ -111,3 +111,4 @@ line says so. Copy `0000-template.md` to start.
 | [0104](0104-the-postgres-store.md) | The Postgres store: one store, and Postgres under it | Proposed |
 | [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Proposed |
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Proposed |
+| [0107](0107-an-action-sends-a-file.md) | An action sends a file the document holds: a parameter of the type file, its bytes as base64 in the body | Proposed |

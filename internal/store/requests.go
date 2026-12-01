@@ -5,9 +5,12 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"sort"
 	"strconv"
 	"strings"
@@ -142,7 +145,22 @@ type sending struct {
 	secrets map[string]string
 	tainted []string
 	e       *evaluator
+	// files are the facts of the file parameters, by parameter as
+	// declared (ADR-0107); preview says the request is only shown, so no
+	// bytes are read; retry says the bytes of a file could not be read
+	// now, and may be later.
+	files   map[string]fileFacts
+	preview bool
+	retry   bool
+	// ctx is the context of the send, which the read of a file's bytes
+	// stops with; nil in a preview, which reads none.
+	ctx context.Context
 }
+
+// MaxFileSent is the most bytes of one file a request may carry
+// (ADR-0107): 20 MiB, whose base64 is 28 MB, inside the 32 MB a request
+// to Anthropic's Messages API may be, with room for the rest of it.
+const MaxFileSent int64 = 20 << 20
 
 // repeated is one row of a repeat a template is being made for: the name
 // the repeat gives a row, the columns of the row and their values.
@@ -158,13 +176,16 @@ func (s *Store) send(ctx context.Context, a *action, call *ActionCall) outcome {
 	if s.outbound == nil {
 		return noReply(outboundOff(a.spec.Name))
 	}
-	x := &sending{s: s, spec: a.spec, call: call, e: s.reader()}
+	x := &sending{s: s, spec: a.spec, call: call, e: s.reader(), ctx: ctx}
 	defer s.release(x.e)
 	if fail, retry := x.fetchSecrets(ctx, a.reads, false); fail != nil {
 		return outcome{failure: fail, retry: retry}
 	}
 	req, fail := x.request(false)
 	if fail != nil {
+		if x.retry {
+			return noReply(fail)
+		}
 		return refusal(fail)
 	}
 	reply, err := s.outbound.Send(ctx, req)
@@ -339,6 +360,13 @@ slots:
 		if over != nil {
 			continue
 		}
+		// A fact of a file parameter, read as file.media_type (ADR-0107).
+		if base, fact, of := strings.Cut(slot.Name, "."); of {
+			if f, held := x.fileNamed(base); held {
+				vars[i] = f.fact(fact)
+				continue slots
+			}
+		}
 		// A column of one row of a repeat, read as line.sku.
 		if as, column, of := strings.Cut(slot.Name, "."); of {
 			for j := len(x.in) - 1; j >= 0; j-- {
@@ -405,6 +433,8 @@ func (x *sending) template(t *model.Template) (any, *Error) {
 			out = append(out, val)
 		}
 		return out, nil
+	case t.File != "":
+		return x.base64Of(t.File)
 	case t.Formula != nil:
 		val, err := x.run(t.Formula, nil, nil)
 		if err != nil {
@@ -488,10 +518,28 @@ func linesOf(given any, p *model.Param, limits formula.Limits) ([][]formula.Valu
 // signature, since the secret that makes it was not fetched.
 func (x *sending) request(preview bool) (*OutboundRequest, *Error) {
 	spec, rd := x.spec, x.spec.Request
+	x.preview = preview
 	// The parameters, typed, by the order the definition declares them.
 	x.params = make([]formula.Value, len(spec.Params))
 	for i := range spec.Params {
 		p := &spec.Params[i]
+		if p.IsFile() {
+			// The facts of a file the document held (ADR-0107); its bytes
+			// are read where the body places them.
+			if x.files == nil {
+				x.files = map[string]fileFacts{}
+			}
+			switch given := x.call.Args[p.Name].(type) {
+			case Values:
+				x.files[p.Name] = factsIn(given)
+			case map[string]any:
+				x.files[p.Name] = factsIn(given)
+			default:
+				x.files[p.Name] = fileFacts{}
+			}
+			x.params[i] = formula.Blank()
+			continue
+		}
 		if p.Type.Kind == formula.KindRows {
 			// The lines of a rows parameter, typed column by column
 			// (ADR-0085, item 2).
@@ -805,4 +853,76 @@ func secretsRead(spec *model.ActionSpec) []string {
 		}
 	}
 	return out
+}
+
+// fileNamed finds the facts of a file parameter by its name.
+func (x *sending) fileNamed(name string) (fileFacts, bool) {
+	for declared, f := range x.files {
+		if strings.EqualFold(declared, name) {
+			return f, true
+		}
+	}
+	return fileFacts{}, false
+}
+
+// fact is one fact of a file as a formula reads it: blank for a document
+// that held no file.
+func (f fileFacts) fact(name string) formula.Value {
+	if f.Hash == "" {
+		return formula.Blank()
+	}
+	switch strings.ToLower(name) {
+	case "hash":
+		return formula.Text(f.Hash)
+	case "name":
+		return formula.Text(f.Name)
+	case "media_type":
+		return formula.Text(f.MediaType)
+	case "size":
+		return formula.Number(float64(f.Size))
+	}
+	return formula.Blank()
+}
+
+// base64Of reads the bytes of a file parameter from the blob store and
+// answers them as base64, the standard alphabet with padding (ADR-0107).
+// A document that held no file, a file larger than MaxFileSent and bytes
+// the store does not hold are refusals, each with its code; a store that
+// cannot be read now is no answer, asked again. A preview reads nothing
+// and says what would stand there.
+func (x *sending) base64Of(name string) (any, *Error) {
+	f, _ := x.fileNamed(name)
+	switch {
+	case f.Hash == "":
+		return nil, hintf(CodeNoFile, name, "the document held no file for "+name+" when its rule ran", "a guard such as NOT ISBLANK(scan.hash) keeps the rule from asking before a file is there")
+	case f.Size > MaxFileSent:
+		return nil, errf(CodeBlobTooLarge, name, "%s is %d bytes, and a request carries at most %d bytes of one file", f.Name, f.Size, MaxFileSent)
+	case x.preview:
+		return fmt.Sprintf("(the %d bytes of %s, as base64)", f.Size, f.Name), nil
+	}
+	ctx := x.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	rc, size, err := x.s.blobs.Open(ctx, f.Hash)
+	if err != nil {
+		if errors.Is(err, ErrNoBlob) {
+			return nil, errf(CodeUnknownBlob, name, "the blob store does not hold %s, the bytes of %s", f.Hash, f.Name)
+		}
+		x.retry = true
+		return nil, &Error{Code: CodeStorage, Variable: name, Message: "read the bytes of " + f.Name + ": " + err.Error()}
+	}
+	defer rc.Close()
+	if size > MaxFileSent {
+		return nil, errf(CodeBlobTooLarge, name, "%s is %d bytes, and a request carries at most %d bytes of one file", f.Name, size, MaxFileSent)
+	}
+	raw, err := io.ReadAll(io.LimitReader(rc, MaxFileSent+1))
+	if err != nil {
+		x.retry = true
+		return nil, &Error{Code: CodeStorage, Variable: name, Message: "read the bytes of " + f.Name + ": " + err.Error()}
+	}
+	if int64(len(raw)) > MaxFileSent {
+		return nil, errf(CodeBlobTooLarge, name, "%s is more than %d bytes, and a request carries at most that of one file", f.Name, MaxFileSent)
+	}
+	return base64.StdEncoding.EncodeToString(raw), nil
 }

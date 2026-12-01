@@ -1,7 +1,9 @@
 package outbound
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -454,7 +457,7 @@ func TestExampleActions(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sample actions under examples/actions: %v", err)
 	}
-	tested := map[string]func(*testing.T, []byte){"webhook.json": exampleWebhook, "claude.json": exampleClaude, "openai.json": exampleOpenAI}
+	tested := map[string]func(*testing.T, []byte){"webhook.json": exampleWebhook, "claude.json": exampleClaude, "openai.json": exampleOpenAI, "claude-read.json": exampleClaudeRead}
 	for _, file := range files {
 		run, ok := tested[filepath.Base(file)]
 		if !ok {
@@ -759,6 +762,227 @@ func exampleOpenAI(t *testing.T, def []byte) {
 	}
 }
 
+// Claude reads a file (examples/actions/claude-read.json, ADR-0107):
+// Bob files invoices with their scans, a PDF and a picture, and the
+// request carries each file's bytes as base64 in the content block
+// Anthropic's pages describe, a document or an image; the answer is cut
+// into the invoice's values. A file too large, bytes the blob store lost
+// and an invoice without a scan fail the action with their codes; a
+// preview reads no bytes, and a trial sends none.
+func exampleClaudeRead(t *testing.T, def []byte) {
+	const key = "sk-ant-example"
+	const answer = "Globex | FV/2026/11/0042 | 2026-11-13 | 1230.00 PLN"
+	var mu sync.Mutex
+	var asked []map[string]any
+	srv, entry := local(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != key ||
+			r.Header.Get("anthropic-version") != "2026-10-21" || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body map[string]any
+		if err := json.Unmarshal(raw, &body); err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		mu.Lock()
+		asked = append(asked, body)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"id": "msg_03", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+ "content": [{"type": "thinking", "thinking": "", "signature": "EqQBCgIYAh"}, {"type": "text", "text": "` + answer + `"}],
+ "stop_reason": "end_turn", "stop_details": null, "usage": {"input_tokens": 1800, "output_tokens": 20}}`))
+	})
+	out, err := Allow(Options{Connections: map[string][]string{"claude": {entry}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "read.fado")
+	db, err := fado.Open(path, fado.Options{
+		BlobStore: "dir", Outbox: fado.OutboxOptions{Manual: true}, Outbound: out,
+		Secrets: func(_ context.Context, connection, name string) (string, error) {
+			return map[string]string{"claude/key": key}[connection+"/"+name], nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	def = []byte(strings.Replace(string(def), "https://api.anthropic.com", srv.URL, 1))
+	if _, err := db.DefineAction(ctx, def, setup); err != nil {
+		t.Fatalf("the sample does not define: %v", err)
+	}
+	if _, err := db.DefineClass(ctx, []byte(guideBlock(t, "reading a file: the class")), setup); err != nil {
+		t.Fatalf("the invoice that Claude reads does not define: %v", err)
+	}
+	question := "This is an invoice. Answer with one line and nothing else: the supplier, the number of the invoice, the day it was issued as YYYY-MM-DD and the total with its currency, as 1230.00 PLN, separated by |"
+	// file puts a scan, files an invoice with it and runs the outbox.
+	file := func(name, kind string, scan []byte) (*fado.Document, fado.Values) {
+		t.Helper()
+		values := fado.Values{}
+		var facts fado.Values
+		if scan != nil {
+			if facts, err = db.PutBlob(ctx, name, kind, bytes.NewReader(scan), bob); err != nil {
+				t.Fatal(err)
+			}
+			values["scan"] = facts
+		}
+		doc, err := db.Create(ctx, "Invoice", values, bob)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc, facts
+	}
+	drain := func(doc *fado.Document) *fado.Document {
+		t.Helper()
+		if n, err := db.Drain(ctx, setup); err != nil || n != 1 {
+			t.Fatalf("drain: %d, %v", n, err)
+		}
+		after, err := db.Get(ctx, "Invoice", doc.ID, ann)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return after
+	}
+	sent := func(i int, kind string, scan []byte) {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		if len(asked) != i+1 {
+			t.Fatalf("the stand-in was asked %d times", len(asked))
+		}
+		messages, _ := asked[i]["messages"].([]any)
+		if len(messages) != 1 {
+			t.Fatalf("the messages sent: %v", asked[i]["messages"])
+		}
+		content, _ := messages[0].(map[string]any)["content"].([]any)
+		block := "image"
+		if kind == "application/pdf" {
+			block = "document"
+		}
+		want := []any{
+			map[string]any{"type": block, "source": map[string]any{"type": "base64", "media_type": kind, "data": base64.StdEncoding.EncodeToString(scan)}},
+			map[string]any{"type": "text", "text": question},
+		}
+		if !reflect.DeepEqual(content, want) {
+			t.Errorf("the content sent for %s:\n%.300v\nwanted\n%.300v", kind, content, want)
+		}
+	}
+
+	// A PDF goes as a document, and the answer is cut into the values.
+	pdf := []byte("%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n")
+	doc, facts := file("scan-0045.pdf", "application/pdf", pdf)
+	after := drain(doc)
+	sent(0, "application/pdf", pdf)
+	if after.State != "read" || after.Values["supplier"] != "Globex" || after.Values["number"] != "FV/2026/11/0042" ||
+		after.Values["issued"] != "2026-11-13" || after.Values["total"] != "1230.00 PLN" || after.Values["read_error"] != nil {
+		t.Errorf("the invoice Claude read: %+v", after)
+	}
+	// A picture goes as an image.
+	png := append([]byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR"), bytes.Repeat([]byte{0x07}, 300)...)
+	doc, _ = file("scan-0046.png", "image/png", png)
+	if after := drain(doc); after.State != "read" || after.Values["total"] != "1230.00 PLN" {
+		t.Errorf("the invoice whose scan is a picture: %+v", after)
+	}
+	sent(1, "image/png", png)
+
+	// What does not go out, each with its code, and the stand-in is not
+	// asked.
+	big := bytes.Repeat([]byte("%"), int(fado.MaxFileSent)+1)
+	doc, _ = file("scan-big.pdf", "application/pdf", big)
+	if after := drain(doc); after.State != "unread" || after.Values["read_error"] != "blob_too_large" {
+		t.Errorf("an invoice whose scan is too large: %+v", after)
+	}
+	doc, lost := file("scan-lost.pdf", "application/pdf", []byte("%PDF-1.7\n% another scan\n"))
+	h := fmt.Sprint(lost["hash"])
+	if err := os.Remove(filepath.Join(path+".blobs", h[:2], h)); err != nil {
+		t.Fatal(err)
+	}
+	if after := drain(doc); after.State != "unread" || after.Values["read_error"] != "unknown_blob" {
+		t.Errorf("an invoice whose scan the store lost: %+v", after)
+	}
+	doc, _ = file("", "", nil)
+	if after := drain(doc); after.State != "unread" || after.Values["read_error"] != "no_file" {
+		t.Errorf("an invoice without a scan: %+v", after)
+	}
+	mu.Lock()
+	if len(asked) != 2 {
+		t.Errorf("the stand-in was asked %d times, for two files", len(asked))
+	}
+	mu.Unlock()
+
+	// A preview shows where the bytes would stand and reads none; a trial
+	// sends no file.
+	pv, err := db.PreviewAction(ctx, "claude.read", fado.Values{"file": facts, "question": "Who is the supplier?"}, setup)
+	if err != nil || !strings.Contains(pv.Request.Body, `"data":"(the `+fmt.Sprint(len(pdf))+` bytes of scan-0045.pdf, as base64)"`) ||
+		!strings.Contains(pv.Request.Body, `"type":"document"`) || strings.Contains(pv.Request.Body, base64.StdEncoding.EncodeToString(pdf)) {
+		t.Errorf("a preview: %+v, %v", pv, err)
+	}
+	if _, err := db.TryAction(ctx, "claude.read", fado.Values{"file": facts, "question": "Who is the supplier?"}, setup); refusal(err) != "not_allowed" {
+		t.Errorf("a trial with a file: %v", err)
+	}
+}
+
+// A file is named, never written (ADR-0107): a rule gives a file
+// parameter a variable of the schema File of its document and nothing
+// else, a formula of the request reads the facts and not the file, and
+// an action returns no file.
+func TestAFileIsNamed(t *testing.T) {
+	out, err := Allow(Options{Connections: map[string][]string{"claude": {"api.anthropic.com"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := fado.Open(filepath.Join(t.TempDir(), "named.fado"), fado.Options{Outbox: fado.OutboxOptions{Manual: true}, Outbound: out,
+		Secrets: func(context.Context, string, string) (string, error) { return "k", nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	def, err := os.ReadFile(filepath.Join("..", "..", "examples", "actions", "claude-read.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DefineAction(ctx, def, setup); err != nil {
+		t.Fatal(err)
+	}
+	// The catalogue writes the type as a definition does.
+	if info, ok := db.Action("claude.read"); !ok || len(info.Params) == 0 || info.Params[0].Name != "file" || info.Params[0].Type != "file" || !info.Params[0].Required {
+		t.Errorf("the catalogue lists claude.read as %+v", info)
+	}
+	class := func(file string) []byte {
+		return []byte(`{"name": "Note", "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"},
+ "variables": {"scan": {"type": "object", "schema": "File"}, "words": {"type": "text"}, "answer": {"type": "rows", "schema": {"text": "text"}}},
+ "states": {"initial": "open", "list": ["open"]},
+ "rules": [{"on": "create", "do": [{"action": "claude.read", "args": {"file": ` + file + `, "question": "\"What is it?\""}, "into": {"answer": "answer"}}]}]}`)
+	}
+	if _, err := db.DefineClass(ctx, class(`"scan"`), setup); err != nil {
+		t.Errorf("a rule that names its scan: %v", err)
+	}
+	for name, c := range map[string]struct{ file, code, path string }{
+		"a text, not a file":         {`"words"`, "type_mismatch", "/rules/0/do/0/args/file"},
+		"a variable the class lacks": {`"photo"`, "type_mismatch", "/rules/0/do/0/args/file"},
+		"a formula":                  {`"scan.name"`, "type_mismatch", "/rules/0/do/0/args/file"},
+		"no text":                    {`{"base64": "scan"}`, "bad_value", "/rules/0/do/0/args/file"},
+	} {
+		diags := db.ValidateClass(class(c.file))
+		if !diags.Refuses() || diags[0].Code != c.code || diags[0].Path != c.path {
+			t.Errorf("%s: %v", name, diags)
+		}
+	}
+	for name, c := range map[string]struct{ def, code, path string }{
+		"a file returned": {`{"name": "a.r", "returns": {"x": "file"}}`, "not_allowed", "/returns/x"},
+		"a file read whole": {`{"name": "a.w", "params": {"scan": "file"}, "connection": {"name": "claude"},
+ "request": {"url": "\"https://api.anthropic.com/v1/messages\"", "body": {"data": "scan"}}}`, "bad_formula", "/request/body/data"},
+	} {
+		diags := db.ValidateAction([]byte(c.def))
+		if !diags.Refuses() || diags[0].Code != c.code || diags[0].Path != c.path {
+			t.Errorf("%s: %v", name, diags)
+		}
+	}
+}
+
 // TestActionsGuide keeps docs/actions.md honest: every definition, class
 // and rule the guide shows is taken by the engine as it is, under the
 // hosts the guide's own program allows.
@@ -817,7 +1041,7 @@ func TestActionsGuide(t *testing.T) {
 			// sample as it stands under examples/actions.
 			var name string
 			_ = json.Unmarshal(head["name"], &name)
-			if file, sample := map[string]string{"claude.ask": "claude.json", "openai.ask": "openai.json"}[name]; sample {
+			if file, sample := map[string]string{"claude.ask": "claude.json", "openai.ask": "openai.json", "claude.read": "claude-read.json"}[name]; sample {
 				// A checkout on Windows may end its lines with CRLF, as
 				// the guide's are read above.
 				kept, err := os.ReadFile(filepath.Join("..", "..", "examples", "actions", file))
@@ -827,8 +1051,8 @@ func TestActionsGuide(t *testing.T) {
 			}
 		}
 	}
-	if definitions != 7 || classes != 5 || fragments != 1 {
-		t.Errorf("the guide has %d definitions, %d classes and %d actions; the test expects 7, 5 and 1", definitions, classes, fragments)
+	if definitions != 8 || classes != 6 || fragments != 1 {
+		t.Errorf("the guide has %d definitions, %d classes and %d actions; the test expects 8, 6 and 1", definitions, classes, fragments)
 	}
 	// A list in a request (ADR-0085, item 2): the body the guide shows
 	// for the order of a sofa and four chairs is the body the engine

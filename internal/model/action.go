@@ -204,6 +204,31 @@ type Param struct {
 	Description string
 }
 
+// ParamFile is the type of a file parameter as written (ADR-0107).
+const ParamFile = "file"
+
+// FileType is the type of a file parameter: an object of the schema
+// File, whose fields the formulas of the request read as file.name,
+// file.media_type, file.size and file.hash (ADR-0033, ADR-0107).
+func FileType() formula.Type {
+	fields := make([]formula.Field, 0, 4)
+	for _, f := range [][2]string{{"hash", "text"}, {"name", "text"}, {"media_type", "text"}, {"size", "int"}} {
+		t, _ := formula.ParseType(f[1])
+		fields = append(fields, formula.Field{Name: f[0], Type: t})
+	}
+	return formula.ObjectType(FileSchema, fields)
+}
+
+// FileSchema is the name of the predefined schema of a file (ADR-0033).
+const FileSchema = "File"
+
+// IsFile reports whether the parameter is a file: one file the rule's
+// document holds, whose facts go with the call and whose bytes the
+// request may carry (ADR-0107).
+func (p *Param) IsFile() bool {
+	return p.Type.Kind == formula.KindObject && p.Type.Schema() == FileSchema
+}
+
 // Param finds a parameter by name, case-insensitively.
 func (a *ActionSpec) Param(name string) (*Param, bool) { return findParam(a.Params, name) }
 
@@ -424,6 +449,13 @@ func compileRequest(c *collector, a *ActionSpec, def *ActionDef) {
 					_, ok := a.Param(name)
 					return ok
 				},
+				file: func(name string) (string, bool) {
+					p, ok := a.Param(name)
+					if !ok || !p.IsFile() {
+						return "", false
+					}
+					return p.Name, true
+				},
 				over: func(rows []formula.Variable) func(src string) (*formula.Program, error) {
 					inner, err := formula.NewScope(append(append([]formula.Variable{}, vars...), rows...)...)
 					return func(src string) (*formula.Program, error) {
@@ -639,6 +671,19 @@ func compileParams(c *collector, path string, defs map[string]json.RawMessage, o
 		}
 		if pd.Type == "" {
 			c.hint(CodeMissing, ppath+"/type", what+" has a type", "one of bool, number, int, decimal(s), money(s), text, date, datetime, ref, json")
+			continue
+		}
+		if pd.Type == ParamFile {
+			// One file the rule's document holds (ADR-0107): it goes out
+			// with a request, and nothing answers one.
+			switch {
+			case !params:
+				c.hint(CodeNotAllowed, ppath, "a file is sent with a request, and an action returns none", "return its words, or a list of them")
+			case len(pd.Schema) > 0:
+				c.hint(CodeNotAllowed, ppath+"/schema", "a file has the facts of the schema File, and no schema of its own", "drop the schema")
+			default:
+				out = append(out, Param{Name: name, Type: FileType(), Required: pd.Required, Description: pd.Description})
+			}
 			continue
 		}
 		t, err := formula.ParseType(pd.Type)

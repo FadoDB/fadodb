@@ -8,6 +8,22 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A rule sends a file its document holds, a scan or a PDF, to a service
+  that reads it (ADR-0107, Proposed). An action definition takes a
+  parameter of the type `file`: a rule gives it the name of a variable
+  of the schema `File`, and the call carries the file's facts. In the
+  body of the request, `{"base64": "file"}` is the file's bytes as
+  base64, read by the outbox when it sends, after the commit; the
+  formulas of the request read `file.media_type` and `file.name`. At
+  most 20 MiB of one file goes in a request (`fado.MaxFileSent`); a
+  document that held no file fails the action with `no_file`, a file
+  too large with `blob_too_large` and bytes the store lost with
+  `unknown_blob`. A trial sends no file. A sample, `claude.read`, has
+  Claude read a PDF or a picture, and `docs/actions.md`, "Reading a
+  file", has an invoice from Globex whose scan Claude reads. Checked on
+  every push against a stand-in that takes files as Anthropic's
+  Messages API does, not yet against the service itself.
+
 - A rule asks a model a question and keeps its answer (Phase 11, AI
   actions in apps): two sample definitions, `claude.ask` for Claude
   through Anthropic's Messages API and `openai.ask` for a model in the

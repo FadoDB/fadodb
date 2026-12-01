@@ -119,8 +119,12 @@ const (
 	// CodeUnknownBlob: a File names a hash the blob store does not hold,
 	// or a size that differs from the stored one (ADR-0033).
 	CodeUnknownBlob = "unknown_blob"
-	// CodeBlobTooLarge: a file exceeds the database's blob limit.
+	// CodeBlobTooLarge: a file exceeds the database's blob limit, or the
+	// most one request of an action may carry (ADR-0107).
 	CodeBlobTooLarge = "blob_too_large"
+	// CodeNoFile: an action was to send the file of a document, and the
+	// document held none there when its rule ran (ADR-0107).
+	CodeNoFile = "no_file"
 	// CodeTerminal: the document is in a terminal state and cannot change
 	// (ADR-0039).
 	CodeTerminal = "terminal"
