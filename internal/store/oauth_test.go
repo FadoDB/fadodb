@@ -413,3 +413,75 @@ func TestTheAddressACodeIsSentTo(t *testing.T) {
 		}
 	}
 }
+
+// whoami says what a caller that acts for somebody acts with (ADR-0106):
+// Dan, a designer, connects Claude, and his Claude reads that it has
+// Dan's system groups, though the agent itself has none, so that it does
+// not think a class may not be defined. Bob acts for Ann through a
+// substitution and reads his own groups. Ann, acting for nobody, reads
+// what she read before.
+func TestWhoamiSaysWhatTheCallerActsWith(t *testing.T) {
+	ctx := context.Background()
+	clock := &still{now: time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)}
+	s := openUsers(t, filepath.Join(t.TempDir(), "acme.fado"), clock)
+	oauthPeople(t, s)
+	danUser := As(Principal{ID: "dan", Kind: ActorPerson, System: []string{GroupDesigners}})
+
+	// The agent a person connected: the person's groups and system groups.
+	passes := connect(t, s, claude, danUser, 0)
+	p, err := s.PassCaller(ctx, passes.Pass, AddressAgents)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, acts, err := s.Whoami(ctx, As(p))
+	if err != nil || u.ID != "dan~claude.ai" || len(u.Groups) != 0 || len(u.System) != 0 || acts != "dan" {
+		t.Fatalf("whoami of Dan's Claude: %v %+v %q", err, u, acts)
+	}
+	with, err := s.ActsWith(ctx, As(p))
+	if err != nil || with == nil || len(with.Groups) != 0 || strings.Join(with.System, ",") != GroupDesigners ||
+		with.Meaning != "dan~claude.ai is the agent dan connected through a client, and acts with dan's groups and system groups as they are at each request: what they let dan do, it does, except where a class asks for a person." {
+		t.Fatalf("what Dan's Claude acts with: %v %+v", err, with)
+	}
+	// It is what the engine lets through: Dan's Claude defines a class.
+	if _, err := s.DefineClass(ctx, []byte(`{"name": "Note", "variables": {"text": {"type": "text"}}}`), As(p)); err != nil {
+		t.Errorf("Dan's Claude defines a class: %v", err)
+	}
+	// Dan's groups change, and so does what his Claude acts with, at the
+	// next request.
+	none := []string{}
+	if _, err := s.SetUser(ctx, "dan", UserEdit{System: &none}, olga); err != nil {
+		t.Fatal(err)
+	}
+	p, _ = s.PassCaller(ctx, passes.Pass, AddressAgents)
+	if with, err := s.ActsWith(ctx, As(p)); err != nil || len(with.System) != 0 {
+		t.Errorf("what Dan's Claude acts with once Dan is no designer: %v %+v", err, with)
+	}
+
+	// A caller with a key of its own, acting for Ann through a
+	// substitution: its own groups.
+	ann := As(Principal{ID: "ann", Kind: ActorPerson, Groups: []string{"finance", "approvers"}})
+	if _, err := s.CreateUser(ctx, User{ID: "bob", Kind: ActorAgent, Groups: []string{"sales"}}, olga); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, model.SubstitutionClass, Values{"by": "bob", "for": "ann"}, ann); err != nil {
+		t.Fatal(err)
+	}
+	bob := As(Principal{ID: "bob", Kind: ActorAgent, Groups: []string{"sales"}, For: "ann"})
+	if u, acts, err := s.Whoami(ctx, bob); err != nil || u.ID != "bob" || acts != "ann" {
+		t.Fatalf("whoami of Bob for Ann: %v %+v %q", err, u, acts)
+	}
+	with, err = s.ActsWith(ctx, bob)
+	if err != nil || with == nil || strings.Join(with.Groups, ",") != "sales" || len(with.System) != 0 ||
+		with.Meaning != "bob acts for ann through a substitution, with bob's own groups and system groups: a rule that names ann lets bob through where it takes whoever acts for ann, with ACTINGFOR()." {
+		t.Fatalf("what Bob acts with for Ann: %v %+v", err, with)
+	}
+
+	// Ann acts for nobody: whoami is as it was, and there is nothing more
+	// to say.
+	if u, acts, err := s.Whoami(ctx, ann); err != nil || u.ID != "ann" || strings.Join(u.Groups, ",") != "finance,approvers" || acts != "" {
+		t.Errorf("whoami of Ann: %v %+v %q", err, u, acts)
+	}
+	if with, err := s.ActsWith(ctx, ann); err != nil || with != nil {
+		t.Errorf("what Ann acts with: %v %+v", err, with)
+	}
+}

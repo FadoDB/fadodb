@@ -869,3 +869,81 @@ func (s *Store) Whoami(ctx context.Context, opts ...Option) (*User, string, erro
 	}
 	return u, p.For, nil
 }
+
+// ActsWith is what a caller that acts for somebody acts with at a
+// request (ADR-0106): the groups and system groups the engine asks the
+// rules with, which are not always the caller's own, and in words what
+// that means.
+type ActsWith struct {
+	Groups  []string `json:"groups"`
+	System  []string `json:"system_groups"`
+	Meaning string   `json:"meaning"`
+}
+
+// ActsWith answers, for a call that names somebody it acts for, the
+// groups and system groups the call is asked with and what they mean
+// (ADR-0106). An agent a person connected through a client acts with
+// the person's, as they are at each request (ADR-0071, item 7); a caller
+// that acts for somebody through a substitution acts with its own
+// (ADR-0053). A call that names nobody answers nil: whoami's user says
+// it all.
+func (s *Store) ActsWith(ctx context.Context, opts ...Option) (*ActsWith, error) {
+	o, e := s.asked(ctx, opts, "")
+	if e != nil {
+		return nil, e
+	}
+	p := o.principal
+	if p.For == "" {
+		return nil, nil
+	}
+	s.people.mu.RLock()
+	own, person := s.people.users[p.ID], s.people.users[p.For]
+	s.people.mu.RUnlock()
+	a := &ActsWith{Groups: once(p.Groups), System: once(p.System)}
+	switch {
+	case person != nil && s.connectedAgent(p.ID, p.For) && sameGroups(p.Groups, person.Groups) && sameGroups(p.System, person.System):
+		a.Meaning = p.ID + " is the agent " + p.For + " connected through a client, and acts with " + p.For +
+			"'s groups and system groups as they are at each request: what they let " + p.For +
+			" do, it does, except where a class asks for a person."
+	case own != nil && sameGroups(p.Groups, own.Groups) && sameGroups(p.System, own.System):
+		a.Meaning = p.ID + " acts for " + p.For + " through a substitution, with " + p.ID +
+			"'s own groups and system groups: a rule that names " + p.For + " lets " + p.ID +
+			" through where it takes whoever acts for " + p.For + ", with ACTINGFOR()."
+	default:
+		a.Meaning = p.ID + " acts for " + p.For + " with the groups and system groups the program that opened the database gave this request."
+	}
+	return a, nil
+}
+
+// connectedAgent reports whether a grant that stands makes the agent the
+// one the person connected through a client (ADR-0071, item 7).
+func (s *Store) connectedAgent(agent, person string) bool {
+	g := s.passing()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for _, gr := range g.granted {
+		if gr.Agent == agent && gr.User == person && gr.EndedAt == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// sameGroups reports whether two lists hold the same groups, in any
+// order.
+func sameGroups(a, b []string) bool {
+	a, b = once(a), once(b)
+	if len(a) != len(b) {
+		return false
+	}
+	for _, x := range a {
+		found := false
+		for _, y := range b {
+			found = found || x == y
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}

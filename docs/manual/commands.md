@@ -1964,7 +1964,8 @@ It answers:
 | Member | What it holds |
 |---|---|
 | `user` | the user: its id, its kind, its name, its groups, its system groups and whether it is disabled |
-| `for` | the id of whoever the caller acts for, when the command names one |
+| `for` | the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client |
+| `acts_with` | when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means |
 
 ## Over HTTP
 

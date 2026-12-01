@@ -1751,6 +1751,17 @@ func TestTheCommandsOfClientsAndGrants(t *testing.T) {
 	if got := run(t, s, agent, "whoami", `{}`); got["for"] != "ann" || got["user"].(map[string]any)["id"] != "ann~claude.ai" {
 		t.Errorf("Ann's Claude is %v", got)
 	}
+	// It reads that it acts with Ann's groups, which the agent itself has
+	// not (ADR-0106); Ann, who acts for nobody, reads what she read before.
+	got := run(t, s, agent, "whoami", `{}`)
+	with, _ := got["acts_with"].(map[string]any)
+	if fmt.Sprint(got["user"].(map[string]any)["groups"]) != "[]" || fmt.Sprint(with["groups"]) != "[finance]" || fmt.Sprint(with["system_groups"]) != "[]" ||
+		!strings.HasPrefix(fmt.Sprint(with["meaning"]), "ann~claude.ai is the agent ann connected through a client, and acts with ann's groups") {
+		t.Errorf("what Ann's Claude acts with: %v", got)
+	}
+	if got := run(t, s, ann, "whoami", `{}`); got["acts_with"] != nil || got["for"] != nil || fmt.Sprint(got["user"].(map[string]any)["groups"]) != "[finance]" {
+		t.Errorf("Ann asks who she is: %v", got)
+	}
 	if e := refused(t, s, agent, "whoami", `{"for": "bob"}`); e.Code != store.CodeForbidden || e.Path != "/for" {
 		t.Errorf("Ann's Claude acts for Bob: %+v", e)
 	}

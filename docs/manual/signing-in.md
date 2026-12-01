@@ -422,7 +422,9 @@ The first time, the server makes the user `ann~claude.ai`, an agent
 named "Claude for Ann", and a substitution that lets it act for Ann,
 given by Ann. `USER()` is the agent and `ACTINGFOR()` is Ann. The agent
 has Ann's groups and system groups, as they are at each request, and
-never more:
+never more. The user `ann~claude.ai` itself is in no group, so
+`whoami` answers both: the user, and under `acts_with` the groups and
+system groups the agent acts with, and what that means:
 
 - **What Ann's groups let her do, her Claude does**: a rule such as
   `INGROUP("approvers")` lets it through.
@@ -475,7 +477,7 @@ its document is given passes for `/mcp` alone.
 | Ann allows Claude | Claude is given a pass for `/mcp`, as `ann~claude.ai` acting for Ann |
 | FadoFace sends `whoami` with its pass | answered `ann` |
 | Claude's pass is sent to the commands | refused, `unauthenticated`: a pass is for one address |
-| Claude calls `whoami` at `/mcp` with its pass | answered `ann~claude.ai`, acting for `ann` |
+| Claude calls `whoami` at `/mcp` with its pass | answered `ann~claude.ai`, acting for `ann`, with `finance`, Ann's groups, under `acts_with` |
 | FadoFace's pass is sent to `/mcp` | refused, `unauthenticated`: a pass is for one address |
 | a code is exchanged without the proof it was asked with | refused, `invalid_grant` |
 | a code is exchanged a second time | refused, `invalid_grant`, and the grant ends |

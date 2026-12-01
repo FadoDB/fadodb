@@ -26,6 +26,16 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- `whoami` misinformed an agent a person connected through a client
+  (ADR-0106). On a test server, on 2026-12-01, Claude, connected
+  through `/mcp` as the agent of a designer, read that it was in no
+  group and no system group, which is true of the agent's own user,
+  and concluded it would be refused what it was allowed: the engine
+  asks the rules with the person's groups and system groups.
+  `whoami` now answers, beside `user` and `for`, `acts_with`: the
+  groups and system groups a caller that acts for somebody is asked
+  with at that request, and in words what that means. A caller that
+  acts for nobody reads what it read before.
 - `fadodb-core` named the other program in its hints: after `init` it
   told the user to type `fadodb user add`, `fadodb key new` and
   `fadodb serve`, and where there was no database, `fadodb init`. Each

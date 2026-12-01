@@ -274,11 +274,15 @@ func TestTheChapterOnConnectingAClient(t *testing.T) {
 				User struct {
 					ID string `json:"id"`
 				} `json:"user"`
-				For string `json:"for"`
+				For      string `json:"for"`
+				ActsWith struct {
+					Groups []string `json:"groups"`
+				} `json:"acts_with"`
 			}
 			if json.Unmarshal([]byte(body), &answered) == nil && len(answered.Result.Content) == 1 && !answered.Result.IsError &&
 				json.Unmarshal([]byte(answered.Result.Content[0].Text), &who) == nil && code == 200 {
-				got = "answered " + strings.Replace(who.User.ID, host, "claude.ai", 1) + ", acting for " + who.For
+				got = "answered " + strings.Replace(who.User.ID, host, "claude.ai", 1) + ", acting for " + who.For +
+					", with " + strings.Join(who.ActsWith.Groups, ", ") + ", Ann's groups, under acts_with"
 			} else {
 				t.Errorf("Claude's whoami at /mcp: %d %s", code, body)
 			}
