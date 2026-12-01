@@ -1,6 +1,6 @@
 # ADR-0064: The door for agents
 
-- Status: Accepted; amended by ADR-0071 (an agent signs in at `/mcp` with a pass); amends ADR-0055 (`wait_for_changes` joins the table) and ADR-0058 (`after` takes `start`); the door at the server built on 2026-11-23, items 11 to 21; the tool that waits built on 2026-11-24, items 22 to 30; files from a folder built on 2026-11-24, items 31 to 38
+- Status: Accepted; amended by ADR-0071 (an agent signs in at `/mcp` with a pass) and ADR-0109 (a document shown in the conversation: one page and the tool `show_document`); amends ADR-0055 (`wait_for_changes` joins the table) and ADR-0058 (`after` takes `start`); the door at the server built on 2026-11-23, items 11 to 21; the tool that waits built on 2026-11-24, items 22 to 30; files from a folder built on 2026-11-24, items 31 to 38
 - Date: 2026-11-16
 
 ## Context
