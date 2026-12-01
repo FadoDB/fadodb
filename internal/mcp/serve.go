@@ -90,6 +90,8 @@ type params struct {
 	Cursor *string `json:"cursor"`
 	// Of initialize.
 	ProtocolVersion string `json:"protocolVersion"`
+	// Of resources/read: the address of the resource (ADR-0109).
+	URI string `json:"uri"`
 	// Of notifications/cancelled.
 	RequestID json.RawMessage `json:"requestId"`
 }
@@ -295,7 +297,7 @@ func (d *Door) greet(asked string) (version string, result map[string]any) {
 	}
 	return version, map[string]any{
 		"protocolVersion": version,
-		"capabilities":    map[string]any{"tools": map[string]any{}},
+		"capabilities":    d.capabilities(),
 		"serverInfo":      d.info,
 		"instructions":    d.says,
 	}
@@ -309,13 +311,21 @@ func (d *Door) answerOf(method string, modern bool, p *params) (map[string]any, 
 	case method == "server/discover" && modern:
 		return map[string]any{
 			"supportedVersions": Versions(),
-			"capabilities":      map[string]any{"tools": map[string]any{}},
+			"capabilities":      d.capabilities(),
 			"instructions":      d.says,
 			"ttlMs":             listedFor,
 			"cacheScope":        "private",
 		}, nil
 	case method == "ping":
 		return map[string]any{}, nil
+	// A door with a page has resources (ADR-0109); one without has
+	// none, and no method of them.
+	case method == "resources/list" && d.page != nil:
+		return d.resources(modern), nil
+	case method == "resources/templates/list" && d.page != nil:
+		return templates(modern), nil
+	case method == "resources/read" && d.page != nil:
+		return d.readPage(modern, p.URI)
 	case method == "tools/list":
 		if p.Cursor != nil {
 			return nil, &failure{Code: codeInvalidParams, Message: "the door lists its tools on one page, and gave no place to go on from"}
@@ -390,7 +400,7 @@ func (s *served) call(ctx context.Context, id json.RawMessage, modern bool, p *p
 	go func() {
 		defer s.calls.Done()
 		defer func() { <-s.slots }()
-		text, failed := s.door.call(running, s.door.send, p.Name, object)
+		result := s.door.callResult(running, s.door.send, p.Name, object)
 		s.mu.Lock()
 		delete(s.running, key)
 		s.mu.Unlock()
@@ -401,7 +411,7 @@ func (s *served) call(ctx context.Context, id json.RawMessage, modern bool, p *p
 		if stopped {
 			return
 		}
-		s.answer(id, modern, called(text, failed))
+		s.answer(id, modern, result)
 	}()
 }
 
@@ -441,7 +451,14 @@ func (s *served) fail(id json.RawMessage, code int, message string, data any) {
 func (d *Door) result(id json.RawMessage, modern bool, result map[string]any) reply {
 	if modern {
 		result["resultType"] = "complete"
-		result["_meta"] = map[string]any{metaServer: d.info}
+		// An answer's own _meta is kept beside the door's (ADR-0109,
+		// item 7).
+		meta, _ := result["_meta"].(map[string]any)
+		if meta == nil {
+			meta = map[string]any{}
+		}
+		meta[metaServer] = d.info
+		result["_meta"] = meta
 	}
 	return reply{JSONRPC: "2.0", ID: id, Result: result}
 }

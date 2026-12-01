@@ -152,6 +152,110 @@ A request is refused before any tool runs when:
 Every request is a line of [the server's log](serving-a-database.md#what-it-writes),
 with `"door":"mcp"` and the command of the tool it called.
 
+## A document shown in the conversation
+
+**Status on 2026-12-01.** On main for Phase 11, not yet in a release:
+the door's part of
+[ADR-0109](../adr/0109-a-document-shown-in-the-conversation.md), which
+is proposed. The page itself is Studio's.
+
+Ann asks Claude: "Show me invoice FV/2026/11/0042." An agent's program
+that shows pages inside a conversation, as Claude on the web and in
+Claude Desktop, ChatGPT on the web and Copilot Chat do, shows Acme's
+face of the invoice there, by the standard MCP Apps. Claude Code and
+the phones show the text, as for any tool.
+
+The page is the server's: the file `conversation.html` of its folder of
+pages,
+
+```
+fadodb serve acme.fado --pages /srv/acme/pages --settings acme.json
+```
+
+whole in one file, as Studio builds it. With it, the door at the
+server offers one page, `ui://fadodb/document`, and one tool more,
+`show_document`. A server without the file, and `fadodb mcp`, which has
+no folder of pages, offer neither, and every tool answers as before.
+
+The door says so in its greeting and in `server/discover`:
+
+<!-- a page, the capabilities -->
+```jsonc
+{"extensions": {"io.modelcontextprotocol/ui": {}}, "resources": {}, "tools": {}}
+```
+
+`show_document` takes what `get` takes, reads as `get` reads, with the
+same rights, and names its page:
+
+<!-- show_document, listed -->
+```jsonc
+{
+  "name": "show_document",
+  "title": "Show document",
+  "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+  "_meta": {"ui": {"resourceUri": "ui://fadodb/document"}}
+}
+```
+
+The agent's program reads the page with `resources/read`:
+
+<!-- the page, read -->
+```jsonc
+{"jsonrpc": "2.0", "id": 2, "method": "resources/read",
+ "params": {"uri": "ui://fadodb/document",
+            "_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}}}
+```
+
+<!-- the page, the answer -->
+```jsonc
+{"jsonrpc": "2.0", "id": 2, "result": {
+  "contents": [{"uri": "ui://fadodb/document", "mimeType": "text/html;profile=mcp-app",
+                "text": "<!DOCTYPE html><html><head><title>Acme</title></head><body>An invoice of Acme</body></html>",
+                "_meta": {"ui": {"csp": {}, "prefersBorder": true}}}],
+  "ttlMs": 300000, "cacheScope": "public", "resultType": "complete",
+  "_meta": {"io.modelcontextprotocol/serverInfo": {"name": "fadodb", "title": "FadoDB", "version": "…"}}}}
+```
+
+- **The page loads nothing from outside**: `csp` names no address, so
+  the frame it is shown in lets it reach nowhere but the agent's
+  program.
+- **The file is read at each reading.** A new `conversation.html` is
+  the page at the next reading; an agent's program may keep the page
+  for five minutes (`ttlMs`). The page holds nobody's data, so it is
+  kept for everybody (`cacheScope: "public"`).
+- **An address the door does not have** is refused with `-32602` in the
+  revision 2026-07-28 and `-32002` in the revisions before, with the
+  address under `data.uri`; never with empty contents.
+- **Over HTTP** a `resources/read` names its address in the header
+  `Mcp-Name`, as a `tools/call` names its tool.
+
+When Claude calls `show_document`, its text is what `get` answers, which
+the model reads; `structuredContent` holds, for the page, the document
+as `get` answers it, its class as `get_class` answers it, and the
+address of the server from the setting `url`, so that the page links to
+the server's own page of the document:
+
+<!-- show_document, the answer -->
+```jsonc
+{
+  "content": [{"type": "text", "text": "{\"document\":{\"class\":\"Invoice\",\"id\":\"FV/2026/11/0042\", …}}"}],
+  "isError": false,
+  "structuredContent": {
+    "document": {"class": "Invoice", "id": "FV/2026/11/0042", "state": "review", "values": {"total": "1250.50 PLN"}},
+    "class":    {"name": "Invoice", "version": 3, "variables": {"total": {"type": "money", "scale": 2}}},
+    "server":   "https://fado.acme.example"
+  }
+}
+```
+
+The page reads and acts through the door's tools, which the agent's
+program calls for it, as the agent: `get_class`, `query`, `preview` and
+`transition`. When Ann presses Approve on the page in Claude, the
+invoice is moved by `ann~claude.ai`, her agent, and the log says so. A
+step the class keeps for people (`USERKIND() = "person"`) is refused
+there as anywhere, and the page links to the server's own page, where
+Ann signs in and takes it herself.
+
 ## What the door says of itself
 
 When an agent's program opens the door, the door hands it a text, which

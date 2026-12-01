@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -67,7 +68,8 @@ Told nothing, it listens on this machine only, at 127.0.0.1:8080.
                      DIR/slack/token
   --pages DIR        the folder of a face, whose files the server hands
                      out at its own address: FadoDB Workshop's, or one
-                     of your own
+                     of your own; a conversation.html in it is the page
+                     the door for agents shows a document on
   --sql-reader ADDR  for a database on Postgres: the address of the
                      second user of Postgres that the read-only SQL
                      command reads as, which may read nothing else
@@ -346,7 +348,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// The door for agents at the server itself, at /mcp (ADR-0064, item
 	// 1): a pass for it comes by OAuth, and a key works as at /v1/.
 	door, err := httpdoor.New(db, httpdoor.Options{Who: who, Limits: told.limits, Report: report, Inbound: told.inbound,
-		Agents: true, Version: version, Origin: pages.Origin})
+		Agents: true, Version: version, Origin: pages.Origin, Page: conversationPage(*pagesDir), URL: told.url})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
@@ -699,4 +701,40 @@ func (l *requestLog) write(r httpdoor.Request) {
 	b = append(b, '}', '\n')
 	l.line = b
 	_, _ = l.w.Write(b)
+}
+
+// conversationPageName is the page of the folder of pages that the door
+// for agents offers for a document shown in the conversation (ADR-0109).
+const conversationPageName = "conversation.html"
+
+// largestPage is the most of the page the door reads.
+const largestPage = 16 << 20
+
+// conversationPage reads the page of the door for agents from the folder
+// of pages, at each reading, so that a new page in the folder is the page
+// at once; nil when no folder was named or it holds no such file when the
+// server starts, and the door then offers no page (ADR-0109, item 2).
+func conversationPage(dir string) func() ([]byte, error) {
+	if dir == "" {
+		return nil
+	}
+	path := filepath.Join(dir, conversationPageName)
+	if info, err := os.Stat(path); err != nil || !info.Mode().IsRegular() {
+		return nil
+	}
+	return func() ([]byte, error) {
+		f, err := os.Open(path)
+		if err != nil {
+			return nil, err
+		}
+		defer f.Close()
+		text, err := io.ReadAll(io.LimitReader(f, largestPage+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(text) > largestPage {
+			return nil, fmt.Errorf("%s is larger than the door hands out, %d bytes", conversationPageName, largestPage)
+		}
+		return text, nil
+	}
 }
