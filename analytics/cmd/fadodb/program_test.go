@@ -103,11 +103,12 @@ func TestTheProgramOnPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	schema, reader := "fado_p_"+hex.EncodeToString(mark[:]), "fado_pr_"+hex.EncodeToString(mark[:])
+	sandboxSchema := "fado_s_" + hex.EncodeToString(mark[:])
 	if _, err := admin.Exec(`CREATE ROLE "` + reader + `" LOGIN PASSWORD 'r3ader-s3cret'`); err != nil {
 		t.Fatalf("make the reader: %v", err)
 	}
 	t.Cleanup(func() {
-		for _, stmt := range []string{`DROP SCHEMA IF EXISTS "` + schema + `" CASCADE`, `DROP OWNED BY "` + reader + `"`, `DROP ROLE "` + reader + `"`} {
+		for _, stmt := range []string{`DROP SCHEMA IF EXISTS "` + schema + `" CASCADE`, `DROP SCHEMA IF EXISTS "` + sandboxSchema + `" CASCADE`, `DROP OWNED BY "` + reader + `"`, `DROP ROLE "` + reader + `"`} {
 			if _, err := admin.Exec(stmt); err != nil {
 				t.Errorf("%s: %v", stmt, err)
 			}
@@ -155,6 +156,30 @@ func TestTheProgramOnPostgres(t *testing.T) {
 	out, err = exec.Command(bin, "init", db).CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "exists") {
 		t.Errorf("a database made where one is: %v\n%s", err, out)
+	}
+	said += string(out)
+	// A sandbox of it, in a schema of its own, named after the schema
+	// (ADR-0110); made once.
+	su, err := url.Parse(address)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sq := su.Query()
+	sq.Set("schema", sandboxSchema)
+	su.RawQuery = sq.Encode()
+	sandbox := su.String()
+	var key, sandboxSaid bytes.Buffer
+	made := exec.Command(bin, "sandbox", "new", sandbox, "--of", db, "--admin", "ann")
+	made.Stdout, made.Stderr = &key, &sandboxSaid
+	if err := made.Run(); err != nil || !strings.HasPrefix(key.String(), "fado_") ||
+		!strings.Contains(sandboxSaid.String(), "made the sandbox") || !strings.Contains(sandboxSaid.String(), " of "+schema+", without its documents") ||
+		!strings.Contains(sandboxSaid.String(), "not in the sandbox: the class Invoice, which belongs to no app") {
+		t.Errorf("a sandbox on Postgres: %v\n%s", err, sandboxSaid.String())
+	}
+	said += sandboxSaid.String() + tool(t, bin, "check", sandbox)
+	out, err = exec.Command(bin, "sandbox", "new", sandbox, "--of", db, "--admin", "ann").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "exists; a sandbox is made where there is none") {
+		t.Errorf("a sandbox made again on Postgres: %v\n%s", err, out)
 	}
 	said += string(out)
 	// A password stands in an address between a colon and an @.

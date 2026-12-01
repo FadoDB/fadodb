@@ -645,7 +645,8 @@ var commands = []*Command{
 		Fields: []Field{req("grant", Text, "the id of the grant, as list_grants shows it")}, takes: asWriter, run: runEndGrant},
 	{Group: Users, Users: true, Name: "whoami", Mark: Reads, Call: "Whoami", Does: "Answers who the database takes the caller for.",
 		Answer: answer("user", theUser, "for", "the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client",
-			"acts_with", "when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means"), takes: asCaller, run: runWhoami},
+			"acts_with", "when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means",
+			"sandbox", "when the database is a sandbox, of: the database it was made from (ADR-0110)"), takes: asCaller, run: runWhoami},
 }
 
 // NotCommands are the methods of fado.DB that are not commands, each
@@ -655,6 +656,9 @@ var NotCommands = map[string]string{
 	"Close":               "closing a database is for the program that opened it",
 	"MaxQuestion":         "the limit is set by the program that opens the database, with the option of that name, and read by it",
 	"TimeZone":            "the time zone of the database is set by the program that opens it, with the option of that name, and read by it",
+	"MaxText":             "the text limit is the database's, set by the program that makes it, with the option of that name, and read by it",
+	"MaxBlob":             "the largest file is the database's, set by the program that makes it or raises it, with the option of that name, and read by it",
+	"SandboxOf":           "what a database is a sandbox of is set by the program that makes it, with the option of that name, and read by it; a caller reads it in whoami",
 	"CopyState":           "the analytical engine is given by the program that opens the database, which asks how its copy stands; a caller of the server has nothing to do with it",
 	"FeedCopy":            "the copy in the analytical engine is fed by the database itself, and by the program that opened it when it will not wait; a caller of the server never sees the copy",
 	"Exec":                "it is the door the commands come through",

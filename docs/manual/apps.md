@@ -253,6 +253,77 @@ and the files of an app; a clasp, which uses a thing the database has in
 place of a numbered copy; schemas, inlets and words in a package; and
 Studio's "Promote to production".
 
+## A sandbox of a database
+
+**Status on 2026-12-01.** On main for Phase 11, not yet in a release:
+[ADR-0110](../adr/0110-a-sandbox-made-from-a-database.md), which is
+proposed. A sandbox is made without the documents of the database.
+
+A sandbox is a second database where a change to the apps is tried,
+with test documents that nobody at the database itself sees, before the
+change goes there by an import. Acme runs Expenses and Travel requests
+in `acme.fado`. Olga makes a sandbox of it, on the machine that holds
+it:
+
+<!-- a sandbox, made -->
+```
+fadodb sandbox new acme-sandbox.fado --of acme.fado --admin olga
+```
+
+It prints Olga's key, alone, so that a script takes it, and beside it
+what it made:
+
+<!-- a sandbox, what it says -->
+```
+made the sandbox acme-sandbox.fado of acme, without its documents:
+  app Expenses: class Expense
+  app Travel_requests: table Destination, class TravelRequest
+  the groups finance, travel_approvers, travellers, with nobody in them
+olga is an administrator and a designer of it, and the key above is the key … of olga, shown this once
+serve it on a port of its own:
+  fadodb serve acme-sandbox.fado --listen 127.0.0.1:8081
+```
+
+<!-- what a sandbox holds -->
+| What | In the sandbox |
+|---|---|
+| the apps, with their tables, their classes and the action definitions their rules call | each as the database has it now, as its version 1, carried by its package as `fadodb app export` writes it and `fadodb app import` reads it |
+| the groups | every group, by name, label and description, with nobody in it |
+| the text limit, the largest file and the time zone | the database's |
+| the person named with `--admin` | a person, an administrator and a designer, with a key |
+| the documents, the rows of the tables and their files | none |
+| the users, their keys, the members of the groups, secrets and the server's settings | none |
+| a class or a table of no app, an action no rule of an app calls, schemas, inlets and words | none yet: the command names each one it leaves out |
+
+The apps come in an order in which each finds what it needs: Travel
+requests after Expenses, since its rule makes an `Expense`. Two things
+refuse a sandbox before anything is made: an app that needs a class or
+a table of no app, and apps that need each other's. A file that is
+there is never made a sandbox, and a sandbox is made of a database no
+server holds: the command says so, and the server of `acme.fado` is
+stopped for the moment it takes. Either may be the address of a
+database on Postgres ([A database on Postgres](a-database-on-postgres.md));
+the sandbox is then named after the schema.
+
+**The sandbox knows it is one.** The database keeps what it is a sandbox
+of from the moment it is made, and nothing changes that after.
+`fadodb serve acme-sandbox.fado` says it as it starts, and `whoami`
+answers it to every caller, Olga or an agent she connects:
+
+<!-- a sandbox, whoami -->
+```
+{"user":{"id":"olga","kind":"person","groups":[],"system_groups":["administrators","designers"],"disabled":false},"sandbox":{"of":"acme"}}
+```
+
+Olga tries the change there, with Bob and Ann as test users she makes,
+and exports the app when it is right: [Into another](#into-another)
+brings it to `acme`.
+
+Not yet: documents copied into a sandbox, which an administrator will
+choose ([ADR-0108](../adr/0108-an-app-exported-and-imported.md), with
+data); sample documents; a sandbox made from a server's address while
+the server runs; and Studio's "Promote to production".
+
 ## What an app does not do yet
 
 - An app cannot be removed or renamed.

@@ -372,6 +372,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		scheme = "https"
 	}
 	fmt.Fprintf(stderr, "%s: serving %s at %s://%s\n", name, store.Shown(path), scheme, ln.Addr())
+	if of := db.SandboxOf(); of != "" {
+		fmt.Fprintf(stderr, "%s: it is a sandbox of %s, and whoami says so to every caller\n", name, of)
+	}
 	if opened.Analytics != nil {
 		if st := db.CopyState(); st.Kept {
 			where := "beside the database"

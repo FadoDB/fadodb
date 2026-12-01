@@ -7630,6 +7630,9 @@
                     "for": {
                       "description": "the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client"
                     },
+                    "sandbox": {
+                      "description": "when the database is a sandbox, of: the database it was made from (ADR-0110)"
+                    },
                     "user": {
                       "description": "the user: its id, its kind, its name, its groups, its system groups and whether it is disabled"
                     }
@@ -7637,7 +7640,8 @@
                   "required": [
                     "user",
                     "for",
-                    "acts_with"
+                    "acts_with",
+                    "sandbox"
                   ],
                   "type": "object"
                 }
