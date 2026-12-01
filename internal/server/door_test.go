@@ -43,6 +43,10 @@ func (engine) OpenBlob(context.Context, string, ...store.Option) (io.ReadCloser,
 	return nil, 0, errors.New("the engine of this test keeps no file")
 }
 
+func (engine) ExportApp(context.Context, io.Writer, string, ...store.Option) error {
+	return &store.Error{Code: store.CodeUnknownApp, Message: "the engine of this test has no app"}
+}
+
 // And it has no log to read forward; the tests of the stream have one.
 func (engine) Subscribe(context.Context, store.Principal, store.ChangeFilter, ...store.Option) (Stream, error) {
 	return nil, errors.New("the engine of this test has no log")

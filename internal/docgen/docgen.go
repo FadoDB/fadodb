@@ -382,6 +382,11 @@ func overHTTP(b *strings.Builder, root string) error {
 	b.WriteString("- **The hash is the tag of the bytes**, sent as `ETag`. A caller that\n  holds them and sends the tag back in `If-None-Match` is answered with\n  the status 304 and no bytes, after the engine has checked once more\n  that the caller may read the file.\n")
 	b.WriteString("- **A file in transfer holds the place of a command**, and is not\n  stopped by the time one command may run.\n\n")
 
+	b.WriteString("### An app's package over HTTP\n\n")
+	b.WriteString("An app goes from one database to another in a package, a zip archive\n([Apps](apps.md#an-app-from-one-database-to-another), ADR-0108). It is\nno JSON, so it travels as a file does:\n\n")
+	b.WriteString("| Address | Does | Answers |\n|---|---|---|\n")
+	b.WriteString("| `GET /v1/export_app?app=Travel_requests` | makes the package of the app, without its documents, for a designer | the bytes of `Travel_requests.fadoapp` |\n")
+	b.WriteString("| `POST /v1/blobs?name=travel.fadoapp` | keeps the bytes of a package, as of any file | the facts, which `preview_import` and `import_app` take under `package` |\n\n")
 	b.WriteString("### The bundle for a browser's cache\n\n")
 	b.WriteString("`GET /v1/bundle?class=Invoice&language=pl` answers what the command\n`get_bundle` answers, with its tag as the `ETag` and `Cache-Control:\nprivate, no-cache`, so that a browser keeps it. It takes `class`,\n`language` and `version`. A browser that sends the tag back in\n`If-None-Match` is answered with the status 304 and no body until\nsomething changes. [The bundle](the-bundle.md) says what a page does\nwith it.\n\n")
 	return nil

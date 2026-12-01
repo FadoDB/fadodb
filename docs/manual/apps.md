@@ -128,13 +128,138 @@ with `define_app`, as any app; a database where a designer made an
 app `System` before keeps it with its words. No class of a designer's
 needs to belong to it.
 
+## An app from one database to another
+
+**Status on 2026-12-01.** On main for Phase 11, not yet in a release:
+the first step of [ADR-0108](../adr/0108-an-app-exported-and-imported.md),
+which is proposed. An app goes from one database to another without its
+documents. This is how an app goes from a sandbox to production: a
+sandbox is a second database, and what was tried there is imported.
+
+Olga built Travel requests in `acme-sandbox`: the class `TravelRequest`,
+whose daily allowance comes from the table `Destination`, and whose rule
+makes an `Expense` of the app Expenses once a trip is approved. Its
+formulas name the groups `travellers` and `travel_approvers`. Acme's
+server, `acme`, has Expenses too, and Ann gave its `Expense` a version
+of its own while Olga worked.
+
+### Out of one database
+
+```
+fadodb app export Travel_requests travel.fadoapp --db acme-sandbox.fado
+```
+
+writes the package, one zip archive, `travel.fadoapp`. Its
+`package.json` says its format, 1, the app, when it was made and by
+whom, and holds:
+
+- the app, its tables and its classes, each as `get_app`, `get_table`
+  and `get_class` answer it, without the number of its version;
+- the action definitions their rules name;
+- the groups their formulas name, by name and description, never with
+  their members;
+- the classes and tables of other apps they name, by name only, under
+  `needs`: `Expense`.
+
+Users, keys, members, secrets and the server's settings never travel.
+An app whose things name a schema of the database's own is not exported
+yet, and the export says so.
+
+### Into another
+
+```
+fadodb app import travel.fadoapp --db acme.fado
+```
+
+says what an import would do, thing by thing, and writes nothing:
+
+<!-- an import, the preview -->
+```
+app Travel_requests: new
+table Destination: new
+class TravelRequest: new
+class Expense: of another app, there
+group travel_approvers: new
+group travellers: new
+```
+
+With `--yes` it imports: all of it, or nothing when anything is
+refused. Imported again, the same package changes nothing:
+
+<!-- an import, again -->
+```
+app Travel_requests: unchanged
+table Destination: unchanged
+class TravelRequest: unchanged
+class Expense: of another app, there
+group travel_approvers: there
+group travellers: there
+```
+
+| What the database has | What the import does |
+|---|---|
+| nothing of that name | makes it, as version 1: `new` |
+| the same definition, in the same app | nothing: `unchanged` |
+| another definition, in the same app | its next version, with the version it replaces and who defined it: `version`. No document is touched; a live one adopts the new version at its next commit ([Class versions](../adr/0039-class-versions-terminal-states-and-migrations.md)) |
+| a thing of that name in another app, or in none | a numbered copy, `Destination_2`, and every reference of the package to it follows: a `LOOKUP` or a `QUERY` that names it, a rule's `class`, `table` or `action`. Words for people are not renamed |
+| a class or table of another app the package needs | nothing, when it is there; refused, when it is not |
+| a group the formulas name | nothing, when it is there; made, with its description and nobody in it, when it is not. An administrator adds its members |
+
+An action definition that only classes of the app call gets a new
+version the same way; one another app calls too becomes a numbered
+copy, `agency.book_2`.
+
+### What refuses an import
+
+The import checks every thing against the database before it writes
+any, with the package's things laid over it, and holds the database's
+definitions from that check to its last write, so that nothing comes
+between. When anything is refused, nothing is written, and the preview
+says why:
+
+- what a new version may not do while documents stand, such as a state
+  removed while a trip is in it
+  ([ADR-0039](../adr/0039-class-versions-terminal-states-and-migrations.md));
+- an action whose connection the program that opened the database does
+  not allow, as `define_action` refuses it;
+- a class or table of another app the package needs and the database
+  lacks;
+- a package of a format this engine does not read, or one with
+  documents in it.
+
+A storage that fails in the middle of the writes is the one thing the
+check cannot foresee.
+
+### Through a server
+
+A package is a file, not JSON. A designer reads it at
+`GET /v1/export_app?app=Travel_requests`, puts it on the other server
+with `POST /v1/blobs?name=travel.fadoapp`, which answers its facts, and
+names it by those facts in two commands:
+
+```
+fadodb exec preview_import '{"package": {"hash": "4c1f…", "name": "travel.fadoapp", "media_type": "application/zip", "size": 2211}}'
+fadodb exec import_app '{"package": {"hash": "4c1f…", "name": "travel.fadoapp", "media_type": "application/zip", "size": 2211}}'
+```
+
+`preview_import` answers what the import would do, as the lines above
+say it, under `import`; `import_app` does it, and answers what it did.
+Both, and the export, are a designer's
+([Who may](notions/who-may.md)); in Go they are `ExportApp`,
+`PreviewImport` and `ImportApp`.
+
+Not yet, each a later step of ADR-0108: the documents, the table rows
+and the files of an app; a clasp, which uses a thing the database has in
+place of a numbered copy; schemas, inlets and words in a package; and
+Studio's "Promote to production".
+
 ## What an app does not do yet
 
 - An app cannot be removed or renamed.
 - An app has no groups, schemas or actions of its own: a class and a
   table name their app, nothing else does today.
-- An app is not exported from one database and brought into another
-  yet: that is planned for Phase 11, with or without its documents, in
-  [ADR-0108](../adr/0108-an-app-exported-and-imported.md), which is
-  proposed.
+- An app goes to another database without its documents
+  ([An app from one database to another](#an-app-from-one-database-to-another));
+  with them, its table rows and its files, is planned, in
+  [ADR-0108](../adr/0108-an-app-exported-and-imported.md).
 - An app has no words in other languages.

@@ -45,6 +45,12 @@ func (s *Store) DefineApp(ctx context.Context, data []byte, opts ...Option) (*Ap
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	return s.defineAppLocked(ctx, data, o.principal)
+}
+
+// defineAppLocked stores an app, or its next version, for by. The caller
+// holds mu and cmu: DefineApp, or an import of an app (ADR-0108).
+func (s *Store) defineAppLocked(ctx context.Context, data []byte, by Principal) (*App, error) {
 	compact, err := compactJSON(data)
 	if err != nil {
 		return nil, model.Diagnostics{{Code: model.CodeBadJSON, Pos: -1, Message: err.Error()}}
@@ -73,7 +79,7 @@ func (s *Store) DefineApp(ctx context.Context, data []byte, opts ...Option) (*Ap
 		def.Name, version, string(compact), now, now); err != nil {
 		return nil, storageErr("store the app", err)
 	}
-	if _, err := recordDefinition(ctx, s.writer, DefinitionApp, def.Name, version, o.principal, now); err != nil {
+	if _, err := recordDefinition(ctx, s.writer, DefinitionApp, def.Name, version, by, now); err != nil {
 		return nil, err
 	}
 	if _, ok := s.apps[key]; !ok {

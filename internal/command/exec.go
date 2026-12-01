@@ -1487,3 +1487,36 @@ func runWhoami(c *call) error {
 	c.close()
 	return nil
 }
+
+// thePackage reads the package a command names by its facts (ADR-0108,
+// item 8).
+func (c *call) thePackage() ([]byte, error) {
+	var facts struct {
+		Hash string `json:"hash"`
+	}
+	if err := json.Unmarshal(c.given("package"), &facts); err != nil || facts.Hash == "" {
+		return nil, badJSON("/package", "package is the facts of the package, as POST /v1/blobs answered them, with its hash", `{"package": {"hash": "…"}}`)
+	}
+	return c.s.PackageFile(c.ctx, facts.Hash)
+}
+
+func runPreviewImport(c *call) error {
+	raw, err := c.thePackage()
+	if err != nil {
+		return err
+	}
+	plan, err := c.s.PreviewImport(c.ctx, raw, c.opts...)
+	return c.answer("import", plan, err)
+}
+
+func runImportApp(c *call) error {
+	raw, err := c.thePackage()
+	if err != nil {
+		return err
+	}
+	done, err := c.s.ImportApp(c.ctx, raw, c.opts...)
+	if err != nil {
+		return err
+	}
+	return c.answer("import", done, nil)
+}

@@ -937,6 +937,13 @@ type pending struct {
 // open; then every one in full against those. In a set the path of a
 // finding starts with the position of its definition.
 func (s *Store) compileClasses(ctx context.Context, datas [][]byte, set bool) ([]*pending, model.Diagnostics) {
+	return s.compileClassesIn(ctx, datas, set, s.env())
+}
+
+// compileClassesIn compiles classes as compileClasses does, against env:
+// the database's own, or one an import of an app lays its definitions
+// over before it writes any (ADR-0108).
+func (s *Store) compileClassesIn(ctx context.Context, datas [][]byte, set bool, env model.Env) ([]*pending, model.Diagnostics) {
 	var diags model.Diagnostics
 	at := func(i int, found ...model.Diagnostic) {
 		for _, d := range found {
@@ -971,7 +978,6 @@ func (s *Store) compileClasses(ctx context.Context, datas [][]byte, set bool) ([
 	if len(diags) > 0 {
 		return nil, diags
 	}
-	env := s.env()
 	// wrong marks the definitions that do not compile even alone. Their
 	// findings are reported and the others' are not: a class that names a
 	// wrong one would only say that it does not know it.
@@ -1089,6 +1095,12 @@ func (s *Store) defineClasses(ctx context.Context, datas [][]byte, set bool, by 
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	return s.defineClassesLocked(ctx, datas, set, by)
+}
+
+// defineClassesLocked defines classes, all or none, for by. The caller
+// holds mu and cmu: defineClasses, or an import of an app (ADR-0108).
+func (s *Store) defineClassesLocked(ctx context.Context, datas [][]byte, set bool, by Principal) ([]*model.Class, error) {
 	// A bundle built before this definition is built again (ADR-0070).
 	s.defined++
 	ps, diags := s.compileClasses(ctx, datas, set)

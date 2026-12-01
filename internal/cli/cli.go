@@ -72,6 +72,9 @@ Usage:
   fadodb user add ID --kind KIND --db FILE
                                         make a user, on the machine that holds the database
   fadodb key new USER --db FILE         make a key for a user, and print it once
+  fadodb app export APP FILE --db FILE  write the package of an app, without its documents
+  fadodb app import FILE --db FILE      say what an import of a package would do, and with
+                                        --yes do it
   fadodb serve FILE                     serve a database over HTTP, on this machine only
                                         unless told otherwise
   fadodb exec COMMAND [OBJECT]          send a command to a server, with the key of a user,
@@ -118,6 +121,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runUser(args[1:], stdout, stderr)
 	case "key":
 		return runKey(args[1:], stdout, stderr)
+	case "app":
+		return runApp(args[1:], stdout, stderr)
 	case "serve":
 		ctx, stop := interrupted()
 		defer stop()

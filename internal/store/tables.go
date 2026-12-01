@@ -351,6 +351,21 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	return s.defineTableLocked(ctx, data, o, nil, false)
+}
+
+// defineTableLocked stores a table, or its next version, as o's caller.
+// The caller holds mu and cmu: DefineTable, or an import of an app
+// (ADR-0108). apps says whether an app is known, the database's when nil;
+// checkOnly answers the table once every check has passed, and writes
+// nothing.
+func (s *Store) defineTableLocked(ctx context.Context, data []byte, o options, apps func(string) bool, checkOnly bool) (*model.Table, error) {
+	if apps == nil {
+		apps = func(name string) bool {
+			_, ok := s.apps[strings.ToUpper(name)]
+			return ok
+		}
+	}
 	compact, err := compactJSON(data)
 	if err != nil {
 		return nil, model.Diagnostics{{Code: model.CodeBadJSON, Pos: -1, Message: err.Error()}}
@@ -374,7 +389,7 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 	// The app the table belongs to is one the database has (ADR-0079,
 	// item 2), as for a class (ADR-0077, item 3).
 	if def.App != "" {
-		if _, ok := s.apps[strings.ToUpper(def.App)]; !ok {
+		if !apps(def.App) {
 			diags = append(diags, model.Diagnostic{Code: model.CodeUnknownApp, Path: "/app", Pos: -1, Message: "unknown app " + strconv.Quote(def.App),
 				Hint: "define the app first, with define_app, or leave app out: a table may belong to none"})
 		}
@@ -456,6 +471,9 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 		return nil, model.Diagnostics{{Code: model.CodeDuplicate, Path: "/name", Pos: -1, Message: "a class " + def.Name + " exists"}}
 	}
 	def.Version = version
+	if checkOnly {
+		return def, nil
+	}
 	t := newTable(def, compact).in(s.be)
 	now := s.now().Unix()
 	w := s.writer

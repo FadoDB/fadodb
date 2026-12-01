@@ -1749,6 +1749,47 @@ func (db *DB) EndGrant(ctx context.Context, id string, opts ...Option) error {
 // person in on their behalf.
 func StepCode(secret string, at time.Time) string { return store.StepCode(secret, at) }
 
+// An app goes from one database to another in a package (ADR-0108):
+// ImportPreview says what an import does, thing by thing.
+type (
+	AppPackage     = store.AppPackage
+	ImportPreview  = store.ImportPreview
+	ImportThing    = store.ImportThing
+	ImportGroup    = store.ImportGroup
+	ImportReplaced = store.ImportReplaced
+)
+
+// What an import does with a thing of a package (ADR-0108, item 10).
+const (
+	ImportNew       = store.ImportNew
+	ImportUnchanged = store.ImportUnchanged
+	ImportVersion   = store.ImportVersion
+	ImportCopy      = store.ImportCopy
+	ImportThere     = store.ImportThere
+	ImportRefused   = store.ImportRefused
+)
+
+// ExportApp writes the package of an app, without data, to w (ADR-0108,
+// step 1): one zip archive with the app, its tables and classes, the
+// action definitions their rules name and the groups their formulas
+// name. It is a designer's.
+func (db *DB) ExportApp(ctx context.Context, w io.Writer, app string, opts ...Option) error {
+	return db.s.ExportApp(ctx, w, app, opts...)
+}
+
+// PreviewImport answers what an import of a package would do, thing by
+// thing, and writes nothing. It is a designer's.
+func (db *DB) PreviewImport(ctx context.Context, pkg []byte, opts ...Option) (*ImportPreview, error) {
+	return db.s.PreviewImport(ctx, pkg, opts...)
+}
+
+// ImportApp imports a package without data: every thing as PreviewImport
+// says, or nothing when anything is refused, and then the error says the
+// first refusal. It is a designer's.
+func (db *DB) ImportApp(ctx context.Context, pkg []byte, opts ...Option) (*ImportPreview, error) {
+	return db.s.ImportApp(ctx, pkg, opts...)
+}
+
 // Whoami answers who the database takes the caller for, and whom the
 // caller acts for when the call names somebody.
 func (db *DB) Whoami(ctx context.Context, opts ...Option) (*User, string, error) {
