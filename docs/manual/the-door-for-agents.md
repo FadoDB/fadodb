@@ -175,7 +175,15 @@ before you define an app, a class, a table or a schema, list what the
 database has (list_apps, list_classes, list_tables, list_schemas) and
 read each one that may be the same thing; match by meaning, not by
 name. Ask the person you work for which one to use, and never keep a
-thing twice. preview answers what a
+thing twice. Then ask the person three to five questions on how the
+thing works in their business and their country, each with what you
+would do if they say nothing, and draft from the answers: where its
+rows come from, typed, imported or sent by another system; who
+corrects them, and whether they want a screen for it; whether one may
+be removed once documents name it; a key that never changes, never an
+e-mail; who may read what is personal; and for a process, who files,
+who decides, the limits and the deadlines. Draft at once only when the
+person tells you to. preview answers what a
 create, a set or a transition would do, and writes nothing. A command
 the database refuses is answered with the refusal under error: a code,
 a message, the place in the command and a hint. The tools that commit
@@ -197,6 +205,15 @@ decide on what it holds now.
   Ann which one to use. The whole procedure is the first step of
   [the designer's skill](../../skills/fadodb-design/SKILL.md#look-before-you-build),
   which an agent reads only when it was given the skills.
+- **Ask how it works** follows on the sign for the same reason. Asked
+  for an Employees table, an agent asks where the employees come from,
+  who corrects them, whether one may go once documents name them, what
+  identifies one for good, since an e-mail changes when somebody takes
+  a new surname, and who may read what is personal, and then drafts.
+  The tools that build do not say it: what a tool says is what it
+  does, and how to behave is the sign's. The whole of it is the second
+  step of
+  [the designer's skill](../../skills/fadodb-design/SKILL.md#ask-how-it-works-before-you-draft).
 - **The five tools that build say it again**, each in its own
   description: `define_app`, `define_class`, `define_classes`,
   `define_table` and `define_schema`. A program may show its agent the

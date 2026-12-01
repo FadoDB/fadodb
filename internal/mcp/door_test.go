@@ -436,14 +436,24 @@ func TestLookBeforeYouBuild(t *testing.T) {
 		return says
 	}
 
+	// After it, the sign asks the agent to learn how the thing works
+	// before it drafts; no tool says so, since how to behave is the
+	// sign's.
+	const ask = " Then ask the person three to five questions on how the thing works in their business and their country, each with what you would do if they say nothing, and draft from the answers: where its rows come from, typed, imported or sent by another system; who corrects them, and whether they want a screen for it; whether one may be removed once documents name it; a key that never changes, never an e-mail; who may read what is personal; and for a process, who files, who decides, the limits and the deadlines. Draft at once only when the person tells you to."
 	all := door(t, acme(), Options{})
-	if !strings.Contains(all.says, sign) {
+	if !strings.Contains(all.says, sign+ask) {
 		t.Errorf("a door with every tool says of itself: %s", all.says)
+	}
+	if len(all.says) > 4096 {
+		t.Errorf("the sign is %d characters, and a program may read no more than 4096 of it", len(all.says))
 	}
 	var building []string
 	for name, says := range described(all) {
 		if strings.Contains(says, "Look before you build") != builds(name) {
 			t.Errorf("%s says: %s", name, says)
+		}
+		if strings.Contains(says, "three to five questions") {
+			t.Errorf("%s says how to behave: %s", name, says)
 		}
 		if builds(name) {
 			building = append(building, name)
@@ -459,7 +469,7 @@ func TestLookBeforeYouBuild(t *testing.T) {
 
 	// A door that builds nothing says nothing of it.
 	for how, o := range map[string]Options{"only reads": {ReadOnly: true}, "has no tool that builds": {Only: []string{"get", "create", "transition"}}} {
-		if d := door(t, acme(), o); strings.Contains(d.says, "Look before") {
+		if d := door(t, acme(), o); strings.Contains(d.says, "Look before") || strings.Contains(d.says, "three to five questions") {
 			t.Errorf("a door that %s says of itself: %s", how, d.says)
 		}
 	}

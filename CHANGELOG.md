@@ -40,6 +40,20 @@ All notable changes to FadoDB are recorded here. The format follows
   the settings say otherwise, at most ten minutes, since a model asked
   a question often needs a minute. The server says it when it starts.
 
+### Changed
+
+- The door for agents asks an agent to learn how a thing works before
+  it drafts it. After "Look before you build", its sign says: ask the
+  person three to five questions on how the thing works in their
+  business and their country, each with what you would do if they say
+  nothing; where its rows come from, who corrects them, whether one may
+  be removed once documents name it, a key that never changes and is
+  never an e-mail, who may read what is personal, and for a process who
+  files, who decides, the limits and the deadlines; draft at once only
+  when told to. The designer's skill has it whole, as its second step,
+  with an Employees table asked about. The tools that build say nothing
+  new.
+
 ### Fixed
 
 - `whoami` misinformed an agent a person connected through a client

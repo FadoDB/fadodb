@@ -336,6 +336,7 @@ func says(o Options, tools map[string]bool) string {
 			b.WriteString(" (" + strings.Join(lists, ", ") + ")")
 		}
 		b.WriteString(" and read each one that may be the same thing; match by meaning, not by name. Ask the person you work for which one to use, and never keep a thing twice.")
+		b.WriteString(" Then ask the person three to five questions on how the thing works in their business and their country, each with what you would do if they say nothing, and draft from the answers: where its rows come from, typed, imported or sent by another system; who corrects them, and whether they want a screen for it; whether one may be removed once documents name it; a key that never changes, never an e-mail; who may read what is personal; and for a process, who files, who decides, the limits and the deadlines. Draft at once only when the person tells you to.")
 		break
 	}
 	if tools["preview"] {

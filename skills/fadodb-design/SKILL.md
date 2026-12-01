@@ -1,6 +1,6 @@
 ---
 name: fadodb-design
-description: Draft, validate and refine a FadoDB document class from a description of a business process. A class is one JSON document with typed variables, Excel-style formulas, a statechart with guards, field rights per state, rules and access as formulas. Use this skill whenever someone wants to model, design, declare or set up a process, workflow, approval flow, form, register, ledger, permit, case or any record that has states in FadoDB, or asks to turn a spreadsheet, a policy, a procedure or a use-case card into a class, even if they never say "class" or "FadoDB". It begins by finding what the organisation already keeps, so that no thing is kept twice. Also use it to review, explain or repair an existing class definition or a diagnostic the engine returned.
+description: Draft, validate and refine a FadoDB document class from a description of a business process. A class is one JSON document with typed variables, Excel-style formulas, a statechart with guards, field rights per state, rules and access as formulas. Use this skill whenever someone wants to model, design, declare or set up a process, workflow, approval flow, form, register, ledger, permit, case or any record that has states in FadoDB, or asks to turn a spreadsheet, a policy, a procedure or a use-case card into a class, even if they never say "class" or "FadoDB". It begins by finding what the organisation already keeps, so that no thing is kept twice, and by asking the person how the thing works in their business before it drafts anything. Also use it to review, explain or repair an existing class definition or a diagnostic the engine returned.
 metadata:
   hat: designer
   status: written
@@ -276,6 +276,53 @@ Sales, in `People` and its head, Marek, in `Departments`. Marek
 approved and Anna from HR booked it. No list of employees,
 departments or cost centres was made twice.
 
+## Ask how it works, before you draft
+
+A thing a person names has a life in their business that their words
+do not say. "Create an Employees table" says nothing of where the
+employees come from, who corrects them, or what happens when one
+leaves. Before you draft a class or a table, ask the person three to
+five questions about how such a thing works in businesses like theirs,
+and in their country, and draft from the answers.
+
+Ask them together, in one message, each with what you would do if they
+say nothing, so that a person in a hurry answers "yes, as you say".
+Skip them only when the person tells you to draft now; then say in one
+line what you assumed.
+
+| Ask | Because |
+|---|---|
+| where the rows come from: typed by people here, imported from a file, or sent by another system's API | it decides whether the thing is a class people work, or a table an import fills and nobody edits here ([Look before you build](#look-before-you-build), step 4) |
+| who adds and corrects them, and whether they want a screen for it | a list nobody can correct goes stale; a screen for it is a face, built with Studio's face skill |
+| whether one may be removed once documents name it, and what must stay | a row a document names is part of what was decided on it. Mostly a row is ended, with the day it ended, and not removed; the law says how long records stay |
+| which key never changes | an e-mail changes: a person takes a new surname, a company a new domain. The key is an id the organisation gives, such as a personnel number, and the e-mail is a column |
+| what is personal, and who may read it | a list of people holds personal data, which the law guards (in the EU, the GDPR): say who reads which column, with `rights` |
+
+For a process, ask also who files it and who decides; the limits, such
+as an amount above which a second person approves; what is refused,
+and why; and the deadlines, a time to decide and a day after which it
+lapses.
+
+The person asks: "Create an Employees table." You list what the
+database has, find no list of people, and ask:
+
+1. Where do employees come from: typed here by HR, imported from
+   payroll, or sent by its API? If you say nothing: imported from
+   payroll every night, and never edited here.
+2. Who keeps the list, and do you want a screen to add and correct an
+   employee? If you say nothing: HR keeps it, through the import alone.
+3. When somebody leaves, may their row go? Leave requests and expenses
+   name them, so if you say nothing: the row stays, with the day they
+   left.
+4. What identifies an employee for good? An e-mail changes, as when
+   somebody takes a new surname, so if you say nothing: the personnel
+   number payroll gives, and the e-mail a column.
+5. Who may read the home address and the date of birth? If you say
+   nothing: HR alone.
+
+Then draft, and write the answers into the `description`, as
+[Look before you build](#look-before-you-build) says in its step 5.
+
 ## The shape of a class
 
 A class is one JSON document with these blocks. This one is small and
@@ -439,12 +486,19 @@ read the diagnostics, fix, preview against live data, define.
 1. **Look before you build.** Find what the organisation already keeps,
    ask the person which of it the process uses, and keep nothing twice:
    [Look before you build](#look-before-you-build) above.
-2. **Find the shape.** Every process in the catalogue is one of six
+2. **Ask how it works.** Three to five questions, each with what you
+   would do if the person says nothing: where the rows come from, who
+   corrects them, whether one may be removed, which key never changes,
+   who reads what is personal; for a process, who files, who decides,
+   the limits, the refusals and the deadlines:
+   [Ask how it works, before you draft](#ask-how-it-works-before-you-draft).
+   Draft at once only when the person tells you to.
+3. **Find the shape.** Every process in the catalogue is one of six
    shapes or two together: the approval chain, the lifecycle register,
    the ledger and the period, matching and reconciliation, the case with
    a clock, the schedule of obligations. Name the shape first; the states
    and the guards follow from it.
-3. **List the fields and type each one.** Money is exact, with a scale
+4. **List the fields and type each one.** Money is exact, with a scale
    and a currency; a date is a calendar day; a value from a fixed list is
    an enum; a repeated line is a `rows` variable with a schema. Mark what
    is required and write defaults as formulas. **Give each a `label` and
@@ -464,17 +518,17 @@ read the diagnostics, fix, preview against live data, define.
    section has no condition: a part shown only when something holds
    reads a computed variable, `has_delivery`, which every page and every
    agent reads alike. Where the screen puts a section is the page's.
-4. **Write the formulas you would write in the spreadsheet.** The engine
+5. **Write the formulas you would write in the spreadsheet.** The engine
    computes; the agent never does arithmetic. Division by zero is an
    error unless the formula says what to do with `IFERROR`.
-5. **Draw the states, then the transitions, then the guards.** Give
+6. **Draw the states, then the transitions, then the guards.** Give
    every transition a name, and each state and transition a label and a
    description: the states' under `labels` and `descriptions` in the
    states block, by name. A guard says what must hold for the
    document (`total > 0`); who may take the transition goes under
-   `access.transition` in step 7. A terminal state freezes the
+   `access.transition` in step 8. A terminal state freezes the
    document.
-6. **Write the rights per state.** Which fields are read-only once
+7. **Write the rights per state.** Which fields are read-only once
    approved, which group may write a discount, who the editors are in
    each state. The table is state, then variable, then `write` or
    `read`; `*` stands for every state or every variable; a cell is a
@@ -518,7 +572,7 @@ read the diagnostics, fix, preview against live data, define.
    somebody is deciding on. With no line, whoever may read the
    document may refresh it.
    Rights narrow what `access` allows and never widen it.
-7. **Write the rules.** They run. Read `Actions` first: a rule names an
+8. **Write the rules.** They run. Read `Actions` first: a rule names an
    engine action or one the catalogue lists, and gives a defined action
    its arguments under `args`, a formula for each parameter. To reach
    an API that has no action yet, write a definition with a `request`,
@@ -568,7 +622,7 @@ read the diagnostics, fix, preview against live data, define.
    pass to a substitute: `INGROUP("managers")` waits for a manager.
    The class `Substitution` is the engine's; a class of yours may read
    it, and may not take its name (`reserved_name`).
-8. **Validate.** Write the class to a file and ask the tool:
+9. **Validate.** Write the class to a file and ask the tool:
    `fadodb class check invoice.json`. It ends with 0 when the engine
    would take the class and with 1 when a finding refuses it; `--json`
    prints the findings as one object, `{"diagnostics": [...]}`. Classes
@@ -592,15 +646,15 @@ read the diagnostics, fix, preview against live data, define.
    often a hint. Fix the place it names; do not guess around it. An
    action in a file is checked the same way, with `fadodb action check
    tickets.json --settings settings.json`.
-9. **Preview the draft against live data** with `PreviewDraft` before
+10. **Preview the draft against live data** with `PreviewDraft` before
    defining it: it runs the draft through the commit pipeline over an
    existing document or as a create and writes nothing.
-10. **Define.** A redefinition is a new version that touches no document
+11. **Define.** A redefinition is a new version that touches no document
    (ADR-0039). On a server, from the file that was checked:
    `fadodb exec define_class --from definition=invoice.json`, with the
    key of a designer in `FADODB_KEY`
    ([commands from a terminal](../../docs/manual/commands-from-a-terminal.md)).
-11. **Give the words of each language the people use**, once the class
+12. **Give the words of each language the people use**, once the class
    is defined: `define_words` with `{"class": "Invoice", "language":
    "pl", "label": "Faktura", "variables": {"net": {"label": "Kwota
    netto"}}, "sections": {...}, "states": {...}, "transitions": {...}}`,
