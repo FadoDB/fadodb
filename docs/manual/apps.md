@@ -133,5 +133,8 @@ needs to belong to it.
 - An app cannot be removed or renamed.
 - An app has no groups, schemas or actions of its own: a class and a
   table name their app, nothing else does today.
-- An app is not exported from one database and brought into another.
+- An app is not exported from one database and brought into another
+  yet: that is planned for Phase 11, with or without its documents, in
+  [ADR-0108](../adr/0108-an-app-exported-and-imported.md), which is
+  proposed.
 - An app has no words in other languages.
