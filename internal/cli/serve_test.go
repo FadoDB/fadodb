@@ -121,16 +121,16 @@ func TestFromNothingToAServer(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "acme.fado")
 
 	// A database is made by init, and by nothing else.
-	if code, _, said := tool("serve", path); code != 1 || !strings.Contains(said, "there is no database at "+path) || !strings.Contains(said, "fadodb init "+path) {
+	if code, _, said := tool("serve", path); code != 1 || !strings.Contains(said, "there is no database at "+path) || !strings.Contains(said, self()+" init "+path) {
 		t.Fatalf("serving a database that is not there: exit %d\n%s", code, said)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("serve made a database: %v", err)
 	}
-	if code, _, said := tool("user", "add", "olga", "--kind", "person", "--db", path); code != 1 || !strings.Contains(said, "fadodb init") {
+	if code, _, said := tool("user", "add", "olga", "--kind", "person", "--db", path); code != 1 || !strings.Contains(said, self()+" init") {
 		t.Errorf("a user in a database that is not there: exit %d\n%s", code, said)
 	}
-	if code, out, said := tool("init", path); code != 0 || !strings.Contains(out, "made the database "+path) || !strings.Contains(said, "fadodb user add") {
+	if code, out, said := tool("init", path); code != 0 || !strings.Contains(out, "made the database "+path) || !strings.Contains(said, self()+" user add") {
 		t.Fatalf("init: exit %d\n%s%s", code, out, said)
 	}
 	if code, _, said := tool("init", path); code != 1 || !strings.Contains(said, "exists") {

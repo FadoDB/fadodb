@@ -160,6 +160,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 2
 }
 
+// self is the name of this program, as its user types it: fadodb, with
+// the analytical engine, or fadodb-core, without (ADR-0089). A hint that
+// tells the user what to type next names it.
+func self() string {
+	if makeEngine != nil {
+		return "fadodb"
+	}
+	return "fadodb-core"
+}
+
 // versionString reports the version, the commit, the build date and the Go
 // toolchain, from the values the release build sets and, where it did not,
 // from the build information the Go tool embeds.
@@ -188,10 +198,7 @@ func versionStringFrom(ver, rev, built string, info *debug.BuildInfo) string {
 	}
 	// The program says which of the two it is (ADR-0089): fadodb has
 	// the analytical engine, fadodb-core is the same program without.
-	s := "fadodb-core " + v
-	if makeEngine != nil {
-		s = "fadodb " + v
-	}
+	s := self() + " " + v
 	if c != "" {
 		s += " (" + c
 		if built != "" {

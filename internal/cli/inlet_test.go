@@ -590,7 +590,7 @@ func TestInletCheck(t *testing.T) {
 	if code, _, said := tool("inlet", "check", filepath.Join(dir, "nothing.json")); code != 2 || !strings.Contains(said, "nothing.json") {
 		t.Errorf("a file that is not there: exit %d\n%s", code, said)
 	}
-	if code, _, said := tool("inlet", "check", inlet, "--db", filepath.Join(dir, "nothing.fado")); code != 1 || !strings.Contains(said, "fadodb init") {
+	if code, _, said := tool("inlet", "check", inlet, "--db", filepath.Join(dir, "nothing.fado")); code != 1 || !strings.Contains(said, self()+" init") {
 		t.Errorf("a database that is not there: exit %d\n%s", code, said)
 	}
 	if code, _, said := tool("inlet", "check", "--help"); code != 0 || said != inletUsage {
