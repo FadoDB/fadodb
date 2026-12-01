@@ -68,6 +68,12 @@ func TestTheSettings(t *testing.T) {
 		s.limits.CommandTime != 500*time.Millisecond || !s.calls() || !strings.Contains(s.mayCall(), "over the connection slack, no host") {
 		t.Errorf("half a second, and a connection without hosts: %v, %+v", err, s)
 	}
+	// How long one request of an action may wait for its answer: a model
+	// asked a question often needs a minute, beyond the usual ten seconds.
+	if s, err := parseSettings([]byte(`{"outbound": {"connections": {"claude": ["api.anthropic.com"]}, "request_seconds": 90}}`)); err != nil ||
+		s.requestTime != 90*time.Second || s.mayCall() != "its actions may call over the connection claude, api.anthropic.com; a request waits at most 90 seconds for its answer" {
+		t.Errorf("a request that may wait a minute and a half: %v, %+v", err, s)
+	}
 	// The proxies in front of the server (ADR-0088, item 8): addresses
 	// and ranges, each kept as a range; an address written as IPv6 that
 	// is IPv4 is IPv4; a range is cut to its bits.
@@ -88,7 +94,9 @@ func TestTheSettings(t *testing.T) {
 		"a member twice":                          {`{"outbound": {"hosts": ["a.example"]}, "outbound": {}}`, `the file has "outbound" twice`},
 		"something after the settings":            {`{} {}`, "it is not JSON"},
 		"outbound that is no object":              {`{"outbound": ["slack.com"]}`, "outbound is an object"},
-		"a member outbound does not have":         {`{"outbound": {"timeout": 5}}`, `outbound has "timeout", which is no setting: it may have hosts, connections`},
+		"a member outbound does not have":         {`{"outbound": {"timeout": 5}}`, `outbound has "timeout", which is no setting: it may have hosts, connections, request_seconds`},
+		"a request waiting no time":               {`{"outbound": {"request_seconds": 0}}`, "outbound.request_seconds is a number of seconds above zero and at most 600"},
+		"a request waiting past ten minutes":      {`{"outbound": {"request_seconds": 601}}`, "outbound.request_seconds is a number of seconds above zero and at most 600"},
 		"hosts that are no list":                  {`{"outbound": {"hosts": "slack.com"}}`, "outbound.hosts is a list of hosts"},
 		"a host that is no text":                  {`{"outbound": {"hosts": [443]}}`, "outbound.hosts is a list of hosts"},
 		"hosts that are null":                     {`{"outbound": {"hosts": null}}`, "outbound.hosts is a list of hosts"},
@@ -525,6 +533,61 @@ func TestWhatAServedDatabaseCalls(t *testing.T) {
 		t.Errorf("a server without the secret of its action says:\n%s", log)
 	}
 	stop()
+}
+
+// The time a request of an action may wait for its answer is the
+// operator's: a receiver that answers after 300 milliseconds is no answer
+// to a server that lets a request wait 50 of them, and is an answer to one
+// that lets it wait five seconds.
+func TestHowLongARequestWaits(t *testing.T) {
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		time.Sleep(300 * time.Millisecond)
+		_, _ = w.Write([]byte(`{"entry": "E-1"}`))
+	}))
+	defer slow.Close()
+	host := strings.TrimPrefix(slow.URL, "http://")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "acme.fado")
+	if code, _, said := tool("init", path); code != 0 {
+		t.Fatal(said)
+	}
+	if code, _, said := tool("user", "add", "olga", "--kind", "person", "--system", "administrators", "--system", "designers", "--db", path); code != 0 {
+		t.Fatal(said)
+	}
+	_, key, _ := tool("key", "new", "olga", "--db", path)
+	key = strings.TrimSpace(key)
+	client := &http.Client{Timeout: 10 * time.Second}
+	t.Setenv("FADODB_SECRET_BOOKS__TOKEN", "tok")
+	definition := `{"name": "books.post", "params": {"amount": "number"}, "returns": {"entry": "text"},
+ "connection": {"name": "books", "secrets": ["token"]},
+ "request": {"url": "\"` + slow.URL + `/entries\"", "headers": {"Authorization": "\"Bearer \" & SECRET(\"token\")"}, "body": {"amount": "amount"}},
+ "result": {"entry": "JSONVALUE(BODY, \"entry\")"}}`
+	for i, c := range []struct{ seconds, says, answer string }{
+		{"0.05", "a request waits at most 0.05 seconds for its answer", `"code":"no_reply"`},
+		{"5", "a request waits at most 5 seconds for its answer", `"entry":"E-1"`},
+	} {
+		settingsFile := filepath.Join(dir, "settings.json")
+		if err := os.WriteFile(settingsFile, []byte(`{"outbound": {"connections": {"books": ["http://`+host+`"]}, "request_seconds": `+c.seconds+`}}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		addr, log, stop := serving(t, path, "--listen", "127.0.0.1:0", "--settings", settingsFile)
+		base := "http://" + addr
+		if !strings.Contains(log.String(), c.says) {
+			t.Errorf("%s seconds: the server says:\n%s", c.seconds, log)
+		}
+		if i == 0 {
+			if status, body := ask(t, client, "POST", base+"/v1/define_action", key, `{"definition": `+definition+`}`); status != 200 {
+				t.Fatalf("define_action: %d %s", status, body)
+			}
+		}
+		if _, body := ask(t, client, "POST", base+"/v1/try_action", key, `{"action": "books.post", "args": {"amount": 120}}`); !strings.Contains(body, c.answer) {
+			t.Errorf("%s seconds: the action, tried: %s", c.seconds, body)
+		}
+		if code := stop(); code != 0 {
+			t.Errorf("the server ended with %d:\n%s", code, log)
+		}
+	}
 }
 
 // A database that a program of the company's own kept may hold actions

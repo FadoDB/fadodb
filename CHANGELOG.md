@@ -6,6 +6,24 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A rule asks a model a question and keeps its answer (Phase 11, AI
+  actions in apps): two sample definitions, `claude.ask` for Claude
+  through Anthropic's Messages API and `openai.ask` for a model in the
+  form of OpenAI's Chat Completions, which most model servers a company
+  runs itself speak too, under `examples/actions/`, and a section of
+  `docs/actions.md`, "Asking a model", with an invoice that Bob files,
+  Claude checks and Ann approves. The company's key is a secret of the
+  action's connection, kept by the host program; the outbox asks the
+  model after the commit, never inside it. Both are checked on every
+  push against a stand-in that answers as each service does, not yet
+  against the services themselves. No engine change was needed.
+- `outbound.request_seconds` in the settings of `fadodb serve`: how long
+  one request of an action may wait for its answer, ten seconds unless
+  the settings say otherwise, at most ten minutes, since a model asked
+  a question often needs a minute. The server says it when it starts.
+
 ### Fixed
 
 - `fadodb-core` named the other program in its hints: after `init` it

@@ -15,8 +15,10 @@ which shipped with v0.6.0, and for
 [a list in an answer](#a-list-in-an-answer) and
 [a rule that sends its lines itself](#a-rule-that-sends-its-lines-itself),
 which shipped with Phase 8
-([ADR-0085](adr/0085-lists-in-and-out.md)). FadoDB carries no
-ready-made definitions for particular services: by the owner's ruling
+([ADR-0085](adr/0085-lists-in-and-out.md)), and for
+[asking a model](#asking-a-model), which is on main for Phase 11 and
+not yet in a release. FadoDB carries no ready-made definitions for
+particular services but the two that ask a model: by the owner's ruling
 they come with real needs, and until then an integration is a
 definition you write, which takes about twenty lines. A format for publishing several definitions together
 is planned.
@@ -427,6 +429,183 @@ and the order has a sofa and three chairs.
   answers is not read.
 - **A Go function returns a list** as a list of objects, each column by
   its name.
+
+## Asking a model
+
+A rule asks a model a question and keeps its answer as it asks any other
+system: the model is reached through an action definition, and the
+company's key is a secret of its connection, kept by the host program
+and never in the database. The outbox asks the model after the commit,
+never inside it, so what the engine computes is always the same.
+
+**Status on 2026-12-01.** The two definitions and the class below are
+checked on every push against a stand-in that answers as each service
+does (`TestExampleActions` in `fado/outbound`). They have not yet been
+tried against Anthropic's or OpenAI's own service.
+
+### Claude
+
+[`examples/actions/claude.json`](../examples/actions/claude.json) asks
+Claude through Anthropic's Messages API:
+
+<!-- asking a model: claude.ask -->
+```json
+{
+  "name": "claude.ask",
+  "label": "Ask Claude",
+  "description": "Asks Claude one question through Anthropic's Messages API and answers the text of the reply. The key is the secret \"key\" of the connection \"claude\", which the host program supplies and whose host it lists, api.anthropic.com. The answer comes back in parts, in their order; a computed variable makes one text of them with JOIN(answer.text, \"\"). A part that is not text, such as the model's thinking, has no text, and JOIN leaves it out.",
+  "params": {
+    "question": {"type": "text", "required": true, "description": "What to ask, in words, with everything the model needs to know from the document."},
+    "model": {"type": "text", "description": "The model; claude-opus-5-5 when left out."},
+    "effort": {"type": "text", "description": "How much work the model puts in: low, medium, high, xhigh or max. Low when left out, which answers a short question soonest."}
+  },
+  "returns": {
+    "answer": {"type": "rows", "schema": {"text": "text"}, "description": "The parts of the reply, in their order."},
+    "stop": {"type": "text", "description": "Why the model stopped: end_turn when it finished, max_tokens when it ran out of room, refusal when it declined."}
+  },
+  "connection": {"name": "claude", "secrets": ["key"]},
+  "request": {
+    "method": "POST",
+    "url": "\"https://api.anthropic.com/v1/messages\"",
+    "headers": {
+      "x-api-key": "SECRET(\"key\")",
+      "anthropic-version": "\"2026-10-21\"",
+      "anthropic-beta": "\"server-side-fallback-2026-07-01\""
+    },
+    "body": {
+      "model": "IF(ISBLANK(model), \"claude-opus-5-5\", model)",
+      "max_tokens": 4096,
+      "output_config": {"effort": "IF(ISBLANK(effort), \"low\", effort)"},
+      "fallbacks": "\"default\"",
+      "messages": [{"role": "\"user\"", "content": "question"}]
+    }
+  },
+  "result": {
+    "answer": {"each": "content", "as": "part", "row": {"text": "JSONVALUE(part, \"text\")"}},
+    "stop": "JSONVALUE(BODY, \"stop_reason\")"
+  }
+}
+```
+
+- **The key** is the secret `key` of the connection `claude`, and the
+  host program lists `api.anthropic.com` for that connection. Under
+  `fadodb serve` the settings say `"outbound": {"connections":
+  {"claude": ["api.anthropic.com"]}}`, and the key is the file
+  `claude/key` of `--secrets-dir`, or `FADODB_SECRET_CLAUDE__KEY`.
+- **The model** is `claude-opus-5-5` unless the rule names another, and
+  it works at the effort `low`, which answers a short question soonest.
+- **`fallbacks`**, with its `anthropic-beta` header: when Claude
+  declines a question, Anthropic may answer it with another of its
+  models in its place.
+- **The answer comes back in parts.** Before its text Claude may send a
+  part that holds its thinking, which has no text; the class makes one
+  text of the parts with `JOIN`, which leaves out what is blank.
+
+### A model in OpenAI's form
+
+[`examples/actions/openai.json`](../examples/actions/openai.json) asks
+a model in the form of OpenAI's Chat Completions, which OpenAI speaks
+and so do most model servers a company runs itself:
+
+<!-- asking a model: openai.ask -->
+```json
+{
+  "name": "openai.ask",
+  "label": "Ask a model in OpenAI's form",
+  "description": "Asks a model one question in the form of OpenAI's Chat Completions, which OpenAI speaks and so do most model servers a company runs itself, and answers the text of the reply. The address and the key are the secrets \"url\" and \"key\" of the connection \"openai\", which the host program supplies and whose host it lists: https://api.openai.com/v1/chat/completions and api.openai.com, or the address of the company's own server. A server that asks for no key still needs the secret; any text serves. The answer comes back in parts, as claude.ask's does, so a class can name either; JOIN(answer.text, \"\") makes one text of them.",
+  "params": {
+    "question": {"type": "text", "required": true, "description": "What to ask, in words, with everything the model needs to know from the document."},
+    "model": {"type": "text", "required": true, "description": "The model, by the name its server knows it."}
+  },
+  "returns": {
+    "answer": {"type": "rows", "schema": {"text": "text"}, "description": "The parts of the reply, in their order."},
+    "stop": {"type": "text", "description": "Why the model stopped: stop when it finished, length when it ran out of room."}
+  },
+  "connection": {"name": "openai", "secrets": ["url", "key"]},
+  "request": {
+    "method": "POST",
+    "url": "SECRET(\"url\")",
+    "headers": {"Authorization": "\"Bearer \" & SECRET(\"key\")"},
+    "body": {
+      "model": "model",
+      "messages": [{"role": "\"user\"", "content": "question"}]
+    }
+  },
+  "result": {
+    "answer": {"each": "choices", "as": "choice", "row": {"text": "JSONVALUE(choice, \"message.content\")"}},
+    "stop": "JSONVALUE(BODY, \"choices.0.finish_reason\")"
+  }
+}
+```
+
+- **The address and the key** are the secrets `url` and `key` of the
+  connection `openai`: `https://api.openai.com/v1/chat/completions`
+  with `api.openai.com` listed for the connection, or the company's own
+  server, such as `http://models.acme.internal:11434/v1/chat/completions`
+  with `http://models.acme.internal:11434` listed. A server that asks
+  for no key still needs the secret; any text serves.
+- **The model** is named by the rule, as its server knows it.
+- **The answer comes back in the same parts** as Claude's, so a class
+  can name either action and keep the rest.
+
+### An invoice that asks
+
+Bob in sales files an invoice from Globex for 1,230.00 PLN. The class
+asks Claude whether anything in it looks wrong; the answer moves it to
+`checked`, and Ann in finance approves it. When the model could not be
+asked, or gave no words, the invoice is `unchecked`, and Ann decides it
+all the same.
+
+<!-- asking a model: the class -->
+```json
+{
+  "name": "Invoice",
+  "title": "number",
+  "variables": {
+    "number":      {"type": "text", "required": true},
+    "supplier":    {"type": "text", "required": true},
+    "total":       {"type": "money", "scale": 2, "required": true},
+    "check_parts": {"type": "rows", "schema": {"text": "text"}},
+    "check":       {"formula": "JOIN(check_parts.text, \"\")"},
+    "check_stop":  {"type": "text"},
+    "check_error": {"type": "text"}
+  },
+  "states": {"initial": "filed", "list": ["filed", "checked", "unchecked", "approved"], "final": ["approved"]},
+  "access": {"read": "INGROUP(\"sales\") OR INGROUP(\"finance\")", "create": "INGROUP(\"sales\")", "update": "INGROUP(\"finance\")", "delete": "FALSE"},
+  "transitions": [
+    {"from": "filed", "to": "checked", "guard": "NOT ISBLANK(check)"},
+    {"from": "filed", "to": "unchecked", "guard": "NOT ISBLANK(check_error) OR (ISBLANK(check) AND NOT ISBLANK(check_stop))"},
+    {"name": "approve", "from": "checked", "to": "approved"},
+    {"name": "approve_unchecked", "from": "unchecked", "to": "approved"}
+  ],
+  "rules": [
+    {"on": "create",
+     "do": [{"action": "claude.ask",
+             "args": {"question": "\"Bob in sales filed an invoice from \" & supplier & \" for \" & TEXT(total) & \". In one line: does anything in it look wrong?\""},
+             "into": {"check_parts": "answer", "check_stop": "stop", "check_error": "ERROR"}}]}
+  ]
+}
+```
+
+- **The question is a formula over the document.** Claude is sent
+  "Bob in sales filed an invoice from Globex for 1230.00 PLN. In one
+  line: does anything in it look wrong?"
+- **`check` is computed** from the parts the answer came in.
+- **The answer moves the invoice.** After the outbox has written it,
+  the document's own conditions are looked at, as after any change.
+  A rule on `values_change` of `check` may do the next thing with it.
+- **To ask a model in OpenAI's form**, the rule names `openai.ask` and
+  gives it a `"model"`; nothing else changes.
+- **A model may take its time.** A request waits ten seconds for its
+  answer unless the host program says longer: `Timeout` of
+  `outbound.Options` in Go, `outbound.request_seconds` in the settings
+  of `fadodb serve`, at most ten minutes. A short question at the
+  effort `low` is answered in seconds; give a longer one a minute.
+  While it waits, the request holds one of the outbox's workers, of
+  which there are four unless the program says otherwise. A trial
+  with `try_action` at a server is a command like any other, held to
+  the server's `limits.command_seconds`, 30 unless its settings say
+  otherwise.
 
 ## Try it before a document depends on it
 

@@ -24,6 +24,7 @@ import (
 
 	"github.com/MojoHand70/fadodb/fado"
 	"github.com/MojoHand70/fadodb/fado/httpdoor"
+	"github.com/MojoHand70/fadodb/fado/outbound"
 	"github.com/MojoHand70/fadodb/internal/server"
 )
 
@@ -400,6 +401,7 @@ func TestTheChapterOnServing(t *testing.T) {
 		"limits.streams":             "256",
 		"outbound.hosts":             "none",
 		"outbound.connections":       "none",
+		"outbound.request_seconds":   strconv.Itoa(int(outbound.DefaultTimeout.Seconds())),
 		"inbound.message_bytes":      strconv.Itoa(server.DefaultMessageBytes),
 		"inbound.messages":           strconv.Itoa(server.DefaultMessages),
 		"url":                        "people sign in on this machine only",

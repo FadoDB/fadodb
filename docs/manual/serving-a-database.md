@@ -120,6 +120,7 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 |---|---|---|
 | `outbound.hosts` | the hosts a request without a connection may go to | none |
 | `outbound.connections` | the connections a definition may name, each with the hosts its requests, and so its secrets, may go to | none |
+| `outbound.request_seconds` | how long one request of an action may wait for its answer, in seconds, at most 600; it may have a fraction. A model asked a question often needs a minute ([Asking a model](../actions.md#asking-a-model)) | 10 |
 | `limits.request_bytes` | the largest request, in bytes | 16777216, which is 16 MiB |
 | `limits.command_seconds` | how long one command may run, in seconds; it may have a fraction | 30 |
 | `limits.commands` | how many commands run at once | 64 |

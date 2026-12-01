@@ -33,7 +33,8 @@ import (
 //	    "connections": {
 //	      "slack": ["slack.com"],
 //	      "books": ["books.acme.internal:8443"]
-//	    }
+//	    },
+//	    "request_seconds": 60
 //	  },
 //	  "limits": {
 //	    "request_bytes": 16777216,
@@ -75,6 +76,10 @@ type settings struct {
 	// connection the hosts its requests, and so its secrets, may go to.
 	hosts       []string
 	connections map[string][]string
+	// requestTime is how long one request of an action may take, its
+	// reply included; zero is the usual of package fado/outbound, ten
+	// seconds. A model asked a question often needs a minute.
+	requestTime time.Duration
 	// limits are the limits of the door; a limit the file does not give
 	// is zero, which is the door's own.
 	limits httpdoor.Limits
@@ -135,13 +140,18 @@ var (
 	sessionMembers  = []string{"idle_hours", "days"}
 	grantMembers    = []string{"idle_days"}
 	signonMembers   = []string{"label", "issuer", "client_id", "company_emails"}
-	outboundMembers = []string{"hosts", "connections"}
+	outboundMembers = []string{"hosts", "connections", "request_seconds"}
 	limitMembers    = []string{"request_bytes", "command_seconds", "commands", "streams"}
 	inboundMembers  = []string{"message_bytes", "messages"}
 )
 
 // longestCommand is the longest a command may be given to run.
 const longestCommand = 24 * time.Hour
+
+// longestRequest is the longest one request of an action may be given
+// to take: the ten minutes Anthropic's own clients wait for an answer.
+// An action takes one of the outbox's workers for as long as it waits.
+const longestRequest = 10 * time.Minute
 
 // calls reports whether the settings let an action call anything.
 func (s *settings) calls() bool { return len(s.hosts) > 0 || len(s.connections) > 0 }
@@ -188,6 +198,11 @@ func parseSettings(data []byte) (*settings, error) {
 		}
 		if raw, given := out["connections"]; given {
 			if s.connections, err = connections(raw); err != nil {
+				return nil, err
+			}
+		}
+		if raw, given := out["request_seconds"]; given {
+			if s.requestTime, err = secondsUpTo(raw, "outbound.request_seconds", longestRequest); err != nil {
 				return nil, err
 			}
 		}
@@ -519,9 +534,14 @@ func countOf(raw []byte, where string) (int64, error) {
 // secondsOf reads a limit of time in seconds, which may have a
 // fraction.
 func secondsOf(raw []byte, where string) (time.Duration, error) {
+	return secondsUpTo(raw, where, longestCommand)
+}
+
+// secondsUpTo reads a time as secondsOf does, at most longest.
+func secondsUpTo(raw []byte, where string, longest time.Duration) (time.Duration, error) {
 	secs, err := strconv.ParseFloat(string(bytes.TrimSpace(raw)), 64)
-	if err != nil || secs <= 0 || secs > longestCommand.Seconds() {
-		return 0, fmt.Errorf("%s is a number of seconds above zero and at most %d, and here it is %s; leave it out for the usual", where, int(longestCommand.Seconds()), shown(raw))
+	if err != nil || secs <= 0 || secs > longest.Seconds() {
+		return 0, fmt.Errorf("%s is a number of seconds above zero and at most %d, and here it is %s; leave it out for the usual", where, int(longest.Seconds()), shown(raw))
 	}
 	d := time.Duration(secs * float64(time.Second))
 	if d < time.Millisecond {

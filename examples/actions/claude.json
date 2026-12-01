@@ -1,0 +1,35 @@
+{
+  "name": "claude.ask",
+  "label": "Ask Claude",
+  "description": "Asks Claude one question through Anthropic's Messages API and answers the text of the reply. The key is the secret \"key\" of the connection \"claude\", which the host program supplies and whose host it lists, api.anthropic.com. The answer comes back in parts, in their order; a computed variable makes one text of them with JOIN(answer.text, \"\"). A part that is not text, such as the model's thinking, has no text, and JOIN leaves it out.",
+  "params": {
+    "question": {"type": "text", "required": true, "description": "What to ask, in words, with everything the model needs to know from the document."},
+    "model": {"type": "text", "description": "The model; claude-opus-5-5 when left out."},
+    "effort": {"type": "text", "description": "How much work the model puts in: low, medium, high, xhigh or max. Low when left out, which answers a short question soonest."}
+  },
+  "returns": {
+    "answer": {"type": "rows", "schema": {"text": "text"}, "description": "The parts of the reply, in their order."},
+    "stop": {"type": "text", "description": "Why the model stopped: end_turn when it finished, max_tokens when it ran out of room, refusal when it declined."}
+  },
+  "connection": {"name": "claude", "secrets": ["key"]},
+  "request": {
+    "method": "POST",
+    "url": "\"https://api.anthropic.com/v1/messages\"",
+    "headers": {
+      "x-api-key": "SECRET(\"key\")",
+      "anthropic-version": "\"2026-10-21\"",
+      "anthropic-beta": "\"server-side-fallback-2026-07-01\""
+    },
+    "body": {
+      "model": "IF(ISBLANK(model), \"claude-opus-5-5\", model)",
+      "max_tokens": 4096,
+      "output_config": {"effort": "IF(ISBLANK(effort), \"low\", effort)"},
+      "fallbacks": "\"default\"",
+      "messages": [{"role": "\"user\"", "content": "question"}]
+    }
+  },
+  "result": {
+    "answer": {"each": "content", "as": "part", "row": {"text": "JSONVALUE(part, \"text\")"}},
+    "stop": "JSONVALUE(BODY, \"stop_reason\")"
+  }
+}
