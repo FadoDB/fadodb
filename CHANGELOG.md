@@ -8,6 +8,24 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A document shown in the conversation, the door's part (ADR-0109,
+  Proposed). When the server's folder of pages (`fadodb serve --pages`)
+  holds `conversation.html`, the door for agents at `/mcp` offers it as
+  one page, `ui://fadodb/document`, of the kind
+  `text/html;profile=mcp-app`, which loads nothing from outside, and
+  one tool more, `show_document`: it takes what `get` takes, reads as
+  `get` reads, answers `get`'s answer as text, and gives the page the
+  document, its class and the server's address (the setting `url`)
+  under `structuredContent`. The door says the capability `resources`
+  and the extension `io.modelcontextprotocol/ui` in its greeting and in
+  `server/discover`, lists the page with `resources/list` and hands it
+  out with `resources/read`, reading the file at each reading; in the
+  revision 2026-07-28 for five minutes and to everybody, and an address
+  it does not have is `-32602` there and `-32002` before. A server
+  without the file, and `fadodb mcp`, offer neither. Claude on the web
+  and Desktop, ChatGPT on the web and Copilot Chat draw the page; the
+  page itself is Studio's.
+
 - An app goes from one database to another without its documents
   (ADR-0108, step 1, Proposed): how an app goes from a sandbox to
   production. `fadodb app export APP FILE --db DB` writes its package,

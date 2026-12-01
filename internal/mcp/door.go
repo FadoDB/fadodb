@@ -42,6 +42,14 @@ type Options struct {
 	// whoever starts it names one; with none the door offers no tool for
 	// files. The door at the server is given none.
 	Files Files
+	// Page reads the page the door offers, ui://fadodb/document, at each
+	// reading (ADR-0109): the server's conversation.html. With none the
+	// door offers no page and no show_document.
+	Page func() ([]byte, error)
+	// URL is the address people reach the server at, which show_document
+	// gives the page, so that it links to the server's own page of a
+	// document; empty when the server was given none.
+	URL string
 }
 
 // Withheld answers why the door offers a command as no tool, and "" for
@@ -103,6 +111,8 @@ type tool struct {
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"inputSchema"`
 	Annotations hints          `json:"annotations"`
+	// Meta names the page a tool's answer is shown on (ADR-0109).
+	Meta map[string]any `json:"_meta,omitempty"`
 }
 
 // hints are the marks of a tool. Each is always written: the protocol
@@ -132,6 +142,10 @@ type Door struct {
 	// atServer says the door stands at the server, where there is no
 	// folder for files.
 	atServer bool
+	// page reads the page the door offers, nil for none, and url is the
+	// server's address show_document gives the page (ADR-0109).
+	page func() ([]byte, error)
+	url  string
 
 	// running are the calls of tools under way that came over HTTP, by
 	// who sent them and the id of their request, each with what stops
@@ -149,6 +163,13 @@ func New(send Send, o Options) (*Door, error) {
 	}
 	only := map[string]bool{}
 	for _, name := range o.Only {
+		if name == ToolShowDocument {
+			if o.Page == nil {
+				return nil, fmt.Errorf("%s is offered only when the door has a page to show a document on: the server's conversation.html", name)
+			}
+			only[name] = true
+			continue
+		}
 		if _, ok := fileTool(name); ok {
 			switch {
 			case o.Files == nil:
@@ -179,6 +200,8 @@ func New(send Send, o Options) (*Door, error) {
 		atServer: o.AtServer,
 		narrowed: len(only) > 0,
 		info:     map[string]any{"name": "fadodb", "title": "FadoDB", "version": o.Version},
+		page:     o.Page,
+		url:      o.URL,
 	}
 	var offered []*command.Command
 	for _, c := range command.Commands() {
@@ -208,8 +231,26 @@ func New(send Send, o Options) (*Door, error) {
 			offered = append(offered, c)
 		}
 	}
+	// show_document comes last, when there is a page to show a document
+	// on (ADR-0109, item 4). It reads, so a door that offers only the
+	// tools that read offers it.
+	if o.Page != nil && (len(only) == 0 || only[ToolShowDocument]) {
+		d.tools[ToolShowDocument] = true
+		offered = append(offered, showDocument)
+	}
 	var tools []tool
 	for _, c := range offered {
+		if c.Name == ToolShowDocument {
+			tools = append(tools, tool{
+				Name:        c.Name,
+				Title:       "Show document",
+				Description: describe(c, d.tools),
+				InputSchema: showSchema,
+				Annotations: hints{ReadOnly: true},
+				Meta:        map[string]any{"ui": map[string]any{"resourceUri": PageURI}},
+			})
+			continue
+		}
 		_, forFiles := fileTool(c.Name)
 		tools = append(tools, tool{
 			Name:        c.Name,
@@ -339,6 +380,9 @@ func says(o Options, tools map[string]bool) string {
 		b.WriteString(" Then ask the person three to five questions on how the thing works in their business and their country, each with what you would do if they say nothing, and draft from the answers: where its rows come from, typed, imported or sent by another system; who corrects them, and whether they want a screen for it; whether one may be removed once documents name it; a key that never changes, never an e-mail; who may read what is personal; and for a process, who files, who decides, the limits and the deadlines. Draft at once only when the person tells you to.")
 		break
 	}
+	if tools[ToolShowDocument] {
+		b.WriteString(" show_document shows a document to the person on the server's page, inside the conversation, where the agent's program shows pages; it answers what get answers. Use get to read a document for yourself.")
+	}
 	if tools["preview"] {
 		b.WriteString(" preview answers what a create, a set or a transition would do, and writes nothing.")
 	}
@@ -391,6 +435,17 @@ func keyed(tools map[string]bool) []string {
 	return names
 }
 
+// callResult runs a tool and answers its result: the text of the
+// answer, marked as an error when it is one, and for show_document what
+// the page draws (ADR-0109).
+func (d *Door) callResult(ctx context.Context, send Send, name string, object []byte) map[string]any {
+	if name == ToolShowDocument && d.page != nil {
+		return d.show(ctx, send, object)
+	}
+	text, failed := d.call(ctx, send, name, object)
+	return called(text, failed)
+}
+
 // call sends a command and answers the text of a tool's answer, and
 // whether it is an error.
 func (d *Door) call(ctx context.Context, send Send, name string, object []byte) (string, bool) {
@@ -417,6 +472,8 @@ func noAnswer(name string, err error) string {
 		hint = "the bytes may have been kept: put the file again, and the same bytes are kept once"
 	case ToolGetFile:
 		hint = "the database was not changed, and no file was left in the folder: ask again"
+	case ToolShowDocument:
+		hint = "the tool only reads, so nothing was changed: ask again"
 	}
 	if c, known := command.Lookup(name); known {
 		switch {

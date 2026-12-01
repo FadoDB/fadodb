@@ -124,6 +124,13 @@ type Options struct {
 	// tells an agent's program.
 	Agents  bool
 	Version string
+	// Page reads the page the door for agents offers for a document
+	// shown in the conversation, ui://fadodb/document, at each reading
+	// (ADR-0109): the conversation.html of the folder of pages. With none
+	// the door offers no page and no show_document. URL is the address
+	// people reach the server at, which show_document gives the page.
+	Page func() ([]byte, error)
+	URL  string
 	// Origin, when set, answers the address a request reached the server
 	// at, as people reach it: a scheme and a host, such as
 	// https://fadodb.acme.example, or false when the server does not know
@@ -241,7 +248,7 @@ func New(db Database, o Options) (*Door, error) {
 	var agents *mcp.Door
 	if o.Agents {
 		var err error
-		if agents, err = mcp.New(nil, mcp.Options{Version: o.Version, AtServer: true}); err != nil {
+		if agents, err = mcp.New(nil, mcp.Options{Version: o.Version, AtServer: true, Page: o.Page, URL: o.URL}); err != nil {
 			return nil, err
 		}
 	}

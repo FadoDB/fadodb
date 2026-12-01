@@ -167,6 +167,8 @@ func overHTTP(p *params, method string, m Posted) (modern bool, wrong *failure) 
 		return false, mismatch("Mcp-Method", m.Method, method)
 	case method == "tools/call" && headerText(m.Name) != p.Name:
 		return false, mismatch("Mcp-Name", m.Name, p.Name)
+	case method == "resources/read" && headerText(m.Name) != p.URI:
+		return false, mismatch("Mcp-Name", m.Name, p.URI)
 	}
 	return true, nil
 }
@@ -223,13 +225,13 @@ func (d *Door) callOver(ctx context.Context, send Send, id json.RawMessage, mode
 	d.mu.Lock()
 	d.running[key] = call
 	d.mu.Unlock()
-	text, failed := d.call(running, send, p.Name, object)
+	result := d.callResult(running, send, p.Name, object)
 	d.mu.Lock()
 	if d.running[key] == call {
 		delete(d.running, key)
 	}
 	d.mu.Unlock()
-	return d.answered(id, modern, called(text, failed), p.Name)
+	return d.answered(id, modern, result, p.Name)
 }
 
 // stopCall stops the call of a caller's request, when it is still under
