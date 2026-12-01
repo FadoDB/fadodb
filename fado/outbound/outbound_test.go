@@ -818,8 +818,10 @@ func TestActionsGuide(t *testing.T) {
 			var name string
 			_ = json.Unmarshal(head["name"], &name)
 			if file, sample := map[string]string{"claude.ask": "claude.json", "openai.ask": "openai.json"}[name]; sample {
+				// A checkout on Windows may end its lines with CRLF, as
+				// the guide's are read above.
 				kept, err := os.ReadFile(filepath.Join("..", "..", "examples", "actions", file))
-				if err != nil || strings.TrimSpace(string(kept)) != strings.TrimSpace(src) {
+				if err != nil || strings.TrimSpace(strings.ReplaceAll(string(kept), "\r\n", "\n")) != strings.TrimSpace(src) {
 					t.Errorf("the guide shows %s otherwise than examples/actions/%s (%v)", name, file, err)
 				}
 			}
