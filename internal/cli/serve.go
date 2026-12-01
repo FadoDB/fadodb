@@ -85,7 +85,8 @@ list the hosts they may call:
   {
     "outbound": {
       "hosts": ["hooks.acme.example"],
-      "connections": {"slack": ["slack.com"]}
+      "connections": {"slack": ["slack.com"]},
+      "request_seconds": 60
     },
     "limits": {
       "request_bytes": 16777216,
@@ -263,7 +264,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, TimeZone: told.timezone}
 	kept := &secrets{dir: *secretsDir, env: os.LookupEnv}
 	if told.calls() {
-		if opened.Outbound, err = outbound.Allow(outbound.Options{Hosts: told.hosts, Connections: told.connections}); err != nil {
+		if opened.Outbound, err = outbound.Allow(outbound.Options{Hosts: told.hosts, Connections: told.connections, Timeout: told.requestTime}); err != nil {
 			fmt.Fprintf(stderr, "%s: the settings %s: %v\n", name, *settingsFile, err)
 			return 2
 		}
@@ -472,7 +473,11 @@ func (s *settings) mayCall() string {
 		}
 		parts = append(parts, "over the connection "+name+", "+hosts)
 	}
-	return "its actions may call " + strings.Join(parts, "; ")
+	said := "its actions may call " + strings.Join(parts, "; ")
+	if s.requestTime > 0 {
+		said += "; a request waits at most " + strconv.FormatFloat(s.requestTime.Seconds(), 'f', -1, 64) + " seconds for its answer"
+	}
+	return said
 }
 
 // taking says what the server does with messages from outside

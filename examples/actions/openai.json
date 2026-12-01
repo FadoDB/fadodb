@@ -1,0 +1,27 @@
+{
+  "name": "openai.ask",
+  "label": "Ask a model in OpenAI's form",
+  "description": "Asks a model one question in the form of OpenAI's Chat Completions, which OpenAI speaks and so do most model servers a company runs itself, and answers the text of the reply. The address and the key are the secrets \"url\" and \"key\" of the connection \"openai\", which the host program supplies and whose host it lists: https://api.openai.com/v1/chat/completions and api.openai.com, or the address of the company's own server. A server that asks for no key still needs the secret; any text serves. The answer comes back in parts, as claude.ask's does, so a class can name either; JOIN(answer.text, \"\") makes one text of them.",
+  "params": {
+    "question": {"type": "text", "required": true, "description": "What to ask, in words, with everything the model needs to know from the document."},
+    "model": {"type": "text", "required": true, "description": "The model, by the name its server knows it."}
+  },
+  "returns": {
+    "answer": {"type": "rows", "schema": {"text": "text"}, "description": "The parts of the reply, in their order."},
+    "stop": {"type": "text", "description": "Why the model stopped: stop when it finished, length when it ran out of room."}
+  },
+  "connection": {"name": "openai", "secrets": ["url", "key"]},
+  "request": {
+    "method": "POST",
+    "url": "SECRET(\"url\")",
+    "headers": {"Authorization": "\"Bearer \" & SECRET(\"key\")"},
+    "body": {
+      "model": "model",
+      "messages": [{"role": "\"user\"", "content": "question"}]
+    }
+  },
+  "result": {
+    "answer": {"each": "choices", "as": "choice", "row": {"text": "JSONVALUE(choice, \"message.content\")"}},
+    "stop": "JSONVALUE(BODY, \"choices.0.finish_reason\")"
+  }
+}

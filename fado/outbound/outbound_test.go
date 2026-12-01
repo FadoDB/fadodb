@@ -454,7 +454,7 @@ func TestExampleActions(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sample actions under examples/actions: %v", err)
 	}
-	tested := map[string]func(*testing.T, []byte){"webhook.json": exampleWebhook}
+	tested := map[string]func(*testing.T, []byte){"webhook.json": exampleWebhook, "claude.json": exampleClaude, "openai.json": exampleOpenAI}
 	for _, file := range files {
 		run, ok := tested[filepath.Base(file)]
 		if !ok {
@@ -553,6 +553,212 @@ func exampleWebhook(t *testing.T, def []byte) {
 	}
 }
 
+// guideBlock is the JSON the guide docs/actions.md shows under a mark.
+func guideBlock(t *testing.T, mark string) string {
+	t.Helper()
+	guide, err := os.ReadFile(filepath.Join("..", "..", "docs", "actions.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, block, found := strings.Cut(strings.ReplaceAll(string(guide), "\r\n", "\n"), "<!-- "+mark+" -->\n```json\n")
+	if !found {
+		t.Fatalf("the guide shows nothing under %q", mark)
+	}
+	block, _, _ = strings.Cut(block, "\n```")
+	return block
+}
+
+// askedInvoice is the invoice of the guide's "Asking a model": Bob in
+// sales files it, a rule asks Claude whether anything in it looks wrong,
+// and the answer moves it to checked, or to unchecked when the model
+// could not be asked or gave no words; Ann in finance approves it either
+// way. Another action takes Claude's place with the arguments it needs
+// beside the question, as the guide says.
+func askedInvoice(t *testing.T, action, beside string) string {
+	t.Helper()
+	class := guideBlock(t, "asking a model: the class")
+	if action != "claude.ask" {
+		class = strings.Replace(class, `"action": "claude.ask"`, `"action": "`+action+`"`, 1)
+		class = strings.Replace(class, `"args": {"question"`, `"args": {`+beside+`"question"`, 1)
+	}
+	return class
+}
+
+var (
+	bob = fado.As(fado.Principal{ID: "bob", Kind: fado.ActorPerson, Groups: []string{"sales"}})
+	ann = fado.As(fado.Principal{ID: "ann", Kind: fado.ActorPerson, Groups: []string{"finance"}})
+)
+
+// askModel files Bob's invoice from Globex against a database whose
+// action reaches a stand-in for the model, and answers the invoice after
+// the outbox has run the rule's call.
+func askModel(t *testing.T, db *fado.DB, def []byte, action, extra string) *fado.Document {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := db.DefineAction(ctx, def, setup); err != nil {
+		t.Fatalf("the sample does not define: %v", err)
+	}
+	if _, err := db.DefineClass(ctx, []byte(askedInvoice(t, action, extra)), setup); err != nil {
+		t.Fatalf("the invoice that asks does not define: %v", err)
+	}
+	doc, err := db.Create(ctx, "Invoice", fado.Values{"number": "INV-17", "supplier": "Globex", "total": "1230.00 PLN"}, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := db.Drain(ctx, setup); err != nil || n != 1 {
+		t.Fatalf("drain: %d, %v", n, err)
+	}
+	after, err := db.Get(ctx, "Invoice", doc.ID, ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return after
+}
+
+// Claude through Anthropic's Messages API (examples/actions/claude.json):
+// the request is the one Anthropic's pages describe, the key goes to the
+// connection's host alone, and the text of the reply comes back without
+// the part that holds the model's thinking.
+func exampleClaude(t *testing.T, def []byte) {
+	const key = "sk-ant-example"
+	var mu sync.Mutex
+	var asked []map[string]any
+	srv, entry := local(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != key ||
+			r.Header.Get("anthropic-version") != "2026-10-21" || r.Header.Get("anthropic-beta") != "server-side-fallback-2026-07-01" ||
+			!strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = fmt.Fprintf(w, `{"type": "error", "error": {"type": "authentication_error", "message": "%s %s %v"}}`, r.Method, r.URL.Path, r.Header)
+			return
+		}
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		asked = append(asked, body)
+		mu.Unlock()
+		if strings.Contains(fmt.Sprint(body["messages"]), "Initech") {
+			_, _ = w.Write([]byte(`{"id": "msg_02", "type": "message", "role": "assistant", "model": "claude-opus-5-5", "content": [],
+ "stop_reason": "refusal", "stop_details": {"type": "refusal", "category": null, "explanation": null}, "usage": {"input_tokens": 41, "output_tokens": 0}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"id": "msg_01", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+ "content": [{"type": "thinking", "thinking": "", "signature": "EqQBCgIYAh"},
+             {"type": "text", "text": "Nothing looks wrong: Globex, 1230.00 PLN."}],
+ "stop_reason": "end_turn", "stop_details": null, "usage": {"input_tokens": 41, "output_tokens": 12}}`))
+	})
+	out, err := Allow(Options{Connections: map[string][]string{"claude": {entry}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := fado.Open(filepath.Join(t.TempDir(), "claude.fado"), fado.Options{
+		Outbox: fado.OutboxOptions{Manual: true}, Outbound: out,
+		Secrets: func(_ context.Context, connection, name string) (string, error) {
+			return map[string]string{"claude/key": key}[connection+"/"+name], nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// The sample names Anthropic's host; here the stand-in takes its place.
+	def = []byte(strings.Replace(string(def), "https://api.anthropic.com", srv.URL, 1))
+	// A preview shows the request and keeps the key to itself.
+	after := askModel(t, db, def, "claude.ask", "")
+	pv, err := db.PreviewAction(context.Background(), "claude.ask", fado.Values{"question": "Is 2 + 2 four?"}, setup)
+	if err != nil || strings.Contains(fmt.Sprint(pv), key) {
+		t.Errorf("a preview of the sample: %+v, %v", pv, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(asked) != 1 {
+		t.Fatalf("the stand-in was asked %d times: %v; the invoice: %+v", len(asked), asked, after)
+	}
+	want := `map[fallbacks:default max_tokens:4096 messages:[map[content:Bob in sales filed an invoice from Globex for 1230.00 PLN. In one line: does anything in it look wrong? role:user]] model:claude-opus-5-5 output_config:map[effort:low]]`
+	if got := fmt.Sprint(asked[0]); got != want {
+		t.Errorf("the body Anthropic was sent:\n%s\nwanted\n%s", got, want)
+	}
+	if after.State != "checked" || after.Values["check"] != "Nothing looks wrong: Globex, 1230.00 PLN." || after.Values["check_stop"] != "end_turn" || after.Values["check_error"] != nil {
+		t.Errorf("the invoice after the answer: %+v", after)
+	}
+	mu.Unlock()
+	// A model that declines gives no words: the invoice is unchecked, and
+	// Ann still decides it.
+	ctx := context.Background()
+	declined, err := db.Create(ctx, "Invoice", fado.Values{"number": "INV-18", "supplier": "Initech", "total": "99.00 PLN"}, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := db.Drain(ctx, setup); err != nil || n != 1 {
+		t.Fatalf("drain: %d, %v", n, err)
+	}
+	declined, _ = db.Get(ctx, "Invoice", declined.ID, ann)
+	if declined.State != "unchecked" || declined.Values["check_stop"] != "refusal" || declined.Values["check"] != nil {
+		t.Errorf("the invoice the model declined: %+v", declined)
+	}
+	if _, err := db.Transition(ctx, "Invoice", declined.ID, "approve_unchecked", nil, ann); err != nil {
+		t.Errorf("Ann approves the unchecked invoice: %v", err)
+	}
+	mu.Lock()
+}
+
+// A model in the form of OpenAI's Chat Completions
+// (examples/actions/openai.json): the address and the key are the host
+// program's, and the reply reads into the same parts as Claude's.
+func exampleOpenAI(t *testing.T, def []byte) {
+	const key = "sk-example"
+	var mu sync.Mutex
+	var asked []map[string]any
+	srv, entry := local(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/chat/completions" || r.Header.Get("Authorization") != "Bearer "+key ||
+			!strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = fmt.Fprintf(w, `{"error": {"message": "%s %s %v", "type": "invalid_request_error"}}`, r.Method, r.URL.Path, r.Header)
+			return
+		}
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		asked = append(asked, body)
+		mu.Unlock()
+		_, _ = w.Write([]byte(`{"id": "chatcmpl-1", "object": "chat.completion", "created": 1796000000, "model": "example-model",
+ "choices": [{"index": 0, "message": {"role": "assistant", "content": "Nothing looks wrong."}, "finish_reason": "stop"}],
+ "usage": {"prompt_tokens": 38, "completion_tokens": 5, "total_tokens": 43}}`))
+	})
+	out, err := Allow(Options{Connections: map[string][]string{"openai": {entry}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := fado.Open(filepath.Join(t.TempDir(), "openai.fado"), fado.Options{
+		Outbox: fado.OutboxOptions{Manual: true}, Outbound: out,
+		Secrets: func(_ context.Context, connection, name string) (string, error) {
+			return map[string]string{"openai/url": srv.URL + "/v1/chat/completions", "openai/key": key}[connection+"/"+name], nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	after := askModel(t, db, def, "openai.ask", `"model": "\"example-model\"", `)
+	pv, err := db.PreviewAction(context.Background(), "openai.ask", fado.Values{"question": "Is 2 + 2 four?", "model": "example-model"}, setup)
+	if err != nil || pv.Request.URL != "***" || strings.Contains(fmt.Sprint(pv), key) {
+		t.Errorf("a preview of the sample: %+v, %v", pv, err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(asked) != 1 {
+		t.Fatalf("the stand-in was asked %d times: %v; the invoice: %+v", len(asked), asked, after)
+	}
+	want := `map[messages:[map[content:Bob in sales filed an invoice from Globex for 1230.00 PLN. In one line: does anything in it look wrong? role:user]] model:example-model]`
+	if got := fmt.Sprint(asked[0]); got != want {
+		t.Errorf("the body the server was sent:\n%s\nwanted\n%s", got, want)
+	}
+	if after.State != "checked" || after.Values["check"] != "Nothing looks wrong." || after.Values["check_stop"] != "stop" || after.Values["check_error"] != nil {
+		t.Errorf("the invoice after the answer: %+v", after)
+	}
+}
+
 // TestActionsGuide keeps docs/actions.md honest: every definition, class
 // and rule the guide shows is taken by the engine as it is, under the
 // hosts the guide's own program allows.
@@ -562,8 +768,9 @@ func TestActionsGuide(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := Allow(Options{
-		Hosts:       []string{"hooks.partner.example"},
-		Connections: map[string][]string{"tickets": {"api.example.com"}, "rates": {"rates.example.com"}, "sms": {"sms.example.com"}, "bc": {"bc.example.com"}},
+		Hosts: []string{"hooks.partner.example"},
+		Connections: map[string][]string{"tickets": {"api.example.com"}, "rates": {"rates.example.com"}, "sms": {"sms.example.com"}, "bc": {"bc.example.com"},
+			"claude": {"api.anthropic.com"}, "openai": {"api.openai.com"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -606,10 +813,20 @@ func TestActionsGuide(t *testing.T) {
 			if _, err := db.DefineAction(ctx, []byte(src), setup); err != nil {
 				t.Errorf("the definition of block %d does not define: %v", i, err)
 			}
+			// A definition the guide shows that is also a sample is the
+			// sample as it stands under examples/actions.
+			var name string
+			_ = json.Unmarshal(head["name"], &name)
+			if file, sample := map[string]string{"claude.ask": "claude.json", "openai.ask": "openai.json"}[name]; sample {
+				kept, err := os.ReadFile(filepath.Join("..", "..", "examples", "actions", file))
+				if err != nil || strings.TrimSpace(string(kept)) != strings.TrimSpace(src) {
+					t.Errorf("the guide shows %s otherwise than examples/actions/%s (%v)", name, file, err)
+				}
+			}
 		}
 	}
-	if definitions != 5 || classes != 4 || fragments != 1 {
-		t.Errorf("the guide has %d definitions, %d classes and %d actions; the test expects 5, 4 and 1", definitions, classes, fragments)
+	if definitions != 7 || classes != 5 || fragments != 1 {
+		t.Errorf("the guide has %d definitions, %d classes and %d actions; the test expects 7, 5 and 1", definitions, classes, fragments)
 	}
 	// A list in a request (ADR-0085, item 2): the body the guide shows
 	// for the order of a sofa and four chairs is the body the engine
