@@ -208,6 +208,8 @@ func TestAPISchemas(t *testing.T) {
  "request": {"method": "GET", "url": "\"https://example.test/\" & URLENCODE(id)"},
  "result": {"lines": {"each": "value", "as": "l", "row": {"sku": "JSONVALUE(l, \"sku\")", "qty": "DECIMAL(VALUE(JSONVALUE(l, \"n\")), 0)"}}, "n": "STATUS"}}`,
 		"a list a function returns": `{"name": "a.f", "returns": {"lines": {"type": "rows", "schema": {"sku": "text"}}}}`,
+		"a file": `{"name": "a.g", "params": {"scan": "file", "page": {"type": "file", "required": true, "description": "the page"}, "q": "text"},
+ "request": {"url": "\"https://example.test\"", "headers": {"X-Kind": "scan.media_type"}, "body": {"q": "q", "name": "scan.name", "size": "scan.size", "data": {"base64": "scan"}, "pages": [{"base64": "page"}]}}}`,
 		"every type": `{"name": "a.b_c.d9", "version": 2, "label": "l", "description": "d",
  "params": {"a": "bool", "b": "number", "c": "int", "d": "text", "e": "date", "f": "datetime", "g": "ref", "h": "json", "i": "decimal", "j": "decimal(0)", "k": "money(18)", "l": {"type": "money", "required": true, "description": "x"}},
  "returns": {"r": {"type": "decimal(4)", "description": "y"}}}`}
@@ -255,6 +257,8 @@ func TestAPISchemas(t *testing.T) {
 		"a repeat with a property more":    `{"name": "a.b", "returns": {"x": {"type": "rows", "schema": {"sku": "text"}}}, "request": {"url": "\"https://example.test\""}, "result": {"x": {"each": "value", "as": "l", "row": {"sku": "JSONVALUE(l, \"sku\")"}, "item": "l"}}}`,
 		"an unknown property of a param":   `{"name": "a.b", "params": {"x": {"type": "text", "default": "1"}}}`,
 		"a required returned value":        `{"name": "a.b", "returns": {"x": {"type": "text", "required": true}}}`,
+		"a returned file":                  `{"name": "a.b", "returns": {"x": "file"}}`,
+		"a file with columns":              `{"name": "a.b", "params": {"x": {"type": "file", "schema": {"sku": "text"}}}}`,
 		"a request without an address":     `{"name": "a.b", "request": {"method": "POST"}}`,
 		"an unknown method":                `{"name": "a.b", "request": {"method": "FETCH", "url": "\"https://example.test\""}}`,
 		"an unknown property of a request": `{"name": "a.b", "request": {"url": "\"https://example.test\"", "timeout": 5}}`,

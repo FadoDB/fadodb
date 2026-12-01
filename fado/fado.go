@@ -421,6 +421,12 @@ const (
 	MaxDocuments     = store.MaxDocuments
 )
 
+// MaxFileSent is the most bytes of one file a request of an action may
+// carry, as base64 where its body names a file parameter (ADR-0107):
+// 20 MiB, whose base64 fits the 32 MB of a request to Anthropic's
+// Messages API.
+const MaxFileSent = store.MaxFileSent
+
 // The lengths of a period of a throughput (ADR-0096): ThroughputAsk.By.
 const (
 	ThroughputDay   = store.ThroughputDay

@@ -5,8 +5,8 @@ takes (ADR-0045). `TestExampleActions` in `fado/outbound` defines every
 file and sends it to a local receiver on each push, so a sample that no
 longer holds against the engine fails CI.
 
-**Status on 2026-12-01:** three samples, the generic webhook and two
-that ask a model. By the owner's ruling of 2026-11-10 the repository
+**Status on 2026-12-01:** four samples, the generic webhook, two that
+ask a model and one that has Claude read a file. By the owner's ruling of 2026-11-10 the repository
 carries no definitions for particular services: those come with real
 needs, and [`docs/actions.md`](../../docs/actions.md) says how to write
 one for any REST API. Asking a model is the first such need, Phase 11's
@@ -71,3 +71,15 @@ parts as `claude.ask`'s, so a class can name either.
 
 [Asking a model](../../docs/actions.md#asking-a-model) in the guide has
 the whole invoice that asks.
+
+## `claude-read.json`
+
+`claude.read` asks Claude one question about one file the document
+holds, a PDF or a picture (ADR-0107). Its parameter `file` is of the
+type `file`: a rule names a variable of the schema `File`, and the
+request carries the file's bytes as base64, `{"base64": "file"}`, in
+the content block Anthropic's Messages API takes, a `document` for a
+PDF and an `image` for a picture. The key and the answer are those of
+`claude.ask`. [Reading a file](../../docs/actions.md#reading-a-file) in
+the guide has an invoice whose scan Claude reads.
+

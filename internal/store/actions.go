@@ -249,6 +249,10 @@ func paramsOut(list []model.Param) []ActionParam {
 	out := make([]ActionParam, len(list))
 	for i, p := range list {
 		out[i] = ActionParam{Name: p.Name, Type: p.Type.String(), Required: p.Required, Description: p.Description}
+		if p.IsFile() {
+			// Written as a definition writes it (ADR-0107).
+			out[i].Type = model.ParamFile
+		}
 	}
 	return out
 }
@@ -563,6 +567,27 @@ func (s *Store) readArgs(spec *model.ActionSpec, given map[string]any) (Values, 
 	out := make(Values, len(spec.Params))
 	for i := range spec.Params {
 		p := &spec.Params[i]
+		if p.IsFile() {
+			// One file a document holds (ADR-0107): its facts, the bytes
+			// read when the request is sent. A document that held none
+			// gives none.
+			facts, err := factsOf(by[p.Name], p.Name)
+			if err != nil {
+				return nil, err
+			}
+			// A call that names no file is refused here; the facts of a
+			// document that held none go on, and the request that would
+			// carry its bytes fails with no_file.
+			if p.Required && by[p.Name] == nil {
+				return nil, errf(CodeRequired, p.Name, "%s requires %s, and it is not given", spec.Name, p.Name)
+			}
+			if facts != nil {
+				out[p.Name] = facts
+			} else {
+				out[p.Name] = nil
+			}
+			continue
+		}
 		if p.Type.Kind == formula.KindRows {
 			// A list of rows (ADR-0085, item 2): each row typed column
 			// by column, and answered as the lines of a document are. A
@@ -731,6 +756,13 @@ func (s *Store) TryAction(ctx context.Context, name string, args Values, opts ..
 	a, vals, e := s.trial(name, args)
 	if e != nil {
 		return nil, e
+	}
+	// A file goes out only from a rule of the document that holds it
+	// (ADR-0107): a trial stands in no document.
+	for i := range a.spec.Params {
+		if p := &a.spec.Params[i]; p.IsFile() && vals[p.Name] != nil {
+			return nil, hintf(CodeNotAllowed, p.Name, "a file goes out only from a rule of the document that holds it, and a trial stands in no document", "PreviewAction shows the request with the place of the bytes; a rule of the document sends them")
+		}
 	}
 	switch {
 	case a.spec.Declared() && s.outbound == nil:
@@ -951,4 +983,97 @@ func (s *Store) delivered(ctx context.Context, row *outboxRow, c *calling) (*Del
 		// The row's principal is the actor of the event that queued it,
 		// with what it was and for whom it acted (ADR-0050).
 		ActorID: c.actor.String, ActorKind: row.principal.Kind, ActorFor: row.principal.For, BusinessDate: formula.Render(formula.Date(c.day)), CommandKey: c.commandKey.String, TS: c.ts, Origin: originOf(c.origin.Int64)}, nil
+}
+
+// fileFacts are the facts of one file a document holds, as they go with
+// the call of an action (ADR-0033, ADR-0107).
+type fileFacts struct {
+	Hash      string `json:"hash"`
+	Name      string `json:"name"`
+	MediaType string `json:"media_type"`
+	Size      int64  `json:"size"`
+}
+
+// factsOf reads the facts of a file given to a file parameter: an object
+// of hash, name, media_type and size, as a rule's commit made it, or
+// nothing. A hash that is blank is no file: the document held none.
+func factsOf(given any, name string) (Values, *Error) {
+	if given == nil {
+		return nil, nil
+	}
+	raw, err := json.Marshal(given)
+	if err != nil {
+		return nil, errf(CodeBadValue, name, "the facts of a file do not read: %v", err)
+	}
+	var f struct {
+		Hash      *string `json:"hash"`
+		Name      *string `json:"name"`
+		MediaType *string `json:"media_type"`
+		// Size is a number, or the text of an exact one, as the wire
+		// shape writes an int (ADR-0018).
+		Size any `json:"size"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&f); err != nil {
+		return nil, hintf(CodeBadValue, name, "a file is given by its facts: "+err.Error(), `{"hash": "…", "name": "scan.pdf", "media_type": "application/pdf", "size": 1234}`)
+	}
+	if f.Hash == nil || *f.Hash == "" {
+		return nil, nil
+	}
+	if !blobHash(*f.Hash) {
+		return nil, errf(CodeBadValue, name, "the hash of a file is 64 letters and digits, and here it is %q", *f.Hash)
+	}
+	out := Values{"hash": *f.Hash, "name": "", "media_type": "", "size": float64(0)}
+	if f.Name != nil {
+		out["name"] = *f.Name
+	}
+	if f.MediaType != nil {
+		out["media_type"] = *f.MediaType
+	}
+	if f.Size != nil {
+		var size float64
+		switch v := f.Size.(type) {
+		case float64:
+			size = v
+		case string:
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil {
+				return nil, errf(CodeBadValue, name, "the size of a file is a whole number of bytes, and here it is %q", v)
+			}
+			size = float64(n)
+		default:
+			return nil, errf(CodeBadValue, name, "the size of a file is a whole number of bytes, and here it is %v", v)
+		}
+		if size < 0 || size != float64(int64(size)) {
+			return nil, errf(CodeBadValue, name, "the size of a file is a whole number of bytes, and here it is %v", size)
+		}
+		out["size"] = size
+	}
+	return out, nil
+}
+
+// factsIn reads facts as factsOf answered them.
+func factsIn(v Values) fileFacts {
+	f := fileFacts{}
+	f.Hash, _ = v["hash"].(string)
+	f.Name, _ = v["name"].(string)
+	f.MediaType, _ = v["media_type"].(string)
+	size, _ := v["size"].(float64)
+	f.Size = int64(size)
+	return f
+}
+
+// blobHash reports whether a text is a hash the blob store keeps a file
+// under: the SHA-256 of its bytes as 64 small hex digits (ADR-0033).
+func blobHash(h string) bool {
+	if len(h) != 64 {
+		return false
+	}
+	for i := 0; i < len(h); i++ {
+		if c := h[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }

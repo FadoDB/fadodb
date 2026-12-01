@@ -184,6 +184,10 @@ type Argument struct {
 	// parameter is given, as the class declares it (ADR-0085, item 2);
 	// "" for every other argument.
 	Rows string
+	// File is the variable of the schema File whose file a file
+	// parameter is given, as the class declares it (ADR-0107); its facts
+	// go with the call, made by Template. "" for every other argument.
+	File string
 }
 
 // Template makes a JSON value from the document (ADR-0045, item 1): the
@@ -212,6 +216,11 @@ type Template struct {
 	Each string
 	As   string
 	Item *Template
+	// File names the file parameter of an action whose bytes stand here
+	// as base64 (ADR-0107): only in the body of a request, written as an
+	// object of the one property base64. The outbox reads the bytes when
+	// it sends the request, never a formula.
+	File string
 }
 
 // TemplateField is one property of an object in a template.
@@ -765,6 +774,26 @@ func compileCall(c *collector, path string, raw json.RawMessage, scope *formula.
 				continue
 			}
 			arg.Src = arg.Rows
+		case p != nil && p.IsFile() && !lenient:
+			// A file parameter is given the file of a variable of the
+			// schema File the document holds, by its name (ADR-0107): its
+			// facts go with the call, and its bytes are read when the
+			// request is sent.
+			if arg.File = fileArgument(c, vpath, value, p); arg.File == "" {
+				continue
+			}
+			arg.Src = arg.File
+			if arg.Template = factsOf(c, vpath, arg.File, scope); arg.Template == nil {
+				continue
+			}
+		case lenient && storedFile(c, value) != "":
+			// A stored class that gave a file: taken as it is, as a stored
+			// class that gave lines is.
+			arg.File = storedFile(c, value)
+			arg.Src = arg.File
+			if arg.Template = factsOf(c, vpath, arg.File, scope); arg.Template == nil {
+				continue
+			}
 		case lenient && storedRows(c, value) != "":
 			// A stored class that gave the lines of a rows variable: taken
 			// as it is, whatever the definition of the action says now.
@@ -851,6 +880,69 @@ func rowsArgument(c *collector, path string, value json.RawMessage, p *Param) st
 	return v.Name
 }
 
+// fileArgument checks the argument of a file parameter (ADR-0107): the
+// name of a variable of the schema File of the rule's class, one file the
+// document holds. It answers the variable as the class declares it, or "".
+func fileArgument(c *collector, path string, value json.RawMessage, p *Param) string {
+	var name string
+	if json.Unmarshal(value, &name) != nil || strings.TrimSpace(name) == "" {
+		c.hint(CodeBadValue, path, "the argument of a file parameter is the name of a variable of the schema File of the class, as text", `"`+p.Name+`": "scan"`)
+		return ""
+	}
+	name = strings.TrimSpace(name)
+	var v *Variable
+	if c.self != nil {
+		v, _ = c.self.Variable(name)
+	}
+	switch {
+	case v == nil:
+		c.hint(CodeTypeMismatch, path, "the parameter "+p.Name+" takes a file the document holds, and the class has no variable "+quote(name), `name a variable of the class whose type is {"type": "object", "schema": "File"}`)
+		return ""
+	case !isFileVariable(v):
+		c.hint(CodeTypeMismatch, path, "the parameter "+p.Name+" takes a file the document holds, and "+v.Name+" is "+article(v.Type.String()), `name a variable of the class whose type is {"type": "object", "schema": "File"}`)
+		return ""
+	}
+	return v.Name
+}
+
+// isFileVariable reports whether a variable holds one file the document
+// keeps: an object of the schema File, stored.
+func isFileVariable(v *Variable) bool {
+	return v.Type.Kind == formula.KindObject && v.Type.Schema() == FileSchema && !v.Computed && !v.Live()
+}
+
+// storedFile is the File variable a stored class gives as an argument, as
+// the class declares it, or "". No formula is the bare name of an object,
+// so the two are never confused.
+func storedFile(c *collector, value json.RawMessage) string {
+	var name string
+	if c.self == nil || json.Unmarshal(value, &name) != nil {
+		return ""
+	}
+	v, ok := c.self.Variable(strings.TrimSpace(name))
+	if !ok || !isFileVariable(v) {
+		return ""
+	}
+	return v.Name
+}
+
+// factsOf is the template of the facts of a file the document holds, as
+// they go with the call: its hash, name, kind and size, each read from
+// the variable when the commit queues the action (ADR-0107).
+func factsOf(c *collector, path, name string, scope *formula.Scope) *Template {
+	t := &Template{Object: true}
+	for _, field := range []string{"hash", "name", "media_type", "size"} {
+		src := name + "." + field
+		prog, err := c.bind(src, scope, formula.ModeAny)
+		if err != nil {
+			c.formulaErr(path, err)
+			return nil
+		}
+		t.Fields = append(t.Fields, TemplateField{Name: field, Value: &Template{Formula: prog, Src: src}})
+	}
+	return t
+}
+
 // storedRows is the rows variable a stored class gives as an argument,
 // as the class declares it: a text that is the name of a rows variable
 // its documents hold. It is "" for every other argument. No formula is
@@ -896,6 +988,10 @@ type repeater struct {
 	// list finds a list by its name: the name as it is declared, and
 	// the columns of one row.
 	list func(name string) (string, []formula.Field, bool)
+	// file finds a file parameter by its name, as it is declared; nil
+	// where no file's bytes may stand, which is everywhere but the body
+	// of a request (ADR-0107).
+	file func(name string) (string, bool)
 	// named says a name is taken, by a parameter of the action or a
 	// variable of the class, of any type.
 	named func(name string) bool
@@ -987,6 +1083,17 @@ func compileTemplate(c *collector, path string, raw json.RawMessage, bind func(s
 		}
 		if rep != nil && len(names) == 3 && values["each"] != nil && values["as"] != nil && values["item"] != nil {
 			return compileRepeatOut(c, path, values, rep, depth)
+		}
+		// The bytes of a file parameter, as base64 (ADR-0107): an object
+		// of the one property base64 that names one. No formula can name
+		// a file whole, so such an object is never anything else.
+		if rep != nil && rep.file != nil && len(names) == 1 && names[0] == "base64" {
+			var name string
+			if json.Unmarshal(values["base64"], &name) == nil {
+				if declared, ok := rep.file(strings.TrimSpace(name)); ok {
+					return &Template{File: declared}
+				}
+			}
 		}
 		t := &Template{Object: true}
 		ok := true

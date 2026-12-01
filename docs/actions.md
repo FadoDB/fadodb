@@ -16,8 +16,8 @@ which shipped with v0.6.0, and for
 [a rule that sends its lines itself](#a-rule-that-sends-its-lines-itself),
 which shipped with Phase 8
 ([ADR-0085](adr/0085-lists-in-and-out.md)), and for
-[asking a model](#asking-a-model), which is on main for Phase 11 and
-not yet in a release. FadoDB carries no ready-made definitions for
+[asking a model](#asking-a-model) and [reading a file](#reading-a-file),
+which are on main for Phase 11 and not yet in a release. FadoDB carries no ready-made definitions for
 particular services but the two that ask a model: by the owner's ruling
 they come with real needs, and until then an integration is a
 definition you write, which takes about twenty lines. A format for publishing several definitions together
@@ -606,6 +606,170 @@ all the same.
   with `try_action` at a server is a command like any other, held to
   the server's `limits.command_seconds`, 30 unless its settings say
   otherwise.
+
+## Reading a file
+
+A rule sends one file its document holds, a scan or a PDF, to a service
+that reads it, and keeps what the service answers. The design is in
+[ADR-0107](adr/0107-an-action-sends-a-file.md).
+
+**Status on 2026-12-01.** On main for Phase 11, not yet in a release.
+The definition and the class below are checked on every push against a
+stand-in that takes the file as Anthropic's Messages API does, a PDF
+and a picture (`TestExampleActions` in `fado/outbound`). They have not
+yet been tried against Anthropic's own service.
+
+### A parameter that is a file
+
+A parameter of the type `file` is one file of the document: the rule
+names a variable of the schema `File` ([Files](manual/files.md)), and
+the call carries its facts, its hash, name, kind and size, as they were
+when the commit queued the action. The formulas of the request read the
+facts as `file.name`, `file.media_type`, `file.size` and `file.hash`.
+The bytes are no value of a formula.
+
+In the body of the request, an object of the one property `base64` that
+names a file parameter is that file's bytes, written as base64:
+`{"base64": "file"}`. The outbox reads them from the blob store when it
+sends the request, after the commit, and never before.
+
+<!-- reading a file: the bounds -->
+| What happens | The action |
+|---|---|
+| the document held no file in the variable when its rule ran | dead at once, `no_file` |
+| the file is larger than 20 MiB | dead at once, `blob_too_large` |
+| the blob store does not hold the bytes | dead at once, `unknown_blob` |
+| the blob store cannot be read now | asked again, as a receiver that does not answer is |
+
+- **Only a file of the rule's own document goes out**: the argument is
+  the name of one of its variables, and nothing else.
+- **A trial does not send a file**: `TryAction` stands in no document,
+  and refuses a call that gives one with `not_allowed`. `PreviewAction`
+  shows the request, with `(the 1234 bytes of scan-0045.pdf, as
+  base64)` where the bytes would stand, and reads none.
+- **Nothing changes for secrets and hosts**: the request goes over its
+  connection, to the hosts the host program lists, as every request
+  does.
+- **20 MiB** is the most of one file a request carries. Its base64 is
+  28 MB, inside the 32 MB Anthropic takes in one request, with room for
+  the rest of it.
+
+### Claude reads a file
+
+[`examples/actions/claude-read.json`](../examples/actions/claude-read.json)
+asks Claude one question about one file: a PDF goes as a `document`, a
+picture as an `image`, as Anthropic's pages describe them.
+
+<!-- reading a file: claude.read -->
+```json
+{
+  "name": "claude.read",
+  "label": "Ask Claude to read a file",
+  "description": "Asks Claude one question about one file the document holds, a PDF or a picture, through Anthropic's Messages API, and answers the text of the reply. The file goes in the request as base64, a PDF as a document and a picture as an image, at most 20 MiB of it; Claude reads PDFs and pictures in PNG, JPEG, GIF and WebP. The key is the secret \"key\" of the connection \"claude\", which the host program supplies and whose host it lists, api.anthropic.com. The answer comes back in parts, as claude.ask's does; a computed variable makes one text of them with JOIN(answer.text, \"\").",
+  "params": {
+    "file": {"type": "file", "required": true, "description": "The file to read: a rule names a variable of the schema File of its document."},
+    "question": {"type": "text", "required": true, "description": "What to ask about the file, in words."},
+    "model": {"type": "text", "description": "The model; claude-opus-5-5 when left out."},
+    "effort": {"type": "text", "description": "How much work the model puts in: low, medium, high, xhigh or max. Low when left out."}
+  },
+  "returns": {
+    "answer": {"type": "rows", "schema": {"text": "text"}, "description": "The parts of the reply, in their order."},
+    "stop": {"type": "text", "description": "Why the model stopped: end_turn when it finished, max_tokens when it ran out of room, refusal when it declined."}
+  },
+  "connection": {"name": "claude", "secrets": ["key"]},
+  "request": {
+    "method": "POST",
+    "url": "\"https://api.anthropic.com/v1/messages\"",
+    "headers": {
+      "x-api-key": "SECRET(\"key\")",
+      "anthropic-version": "\"2026-10-21\"",
+      "anthropic-beta": "\"server-side-fallback-2026-07-01\""
+    },
+    "body": {
+      "model": "IF(ISBLANK(model), \"claude-opus-5-5\", model)",
+      "max_tokens": 4096,
+      "output_config": {"effort": "IF(ISBLANK(effort), \"low\", effort)"},
+      "fallbacks": "\"default\"",
+      "messages": [{"role": "\"user\"", "content": [
+        {"type": "IF(file.media_type = \"application/pdf\", \"document\", \"image\")",
+         "source": {"type": "\"base64\"", "media_type": "file.media_type", "data": {"base64": "file"}}},
+        {"type": "\"text\"", "text": "question"}
+      ]}]
+    }
+  },
+  "result": {
+    "answer": {"each": "content", "as": "part", "row": {"text": "JSONVALUE(part, \"text\")"}},
+    "stop": "JSONVALUE(BODY, \"stop_reason\")"
+  }
+}
+```
+
+The key, the model, the effort and the parts of the answer are those of
+[`claude.ask`](#claude). Claude reads PDFs and pictures in PNG, JPEG,
+GIF and WebP; a file of another kind goes as an image, and Anthropic
+refuses it.
+
+### An invoice that Claude reads
+
+Bob in sales files an invoice from Globex with its scan,
+`scan-0045.pdf`. The class asks Claude to read the supplier, the number,
+the day it was issued and the total, on one line, and writes each into
+its variable. The invoice is then `read`, and Ann in finance checks it
+against the scan and approves it. When the file could not be sent, or
+the answer holds no total, the invoice is `unread`, and Ann decides it
+all the same.
+
+<!-- reading a file: the class -->
+```json
+{
+  "name": "Invoice",
+  "title": "scan.name",
+  "variables": {
+    "scan":       {"type": "object", "schema": "File"},
+    "supplier":   {"type": "text"},
+    "number":     {"type": "text"},
+    "issued":     {"type": "date"},
+    "total":      {"type": "money", "scale": 2},
+    "read_parts": {"type": "rows", "schema": {"text": "text"}},
+    "reading":    {"formula": "JOIN(read_parts.text, \"\")"},
+    "read_stop":  {"type": "text"},
+    "read_error": {"type": "text"}
+  },
+  "states": {"initial": "filed", "list": ["filed", "read", "unread", "approved"], "final": ["approved"]},
+  "access": {"read": "INGROUP(\"sales\") OR INGROUP(\"finance\")", "create": "INGROUP(\"sales\")", "update": "INGROUP(\"finance\")", "delete": "FALSE"},
+  "transitions": [
+    {"from": "filed", "to": "read", "guard": "NOT ISBLANK(total)"},
+    {"from": "filed", "to": "unread", "guard": "NOT ISBLANK(read_error) OR (NOT ISBLANK(read_stop) AND ISBLANK(total))"},
+    {"name": "approve", "from": "read", "to": "approved"},
+    {"name": "approve_unread", "from": "unread", "to": "approved"}
+  ],
+  "rules": [
+    {"on": "create",
+     "do": [{"action": "claude.read",
+             "args": {"file": "scan",
+                      "question": "\"This is an invoice. Answer with one line and nothing else: the supplier, the number of the invoice, the day it was issued as YYYY-MM-DD and the total with its currency, as 1230.00 PLN, separated by |\""},
+             "into": {"read_parts": "answer", "read_stop": "stop", "read_error": "ERROR"}}]},
+    {"on": "values_change", "variables": ["read_parts"],
+     "do": [{"action": "set", "values": {
+       "supplier": "TRIM(REGEXREPLACE(reading, \"[|].*$\", \"\"))",
+       "number":   "TRIM(REGEXREPLACE(REGEXREPLACE(reading, \"^[^|]*[|]\", \"\"), \"[|].*$\", \"\"))",
+       "issued":   "IFERROR(DATEVALUE(TRIM(REGEXREPLACE(REGEXREPLACE(reading, \"^([^|]*[|]){2}\", \"\"), \"[|].*$\", \"\"))), DATEVALUE(\"\"))",
+       "total":    "IFERROR(MONEYVALUE(TRIM(REGEXREPLACE(reading, \"^.*[|]\", \"\")), 2), MONEYVALUE(\"\", 2))"}}]}
+  ]
+}
+```
+
+- **The question asks for one line**, the four values separated by `|`:
+  `Globex | FV/2026/11/0042 | 2026-11-13 | 1230.00 PLN`.
+- **The rule on `values_change` of `read_parts`** cuts the line into the
+  four values with `REGEXREPLACE`, which takes away what stands around
+  each. A day or a total that does not read is left blank, by
+  `IFERROR`, and the invoice goes to `unread`.
+- **The values are written, not computed**: Ann corrects a value
+  Claude misread, and the scan stays beside it.
+- **A model may take its time**: a scan of several pages takes Claude
+  longer than a question in words. Give the request a minute or more,
+  as [A model may take its time](#an-invoice-that-asks) says.
 
 ## Try it before a document depends on it
 

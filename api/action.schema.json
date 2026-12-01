@@ -28,7 +28,7 @@
       "type": "string"
     },
     "params": {
-      "description": "The parameters, by name. A rule gives each a formula of its type under args; a json parameter also takes a template, the JSON it becomes with a formula in the place of every string; a rows parameter takes the name of a rows variable of the document, whose lines go with the call (ADR-0085, item 2).",
+      "description": "The parameters, by name. A rule gives each a formula of its type under args; a json parameter also takes a template, the JSON it becomes with a formula in the place of every string; a rows parameter takes the name of a rows variable of the document, whose lines go with the call (ADR-0085, item 2); a file parameter takes the name of a variable of the schema File of the document, whose facts go with the call and whose bytes the request may carry as base64 (ADR-0107).",
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/param"
@@ -90,7 +90,7 @@
           }
         },
         "body": {
-          "description": "A template: the JSON to send, with a formula in the place of every string. An object with exactly each, as and item is a repeat (ADR-0085, item 2): each names a rows parameter, as names one row inside item, and the array sent has item once for every row. A body that is one formula giving a text is sent as that text, for a receiver that does not read JSON. Without a body, a POST, a PUT and a PATCH send the call itself (call.schema.json); a GET and a DELETE send none and may not have one."
+          "description": "A template: the JSON to send, with a formula in the place of every string. An object with exactly each, as and item is a repeat (ADR-0085, item 2): each names a rows parameter, as names one row inside item, and the array sent has item once for every row. An object with exactly the one property base64 that names a file parameter is the bytes of that file, written as base64, read when the request is sent (ADR-0107). A body that is one formula giving a text is sent as that text, for a receiver that does not read JSON. Without a body, a POST, a PUT and a PATCH send the call itself (call.schema.json); a GET and a DELETE send none and may not have one."
         },
         "sign": {
           "description": "A secret of the connection. The request then carries FadoDB-Signature: t=<seconds since the epoch>,v1=<hex HMAC-SHA256 of the timestamp, a dot and the body, keyed with the secret>.",
@@ -131,6 +131,13 @@
     "param": {
       "description": "A parameter: its type alone, or its type with whether a call must give it and what it is for; or a list of rows, with the type of each column.",
       "anyOf": [
+        {
+          "description": "A file: one file the document holds, named by a variable of the schema File (ADR-0107). The formulas of the request read its facts as name.hash, name.name, name.media_type and name.size.",
+          "type": "string",
+          "enum": [
+            "file"
+          ]
+        },
         {
           "$ref": "#/$defs/type"
         },
@@ -178,6 +185,29 @@
             },
             "required": {
               "description": "A call that does not give the list is refused with required.",
+              "type": "boolean"
+            },
+            "description": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "description": "A file, with whether a call must give it and what it is for (ADR-0107).",
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "file"
+              ]
+            },
+            "required": {
+              "description": "A call that names no file is refused with required; a document that held none fails the request with no_file.",
               "type": "boolean"
             },
             "description": {
