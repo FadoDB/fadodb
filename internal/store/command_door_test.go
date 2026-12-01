@@ -58,6 +58,10 @@ func (d database) OpenBlob(ctx context.Context, hash string, opts ...store.Optio
 	return d.s.OpenBlob(ctx, hash, opts...)
 }
 
+func (d database) ExportApp(ctx context.Context, w io.Writer, app string, opts ...store.Option) error {
+	return d.s.ExportApp(ctx, w, app, opts...)
+}
+
 func (d database) Subscribe(ctx context.Context, p store.Principal, f store.ChangeFilter, opts ...store.Option) (server.Stream, error) {
 	changes, err := d.s.Subscribe(ctx, f, append([]store.Option{store.As(p)}, opts...)...)
 	if err != nil {

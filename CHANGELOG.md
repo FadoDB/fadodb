@@ -8,6 +8,27 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- An app goes from one database to another without its documents
+  (ADR-0108, step 1, Proposed): how an app goes from a sandbox to
+  production. `fadodb app export APP FILE --db DB` writes its package,
+  one zip archive with the app, its tables and classes, the action
+  definitions their rules name and the groups their formulas name;
+  `fadodb app import FILE --db DB` says what an import would do, thing
+  by thing, and imports with `--yes`. At a server the package is read at
+  `GET /v1/export_app?app=…`, put with `POST /v1/blobs`, and named in
+  two new commands, `preview_import` and `import_app`, a designer's. A
+  thing of the app the database has gets a new version and no document
+  is touched; a name another app holds becomes a numbered copy,
+  `Destination_2`, with the package's references renamed; groups travel
+  by name and description, never with members. The import checks every
+  thing before it writes any, and writes nothing when anything is
+  refused: what ADR-0039 refuses, a connection the database does not
+  allow, a class or table of another app it lacks. In Go:
+  `ExportApp`, `PreviewImport` and `ImportApp`. `docs/manual/apps.md`,
+  "An app from one database to another", has the case of Olga's Travel
+  requests. Documents, table rows and files, a clasp, schemas, inlets
+  and words are later steps.
+
 - Claude reads a link a person gives: a sample definition,
   `claude.read_link`, is `claude.ask` with Anthropic's web fetch tool,
   at most three pages unless the rule says more. Anthropic fetches the

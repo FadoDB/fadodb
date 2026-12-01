@@ -25,6 +25,8 @@ type Database interface {
 	PutBlob(ctx context.Context, name, mediaType string, r io.Reader, opts ...store.Option) (store.Values, error)
 	OpenFile(ctx context.Context, class, id, hash string, opts ...store.Option) (io.ReadCloser, *store.FileInfo, error)
 	OpenBlob(ctx context.Context, hash string, opts ...store.Option) (io.ReadCloser, int64, error)
+	// ExportApp writes the package of an app (ADR-0108, item 7).
+	ExportApp(ctx context.Context, w io.Writer, app string, opts ...store.Option) error
 	// Subscribe opens a stream of changes for the caller p (ADR-0058),
 	// with the options of the call: a reason (ADR-0067).
 	Subscribe(ctx context.Context, p store.Principal, f store.ChangeFilter, opts ...store.Option) (Stream, error)
@@ -322,6 +324,8 @@ func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		d.file(out, r, &told)
 	case addressBlob:
 		d.blob(out, r, &told)
+	case addressExport:
+		d.export(out, r, &told)
 	case addressBundle:
 		// The bundle's form for a browser's cache (ADR-0070, item 2).
 		d.bundle(out, r, &told)

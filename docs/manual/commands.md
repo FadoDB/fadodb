@@ -683,6 +683,8 @@ It answers:
 | [`remove_table`](#remove_table) | Takes a table away with its rows, its definition and its words; refused while a class reads it or a rule writes it. The log of definitions says who removed it. | writes |
 | [`define_action`](#define_action) | Defines an action a rule may name. | writes |
 | [`define_app`](#define_app) | Defines an app, a name for the classes and tables that belong together, or the next version of one. | writes |
+| [`preview_import`](#preview_import) | Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). | reads |
+| [`import_app`](#import_app) | Imports an app's package without data: every thing as preview_import says, or nothing when anything is refused (ADR-0108). | writes |
 | [`validate_class`](#validate_class) | Reports what define_class would refuse, storing nothing. | reads |
 | [`validate_classes`](#validate_classes) | Reports what define_classes would refuse, storing nothing. | reads |
 | [`validate_action`](#validate_action) | Reports what define_action would refuse, storing nothing. | reads |
@@ -819,6 +821,38 @@ It answers:
 | Member | What it holds |
 |---|---|
 | `app` | the definition as it was given, with its name, its version and who defined it |
+
+### preview_import
+
+Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). It reads; in Go it is the call `PreviewImport`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `package` | object | needed | the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `import` | what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; each group it names, new or there; and refused, true when anything is |
+
+### import_app
+
+Imports an app's package without data: every thing as preview_import says, or nothing when anything is refused (ADR-0108). It writes; in Go it is the call `ImportApp`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `package` | object | needed | the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `import` | what the import did, as preview_import says it |
 
 ### validate_class
 
@@ -2068,6 +2102,17 @@ facts, is a value like any other and travels in the commands;
 - **A file in transfer holds the place of a command**, and is not
   stopped by the time one command may run.
 
+### An app's package over HTTP
+
+An app goes from one database to another in a package, a zip archive
+([Apps](apps.md#an-app-from-one-database-to-another), ADR-0108). It is
+no JSON, so it travels as a file does:
+
+| Address | Does | Answers |
+|---|---|---|
+| `GET /v1/export_app?app=Travel_requests` | makes the package of the app, without its documents, for a designer | the bytes of `Travel_requests.fadoapp` |
+| `POST /v1/blobs?name=travel.fadoapp` | keeps the bytes of a package, as of any file | the facts, which `preview_import` and `import_app` take under `package` |
+
 ### The bundle for a browser's cache
 
 `GET /v1/bundle?class=Invoice&language=pl` answers what the command
@@ -2104,6 +2149,7 @@ A few calls of the Go package have no command.
 | `EnterByPhone` | it signs in the browser that showed the code, at /auth/phone/enter, with the secret of its cookie |
 | `Exchange` | a code and a pass never travel in a command: the server's address /auth/token takes them |
 | `Exec` | it is the door the commands come through |
+| `ExportApp` | the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108) |
 | `FeedCopy` | the copy in the analytical engine is fed by the database itself, and by the program that opened it when it will not wait; a caller of the server never sees the copy |
 | `FinishSignIn` | it belongs to a sign-in under way on the server's page /auth/signin |
 | `FlowDocuments` | it is flow with documents given, for a Go program: the command takes the number to open in the same call |

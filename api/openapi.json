@@ -3274,6 +3274,65 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/import_app": {
+      "post": {
+        "description": "It writes. In Go it is the call `ImportApp`.",
+        "operationId": "import_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "package": {
+                    "description": "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "package"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "import": {
+                      "description": "what the import did, as preview_import says it"
+                    }
+                  },
+                  "required": [
+                    "import"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Imports an app's package without data: every thing as preview_import says, or nothing when anything is refused (ADR-0108).",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "ImportApp",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/import_rows": {
       "post": {
         "description": "It writes. In Go it is the call `ImportRows`.",
@@ -5039,6 +5098,65 @@
           "Definitions"
         ],
         "x-fado-call": "PreviewDraft",
+        "x-fado-mark": "reads"
+      }
+    },
+    "/v1/preview_import": {
+      "post": {
+        "description": "It reads. In Go it is the call `PreviewImport`.",
+        "operationId": "preview_import",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "package": {
+                    "description": "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "package"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "import": {
+                      "description": "what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; each group it names, new or there; and refused, true when anything is"
+                    }
+                  },
+                  "required": [
+                    "import"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108).",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "PreviewImport",
         "x-fado-mark": "reads"
       }
     },

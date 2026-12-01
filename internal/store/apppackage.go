@@ -1,0 +1,1070 @@
+package store
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/MojoHand70/fadodb/internal/model"
+)
+
+// An app goes from one database to another in a package (ADR-0108): a
+// zip archive whose package.json holds the app's definitions, as get_*
+// answers them, in an order in which each can be defined. This build
+// writes and reads packages without data, step 1 of ADR-0108: the app,
+// its tables and classes, the action definitions their rules name, and
+// the groups their formulas name. Documents, rows and files, a clasp,
+// schemas, inlets and words come with later steps.
+
+// PackageFormat is the format of a package this engine writes and reads.
+const PackageFormat = 1
+
+// PackageEntry is the name of the description inside a package.
+const PackageEntry = "package.json"
+
+// maxPackageJSON is the most a package's description may be.
+const maxPackageJSON = 16 << 20
+
+// AppPackage is the description of a package (ADR-0108, items 2 and 3).
+type AppPackage struct {
+	Format int    `json:"format"`
+	App    string `json:"app"`
+	// Made says when, by whom and from which engine the package was made.
+	Made PackageMade `json:"made"`
+	// Data says whether the package holds documents and rows; this build
+	// makes and takes packages without.
+	Data        bool               `json:"data"`
+	Definitions PackageDefinitions `json:"definitions"`
+	// Groups are the groups the formulas of the package name, by name and
+	// description, without members (the owner's ruling of 2026-11-18).
+	Groups []PackageGroup `json:"groups"`
+	// Needs are the classes and tables of other apps the package names and
+	// does not hold (ADR-0108, item 6): the database that takes it has
+	// them, or the import is refused.
+	Needs []PackageNeed `json:"needs,omitempty"`
+}
+
+// PackageMade says where a package came from.
+type PackageMade struct {
+	At string `json:"at"`
+	By string `json:"by,omitempty"`
+}
+
+// PackageDefinitions are the definitions a package holds, each as it is
+// stored, without its version.
+type PackageDefinitions struct {
+	App     json.RawMessage   `json:"app"`
+	Tables  []json.RawMessage `json:"tables,omitempty"`
+	Actions []json.RawMessage `json:"actions,omitempty"`
+	Classes []json.RawMessage `json:"classes,omitempty"`
+}
+
+// PackageGroup is a group a package names.
+type PackageGroup struct {
+	Name        string `json:"name"`
+	Label       string `json:"label,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+// PackageNeed is a class or a table of another app a package names.
+type PackageNeed struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+}
+
+// ImportPreview is what an import would do, or did (ADR-0108, item 10).
+type ImportPreview struct {
+	App    string        `json:"app"`
+	Things []ImportThing `json:"things"`
+	Groups []ImportGroup `json:"groups"`
+	// Refused says that the import is refused: a thing says why.
+	Refused bool `json:"refused"`
+}
+
+// What an import does with one thing of a package.
+const (
+	ImportNew       = "new"
+	ImportUnchanged = "unchanged"
+	ImportVersion   = "version"
+	ImportCopy      = "copy"
+	ImportThere     = "there"
+	ImportRefused   = "refused"
+)
+
+// ImportThing is one thing of a package and what the import does with
+// it: makes it new, leaves it unchanged, gives it a new version, makes a
+// numbered copy of it under As, finds it there (a thing of another app
+// the package needs), or refuses it, with the findings.
+type ImportThing struct {
+	Kind    string `json:"kind"`
+	Name    string `json:"name"`
+	As      string `json:"as,omitempty"`
+	Status  string `json:"status"`
+	Version int    `json:"version,omitempty"`
+	// Replaces is the version a new version replaces: its number, who
+	// defined it and when.
+	Replaces *ImportReplaced    `json:"replaces,omitempty"`
+	Refusals []model.Diagnostic `json:"refusals,omitempty"`
+	def      []byte
+}
+
+// ImportReplaced is the version a new version replaces.
+type ImportReplaced struct {
+	Version int    `json:"version"`
+	By      string `json:"by,omitempty"`
+	At      int64  `json:"at,omitempty"`
+}
+
+// ImportGroup is a group a package names, and whether the import makes
+// it or finds it.
+type ImportGroup struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+}
+
+// The kinds of things a package holds.
+const (
+	thingApp    = "app"
+	thingTable  = "table"
+	thingAction = "action"
+	thingClass  = "class"
+)
+
+// ExportApp writes the package of an app without data to w (ADR-0108,
+// item 7). It is a designer's. A thing of the app that names a schema of
+// the database's own is refused: schemas come with a later step.
+func (s *Store) ExportApp(ctx context.Context, w io.Writer, app string, opts ...Option) error {
+	o, e := s.worker(ctx, workDesign, opts)
+	if e != nil {
+		return e
+	}
+	pkg, err := s.packageOf(app, o.principal)
+	if err != nil {
+		return err
+	}
+	return writePackage(w, pkg)
+}
+
+// packageOf describes the app's package as the database holds it now.
+func (s *Store) packageOf(name string, by Principal) (*AppPackage, error) {
+	s.cmu.RLock()
+	defer s.cmu.RUnlock()
+	a, ok := s.apps[strings.ToUpper(name)]
+	if !ok {
+		return nil, hintf(CodeUnknownApp, "app", "unknown app "+strconv.Quote(name), "list_apps answers the apps this database has")
+	}
+	pkg := &AppPackage{Format: PackageFormat, App: a.Name, Made: PackageMade{At: s.now().UTC().Format(time.RFC3339), By: by.ID}}
+	pkg.Definitions.App = withoutVersion(a.json)
+	held := map[string]bool{}
+	var texts [][]byte
+	for _, tn := range s.tableOrder {
+		t := s.tables[strings.ToUpper(tn)]
+		if t == nil || t.system || !strings.EqualFold(t.def.App, a.Name) {
+			continue
+		}
+		def := withoutVersion(t.json)
+		pkg.Definitions.Tables = append(pkg.Definitions.Tables, def)
+		held[strings.ToUpper(t.def.Name)] = true
+		texts = append(texts, def)
+	}
+	var classes []*class
+	for _, cn := range s.order {
+		c := s.classes[strings.ToUpper(cn)]
+		if c == nil || !strings.EqualFold(c.cls.App, a.Name) {
+			continue
+		}
+		classes = append(classes, c)
+		held[strings.ToUpper(c.cls.Name)] = true
+	}
+	actions := map[string]bool{}
+	needs := map[string]PackageNeed{}
+	need := func(kind, n string) {
+		if n == "" || held[strings.ToUpper(n)] {
+			return
+		}
+		if _, isClass := s.classes[strings.ToUpper(n)]; isClass {
+			kind = thingClass
+		} else if _, isTable := s.tables[strings.ToUpper(n)]; isTable {
+			kind = thingTable
+		}
+		needs[strings.ToUpper(n)] = PackageNeed{Kind: kind, Name: n}
+	}
+	for _, c := range classes {
+		def := withoutVersion(c.json)
+		pkg.Definitions.Classes = append(pkg.Definitions.Classes, def)
+		texts = append(texts, def)
+		for src := range c.sources {
+			if c, ok := s.classes[src]; ok {
+				need(thingClass, c.cls.Name)
+			} else if t, ok := s.tables[src]; ok && !t.system {
+				need(thingTable, t.def.Name)
+			}
+		}
+		for _, r := range c.cls.Rules {
+			for _, act := range r.Actions {
+				if act.Call {
+					if def, ok := s.actions[strings.ToUpper(act.Name)]; ok && !actions[strings.ToUpper(act.Name)] && !model.EngineAction(act.Name) && act.Name != model.ActionHTTPCall {
+						actions[strings.ToUpper(act.Name)] = true
+						pkg.Definitions.Actions = append(pkg.Definitions.Actions, withoutVersion(def.json))
+					}
+					continue
+				}
+				if act.Target != "" {
+					if _, isTable := s.tables[strings.ToUpper(act.Target)]; isTable {
+						need(thingTable, act.Target)
+					} else {
+						need(thingClass, act.Target)
+					}
+				}
+			}
+		}
+	}
+	for _, n := range sortedKeys(needs) {
+		pkg.Needs = append(pkg.Needs, needs[n])
+	}
+	// A schema of the database's own is not in a package yet.
+	predefined := map[string]bool{}
+	for _, n := range model.VocabularyNames() {
+		predefined[n] = true
+	}
+	for _, n := range s.schemas.Names() {
+		if predefined[n] {
+			continue
+		}
+		marked := []byte(`"schema":"` + n + `"`)
+		for _, text := range texts {
+			if bytes.Contains(text, marked) {
+				return nil, hintf(CodeNotSupported, "app", "the app "+a.Name+" names the schema "+n+", and a package does not carry a schema yet",
+					"schemas come with a later step of ADR-0108; until then define the schema in the other database first")
+			}
+		}
+	}
+	// The groups its formulas name, by name and description.
+	named := map[string]bool{}
+	for _, text := range texts {
+		for _, m := range ingroupLiteral.FindAllSubmatch(text, -1) {
+			named[string(m[1])] = true
+		}
+	}
+	system := map[string]bool{GroupAdministrators: true, GroupDesigners: true, GroupContentAdministrators: true, GroupAnalysts: true, GroupEveryone: true}
+	for _, g := range sortedKeys(named) {
+		if system[g] {
+			continue
+		}
+		pg := PackageGroup{Name: g}
+		if s.people.on {
+			s.people.mu.RLock()
+			if held := s.people.groups[g]; held != nil {
+				pg.Label, pg.Description = held.Label, held.Description
+			}
+			s.people.mu.RUnlock()
+		}
+		pkg.Groups = append(pkg.Groups, pg)
+	}
+	if pkg.Groups == nil {
+		pkg.Groups = []PackageGroup{}
+	}
+	return pkg, nil
+}
+
+// ingroupLiteral finds a group a formula names by a text literal, as the
+// JSON of a definition writes it: INGROUP(\"finance\").
+var ingroupLiteral = regexp.MustCompile(`(?i)INGROUP\(\s*\\"([^"\\]+)\\"\s*\)`)
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// writePackage writes a package: one zip archive, its description in it.
+func writePackage(w io.Writer, pkg *AppPackage) error {
+	text, err := json.MarshalIndent(pkg, "", "  ")
+	if err != nil {
+		return &Error{Code: CodeStorage, Message: "write the package: " + err.Error()}
+	}
+	z := zip.NewWriter(w)
+	f, err := z.Create(PackageEntry)
+	if err != nil {
+		return &Error{Code: CodeStorage, Message: "write the package: " + err.Error()}
+	}
+	if _, err := f.Write(append(text, '\n')); err != nil {
+		return &Error{Code: CodeStorage, Message: "write the package: " + err.Error()}
+	}
+	if err := z.Close(); err != nil {
+		return &Error{Code: CodeStorage, Message: "write the package: " + err.Error()}
+	}
+	return nil
+}
+
+// ReadPackage reads the description of a package, and refuses what is no
+// package this engine takes.
+func ReadPackage(raw []byte) (*AppPackage, error) {
+	notOne := func(why string) error {
+		return hintf(CodeBadValue, "package", "this is no package of an app: "+why, "a package is the file export_app made, a zip archive with "+PackageEntry+" in it")
+	}
+	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		return nil, notOne(err.Error())
+	}
+	var entry *zip.File
+	for _, f := range z.File {
+		if f.Name == PackageEntry {
+			entry = f
+		}
+	}
+	if entry == nil {
+		return nil, notOne("it holds no " + PackageEntry)
+	}
+	r, err := entry.Open()
+	if err != nil {
+		return nil, notOne(err.Error())
+	}
+	defer r.Close()
+	text, err := io.ReadAll(io.LimitReader(r, maxPackageJSON+1))
+	if err != nil {
+		return nil, notOne(err.Error())
+	}
+	if len(text) > maxPackageJSON {
+		return nil, notOne(PackageEntry + " is larger than the engine reads")
+	}
+	var head struct {
+		Format int `json:"format"`
+	}
+	if err := json.Unmarshal(text, &head); err != nil {
+		return nil, notOne(err.Error())
+	}
+	if head.Format != PackageFormat {
+		return nil, hintf(CodeBadValue, "package", "the package is of format "+strconv.Itoa(head.Format)+", and this engine reads format "+strconv.Itoa(PackageFormat), "make the package again with this engine, or import it with the engine that made it")
+	}
+	pkg := &AppPackage{}
+	dec := json.NewDecoder(bytes.NewReader(text))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(pkg); err != nil {
+		return nil, notOne(err.Error())
+	}
+	if pkg.Data {
+		return nil, hintf(CodeNotSupported, "package", "the package holds documents, and this build imports an app without them", "export the app without data; with data comes with a later step of ADR-0108")
+	}
+	if len(pkg.Definitions.App) == 0 || pkg.App == "" {
+		return nil, notOne("it names no app")
+	}
+	return pkg, nil
+}
+
+// PreviewImport answers what an import of the package would do, and
+// writes nothing (ADR-0108, item 10). It is a designer's.
+func (s *Store) PreviewImport(ctx context.Context, raw []byte, opts ...Option) (*ImportPreview, error) {
+	o, e := s.worker(ctx, workDesign, opts)
+	if e != nil {
+		return nil, e
+	}
+	pkg, err := ReadPackage(raw)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errf(CodeClosed, "", "the store is closed")
+	}
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	return s.planImport(ctx, pkg, o)
+}
+
+// ImportApp imports a package without data (ADR-0108): it plans the
+// import as PreviewImport does and, when nothing is refused, makes each
+// thing as planned, holding the database's definitions from the plan to
+// the last write, so that nothing comes between. A plan that refuses
+// anything writes nothing. It answers what it did. It is a designer's.
+func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*ImportPreview, error) {
+	o, e := s.worker(ctx, workDesign, opts)
+	if e != nil {
+		return nil, e
+	}
+	pkg, err := ReadPackage(raw)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errf(CodeClosed, "", "the store is closed")
+	}
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	plan, err := s.planImport(ctx, pkg, o)
+	if err != nil {
+		return nil, err
+	}
+	if plan.Refused {
+		for _, t := range plan.Things {
+			if t.Status == ImportRefused && len(t.Refusals) > 0 {
+				d := t.Refusals[0]
+				return plan, &Error{Code: CodeNotAllowed, Variable: t.Name, Path: d.Path,
+					Message: "the import is refused, and nothing was written: the " + t.Kind + " " + t.Name + ": " + d.Message,
+					Hint:    "preview_import lists every refusal"}
+			}
+		}
+		return plan, &Error{Code: CodeNotAllowed, Message: "the import is refused, and nothing was written", Hint: "preview_import lists every refusal"}
+	}
+	for _, t := range plan.Things {
+		if t.Kind != thingApp || (t.Status != ImportNew && t.Status != ImportVersion) {
+			continue
+		}
+		if _, err := s.defineAppLocked(ctx, t.def, o.principal); err != nil {
+			return plan, err
+		}
+	}
+	for _, t := range plan.Things {
+		if t.Kind != thingTable || !writes(t.Status) {
+			continue
+		}
+		if _, err := s.defineTableLocked(ctx, t.def, o, nil, false); err != nil {
+			return plan, err
+		}
+	}
+	for _, t := range plan.Things {
+		if t.Kind != thingAction || !writes(t.Status) {
+			continue
+		}
+		if _, err := s.defineActionLocked(ctx, t.def, o.principal); err != nil {
+			return plan, err
+		}
+	}
+	var classes [][]byte
+	for _, t := range plan.Things {
+		if t.Kind == thingClass && writes(t.Status) {
+			classes = append(classes, t.def)
+		}
+	}
+	if len(classes) > 0 {
+		if _, err := s.defineClassesLocked(ctx, classes, true, o.principal); err != nil {
+			return plan, err
+		}
+	}
+	for _, g := range plan.Groups {
+		if g.Status != ImportNew {
+			continue
+		}
+		for _, pg := range pkg.Groups {
+			if pg.Name == g.Name {
+				if err := s.makeGroupLocked(ctx, pg, o.principal); err != nil {
+					return plan, err
+				}
+			}
+		}
+	}
+	return plan, nil
+}
+
+// writes says whether the import writes a thing of that status.
+func writes(status string) bool {
+	return status == ImportNew || status == ImportVersion || status == ImportCopy
+}
+
+// makeGroupLocked makes a group a package names, with nobody in it. The
+// caller holds mu.
+func (s *Store) makeGroupLocked(ctx context.Context, g PackageGroup, by Principal) error {
+	if e := checkGroupName(g.Name); e != nil {
+		return e
+	}
+	made := &Group{Name: g.Name, Label: g.Label, Description: g.Description}
+	w := s.writer
+	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return storageErr("begin", err)
+	}
+	now := s.now().Unix()
+	made.CreatedAt, made.CreatedBy = now, by.ID
+	if _, err := w.ExecContext(ctx, "INSERT INTO fado_groups (name, label, description, created_at, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+		made.Name, made.Label, made.Description, now, made.CreatedBy, now); err != nil {
+		_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		return storageErr("store the group", err)
+	}
+	if err := recordGroupChange(ctx, w, made.Name, UserCreated, by, now, made); err != nil {
+		_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		return err
+	}
+	if err := s.endTransaction(ctx); err != nil {
+		_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		return storageErr("commit", err)
+	}
+	s.people.mu.Lock()
+	s.people.groups[made.Name] = made
+	s.people.mu.Unlock()
+	return nil
+}
+
+// planImport decides, thing by thing, what an import of the package does,
+// and checks each thing it would write against the database with the
+// package's things laid over it. The caller holds mu and cmu.
+func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*ImportPreview, error) {
+	plan := &ImportPreview{App: pkg.App, Things: []ImportThing{}, Groups: []ImportGroup{}}
+	appKey := strings.ToUpper(pkg.App)
+	ownApp := func(app string) bool { return strings.EqualFold(app, pkg.App) }
+	// The names the package holds, so that a numbered copy takes a name
+	// neither the database nor the package has.
+	taken := map[string]bool{}
+	for k := range s.classes {
+		taken[k] = true
+	}
+	for k := range s.tables {
+		taken[k] = true
+	}
+	for k := range s.actions {
+		taken[k] = true
+	}
+	type held struct {
+		kind string
+		name string
+		def  []byte
+	}
+	var things []held
+	add := func(kind string, defs []json.RawMessage) error {
+		for _, d := range defs {
+			name := nameOf(d)
+			if name == "" {
+				return hintf(CodeBadValue, "package", "a "+kind+" of the package has no name", "")
+			}
+			taken[strings.ToUpper(name)] = true
+			things = append(things, held{kind: kind, name: name, def: withoutVersion(d)})
+		}
+		return nil
+	}
+	if err := add(thingTable, pkg.Definitions.Tables); err != nil {
+		return nil, err
+	}
+	if err := add(thingAction, pkg.Definitions.Actions); err != nil {
+		return nil, err
+	}
+	if err := add(thingClass, pkg.Definitions.Classes); err != nil {
+		return nil, err
+	}
+	// The app itself.
+	appDef := withoutVersion(pkg.Definitions.App)
+	appThing := ImportThing{Kind: thingApp, Name: pkg.App, def: appDef}
+	if def, diags := model.ParseApp(appDef); len(diags) > 0 {
+		appThing.Status, appThing.Refusals = ImportRefused, diags
+	} else if !strings.EqualFold(def.Name, pkg.App) {
+		appThing.Status = ImportRefused
+		appThing.Refusals = model.Diagnostics{{Code: model.CodeBadValue, Path: "/name", Pos: -1, Message: "the package names the app " + pkg.App + ", and its definition " + def.Name}}
+	} else if old, ok := s.apps[appKey]; !ok {
+		appThing.Status, appThing.Version = ImportNew, 1
+	} else if bytes.Equal(withoutVersion(old.json), compactOr(appDef)) {
+		appThing.Status, appThing.Version = ImportUnchanged, old.Version
+	} else {
+		appThing.Status, appThing.Version = ImportVersion, old.Version+1
+		appThing.Replaces = s.replaced(DefinitionApp, old.Name, old.Version)
+	}
+	plan.Things = append(plan.Things, appThing)
+
+	// What becomes of each name: the same thing of the app, a thing of
+	// another app (a numbered copy), or nothing yet (new).
+	renames := map[string]string{}
+	statuses := make([]ImportThing, len(things))
+	for i, h := range things {
+		t := ImportThing{Kind: h.kind, Name: h.name}
+		key := strings.ToUpper(h.name)
+		switch h.kind {
+		case thingTable:
+			old, isTable := s.tables[key]
+			_, isClass := s.classes[key]
+			switch {
+			case isTable && !old.system && ownApp(old.def.App):
+				t.Status = ImportVersion
+				if bytes.Equal(withoutVersion(old.json), compactOr(h.def)) {
+					t.Status, t.Version = ImportUnchanged, old.def.Version
+				} else {
+					t.Version, t.Replaces = old.def.Version+1, s.replaced(DefinitionTable, old.def.Name, old.def.Version)
+				}
+			case isTable || isClass:
+				t.Status = ImportCopy
+			default:
+				t.Status, t.Version = ImportNew, 1
+			}
+		case thingClass:
+			old, isClass := s.classes[key]
+			_, isTable := s.tables[key]
+			switch {
+			case isClass && ownApp(old.cls.App):
+				if bytes.Equal(withoutVersion(old.json), compactOr(h.def)) {
+					t.Status, t.Version = ImportUnchanged, old.cls.Version
+				} else {
+					t.Status, t.Version, t.Replaces = ImportVersion, old.cls.Version+1, s.replaced(DefinitionClass, old.cls.Name, old.cls.Version)
+				}
+			case isClass || isTable:
+				t.Status = ImportCopy
+			default:
+				t.Status, t.Version = ImportNew, 1
+			}
+		case thingAction:
+			old, ok := s.actions[key]
+			switch {
+			case !ok:
+				t.Status, t.Version = ImportNew, 1
+			case bytes.Equal(withoutVersion(old.json), compactOr(h.def)):
+				t.Status, t.Version = ImportUnchanged, old.spec.Version
+			case s.onlyTheAppCalls(old.spec.Name, pkg.App):
+				t.Status, t.Version, t.Replaces = ImportVersion, old.spec.Version+1, s.replaced(DefinitionAction, old.spec.Name, old.spec.Version)
+			default:
+				t.Status = ImportCopy
+			}
+		}
+		if t.Status == ImportCopy {
+			t.As = freeName(h.name, taken)
+			taken[strings.ToUpper(t.As)] = true
+			renames[strings.ToUpper(h.name)] = t.As
+			t.Version = 1
+		}
+		statuses[i] = t
+	}
+	// Every definition says the names of the copies.
+	for i := range things {
+		def, err := renameIn(things[i].def, renames)
+		if err != nil {
+			return nil, hintf(CodeBadValue, "package", "a "+things[i].kind+" of the package does not read: "+err.Error(), "")
+		}
+		statuses[i].def = def
+	}
+	// A thing of another app the package names and does not hold.
+	for _, n := range pkg.Needs {
+		t := ImportThing{Kind: n.Kind, Name: n.Name, Status: ImportThere}
+		_, isClass := s.classes[strings.ToUpper(n.Name)]
+		_, isTable := s.tables[strings.ToUpper(n.Name)]
+		if (n.Kind == thingTable && !isTable) || (n.Kind != thingTable && !isClass) {
+			code := model.CodeUnknownClass
+			if n.Kind == thingTable {
+				code = model.CodeUnknownTable
+			}
+			t.Status = ImportRefused
+			t.Refusals = model.Diagnostics{{Code: code, Pos: -1, Message: "the package names the " + n.Kind + " " + n.Name + " of another app and does not hold it, and this database has none",
+				Hint: "define it here first, or export the app with it"}}
+		}
+		plan.Things = append(plan.Things, t)
+	}
+
+	// The checks, against the database with the package's things laid
+	// over it.
+	apps := func(name string) bool {
+		_, ok := s.apps[strings.ToUpper(name)]
+		return ok || ownApp(name)
+	}
+	sources := formula.NewSourceSet()
+	laid := map[string]*formula.Source{}
+	for i, h := range things {
+		if h.kind != thingTable || !writes(statuses[i].Status) {
+			continue
+		}
+		def, err := s.defineTableLocked(ctx, statuses[i].def, o, apps, true)
+		if err != nil {
+			statuses[i].Status, statuses[i].Refusals = ImportRefused, findings(err)
+			continue
+		}
+		laid[strings.ToUpper(def.Name)] = def.Source()
+	}
+	for _, name := range s.tableOrder {
+		key := strings.ToUpper(name)
+		if src, ok := laid[key]; ok {
+			sources.Add(src)
+			delete(laid, key)
+		} else if t, ok := s.tables[key]; ok {
+			sources.Add(t.src)
+		}
+	}
+	for _, key := range sortedKeys(laid) {
+		sources.Add(laid[key])
+	}
+	specs := map[string]*model.ActionSpec{}
+	for i, h := range things {
+		if h.kind != thingAction || !writes(statuses[i].Status) {
+			continue
+		}
+		spec, diags, _ := s.compileAction(statuses[i].def)
+		if len(diags) > 0 {
+			statuses[i].Status, statuses[i].Refusals = ImportRefused, diags
+			continue
+		}
+		specs[strings.ToUpper(spec.Name)] = spec
+	}
+	env := s.env()
+	env.Sources = sources
+	env.Apps = apps
+	known := env.Actions
+	env.Actions = func(name string) (*model.ActionSpec, bool) {
+		if spec, ok := specs[strings.ToUpper(name)]; ok {
+			return spec, true
+		}
+		return known(name)
+	}
+	var datas [][]byte
+	var at []int
+	for i, h := range things {
+		if h.kind == thingClass && writes(statuses[i].Status) {
+			datas = append(datas, statuses[i].def)
+			at = append(at, i)
+		}
+	}
+	if len(datas) > 0 {
+		if _, diags := s.compileClassesIn(ctx, datas, true, env); len(diags) > 0 {
+			for _, d := range diags {
+				n, rest := splitIndex(d.Path)
+				if n < 0 || n >= len(at) {
+					continue
+				}
+				d.Path = rest
+				i := at[n]
+				statuses[i].Status = ImportRefused
+				statuses[i].Refusals = append(statuses[i].Refusals, d)
+			}
+		}
+	}
+	plan.Things = append(plan.Things[:1], append(statuses, plan.Things[1:]...)...)
+
+	// The groups, by name.
+	for _, g := range pkg.Groups {
+		status := ImportNew
+		if !s.people.on {
+			status = ImportThere
+		} else {
+			s.people.mu.RLock()
+			if s.people.groups[g.Name] != nil {
+				status = ImportThere
+			}
+			s.people.mu.RUnlock()
+			if status == ImportNew {
+				if e := checkGroupName(g.Name); e != nil {
+					status = ImportRefused
+				}
+			}
+		}
+		plan.Groups = append(plan.Groups, ImportGroup{Name: g.Name, Status: status})
+	}
+	for _, t := range plan.Things {
+		if t.Status == ImportRefused {
+			plan.Refused = true
+		}
+	}
+	for _, g := range plan.Groups {
+		if g.Status == ImportRefused {
+			plan.Refused = true
+		}
+	}
+	return plan, nil
+}
+
+// onlyTheAppCalls says whether every class of the database whose rules
+// call the action belongs to the app, so that a new version of the action
+// is the app's to give.
+func (s *Store) onlyTheAppCalls(action, app string) bool {
+	for _, c := range s.classes {
+		for _, r := range c.cls.Rules {
+			for _, act := range r.Actions {
+				if act.Call && strings.EqualFold(act.Name, action) && !strings.EqualFold(c.cls.App, app) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// replaced says which version a new version replaces, and who defined it
+// and when, as the definitions keep it.
+func (s *Store) replaced(what, name string, version int) *ImportReplaced {
+	r := &ImportReplaced{Version: version}
+	var by sql.NullString
+	var at sql.NullInt64
+	_ = s.writer.QueryRowContext(context.Background(), "SELECT defined_by, defined_at FROM definitions WHERE what = ? AND name = ? AND version = ?", what, name, version).Scan(&by, &at)
+	r.By, r.At = by.String, at.Int64
+	return r
+}
+
+// findings are the findings of a refused definition.
+func findings(err error) model.Diagnostics {
+	var diags model.Diagnostics
+	if errors.As(err, &diags) {
+		return diags
+	}
+	var e *Error
+	if errors.As(err, &e) {
+		return model.Diagnostics{{Code: e.Code, Path: e.Path, Pos: -1, Message: e.Message, Hint: e.Hint}}
+	}
+	return model.Diagnostics{{Code: CodeStorage, Pos: -1, Message: err.Error()}}
+}
+
+// splitIndex reads the index a definition of a call of several has at the
+// head of a finding's path, "/2/variables/x", and the rest of the path.
+func splitIndex(path string) (int, string) {
+	rest := strings.TrimPrefix(path, "/")
+	head, tail, _ := strings.Cut(rest, "/")
+	n, err := strconv.Atoi(head)
+	if err != nil {
+		return -1, path
+	}
+	if tail == "" {
+		return n, ""
+	}
+	return n, "/" + tail
+}
+
+// freeName is the first name of a numbered copy no thing has: Expense_2,
+// Expense_3; an action keeps its namespace, books.post_2.
+func freeName(name string, taken map[string]bool) string {
+	for n := 2; ; n++ {
+		candidate := name + "_" + strconv.Itoa(n)
+		if !taken[strings.ToUpper(candidate)] {
+			return candidate
+		}
+	}
+}
+
+// nameOf reads the name of a definition.
+func nameOf(def []byte) string {
+	var head struct {
+		Name string `json:"name"`
+	}
+	_ = json.Unmarshal(def, &head)
+	return head.Name
+}
+
+// compactOr is the compact form of a definition, or the definition as it
+// is when it does not read.
+func compactOr(def []byte) []byte {
+	c, err := compactJSON(def)
+	if err != nil {
+		return def
+	}
+	return c
+}
+
+// withoutVersion is a definition without its top-level version, compact:
+// a package carries a thing and not the number it had where it came from.
+func withoutVersion(def []byte) []byte {
+	out, err := rewriteJSON(def, nil, func(path []string) bool { return len(path) == 1 && path[0] == "version" })
+	if err != nil {
+		return compactOr(def)
+	}
+	return compactOr(out)
+}
+
+// The members whose text is no formula and names no class, table or
+// action: words for people, names of states and variables, types.
+var plainMembers = map[string]bool{
+	"label": true, "plural": true, "description": true, "icon": true, "color": true, "help": true,
+	"format": true, "unit": true, "placeholder": true, "app": true, "type": true, "schema": true,
+	"on": true, "state": true, "from": true, "to": true, "initial": true, "final": true, "list": true,
+	"values": true, "variables": true, "as": true, "each": true, "binding": true, "key": true, "indexes": true,
+}
+
+// The members that name a class, a table or an action.
+var namingMembers = map[string]bool{"class": true, "table": true, "action": true}
+
+// renameIn renames, in a definition, every name a numbered copy changes
+// (ADR-0108, item 14): its own name, the members that name a class, a
+// table or an action, and the names of a class or a table in its
+// formulas. Words for people are not renamed. renames maps an upper-cased
+// name to its copy's.
+func renameIn(def []byte, renames map[string]string) ([]byte, error) {
+	if len(renames) == 0 {
+		return def, nil
+	}
+	return rewriteJSON(def, func(path []string, text string) string {
+		key := ""
+		if len(path) > 0 {
+			key = path[len(path)-1]
+		}
+		if len(path) == 1 && key == "name" || namingMembers[key] {
+			if to, ok := renames[strings.ToUpper(text)]; ok {
+				return to
+			}
+			return text
+		}
+		if plainMembers[key] {
+			return text
+		}
+		for _, k := range path {
+			if k == "labels" || k == "descriptions" || k == "words" {
+				return text
+			}
+		}
+		return renameFormula(text, renames)
+	}, nil)
+}
+
+// renameFormula renames, in a formula, the class or the table a numbered
+// copy changes where a formula names one: the first argument of LOOKUP
+// and of QUERY. A variable of the same name, in any case, is not
+// renamed; a text that is no formula is left as it is.
+func renameFormula(src string, renames map[string]string) string {
+	toks, err := formula.Lex(src)
+	if err != nil {
+		return src
+	}
+	out := src
+	for i := len(toks) - 1; i >= 2; i-- {
+		t := toks[i]
+		if t.Kind != formula.TokIdent || toks[i-1].Kind != formula.TokLParen || toks[i-2].Kind != formula.TokIdent {
+			continue
+		}
+		if fn := strings.ToUpper(toks[i-2].Text); fn != "LOOKUP" && fn != "QUERY" {
+			continue
+		}
+		to, ok := renames[strings.ToUpper(t.Text)]
+		if !ok || t.Pos < 0 || t.Pos+len(t.Text) > len(out) || !strings.EqualFold(out[t.Pos:t.Pos+len(t.Text)], t.Text) {
+			continue
+		}
+		out = out[:t.Pos] + to + out[t.Pos+len(t.Text):]
+	}
+	return out
+}
+
+// rewriteJSON writes a JSON document again in the order it was written,
+// with each text value given to text (with the path of member names that
+// leads to it; an element of a list adds no name), and each member that
+// drop names left out. A text that text gives back as it was is written
+// as it was written.
+func rewriteJSON(raw []byte, text func(path []string, s string) string, drop func(path []string) bool) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var out bytes.Buffer
+	type frame struct {
+		object, first, wantKey bool
+		key                    string
+	}
+	var stack []frame
+	var path []string
+	prev := int64(0)
+	rawToken := func() []byte {
+		off := dec.InputOffset()
+		tok := bytes.TrimLeft(raw[prev:off], " \t\r\n,:")
+		prev = off
+		return tok
+	}
+	sep := func() {
+		if len(stack) == 0 {
+			return
+		}
+		top := &stack[len(stack)-1]
+		if !top.object {
+			if !top.first {
+				out.WriteByte(',')
+			}
+			top.first = false
+		}
+	}
+	afterValue := func() {
+		if len(stack) == 0 {
+			return
+		}
+		top := &stack[len(stack)-1]
+		if top.object {
+			top.wantKey = true
+			path = path[:len(path)-1]
+		}
+	}
+	enc := func(s string) []byte {
+		var b bytes.Buffer
+		e := json.NewEncoder(&b)
+		e.SetEscapeHTML(false)
+		_ = e.Encode(s)
+		return bytes.TrimRight(b.Bytes(), "\n")
+	}
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		rt := rawToken()
+		switch v := tok.(type) {
+		case json.Delim:
+			switch v {
+			case '{', '[':
+				sep()
+				out.WriteByte(byte(v))
+				stack = append(stack, frame{object: v == '{', first: true, wantKey: v == '{'})
+			case '}', ']':
+				out.WriteByte(byte(v))
+				stack = stack[:len(stack)-1]
+				afterValue()
+			}
+			continue
+		case string:
+			if n := len(stack); n > 0 && stack[n-1].object && stack[n-1].wantKey {
+				top := &stack[n-1]
+				if drop != nil && drop(append(path, v)) {
+					var skip json.RawMessage
+					if err := dec.Decode(&skip); err != nil {
+						return nil, err
+					}
+					prev = dec.InputOffset()
+					continue
+				}
+				if !top.first {
+					out.WriteByte(',')
+				}
+				top.first, top.wantKey, top.key = false, false, v
+				out.Write(rt)
+				out.WriteByte(':')
+				path = append(path, v)
+				continue
+			}
+			sep()
+			if text != nil {
+				if s := text(path, v); s != v {
+					out.Write(enc(s))
+					afterValue()
+					continue
+				}
+			}
+			out.Write(rt)
+			afterValue()
+		default:
+			sep()
+			out.Write(rt)
+			afterValue()
+		}
+	}
+	return out.Bytes(), nil
+}
+
+// PackageFile reads the bytes of a package the caller put with PutBlob,
+// by their hash (ADR-0108, item 8): the commands that preview and import
+// a package name it by its facts, as a document names a file.
+func (s *Store) PackageFile(ctx context.Context, hash string) ([]byte, error) {
+	if !blobHash(hash) {
+		return nil, hintf(CodeBadValue, "package", "the hash of a package is 64 letters and digits, and here it is "+strconv.Quote(hash), "put the package with POST /v1/blobs, and give the facts it answered")
+	}
+	rc, size, err := s.blobs.Open(ctx, hash)
+	if err != nil {
+		if errors.Is(err, ErrNoBlob) {
+			return nil, hintf(CodeUnknownBlob, "package", "the blob store does not hold "+hash, "put the package with POST /v1/blobs first")
+		}
+		return nil, &Error{Code: CodeStorage, Message: "open the package: " + err.Error()}
+	}
+	defer rc.Close()
+	if size > s.maxBlob {
+		return nil, errf(CodeBlobTooLarge, "package", "the package is %d bytes, more than the database keeps of a file", size)
+	}
+	raw, err := io.ReadAll(io.LimitReader(rc, s.maxBlob+1))
+	if err != nil {
+		return nil, &Error{Code: CodeStorage, Message: "read the package: " + err.Error()}
+	}
+	return raw, nil
+}

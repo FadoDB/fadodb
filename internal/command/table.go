@@ -405,6 +405,12 @@ var commands = []*Command{
 	{Group: Definitions, Name: "define_app", Mark: Writes, Call: "DefineApp", Does: "Defines an app, a name for the classes and tables that belong together, or the next version of one.",
 		Fields: []Field{req("definition", JSON, theDefinition)},
 		Answer: answer("app", theStored), takes: asCaller, run: runDefineApp},
+	{Group: Definitions, Name: "preview_import", Mark: Reads, Call: "PreviewImport", Does: "Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108).",
+		Fields: []Field{req("package", Object, "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts")},
+		Answer: answer("import", "what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; each group it names, new or there; and refused, true when anything is"), takes: asCaller, run: runPreviewImport},
+	{Group: Definitions, Name: "import_app", Mark: Writes, Call: "ImportApp", Does: "Imports an app's package without data: every thing as preview_import says, or nothing when anything is refused (ADR-0108).",
+		Fields: []Field{req("package", Object, "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts")},
+		Answer: answer("import", "what the import did, as preview_import says it"), takes: asCaller, run: runImportApp},
 	{Group: Definitions, Name: "validate_class", Mark: Reads, Call: "ValidateClass", Does: "Reports what define_class would refuse, storing nothing.", takes: asNobody,
 		Fields: []Field{req("definition", JSON, theDefinition)},
 		Answer: answer("diagnostics", "the findings; an empty list when nothing is wrong"), run: runValidateClass},
@@ -645,6 +651,7 @@ var commands = []*Command{
 // NotCommands are the methods of fado.DB that are not commands, each
 // with why (ADR-0055, item 2).
 var NotCommands = map[string]string{
+	"ExportApp":           "the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108)",
 	"Close":               "closing a database is for the program that opened it",
 	"MaxQuestion":         "the limit is set by the program that opens the database, with the option of that name, and read by it",
 	"TimeZone":            "the time zone of the database is set by the program that opens it, with the option of that name, and read by it",

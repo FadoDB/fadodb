@@ -455,6 +455,13 @@ func (s *Store) DefineAction(ctx context.Context, data []byte, opts ...Option) (
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	return s.defineActionLocked(ctx, data, o.principal)
+}
+
+// defineActionLocked stores an action definition, or its next version,
+// for by. The caller holds mu and cmu: DefineAction, or an import of an
+// app (ADR-0108).
+func (s *Store) defineActionLocked(ctx context.Context, data []byte, by Principal) (*ActionInfo, error) {
 	compact, err := compactJSON(data)
 	if err != nil {
 		return nil, model.Diagnostics{{Code: model.CodeBadJSON, Pos: -1, Message: err.Error()}}
@@ -484,7 +491,7 @@ func (s *Store) DefineAction(ctx context.Context, data []byte, opts ...Option) (
 	if _, err := w.ExecContext(ctx, "INSERT INTO action_versions (action, version, json, created_at) VALUES (?, ?, ?, ?)", spec.Name, version, string(compact), now); err != nil {
 		return rollback(storageErr("store the action version", err))
 	}
-	defined, derr := recordDefinition(ctx, w, DefinitionAction, spec.Name, version, o.principal, now)
+	defined, derr := recordDefinition(ctx, w, DefinitionAction, spec.Name, version, by, now)
 	if derr != nil {
 		return rollback(derr)
 	}

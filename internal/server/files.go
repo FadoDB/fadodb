@@ -1,6 +1,9 @@
 package server
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"mime"
@@ -27,7 +30,43 @@ const (
 	// addressBlob streams bytes by their hash alone, for a content
 	// administrator: GET /v1/blob?hash=d694….
 	addressBlob = "blob"
+	// addressExport streams the package of an app, for a designer
+	// (ADR-0108, item 7): GET /v1/export_app?app=Travel_requests.
+	addressExport = "export_app"
 )
+
+// export streams the package of an app, made before a byte is written,
+// so that a refusal is answered as one.
+func (d *Door) export(out *reply, r *http.Request, told *Request) {
+	if r.Method != http.MethodGet {
+		d.notSentWith(out, told, http.MethodGet, "a package is read with GET, and this request is a "+r.Method,
+			"send GET /v1/export_app?app=<the name of the app>")
+		return
+	}
+	p, ok := d.sender(out, r, told)
+	if !ok {
+		return
+	}
+	asked, refusal := parameters(r, addressExport, "app")
+	if refusal == nil {
+		refusal = needs(asked, addressExport, "app")
+	}
+	if refusal != nil {
+		d.refused(out, told, refusal)
+		return
+	}
+	if !d.slot(out, r, told) {
+		return
+	}
+	defer d.leave()
+	var pkg bytes.Buffer
+	if err := d.db.ExportApp(r.Context(), &pkg, asked.Get("app"), store.As(p)); err != nil {
+		d.refused(out, told, err)
+		return
+	}
+	sum := sha256.Sum256(pkg.Bytes())
+	out.stream(r, &pkg, hex.EncodeToString(sum[:]), asked.Get("app")+".fadoapp", "application/zip", int64(pkg.Len()))
+}
 
 // put keeps the bytes of a file and answers the facts to commit.
 func (d *Door) put(out *reply, r *http.Request, told *Request) {
