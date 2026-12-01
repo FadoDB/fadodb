@@ -5,8 +5,9 @@ takes (ADR-0045). `TestExampleActions` in `fado/outbound` defines every
 file and sends it to a local receiver on each push, so a sample that no
 longer holds against the engine fails CI.
 
-**Status on 2026-12-01:** four samples, the generic webhook, two that
-ask a model and one that has Claude read a file. By the owner's ruling of 2026-11-10 the repository
+**Status on 2026-12-01:** five samples, the generic webhook, two that
+ask a model, one that has Claude read a file and one that has it read
+a link. By the owner's ruling of 2026-11-10 the repository
 carries no definitions for particular services: those come with real
 needs, and [`docs/actions.md`](../../docs/actions.md) says how to write
 one for any REST API. Asking a model is the first such need, Phase 11's
@@ -82,4 +83,15 @@ the content block Anthropic's Messages API takes, a `document` for a
 PDF and an `image` for a picture. The key and the answer are those of
 `claude.ask`. [Reading a file](../../docs/actions.md#reading-a-file) in
 the guide has an invoice whose scan Claude reads.
+
+## `claude-read-link.json`
+
+`claude.read_link` is `claude.ask` with Anthropic's web fetch tool:
+Claude may fetch the pages whose addresses stand in the question, at
+most three unless the rule gives `pages`. Anthropic fetches them, so
+the connection `claude` lists `api.anthropic.com` and nothing more. A
+page can carry words meant to steer the model, so a rule keeps the
+answer for a person to read and acts on nothing it says alone.
+[Reading a link](../../docs/actions.md#reading-a-link) in the guide has
+a supplier read from its page.
 

@@ -457,7 +457,7 @@ func TestExampleActions(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no sample actions under examples/actions: %v", err)
 	}
-	tested := map[string]func(*testing.T, []byte){"webhook.json": exampleWebhook, "claude.json": exampleClaude, "openai.json": exampleOpenAI, "claude-read.json": exampleClaudeRead}
+	tested := map[string]func(*testing.T, []byte){"webhook.json": exampleWebhook, "claude.json": exampleClaude, "openai.json": exampleOpenAI, "claude-read.json": exampleClaudeRead, "claude-read-link.json": exampleClaudeReadLink}
 	for _, file := range files {
 		run, ok := tested[filepath.Base(file)]
 		if !ok {
@@ -924,6 +924,112 @@ func exampleClaudeRead(t *testing.T, def []byte) {
 	}
 }
 
+// Claude reads a link (examples/actions/claude-read-link.json): the
+// request carries Anthropic's web fetch tool, with at most three pages,
+// and the question with the address in it; the reply holds the blocks
+// of the server's tool, which have no text and drop out of the answer,
+// beside the address Claude fetched. A run that stopped half way says
+// pause_turn, and a person reads it all the same. The database calls
+// Anthropic alone: the page is fetched on Anthropic's side.
+func exampleClaudeReadLink(t *testing.T, def []byte) {
+	const key = "sk-ant-example"
+	var mu sync.Mutex
+	var asked []map[string]any
+	srv, entry := local(t, func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPost || r.URL.Path != "/v1/messages" || r.Header.Get("x-api-key") != key || r.Header.Get("anthropic-version") != "2026-10-21" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		var body map[string]any
+		_ = json.Unmarshal(raw, &body)
+		mu.Lock()
+		asked = append(asked, body)
+		mu.Unlock()
+		question := fmt.Sprint(body["messages"])
+		fetch := `{"type": "server_tool_use", "id": "srvtoolu_01", "name": "web_fetch", "input": {"url": "https://globex.example/about"}},
+ {"type": "web_fetch_tool_result", "tool_use_id": "srvtoolu_01", "content": {"type": "web_fetch_result", "url": "https://globex.example/about", "retrieved_at": "2026-12-01T10:00:00Z",
+  "content": {"type": "document", "source": {"type": "text", "media_type": "text/plain", "data": "Globex makes widgets. Registered in Warsaw. NIP 525-000-00-00."}, "title": "About Globex"}}}`
+		if strings.Contains(question, "Initech") {
+			// Anthropic's turn ended while Claude was still at work.
+			_, _ = w.Write([]byte(`{"id": "msg_05", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+ "content": [` + strings.ReplaceAll(fetch, "globex", "initech") + `], "stop_reason": "pause_turn", "stop_details": null, "usage": {"input_tokens": 900, "output_tokens": 40}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"id": "msg_04", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
+ "content": [{"type": "thinking", "thinking": "", "signature": "EqQBCgIYAh"}, ` + fetch + `,
+  {"type": "text", "text": "Globex makes widgets. It is registered in Warsaw. Its tax number is 525-000-00-00."}],
+ "stop_reason": "end_turn", "stop_details": null, "usage": {"input_tokens": 1500, "output_tokens": 60}}`))
+	})
+	out, err := Allow(Options{Connections: map[string][]string{"claude": {entry}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := fado.Open(filepath.Join(t.TempDir(), "link.fado"), fado.Options{
+		Outbox: fado.OutboxOptions{Manual: true}, Outbound: out,
+		Secrets: func(_ context.Context, connection, name string) (string, error) {
+			return map[string]string{"claude/key": key}[connection+"/"+name], nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+	def = []byte(strings.Replace(string(def), "https://api.anthropic.com", srv.URL, 1))
+	if _, err := db.DefineAction(ctx, def, setup); err != nil {
+		t.Fatalf("the sample does not define: %v", err)
+	}
+	if _, err := db.DefineClass(ctx, []byte(guideBlock(t, "reading a link: the class")), setup); err != nil {
+		t.Fatalf("the supplier read from its page does not define: %v", err)
+	}
+	bobBuys := fado.As(fado.Principal{ID: "bob", Kind: fado.ActorPerson, Groups: []string{"purchasing"}})
+	propose := func(name, site string) *fado.Document {
+		t.Helper()
+		doc, err := db.Create(ctx, "Supplier", fado.Values{"name": name, "website": site}, bobBuys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n, err := db.Drain(ctx, setup); err != nil || n != 1 {
+			t.Fatalf("drain: %d, %v", n, err)
+		}
+		after, err := db.Get(ctx, "Supplier", doc.ID, ann)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return after
+	}
+
+	globex := propose("Globex", "https://globex.example/about")
+	mu.Lock()
+	if len(asked) != 1 {
+		t.Fatalf("the stand-in was asked %d times", len(asked))
+	}
+	tools := fmt.Sprint(asked[0]["tools"])
+	messages := fmt.Sprint(asked[0]["messages"])
+	mu.Unlock()
+	if tools != "[map[max_uses:3 name:web_fetch type:web_fetch_20260209]]" {
+		t.Errorf("the tools sent: %s", tools)
+	}
+	if !strings.Contains(messages, "Read its page https://globex.example/about and say in three lines") {
+		t.Errorf("the question sent: %s", messages)
+	}
+	if globex.State != "described" || globex.Values["about"] != "Globex makes widgets. It is registered in Warsaw. Its tax number is 525-000-00-00." ||
+		globex.Values["pages_read"] != "https://globex.example/about" || globex.Values["about_stop"] != "end_turn" {
+		t.Errorf("the supplier Claude read: %+v", globex)
+	}
+	// Ann decides; the answer moved nothing further.
+	if _, err := db.Transition(ctx, "Supplier", globex.ID, "approve", nil, ann); err != nil {
+		t.Errorf("Ann approves Globex: %v", err)
+	}
+
+	initech := propose("Initech", "https://initech.example/about")
+	if initech.State != "described" || initech.Values["about"] != nil || initech.Values["about_stop"] != "pause_turn" ||
+		initech.Values["pages_read"] != "https://initech.example/about" {
+		t.Errorf("a supplier whose reading stopped half way: %+v", initech)
+	}
+}
+
 // A file is named, never written (ADR-0107): a rule gives a file
 // parameter a variable of the schema File of its document and nothing
 // else, a formula of the request reads the facts and not the file, and
@@ -1041,7 +1147,7 @@ func TestActionsGuide(t *testing.T) {
 			// sample as it stands under examples/actions.
 			var name string
 			_ = json.Unmarshal(head["name"], &name)
-			if file, sample := map[string]string{"claude.ask": "claude.json", "openai.ask": "openai.json", "claude.read": "claude-read.json"}[name]; sample {
+			if file, sample := map[string]string{"claude.ask": "claude.json", "openai.ask": "openai.json", "claude.read": "claude-read.json", "claude.read_link": "claude-read-link.json"}[name]; sample {
 				// A checkout on Windows may end its lines with CRLF, as
 				// the guide's are read above.
 				kept, err := os.ReadFile(filepath.Join("..", "..", "examples", "actions", file))
@@ -1051,8 +1157,8 @@ func TestActionsGuide(t *testing.T) {
 			}
 		}
 	}
-	if definitions != 8 || classes != 6 || fragments != 1 {
-		t.Errorf("the guide has %d definitions, %d classes and %d actions; the test expects 8, 6 and 1", definitions, classes, fragments)
+	if definitions != 9 || classes != 7 || fragments != 1 {
+		t.Errorf("the guide has %d definitions, %d classes and %d actions; the test expects 9, 7 and 1", definitions, classes, fragments)
 	}
 	// A list in a request (ADR-0085, item 2): the body the guide shows
 	// for the order of a sofa and four chairs is the body the engine
