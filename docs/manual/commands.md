@@ -2000,6 +2000,7 @@ It answers:
 | `user` | the user: its id, its kind, its name, its groups, its system groups and whether it is disabled |
 | `for` | the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client |
 | `acts_with` | when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means |
+| `sandbox` | when the database is a sandbox, of: the database it was made from (ADR-0110) |
 
 ## Over HTTP
 
@@ -2161,7 +2162,9 @@ A few calls of the Go package have no command.
 | `Invited` | it belongs to the server's page /auth/invite, which an invitation opens |
 | `KnownClient` | it answers a client to the server's page /auth/authorize; list_clients lists them |
 | `LivePage` | it is live with the page of a list given, for a Go program: the command takes the page in the same call |
+| `MaxBlob` | the largest file is the database's, set by the program that makes it or raises it, with the option of that name, and read by it |
 | `MaxQuestion` | the limit is set by the program that opens the database, with the option of that name, and read by it |
+| `MaxText` | the text limit is the database's, set by the program that makes it, with the option of that name, and read by it |
 | `OpenBlob` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `OpenFile` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `OutboxCounts` | it counts what of the queue is still to do, for whoever watches a server, which answers it at GET /v1/metrics; outbox lists the actions themselves |
@@ -2177,6 +2180,7 @@ A few calls of the Go package have no command.
 | `Receive` | it takes a message from outside, which proves itself and carries no key of a user: a server answers it at POST /v1/in/<inlet> |
 | `Renew` | a pass never travels in a command: the server's address /auth/token takes it |
 | `Revoke` | a pass never travels in a command: the server's address /auth/revoke takes it; end_grant ends a grant by its id |
+| `SandboxOf` | what a database is a sandbox of is set by the program that makes it, with the option of that name, and read by it; a caller reads it in whoami |
 | `Schema` | it answers the engine's compiled form to a Go program; get_schema answers the definition |
 | `SessionCaller` | it answers who a session belongs to, for the door that is given the session; a caller that wants to know who it is sends whoami |
 | `SetUpMySecondStep` | its secret never travels in a command: the server's page /auth/account shows it |

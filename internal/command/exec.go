@@ -1484,6 +1484,18 @@ func runWhoami(c *call) error {
 			c.out = append(c.out, text...)
 		}
 	}
+	if of := c.s.SandboxOf(); of != "" {
+		// The database says where the caller is (ADR-0110): a sandbox,
+		// where a mistake reaches no one.
+		text, err := Marshal(struct {
+			Of string `json:"of"`
+		}{of})
+		if err != nil {
+			return err
+		}
+		c.next("sandbox")
+		c.out = append(c.out, text...)
+	}
 	c.close()
 	return nil
 }

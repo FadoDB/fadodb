@@ -8,6 +8,26 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A sandbox made from a database (ADR-0110, Proposed), without its
+  documents: `fadodb sandbox new acme-sandbox.fado --of acme.fado --admin
+  olga` makes a second database with every app of `acme.fado`, each
+  carried by its package as `fadodb app export` and `fadodb app import`
+  carry it, in an order in which each finds what it needs; every group by
+  name and description, with nobody in it; the text limit, the largest
+  file and the time zone of `acme.fado`; and Olga, an administrator and a
+  designer, whose key it prints once. No document, row, user, key, member
+  or secret is copied, and the command names what a package does not
+  carry yet: a class or a table of no app, schemas, inlets, words. An app
+  that needs a thing of no app, apps that need each other's, and a
+  database a server holds refuse it before anything is made, and a file
+  that is there is never made a sandbox. The sandbox knows it is one, for
+  good: the making keeps `sandbox_of` in its metadata, `whoami` answers
+  `"sandbox": {"of": "acme"}` to every caller, and `fadodb serve` says it
+  as it starts. In Go: `Options.SandboxOf`, read when a database is made
+  and refused with `bad_value` at any other opening that names another,
+  `DB.SandboxOf`, and `DB.MaxText` and `DB.MaxBlob`. Either database may
+  be on Postgres. `docs/manual/apps.md`, "A sandbox of a database".
+
 - A document shown in the conversation, the door's part (ADR-0109,
   Proposed). When the server's folder of pages (`fadodb serve --pages`)
   holds `conversation.html`, the door for agents at `/mcp` offers it as

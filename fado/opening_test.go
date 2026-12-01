@@ -344,6 +344,29 @@ func TestOpeningADatabase(t *testing.T) {
 				t.Errorf("a zone nobody knows: %v", err)
 			}
 		},
+		"SandboxOf": func(row []string) {
+			for _, got := range []string{
+				reopened(fado.Options{SandboxOf: "acme"}, fado.Options{SandboxOf: "globex"}),
+				reopened(fado.Options{}, fado.Options{SandboxOf: "acme"}),
+			} {
+				if got != row[4] {
+					t.Errorf("SandboxOf, opened again with another value: %s, and the chapter says %s", got, row[4])
+				}
+			}
+			// None given: no sandbox. One given when the database is
+			// made is kept when none is given again.
+			fresh := must(open("nosandbox.fado", fado.Options{}))
+			if got := fresh.SandboxOf(); got != "" || row[3] != "it is no sandbox" {
+				t.Errorf("a new database is a sandbox of %q, and the chapter says %s", got, row[3])
+			}
+			fresh.Close()
+			must(open("sandbox.fado", fado.Options{SandboxOf: "acme"})).Close()
+			kept := must(open("sandbox.fado", fado.Options{}))
+			if got := kept.SandboxOf(); got != "acme" {
+				t.Errorf("a sandbox opened with none says it is of %q", got)
+			}
+			kept.Close()
+		},
 	}
 	for name, row := range whose {
 		check, database := ofDatabase[name]
@@ -408,6 +431,11 @@ func TestOpeningADatabase(t *testing.T) {
 			opened("plain.fado", fado.Options{BlobStore: "dir"}),
 		},
 		"opens a database with a lower MaxBlob than it has": {opened("plain.fado", fado.Options{MaxBlob: 999})},
+		"opens a database with a SandboxOf it was not made with, or gives one that is no line of at most 200 bytes": {
+			opened("plain.fado", fado.Options{SandboxOf: "acme"}),
+			opened("new7.fado", fado.Options{SandboxOf: "acme\n"}),
+			opened("new8.fado", fado.Options{SandboxOf: strings.Repeat("a", 201)}),
+		},
 		"opens a database that another program holds alone": {func() error {
 			held := must(open("alone.fado", fado.Options{Alone: "the test"}))
 			defer held.Close()

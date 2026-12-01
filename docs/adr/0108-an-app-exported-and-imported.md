@@ -235,5 +235,5 @@ are proposed: each is the owner's to strike or to change.
   import.
 - A package is plain to read: unzipped, it is JSON and files.
 - Not decided here, and next in Phase 11 by the owner's ruling 12: how
-  a sandbox is made from a server, and Studio's "Promote to
-  production", which is the import seen from Studio.
+  a sandbox is made from a server, proposed in ADR-0110, and Studio's
+  "Promote to production", which is the import seen from Studio.

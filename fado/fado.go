@@ -575,6 +575,18 @@ func (db *DB) MaxQuestion() time.Duration { return db.s.MaxQuestion() }
 // when none ever did.
 func (db *DB) TimeZone() string { return db.s.TimeZone() }
 
+// MaxText is the longest text a variable of the database holds, in code
+// points: the limit it was made with (ADR-0021).
+func (db *DB) MaxText() int { return db.s.Limits().MaxText }
+
+// MaxBlob is the largest file the database takes, in bytes (ADR-0033).
+func (db *DB) MaxBlob() int64 { return db.s.MaxBlob() }
+
+// SandboxOf is the database this one is a sandbox of, as it was named
+// when it was made with Options.SandboxOf; "" for a database that is no
+// sandbox (ADR-0110).
+func (db *DB) SandboxOf() string { return db.s.SandboxOf() }
+
 // CopyState says how the copy of the database in the analytical engine
 // stands (ADR-0089): whether the program gave an engine, how many feeds
 // wrote to the copy, and why the last one failed. Without an engine the

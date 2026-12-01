@@ -14,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	_ "modernc.org/sqlite" // the pure-Go driver, the core's one dependency (ADR-0002, ADR-0035)
 
@@ -130,6 +132,14 @@ type Options struct {
 	// MaxBlob is the blob size limit of a new database in bytes; 0 is
 	// DefaultMaxBlob. It may be raised on open and never lowered.
 	MaxBlob int64
+	// SandboxOf makes the new database a sandbox of the database of
+	// that name (ADR-0110): the metadata keeps it, from the moment the
+	// database is made, and whoami answers it, so that whoever calls
+	// knows where they are. It is read at creation only: opening an
+	// existing database with another is an error, so a database never
+	// becomes a sandbox, or stops being one, after it was made. ""
+	// makes a database that is no sandbox.
+	SandboxOf string
 	// Outbox configures the worker that runs the actions commits queue
 	// (ADR-0044).
 	Outbox OutboxOptions
@@ -243,6 +253,11 @@ type Store struct {
 	vm       *formula.VM
 	qvm      *formula.VM // runs the key expressions of indexed lookups while vm runs the formula
 	wev      evaluator   // the writer's evaluator over vm, with its scratch
+
+	// sandboxOf is the database this one is a sandbox of, "" for none
+	// (ADR-0110).
+	sandboxOf string
+
 	// curArgs, histArgs and eventArgs are the write step's argument
 	// lists, kept between commits; dayArg is the business day of dayOf,
 	// boxed.
@@ -469,6 +484,12 @@ func Open(path string, o Options) (*Store, error) {
 	if path == "" {
 		return nil, errf(CodeBadValue, "", "a database path is required")
 	}
+	if o.SandboxOf != "" {
+		// Before anything is made.
+		if e := checkSandboxOf(o.SandboxOf); e != nil {
+			return nil, e
+		}
+	}
 	var held *hold
 	if backendOf(addressOf(path)).postgres {
 		// A database on Postgres is held by a lock of Postgres, on the
@@ -676,7 +697,7 @@ func open(path string, o Options) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	if err := s.init(ctx, sync, o.MaxText, o.MaxIndexedRows, o.MaxQuestion, o.BlobStore, o.MaxBlob, o.TimeZone); err != nil {
+	if err := s.init(ctx, sync, o.MaxText, o.MaxIndexedRows, o.MaxQuestion, o.BlobStore, o.MaxBlob, o.TimeZone, o.SandboxOf); err != nil {
 		return fail(err)
 	}
 	if s.people.on {
@@ -930,7 +951,7 @@ func (s *Store) laidOut(ctx context.Context, layout string) bool {
 
 // init creates the engine's tables when the database is new and reads
 // the metadata.
-func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, wantIndexed int, wantQuestion time.Duration, wantBlobs string, wantMaxBlob int64, wantZone string) error {
+func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, wantIndexed int, wantQuestion time.Duration, wantBlobs string, wantMaxBlob int64, wantZone, wantSandbox string) error {
 	w := s.writer
 	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return storageErr("begin", err)
@@ -1022,8 +1043,12 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 		if maxBlob == 0 {
 			maxBlob = DefaultMaxBlob
 		}
-		for _, kv := range [][2]string{{"synchronous", sync}, {"max_text", strconv.Itoa(maxText)}, {"max_indexed_rows", strconv.Itoa(indexed)},
-			{"blob_store", blobs}, {"max_blob", strconv.FormatInt(maxBlob, 10)}, {"created_at", strconv.FormatInt(now, 10)}} {
+		made := [][2]string{{"synchronous", sync}, {"max_text", strconv.Itoa(maxText)}, {"max_indexed_rows", strconv.Itoa(indexed)},
+			{"blob_store", blobs}, {"max_blob", strconv.FormatInt(maxBlob, 10)}, {"created_at", strconv.FormatInt(now, 10)}}
+		if wantSandbox != "" {
+			made = append(made, [2]string{sandboxKey, wantSandbox})
+		}
+		for _, kv := range made {
 			if _, err := w.ExecContext(ctx, "INSERT INTO metadata (key, value) VALUES (?, ?)", kv[0], kv[1]); err != nil {
 				return rollback(storageErr("write the metadata", err))
 			}
@@ -1143,8 +1168,36 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 		return hintf(CodeBadValue, "", "the database was created with a text limit of "+strconv.Itoa(maxText)+" code points, not "+strconv.Itoa(wantMaxText),
 			"the limit is the database's (ADR-0021); open it without one")
 	}
+	s.sandboxOf = meta[sandboxKey]
+	if wantSandbox != "" && wantSandbox != s.sandboxOf {
+		said := "the database is no sandbox"
+		if s.sandboxOf != "" {
+			said = "the database is a sandbox of " + s.sandboxOf
+		}
+		return hintf(CodeBadValue, "", said+", and a database is made a sandbox when it is made, of one database, for good",
+			"open it without SandboxOf; fadodb sandbox new makes a sandbox (ADR-0110)")
+	}
 	return nil
 }
+
+// sandboxKey, in metadata, names the database a sandbox was made of
+// (ADR-0110). Only the making of a database writes it.
+const sandboxKey = "sandbox_of"
+
+// checkSandboxOf refuses a name of a database that a sandbox could not
+// show plainly: none, one with characters a line cannot hold, or a
+// longer one than a person reads at a glance.
+func checkSandboxOf(name string) *Error {
+	if strings.TrimSpace(name) != name || name == "" || len(name) > 200 || !utf8.ValidString(name) || strings.ContainsFunc(name, unicode.IsControl) {
+		return hintf(CodeBadValue, "", "a sandbox names the database it is of in a line of at most 200 bytes, with no space around it: "+strconv.Quote(name),
+			"name it as people call the database, as acme")
+	}
+	return nil
+}
+
+// SandboxOf answers the database this one is a sandbox of, "" when it
+// is no sandbox (ADR-0110).
+func (s *Store) SandboxOf() string { return s.sandboxOf }
 
 func (s *Store) prepareEngine(ctx context.Context) error {
 	var err error

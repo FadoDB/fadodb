@@ -75,6 +75,9 @@ Usage:
   fadodb app export APP FILE --db FILE  write the package of an app, without its documents
   fadodb app import FILE --db FILE      say what an import of a package would do, and with
                                         --yes do it
+  fadodb sandbox new FILE --of FILE --admin ID
+                                        make a sandbox of a database: its apps and groups,
+                                        none of its documents, and a key for one person
   fadodb serve FILE                     serve a database over HTTP, on this machine only
                                         unless told otherwise
   fadodb exec COMMAND [OBJECT]          send a command to a server, with the key of a user,
@@ -123,6 +126,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runKey(args[1:], stdout, stderr)
 	case "app":
 		return runApp(args[1:], stdout, stderr)
+	case "sandbox":
+		return runSandbox(args[1:], stdout, stderr)
 	case "serve":
 		ctx, stop := interrupted()
 		defer stop()
