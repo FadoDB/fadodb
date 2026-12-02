@@ -336,6 +336,10 @@ type (
 	// log (ADR-0067).
 	Read        = store.Read
 	ReadsFilter = store.ReadsFilter
+	// DocumentLinks says where a document opens for people (ADR-0111):
+	// given in Options.Links, every answer of a command that holds a
+	// document carries its link.
+	DocumentLinks = store.DocumentLinks
 	// Option configures one call: As, Key, BusinessDate, WithID.
 	Option = store.Option
 	// Error is a refusal with a stable code, the variable it is about, a
@@ -500,6 +504,10 @@ func WithID(id string) Option { return store.WithID(id) }
 // Replace makes ImportRows empty the table before writing the rows.
 func Replace() Option { return store.Replace() }
 
+// CheckLinks says what Open would refuse in the addresses documents open
+// at (ADR-0111), nil when nothing.
+func CheckLinks(l DocumentLinks) error { return store.CheckLinks(l) }
+
 // WithData makes ExportApp carry the app's documents as they stand, the
 // rows of its tables and the files its documents name, and ImportApp and
 // PreviewImport bring them in (ADR-0108, items 4 and 18). An export with
@@ -589,6 +597,12 @@ func (db *DB) MaxText() int { return db.s.Limits().MaxText }
 
 // MaxBlob is the largest file the database takes, in bytes (ADR-0033).
 func (db *DB) MaxBlob() int64 { return db.s.MaxBlob() }
+
+// DocumentLink answers what makes the link of a document of the class
+// from its id, nil when its documents have none (ADR-0111): the program
+// gave no Options.Links, the class is not there, or it belongs to no app
+// and the links say nothing of such a class.
+func (db *DB) DocumentLink(class string) func(id string) string { return db.s.DocumentLink(class) }
 
 // SandboxOf is the database this one is a sandbox of, as it was named
 // when it was made with Options.SandboxOf; "" for a database that is no

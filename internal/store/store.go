@@ -132,6 +132,11 @@ type Options struct {
 	// MaxBlob is the blob size limit of a new database in bytes; 0 is
 	// DefaultMaxBlob. It may be raised on open and never lowered.
 	MaxBlob int64
+	// Links says where a document opens for people (ADR-0111): given, every
+	// answer of a command that holds a document carries its link. It is the
+	// program's, given at every open, as fadodb serve gives it from its
+	// address and its folder of pages.
+	Links DocumentLinks
 	// SandboxOf makes the new database a sandbox of the database of
 	// that name (ADR-0110): the metadata keeps it, from the moment the
 	// database is made, and whoami answers it, so that whoever calls
@@ -257,6 +262,9 @@ type Store struct {
 	// sandboxOf is the database this one is a sandbox of, "" for none
 	// (ADR-0110).
 	sandboxOf string
+	// links are the forms of the addresses documents open at, nil when
+	// the program gave none (ADR-0111).
+	links *links
 
 	// curArgs, histArgs and eventArgs are the write step's argument
 	// lists, kept between commits; dayArg is the business day of dayOf,
@@ -490,6 +498,10 @@ func Open(path string, o Options) (*Store, error) {
 			return nil, e
 		}
 	}
+	documentLinks, e := readLinks(o.Links)
+	if e != nil {
+		return nil, e
+	}
 	var held *hold
 	if backendOf(addressOf(path)).postgres {
 		// A database on Postgres is held by a lock of Postgres, on the
@@ -513,6 +525,7 @@ func Open(path string, o Options) (*Store, error) {
 		return nil, err
 	}
 	s.held = held
+	s.links = documentLinks
 	return s, nil
 }
 
