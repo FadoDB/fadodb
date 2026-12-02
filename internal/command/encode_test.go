@@ -36,7 +36,7 @@ func TestTheEncoderWritesWhatEncodingJSONWrites(t *testing.T) {
 	docs := []*store.Document{
 		{},
 		{Class: "Invoice", ID: "1", Title: "1", Version: 1, ClassVersion: 1, CreatedAt: 1763020800, UpdatedAt: 1763020800, Values: store.Values{}},
-		{Class: "Invoice", ID: "FV/2026/11/0042", Title: "FV/2026/11/0042", State: "approved", Version: 4, ClassVersion: 1,
+		{Class: "Invoice", ID: "FV/2026/11/0042", Title: "FV/2026/11/0042", Link: "https://acme.fadodb.app/people.html#/Finance/Invoice/FV%2F2026%2F11%2F0042", State: "approved", Version: 4, ClassVersion: 1,
 			CreatedAt: 1763020800, UpdatedAt: 1763035200, StateEnteredAt: 1763035200,
 			CreatedBy: "bob", UpdatedBy: "ap-agent", StateEnteredBy: "ap-agent", StateEnteredFrom: "review",
 			Values: store.Values{"customer": "Customer:42", "total": "1230.00 PLN", "note": "matches order PO-118", "paid": false, "blank": nil,
@@ -53,7 +53,7 @@ func TestTheEncoderWritesWhatEncodingJSONWrites(t *testing.T) {
 		{Class: "A", ID: "x", Values: store.Values{"inf": []any{math.Inf(1)}}},
 	}
 	for _, text := range texts {
-		docs = append(docs, &store.Document{Class: text, ID: text, Title: text, State: text, CreatedBy: text,
+		docs = append(docs, &store.Document{Class: text, ID: text, Title: text, Link: text, State: text, CreatedBy: text,
 			Values: store.Values{text: text, "in": map[string]any{text: []any{text}}}, Computed: map[string]store.Moment{text: {Error: text}}})
 	}
 	for _, n := range numbers {

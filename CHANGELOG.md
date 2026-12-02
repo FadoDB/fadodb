@@ -8,6 +8,24 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A document carries its link (ADR-0111, Proposed). When the server
+  knows its address, the setting `url`, and its folder of pages holds
+  `links.json`, as `{"document": "people.html#/{app}/{class}/{id}"}`,
+  every answer of a command that holds a document gives its `link`, the
+  address a person opens it at: `create`, `get`, `set`, `reset`,
+  `refresh`, `transition`, their batches, `query`, `history`, `version`
+  and the documents behind a number of `flow`, `throughput` and `paths`;
+  so does `show_document`, in the text the model reads. Ann asks her
+  Claude for a link to ORD-24001 and is given
+  `https://amber-ballad-27.fadodb.app/people.html#/Sales/Order/ORD-24001`.
+  The app, the class and the id are filled in, escaped as a part of a
+  path; a class of no app opens where `document_of_no_app` says.
+  Without `url` or without the file, no answer gives a link and nothing
+  else changes; a file that does not read stops the server. In Go:
+  `Options.Links`, `DB.DocumentLink` and `CheckLinks`. The link is made
+  after the command, outside its transaction.
+  `docs/manual/serving-a-database.md`, "Where a document opens".
+
 - An app with its documents (ADR-0108, step 2, Proposed). `fadodb app
   export APP FILE --db DB --data --reason TEXT` (and `GET
   /v1/export_app?app=…&data=true&reason=…`, `WithData` in Go) carries

@@ -269,10 +269,35 @@ func (c *call) next(member string) {
 
 func (c *call) close() { c.out = append(c.out, '}') }
 
+// linked gives each document of a class its link (ADR-0111), when the
+// program said where documents open: after the command, outside its
+// transaction. The app and the class are filled in once for the lot.
+func (c *call) linked(class string, ids int, set func(i int, link func(id string) string)) {
+	if ids == 0 {
+		return
+	}
+	if link := c.s.DocumentLink(class); link != nil {
+		for i := 0; i < ids; i++ {
+			set(i, link)
+		}
+	}
+}
+
+// linkedRows gives the documents behind a number their links, as a
+// document's own (ADR-0111).
+func (c *call) linkedRows(page *store.Documents) {
+	if page != nil {
+		c.linked(c.text("class"), len(page.Rows), func(i int, link func(string) string) { page.Rows[i].Link = link(page.Rows[i].ID) })
+	}
+}
+
 // document answers {"document": …}.
 func (c *call) document(d *store.Document, err error) error {
 	if err != nil {
 		return err
+	}
+	if d != nil {
+		c.linked(d.Class, 1, func(_ int, link func(string) string) { d.Link = link(d.ID) })
 	}
 	c.open("document")
 	if c.out, err = appendDocument(c.out, d); err != nil {
@@ -286,6 +311,14 @@ func (c *call) document(d *store.Document, err error) error {
 func (c *call) answerDocuments(docs []*store.Document, err error) error {
 	if err != nil {
 		return err
+	}
+	if len(docs) > 0 && docs[0] != nil {
+		// The documents of one command are of one class.
+		c.linked(docs[0].Class, len(docs), func(i int, link func(string) string) {
+			if docs[i] != nil {
+				docs[i].Link = link(docs[i].ID)
+			}
+		})
 	}
 	c.open("documents")
 	c.out = append(c.out, '[')
@@ -307,6 +340,19 @@ func (c *call) answerDocuments(docs []*store.Document, err error) error {
 func (c *call) outcomes(moves []store.MoveOutcome, err error) error {
 	if err != nil {
 		return err
+	}
+	for i := range moves {
+		if d := moves[i].Document; d != nil {
+			// A batch moves documents of one class.
+			if link := c.s.DocumentLink(d.Class); link != nil {
+				for j := range moves {
+					if moves[j].Document != nil {
+						moves[j].Document.Link = link(moves[j].Document.ID)
+					}
+				}
+			}
+			break
+		}
 	}
 	c.open("outcomes")
 	c.out = append(c.out, '[')
@@ -506,6 +552,7 @@ func runDue(c *call) error {
 
 func runHistory(c *call) error {
 	rows, err := c.s.History(c.ctx, c.text("class"), c.text("id"), c.opts...)
+	c.linked(c.text("class"), len(rows), func(i int, link func(string) string) { rows[i].Link = link(rows[i].ID) })
 	return c.answer("versions", list(rows), err)
 }
 
@@ -515,6 +562,9 @@ func runVersion(c *call) error {
 		return e
 	}
 	row, err := c.s.Version(c.ctx, c.text("class"), c.text("id"), version, c.opts...)
+	if row != nil {
+		c.linked(row.Class, 1, func(_ int, link func(string) string) { row.Link = link(row.ID) })
+	}
 	return c.answer("version", row, err)
 }
 
@@ -689,6 +739,7 @@ func runFlow(c *call) error {
 	}
 	if given {
 		documents, err := c.s.FlowDocuments(c.ctx, c.text("class"), period, ask, c.opts...)
+		c.linkedRows(documents)
 		return c.answer("documents", documents, err)
 	}
 	flow, err := c.s.Flow(c.ctx, c.text("class"), period, c.opts...)
@@ -713,6 +764,7 @@ func runThroughput(c *call) error {
 	}
 	if given {
 		page, err := c.s.ThroughputDocuments(c.ctx, c.text("class"), ask, documents, c.opts...)
+		c.linkedRows(page)
 		return c.answer("documents", page, err)
 	}
 	throughput, err := c.s.Throughput(c.ctx, c.text("class"), ask, c.opts...)
@@ -740,6 +792,7 @@ func runPaths(c *call) error {
 	}
 	if given {
 		page, err := c.s.PathsDocuments(c.ctx, c.text("class"), ask, documents, c.opts...)
+		c.linkedRows(page)
 		return c.answer("documents", page, err)
 	}
 	paths, err := c.s.Paths(c.ctx, c.text("class"), ask, c.opts...)

@@ -115,3 +115,4 @@ line says so. Copy `0000-template.md` to start.
 | [0108](0108-an-app-exported-and-imported.md) | An app exported from one database and imported into another, with or without its documents | Proposed |
 | [0109](0109-a-document-shown-in-the-conversation.md) | A document shown in the conversation: the door offers one page, and the tool show_document | Proposed |
 | [0110](0110-a-sandbox-made-from-a-database.md) | A sandbox made from a database: its apps by their packages, its groups, no document, and the database knows it is a sandbox | Proposed |
+| [0111](0111-a-document-carries-its-link.md) | A document carries its link: where it opens, from the server's url and its folder of pages | Proposed |

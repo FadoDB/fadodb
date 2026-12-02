@@ -162,9 +162,12 @@ type Values map[string]any
 // variable the principal may read in the document's state is present and
 // a hidden one absent (ADR-0041).
 type Document struct {
-	Class   string `json:"class"`
-	ID      string `json:"id"`
-	Title   string `json:"title"`
+	Class string `json:"class"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Link is the address the document opens at for people, when the
+	// program said where documents open (ADR-0111); empty otherwise.
+	Link    string `json:"link,omitempty"`
 	State   string `json:"state,omitempty"`
 	Version int64  `json:"version"`
 	// ClassVersion is the version of the class that computed this version

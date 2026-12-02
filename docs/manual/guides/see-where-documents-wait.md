@@ -495,6 +495,7 @@ says where the invoice is now.
 | `rows` | the documents | the page asked for, in the order of the number |
 | `more` | the documents | rows follow the last one |
 | `id`, `title`, `state` | a row | the document as it is now |
+| `link` | a row | where the document opens for people, when the server says it ([Where a document opens](../serving-a-database.md#where-a-document-opens)); left out otherwise |
 | `at` | a row | the moment that put it into the number: when it moved, entered its state, was made or finished, in seconds |
 | `seconds` | a row | how long the stay lasted, for a stay; left out where the engine does not know when it began |
 | `version` | a row | the version the move made, or the document is at |

@@ -29,6 +29,10 @@ func appendDocument(b []byte, d *store.Document) ([]byte, error) {
 	b = appendString(b, d.ID)
 	b = append(b, `,"title":`...)
 	b = appendString(b, d.Title)
+	if d.Link != "" {
+		b = append(b, `,"link":`...)
+		b = appendString(b, d.Link)
+	}
 	if d.State != "" {
 		b = append(b, `,"state":`...)
 		b = appendString(b, d.State)

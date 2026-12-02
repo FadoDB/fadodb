@@ -68,6 +68,7 @@ He gave three values. Everything else the engine filled in.
 | `class` | the class of the document | the caller, by creating it there |
 | `id` | what the document is found by, within its class | the engine, or the caller; see below |
 | `title` | a name for people, from the `title` formula of the class; the id when the class has none | the engine |
+| `link` | where the document opens for people, when the server says it; left out otherwise ([Where a document opens](../serving-a-database.md#where-a-document-opens)) | the server's face |
 | `state` | where the document is | the engine, by a transition |
 | `version` | how many commits made the document what it is | the engine |
 | `class_version` | which version of the class worked this version out | the engine |

@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -69,7 +71,9 @@ Told nothing, it listens on this machine only, at 127.0.0.1:8080.
   --pages DIR        the folder of a face, whose files the server hands
                      out at its own address: FadoDB Workshop's, or one
                      of your own; a conversation.html in it is the page
-                     the door for agents shows a document on
+                     the door for agents shows a document on, and a
+                     links.json says where a document opens, so that
+                     with the setting url every answer gives its link
   --sql-reader ADDR  for a database on Postgres: the address of the
                      second user of Postgres that the read-only SQL
                      command reads as, which may read nothing else
@@ -264,6 +268,14 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// (item 6). It sends requests only when the settings list a host,
 	// and only to the hosts they list (items 2 and 4).
 	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, TimeZone: told.timezone}
+	// Where a document opens for people (ADR-0111): the folder of pages
+	// says it, and the settings say the server's address.
+	links, linked, err := documentLinks(*pagesDir, told.url)
+	if err != nil {
+		fmt.Fprintf(stderr, "%s: %v\n", name, err)
+		return 2
+	}
+	opened.Links = links
 	kept := &secrets{dir: *secretsDir, env: os.LookupEnv}
 	if told.calls() {
 		if opened.Outbound, err = outbound.Allow(outbound.Options{Hosts: told.hosts, Connections: told.connections, Timeout: told.requestTime}); err != nil {
@@ -411,6 +423,12 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	if folder != nil {
 		for _, line := range handingOut(folder, *pagesDir, signIn) {
 			fmt.Fprintf(stderr, "%s: %s\n", name, line)
+		}
+		switch {
+		case opened.Links.Document != "":
+			fmt.Fprintf(stderr, "%s: every answer that holds a document gives its link, as %s\n", name, opened.Links.Document)
+		case linked:
+			fmt.Fprintf(stderr, "%s: the folder of pages says where a document opens, in %s, and the settings give no url: no answer gives a link\n", name, linksFileName)
 		}
 	}
 	fmt.Fprintf(stderr, "%s: %s\n", name, told.mayCall())
@@ -704,6 +722,61 @@ func (l *requestLog) write(r httpdoor.Request) {
 	b = append(b, '}', '\n')
 	l.line = b
 	_, _ = l.w.Write(b)
+}
+
+// linksFileName is the file of the folder of pages that says where a
+// document opens for people (ADR-0111), as
+// {"document": "people.html#/{app}/{class}/{id}"}: addresses within the
+// server, which its url makes whole.
+const linksFileName = "links.json"
+
+// documentLinks reads where a document opens from the folder of pages, at
+// the start: none without a folder or without the file; with the file
+// and without the server's address, none, and linked says that the
+// folder gave some. A file that does not read stops the server.
+func documentLinks(dir, at string) (links fado.DocumentLinks, linked bool, err error) {
+	if dir == "" {
+		return links, false, nil
+	}
+	path := filepath.Join(dir, linksFileName)
+	text, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return links, false, nil
+	}
+	if err != nil {
+		return links, false, fmt.Errorf("the folder of pages: %v", err)
+	}
+	var file struct {
+		Document string `json:"document"`
+		NoApp    string `json:"document_of_no_app"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(text))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&file); err != nil {
+		return links, false, fmt.Errorf("the folder of pages: %s does not read: %v", path, err)
+	}
+	if file.Document == "" {
+		return links, false, fmt.Errorf("the folder of pages: %s names no document, as {\"document\": \"people.html#/{app}/{class}/{id}\"}", path)
+	}
+	for _, form := range []string{file.Document, file.NoApp} {
+		if strings.Contains(form, "://") || strings.HasPrefix(form, "//") {
+			return links, false, fmt.Errorf("the folder of pages: %s gives the whole address %s; it gives an address within the server, which the url of the settings makes whole", path, form)
+		}
+	}
+	if at == "" {
+		return links, true, nil
+	}
+	whole := func(form string) string {
+		if form == "" {
+			return ""
+		}
+		return strings.TrimSuffix(at, "/") + "/" + strings.TrimPrefix(form, "/")
+	}
+	links = fado.DocumentLinks{Document: whole(file.Document), NoApp: whole(file.NoApp)}
+	if err := fado.CheckLinks(links); err != nil {
+		return fado.DocumentLinks{}, false, fmt.Errorf("the folder of pages: %s: %v", path, err)
+	}
+	return links, true, nil
 }
 
 // conversationPageName is the page of the folder of pages that the door

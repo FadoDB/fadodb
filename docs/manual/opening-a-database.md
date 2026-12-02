@@ -184,6 +184,7 @@ An option is one of two kinds.
 | `HostAnswersFor` | the program itself keeps who may act for whom | the program's | the engine asks its substitutions | |
 | `Users` | the database keeps its own users, groups and keys, and answers who a key belongs to | the program's | the program says itself who is calling, and the database keeps no users | |
 | `Inbound` | the program takes messages from outside at the inlets of the database (ADR-0065) | the program's | it takes none: an inlet cannot be defined, and a message is answered as one for a name that is no inlet | |
+| `Links` | where a document opens for people, a whole address with `{app}`, `{class}` and `{id}`: every answer of a command that holds a document then gives its link ([Where a document opens](serving-a-database.md#where-a-document-opens)) | the program's | no answer gives a link | |
 | `Alone` | the program holds the database alone until it closes it, under the name it gives here | the program's | the program holds nothing | |
 | `SQLReader` | for [a database on Postgres](a-database-on-postgres.md#the-read-only-sql-command-needs-a-second-user): the address of the second user of Postgres that the `sql` command reads as | the program's | none: on Postgres the `sql` command answers `not_supported`; for a SQLite file, naming one is refused, `bad_value` | |
 | `Analytics` | the analytical engine of the program, which keeps a copy of the documents; see [An analytical engine](#an-analytical-engine) | the program's | none: the database keeps no copy | |
@@ -463,6 +464,7 @@ program that rehearses next month in a copy of the file; see
 | opens a database with another `Synchronous`, `MaxText` or `BlobStore` than it has | `bad_value` |
 | opens a database with a lower `MaxBlob` than it has | `bad_value` |
 | opens a database with a `SandboxOf` it was not made with, or gives one that is no line of at most 200 bytes | `bad_value` |
+| gives `Links` whose address is not whole, names no `{id}`, or has a hole other than `{app}`, `{class}` and `{id}` | `bad_value` |
 | opens a database that another program holds alone | `in_use` |
 | opens a file that a newer engine made | `not_supported` |
 | opens a file that an engine before v0.7.0 made | `not_supported` |

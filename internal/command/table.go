@@ -661,6 +661,7 @@ var NotCommands = map[string]string{
 	"MaxText":             "the text limit is the database's, set by the program that makes it, with the option of that name, and read by it",
 	"MaxBlob":             "the largest file is the database's, set by the program that makes it or raises it, with the option of that name, and read by it",
 	"SandboxOf":           "what a database is a sandbox of is set by the program that makes it, with the option of that name, and read by it; a caller reads it in whoami",
+	"DocumentLink":        "the link of a document is in every answer of a command that holds one; a Go program asks it for the documents it answers itself",
 	"CopyState":           "the analytical engine is given by the program that opens the database, which asks how its copy stands; a caller of the server has nothing to do with it",
 	"FeedCopy":            "the copy in the analytical engine is fed by the database itself, and by the program that opened it when it will not wait; a caller of the server never sees the copy",
 	"Exec":                "it is the door the commands come through",

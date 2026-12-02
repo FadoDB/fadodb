@@ -73,8 +73,11 @@ type Documents struct {
 // where the engine does not know when it began; Version the version
 // the move made; By who made the move, or made the document.
 type DocumentRow struct {
-	ID      string `json:"id"`
-	Title   string `json:"title,omitempty"`
+	ID    string `json:"id"`
+	Title string `json:"title,omitempty"`
+	// Link is the address the document opens at, as a document's own
+	// (ADR-0111).
+	Link    string `json:"link,omitempty"`
 	State   string `json:"state,omitempty"`
 	At      int64  `json:"at,omitempty"`
 	Seconds *int64 `json:"seconds,omitempty"`
