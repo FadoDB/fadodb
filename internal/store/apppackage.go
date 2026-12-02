@@ -307,10 +307,17 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // writePackage writes a package: one zip archive, its description in it.
 func writePackage(w io.Writer, pkg *AppPackage, file func(hash string) (io.ReadCloser, error)) error {
-	text, err := json.MarshalIndent(pkg, "", "  ")
-	if err != nil {
+	// A definition is written as it is stored: a formula's & and > stay
+	// as they are, where the encoder's habit for web pages would write
+	// \u0026 and \u003e.
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	if err := enc.Encode(pkg); err != nil {
 		return &Error{Code: CodeStorage, Message: "write the package: " + err.Error()}
 	}
+	text := bytes.TrimSuffix(buf.Bytes(), []byte("\n"))
 	z := zip.NewWriter(w)
 	f, err := z.Create(PackageEntry)
 	if err != nil {
@@ -714,7 +721,7 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 		appThing.Refusals = model.Diagnostics{{Code: model.CodeBadValue, Path: "/name", Pos: -1, Message: "the package names the app " + pkg.App + ", and its definition " + def.Name}}
 	} else if old, ok := s.apps[appKey]; !ok {
 		appThing.Status, appThing.Version = ImportNew, 1
-	} else if bytes.Equal(withoutVersion(old.json), compactOr(appDef)) {
+	} else if sameMeaning(old.json, appDef) {
 		appThing.Status, appThing.Version = ImportUnchanged, old.Version
 	} else {
 		appThing.Status, appThing.Version = ImportVersion, old.Version+1
@@ -736,7 +743,7 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 			switch {
 			case isTable && !old.system && ownApp(old.def.App):
 				t.Status = ImportVersion
-				if bytes.Equal(withoutVersion(old.json), compactOr(h.def)) {
+				if sameMeaning(old.json, h.def) {
 					t.Status, t.Version = ImportUnchanged, old.def.Version
 				} else {
 					t.Version, t.Replaces = old.def.Version+1, s.replaced(DefinitionTable, old.def.Name, old.def.Version)
@@ -751,7 +758,7 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 			_, isTable := s.tables[key]
 			switch {
 			case isClass && ownApp(old.cls.App):
-				if bytes.Equal(withoutVersion(old.json), compactOr(h.def)) {
+				if sameMeaning(old.json, h.def) {
 					t.Status, t.Version = ImportUnchanged, old.cls.Version
 				} else {
 					t.Status, t.Version, t.Replaces = ImportVersion, old.cls.Version+1, s.replaced(DefinitionClass, old.cls.Name, old.cls.Version)
@@ -766,7 +773,7 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 			switch {
 			case !ok:
 				t.Status, t.Version = ImportNew, 1
-			case bytes.Equal(withoutVersion(old.json), compactOr(h.def)):
+			case sameMeaning(old.json, h.def):
 				t.Status, t.Version = ImportUnchanged, old.spec.Version
 			case s.onlyTheAppCalls(old.spec.Name, pkg.App):
 				t.Status, t.Version, t.Replaces = ImportVersion, old.spec.Version+1, s.replaced(DefinitionAction, old.spec.Name, old.spec.Version)
@@ -1004,6 +1011,39 @@ func compactOr(def []byte) []byte {
 		return def
 	}
 	return c
+}
+
+// sameMeaning says whether two definitions say the same, whatever their
+// form: the order of their members, the spaces between them, how a text
+// is escaped, \u0026 or &, and the version they carry. A thing whose
+// definition in a package says what the database's says is unchanged,
+// and an import gives it no new version (ADR-0108, item 12).
+func sameMeaning(a, b []byte) bool {
+	ca, oka := canonical(withoutVersion(a))
+	cb, okb := canonical(withoutVersion(b))
+	if !oka || !okb {
+		return bytes.Equal(withoutVersion(a), withoutVersion(b))
+	}
+	return bytes.Equal(ca, cb)
+}
+
+// canonical writes a definition in one form: its objects' members in the
+// order of their names, no spaces, a text escaped only where JSON must,
+// and each number as it was written.
+func canonical(def []byte) ([]byte, bool) {
+	dec := json.NewDecoder(bytes.NewReader(def))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		return nil, false
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, false
+	}
+	return buf.Bytes(), true
 }
 
 // withoutVersion is a definition without its top-level version, compact:
