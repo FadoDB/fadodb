@@ -71,7 +71,9 @@ Told nothing, it listens on this machine only, at 127.0.0.1:8080.
   --pages DIR        the folder of a face, whose files the server hands
                      out at its own address: FadoDB Workshop's, or one
                      of your own; a conversation.html in it is the page
-                     the door for agents shows a document on
+                     the door for agents shows a document on, and a
+                     links.json says where a document opens, so that
+                     with the setting url every answer gives its link
   --sql-reader ADDR  for a database on Postgres: the address of the
                      second user of Postgres that the read-only SQL
                      command reads as, which may read nothing else

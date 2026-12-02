@@ -431,6 +431,11 @@ func TestOpeningADatabase(t *testing.T) {
 			opened("plain.fado", fado.Options{BlobStore: "dir"}),
 		},
 		"opens a database with a lower MaxBlob than it has": {opened("plain.fado", fado.Options{MaxBlob: 999})},
+		"gives Links whose address is not whole, names no {id}, or has a hole other than {app}, {class} and {id}": {
+			opened("new9.fado", fado.Options{Links: fado.DocumentLinks{Document: "people.html#/{app}/{class}/{id}"}}),
+			opened("new10.fado", fado.Options{Links: fado.DocumentLinks{Document: "https://acme.fadodb.app/people.html#/{class}"}}),
+			opened("new11.fado", fado.Options{Links: fado.DocumentLinks{Document: "https://acme.fadodb.app/{kind}/{id}"}}),
+		},
 		"opens a database with a SandboxOf it was not made with, or gives one that is no line of at most 200 bytes": {
 			opened("plain.fado", fado.Options{SandboxOf: "acme"}),
 			opened("new7.fado", fado.Options{SandboxOf: "acme\n"}),

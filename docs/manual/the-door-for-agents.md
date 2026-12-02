@@ -256,6 +256,12 @@ step the class keeps for people (`USERKIND() = "person"`) is refused
 there as anywhere, and the page links to the server's own page, where
 Ann signs in and takes it herself.
 
+When the server says where a document opens, its `url` and the file
+`links.json` of its folder of pages, the document `get` answers holds
+its `link`, so the text the model reads holds it too, and Claude gives
+it to Ann when she asks for a link
+([Where a document opens](serving-a-database.md#where-a-document-opens)).
+
 ## What the door says of itself
 
 When an agent's program opens the door, the door hands it a text, which

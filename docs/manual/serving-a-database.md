@@ -76,7 +76,7 @@ each is written.
 | `--plain-http` | the server may listen beyond this machine without a certificate, because something in front of it encrypts: a proxy, or the network of a container | it may not |
 | `--settings FILE` | [the settings](#the-settings): what the actions of the database may call, and how much the server takes on | the actions call no host, and the limits are the usual ones |
 | `--secrets-dir DIR` | the directory that holds [the secrets](#the-secrets) of the connections | a secret is read from the environment |
-| `--pages DIR` | the folder of a face, whose files the server hands out at its own address: [the pages of a face](#the-pages-of-a-face); a `conversation.html` in it is the page the door for agents shows a document on, inside an agent's conversation ([A document shown in the conversation](the-door-for-agents.md#a-document-shown-in-the-conversation)) | the server hands out no page but those where people sign in |
+| `--pages DIR` | the folder of a face, whose files the server hands out at its own address: [the pages of a face](#the-pages-of-a-face); a `conversation.html` in it is the page the door for agents shows a document on, inside an agent's conversation ([A document shown in the conversation](the-door-for-agents.md#a-document-shown-in-the-conversation)); a `links.json` says where a document opens ([Where a document opens](#where-a-document-opens)) | the server hands out no page but those where people sign in |
 | `--sql-reader ADDR` | for [a database on Postgres](a-database-on-postgres.md#the-read-only-sql-command-needs-a-second-user): the address of the second user of Postgres that the `sql` command reads as | on Postgres the `sql` command answers `not_supported`; a file needs none |
 
 - **A key never travels in the clear by accident.** A key goes with
@@ -502,6 +502,63 @@ its own, which the server [does not answer yet](#not-here-yet).
 A file that people attach to a document is not a page, wherever it
 came from: the server hands it out so that a browser runs nothing in
 it ([files](files.md)).
+
+### Where a document opens
+
+The server has no page of a document of its own, so it does not know
+where one opens. The face says it, in a file of its folder of pages,
+`links.json`, and the server's address is the setting `url`. With both,
+every answer that holds a document gives its link: an agent hands it to
+the person it works for, and the person opens the document in the face.
+
+Acme serves Studio at `https://amber-ballad-27.fadodb.app`. Studio's
+folder holds:
+
+<!-- links.json -->
+```jsonc
+{"document": "people.html#/{app}/{class}/{id}",
+ "document_of_no_app": "people.html#/{class}/{id}"}
+```
+
+Ann asks her Claude for a link to order ORD-24001. Claude reads it with
+`get`, and the document it is answered holds its link:
+
+<!-- a document with its link -->
+```jsonc
+{"document": {"class": "Order", "id": "ORD-24001", "title": "ORD-24001",
+              "link": "https://amber-ballad-27.fadodb.app/people.html#/Sales/Order/ORD-24001",
+              "state": "open"}}
+```
+
+<!-- what links.json says -->
+| Member | What it says | When it is left out |
+|---|---|---|
+| `document` | where a document opens, within the server: `{app}`, `{class}` and `{id}` stand for the app its class belongs to, its class and its id. It names `{id}` | the file is refused |
+| `document_of_no_app` | where a document of a class that belongs to no app opens; it names no `{app}` | such a document has no link when `document` names `{app}`, and opens where `document` says when it does not |
+
+- **What is filled in is escaped as a part of a path is**, so that an
+  id stays one part: the order `ORD/24003` opens at
+  `…/people.html#/Sales/Order/ORD%2F24003`.
+- **The answers that hold a document give its link**: `create`, `get`,
+  `set`, `reset`, `refresh`, `transition`, `create_many`,
+  `transition_many`, `query`, `history`, `version`, and the documents
+  behind a number of `flow`, `throughput` and `paths`; so does
+  `show_document` at the door, in the text the agent reads too
+  ([The door for agents](the-door-for-agents.md#a-document-shown-in-the-conversation)).
+  A preview gives none: it writes nothing, and a document it shows may
+  not be there.
+- **Without the setting `url`, or without the file, no answer gives a
+  link**, and nothing else changes. The server says at its start which
+  it is.
+- **The file is read when the server starts.** A file that does not
+  read, a member it does not know, a hole other than the three, an
+  address that names no `{id}`, or a whole address in place of one
+  within the server, stops the server, which says why.
+- **The link is made after the command**, outside its transaction, for
+  each document the answer holds.
+
+In Go, the program gives the addresses, whole, in the option `Links` of
+`Open`, and asks a class's with `DocumentLink`.
 
 ## A server with the analytical engine
 

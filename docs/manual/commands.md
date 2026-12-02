@@ -76,6 +76,10 @@ under `diagnostics`.
 - **An answer names what it holds**: a document under `document`, a
   list under its plural, a count under its name. A list that is empty is
   `[]`.
+- **A document carries its `link`**, after its `title`, when the server
+  says where a document opens: the address a person opens it at
+  ([Where a document opens](serving-a-database.md#where-a-document-opens),
+  ADR-0111). Without, there is none.
 - **A definition is read back as it was given.** `get_class`,
   `get_schema`, `get_table` and `get_action` answer the JSON a designer
   wrote under `definition`, with its `name`, its `version` and who
@@ -2150,6 +2154,7 @@ A few calls of the Go package have no command.
 | `Consent` | it belongs to the server's page /auth/allow, which asks the person |
 | `CopyState` | the analytical engine is given by the program that opens the database, which asks how its copy stands; a caller of the server has nothing to do with it |
 | `Deny` | it belongs to the server's page /auth/allow, which asks the person |
+| `DocumentLink` | the link of a document is in every answer of a command that holds one; a Go program asks it for the documents it answers itself |
 | `EnterByPhone` | it signs in the browser that showed the code, at /auth/phone/enter, with the secret of its cookie |
 | `Exchange` | a code and a pass never travel in a command: the server's address /auth/token takes them |
 | `Exec` | it is the door the commands come through |
