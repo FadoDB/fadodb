@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"database/sql/driver"
@@ -28,11 +29,19 @@ func TestAnImportIsOneCommit(t *testing.T) {
 		name   string
 		before func(t *testing.T, s *Store)
 		change func(t *testing.T, sandbox *Store)
+		data   bool
 		says   string
 	}{
 		{
 			name: "new things",
 			says: "app Travel_requests new; table Destination new; action agency.book new; class TravelRequest new; class Expense there; group travel_approvers new; group travellers new",
+		},
+		{
+			// With its documents and rows (ADR-0108, step 2): the import
+			// writes them in the same transaction.
+			name: "new things with documents",
+			data: true,
+			says: "app Travel_requests new; table Destination new; action agency.book new; class TravelRequest new; class Expense there; documents TravelRequest new; rows Destination new; group travel_approvers new; group travellers new",
 		},
 		{
 			name: "new versions",
@@ -115,8 +124,29 @@ func TestAnImportIsOneCommit(t *testing.T) {
 					}
 				}
 			}
-			pkg := exported(t, sandbox, "Travel_requests")
-			plan, err := acme.PreviewImport(ctx, pkg, olgaDesigns)
+			pkg, opts := exported(t, sandbox, "Travel_requests"), []Option{olgaDesigns}
+			if c.data {
+				// Two destinations and two trips in the sandbox, one of
+				// them approved, which made an expense and queued a
+				// booking there.
+				if _, err := sandbox.ImportRows(ctx, "Destination", []Values{{"code": "Oslo", "per_diem": "120.00 EUR"}, {"code": "Rome", "per_diem": "90.00 EUR"}}, annTravels); err != nil {
+					t.Fatal(err)
+				}
+				for _, id := range []string{"TR-1", "TR-2"} {
+					if _, err := sandbox.Create(ctx, "TravelRequest", Values{"destination": "Oslo", "days": 3}, annTravels, WithID(id)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if _, err := sandbox.Transition(ctx, "TravelRequest", "TR-2", "approve", nil, annTravels); err != nil {
+					t.Fatal(err)
+				}
+				var buf bytes.Buffer
+				if err := sandbox.ExportApp(ctx, &buf, "Travel_requests", olgaKeeps, WithData(), forAuditor); err != nil {
+					t.Fatal(err)
+				}
+				pkg, opts = buf.Bytes(), []Option{olgaDesigns, WithData()}
+			}
+			plan, err := acme.PreviewImport(ctx, pkg, opts...)
 			if err != nil || says(plan) != c.says {
 				t.Fatalf("the preview: %v\n%s\nwanted\n%s", err, says(plan), c.says)
 			}
@@ -128,7 +158,7 @@ func TestAnImportIsOneCommit(t *testing.T) {
 					t.Fatal("the import never got past the planted failures")
 				}
 				planted.arm(n)
-				_, err := acme.ImportApp(ctx, pkg, olgaDesigns)
+				_, err := acme.ImportApp(ctx, pkg, opts...)
 				failed, commits := planted.disarm()
 				if failed == "" {
 					if err != nil {
@@ -159,7 +189,7 @@ func TestAnImportIsOneCommit(t *testing.T) {
 				t.Errorf("the import wrote in %d statements; the test counted none of it", statements)
 			}
 			t.Logf("%s: each of the %d statements of the import failed once", c.name, statements)
-			if _, err := twin.ImportApp(ctx, pkg, olgaDesigns); err != nil {
+			if _, err := twin.ImportApp(ctx, pkg, opts...); err != nil {
 				t.Fatal(err)
 			}
 			if got, want := definitionsOf(t, acme), definitionsOf(t, twin); got != want {
@@ -256,6 +286,7 @@ func definitionsOf(t *testing.T, s *Store) string {
 		"SELECT what, name, version, defined_by FROM definitions",
 		"SELECT name, label, description FROM fado_groups",
 		`SELECT code, per_diem FROM "Destination"`,
+		`SELECT "id", "title", "state", "version", "created_by", "destination", "days" FROM "TravelRequest"`,
 	} {
 		fmt.Fprintf(&b, "%s:\n%s", q, answered(t, s.db, q))
 	}
