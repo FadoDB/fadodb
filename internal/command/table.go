@@ -408,7 +408,7 @@ var commands = []*Command{
 	{Group: Definitions, Name: "preview_import", Mark: Reads, Call: "PreviewImport", Does: "Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108).",
 		Fields: []Field{req("package", Object, "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts")},
 		Answer: answer("import", "what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; each group it names, new or there; and refused, true when anything is"), takes: asCaller, run: runPreviewImport},
-	{Group: Definitions, Name: "import_app", Mark: Writes, Call: "ImportApp", Does: "Imports an app's package without data: every thing as preview_import says, or nothing when anything is refused (ADR-0108).",
+	{Group: Definitions, Name: "import_app", Mark: Writes, Call: "ImportApp", Does: "Imports an app's package without data, in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108).",
 		Fields: []Field{req("package", Object, "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts")},
 		Answer: answer("import", "what the import did, as preview_import says it"), takes: asCaller, run: runImportApp},
 	{Group: Definitions, Name: "validate_class", Mark: Reads, Call: "ValidateClass", Does: "Reports what define_class would refuse, storing nothing.", takes: asNobody,
