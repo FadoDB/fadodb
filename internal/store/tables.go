@@ -354,16 +354,24 @@ func (s *Store) DefineTable(ctx context.Context, data []byte, opts ...Option) (*
 	return s.defineTableLocked(ctx, data, o, nil, false)
 }
 
-// defineTableLocked stores a table, or its next version, as o's caller.
-// The caller holds mu and cmu: DefineTable, or an import of an app
-// (ADR-0108). apps says whether an app is known, the database's when nil;
-// checkOnly answers the table once every check has passed, and writes
-// nothing.
+// defineTableLocked stores a table, or its next version, as o's caller,
+// in a transaction of its own. The caller holds mu and cmu: DefineTable,
+// or an import of an app checking its tables (ADR-0108). apps says
+// whether an app is known, the database's when nil; checkOnly answers the
+// table once every check has passed, and writes nothing.
 func (s *Store) defineTableLocked(ctx context.Context, data []byte, o options, apps func(string) bool, checkOnly bool) (*model.Table, error) {
+	return s.defineTableIn(ctx, data, o, apps, checkOnly, nil)
+}
+
+// defineTableIn is defineTableLocked, writing into the import's one
+// transaction when tx is given (ADR-0108, item 11): the table is then the
+// store's once the transaction is committed, and an app the transaction
+// defined is known.
+func (s *Store) defineTableIn(ctx context.Context, data []byte, o options, apps func(string) bool, checkOnly bool, tx *inOne) (*model.Table, error) {
 	if apps == nil {
 		apps = func(name string) bool {
 			_, ok := s.apps[strings.ToUpper(name)]
-			return ok
+			return ok || (tx != nil && tx.apps[strings.ToUpper(name)])
 		}
 	}
 	compact, err := compactJSON(data)
@@ -417,7 +425,11 @@ func (s *Store) defineTableLocked(ctx context.Context, data []byte, o options, a
 	// of definitions: this one is the next after them (ADR-0082, item 3).
 	if old == nil {
 		var last sql.NullInt64
-		if err := s.writer.QueryRowContext(ctx, "SELECT max(version) FROM definitions WHERE what = ? AND name = ?", DefinitionTable, def.Name).Scan(&last); err == nil && last.Valid {
+		if err := s.writer.QueryRowContext(ctx, "SELECT max(version) FROM definitions WHERE what = ? AND name = ?", DefinitionTable, def.Name).Scan(&last); err != nil {
+			// A version taken from a failed read could be one the log
+			// has: the definition waits for a read that answers.
+			return nil, storageErr("read the versions of the table "+def.Name, err)
+		} else if last.Valid {
 			next := int(last.Int64) + 1
 			if def.Def.Version != 0 && def.Def.Version != next {
 				diags = append(diags, model.Diagnostic{Code: model.CodeBadValue, Path: "/version", Pos: -1,
@@ -446,13 +458,23 @@ func (s *Store) defineTableLocked(ctx context.Context, data []byte, o options, a
 				break
 			}
 		}
+		// A table whose rows could not be counted is taken for one in
+		// use, never for an empty one that may be made again.
 		var n int64
-		if err := s.writer.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(old.name)).Scan(&n); err == nil && n > 0 {
+		if err := s.writer.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(old.name)).Scan(&n); err != nil {
+			return nil, storageErr("count the rows of "+old.def.Name, err)
+		} else if n > 0 {
 			inUse = true
 		}
 		// So is one whose history holds rows (ADR-0099, step 3).
-		if has, _ := hasHistory(ctx, s.be, s.writer, old); has {
-			if err := s.writer.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(old.historyName())).Scan(&n); err == nil && n > 0 {
+		has, err := hasHistory(ctx, s.be, s.writer, old)
+		if err != nil {
+			return nil, err
+		}
+		if has {
+			if err := s.writer.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(old.historyName())).Scan(&n); err != nil {
+				return nil, storageErr("count the history of "+old.def.Name, err)
+			} else if n > 0 {
 				inUse = true
 			}
 		}
@@ -477,11 +499,15 @@ func (s *Store) defineTableLocked(ctx context.Context, data []byte, o options, a
 	t := newTable(def, compact).in(s.be)
 	now := s.now().Unix()
 	w := s.writer
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return nil, storageErr("begin", err)
+	if tx == nil {
+		if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
+			return nil, storageErr("begin", err)
+		}
 	}
 	rollback := func(err error) (*model.Table, error) {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		if tx == nil {
+			_, _ = w.ExecContext(ctx, "ROLLBACK")
+		}
 		return nil, err
 	}
 	// A version that changes the columns is a change of the rows, kept
@@ -620,37 +646,56 @@ func (s *Store) defineTableLocked(ctx context.Context, data []byte, o options, a
 			return rollback(ferr)
 		}
 	}
+	adopt := func(ctx context.Context) error {
+		if followed > 0 {
+			s.wakeWorker()
+		}
+		if moving {
+			// The same storage, the same statements and the same rows in
+			// memory, under the new definition. A reader that looked the
+			// table up before goes on with the old one, which names the old
+			// app and nothing else that differs; its statements stay open,
+			// since the new one holds them too. A lookup's plan holds the
+			// table it was made for, so the plans are made again, against
+			// this one, as after any other version: an import empties the
+			// rows in memory of the table the database holds now.
+			moved := *old
+			moved.def, moved.json = def, compact
+			s.closePlans()
+			s.registerTable(&moved)
+			return nil
+		}
+		if old != nil {
+			old.close()
+			s.closePlans()
+		}
+		if err := t.prepare(ctx, w, s.db); err != nil {
+			delete(s.tables, strings.ToUpper(def.Name))
+			s.keepSources()
+			return err
+		}
+		s.registerTable(t)
+		return nil
+	}
+	if tx != nil {
+		// A class the transaction defines after reads the table as it
+		// will be; one that moves keeps its storage, and the database's.
+		if !moving {
+			key := strings.ToUpper(def.Name)
+			if _, had := tx.tables[key]; !had {
+				tx.tableOrder = append(tx.tableOrder, key)
+			}
+			tx.tables[key] = t
+		}
+		tx.after = append(tx.after, adopt)
+		return def, nil
+	}
 	if err := s.endTransaction(ctx); err != nil {
 		return nil, storageErr("commit", err)
 	}
-	if followed > 0 {
-		s.wakeWorker()
-	}
-	if moving {
-		// The same storage, the same statements and the same rows in
-		// memory, under the new definition. A reader that looked the
-		// table up before goes on with the old one, which names the old
-		// app and nothing else that differs; its statements stay open,
-		// since the new one holds them too. A lookup's plan holds the
-		// table it was made for, so the plans are made again, against
-		// this one, as after any other version: an import empties the
-		// rows in memory of the table the database holds now.
-		moved := *old
-		moved.def, moved.json = def, compact
-		s.closePlans()
-		s.registerTable(&moved)
-		return def, nil
-	}
-	if old != nil {
-		old.close()
-		s.closePlans()
-	}
-	if err := t.prepare(ctx, w, s.db); err != nil {
-		delete(s.tables, strings.ToUpper(def.Name))
-		s.keepSources()
+	if err := adopt(ctx); err != nil {
 		return nil, err
 	}
-	s.registerTable(t)
 	return def, nil
 }
 

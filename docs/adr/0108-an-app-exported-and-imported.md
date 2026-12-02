@@ -1,6 +1,6 @@
 # ADR-0108: An app exported from one database and imported into another
 
-- Status: Proposed; step 1, an app without its documents, built on 2026-12-01 (items 1 to 3, 7 to 14, 16, 17 and 20, without data; item 11 as a check of every thing before the first write, under the database's lock, and not one commit); amends ADR-0077 (an app goes from one database to another, with or without its documents), ADR-0055 (two commands, `preview_import` and `import_app`, and an address that exports an app join the table), ADR-0026 (an event of the kind `imported`)
+- Status: Proposed; step 1, an app without its documents, built on 2026-12-01 (items 1 to 3, 7 to 14, 16, 17 and 20, without data; item 11 as written: one commit, on the owner's "13. yes" of 2026-12-01); amends ADR-0077 (an app goes from one database to another, with or without its documents), ADR-0055 (two commands, `preview_import` and `import_app`, and an address that exports an app join the table), ADR-0026 (an event of the kind `imported`)
 - Date: 2026-12-01
 
 ## Context

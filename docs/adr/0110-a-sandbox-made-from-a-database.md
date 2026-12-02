@@ -85,7 +85,8 @@ otherwise (ADR-0021, ADR-0033).
 
 - Production's documents in a sandbox, by an administrator's choice
   ("11. yes"): with the import of an app with data (ADR-0108, items 4
-  and 18) and the owner's answer on whether an import is one commit.
+  and 18), which comes after an import in one commit (ADR-0108, item
+  11, built).
 - Sample documents: what they are and where they come from.
 - A sandbox made from a server's address while the server runs, by its
   `GET /v1/export_app` and a designer's key; a button in FadoConsole.

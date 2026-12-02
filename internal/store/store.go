@@ -516,6 +516,20 @@ func Open(path string, o Options) (*Store, error) {
 	return s, nil
 }
 
+// testDriver, when a test sets it, names the driver a database is opened
+// with in place of the store's own: the test that fails the storage at
+// each statement of an import wraps the store's driver in one that does
+// (ADR-0108, item 11).
+var testDriver func(name string) string
+
+// driverFor is the driver a database is opened with.
+func driverFor(name string) string {
+	if testDriver != nil {
+		return testDriver(name)
+	}
+	return name
+}
+
 // testPath, when a test sets it, gives the address a database is
 // opened at in place of the path the test names: the store's tests run
 // on Postgres through it (ADR-0104, item 8).
@@ -592,7 +606,7 @@ func open(path string, o Options) (*Store, error) {
 		if o.BlobStore == "dir" && testPath == nil {
 			return nil, hintf(CodeNotSupported, "", "files kept in a directory are not there for a database on Postgres yet", "keep them in the database, which is what is done when nothing is said, or in a store of your own (external)")
 		}
-		if db, err = sql.Open(postgresDriver, path); err != nil {
+		if db, err = sql.Open(driverFor(postgresDriver), path); err != nil {
 			return nil, storageErr("open", err)
 		}
 		// From here on the address is kept without its password: the
@@ -607,7 +621,7 @@ func open(path string, o Options) (*Store, error) {
 		q.Add("_pragma", "busy_timeout(5000)")
 		q.Add("_pragma", "foreign_keys(OFF)")
 		q.Add("_pragma", "wal_autocheckpoint(0)")
-		if db, err = sql.Open("sqlite", "file:"+path+"?"+q.Encode()); err != nil {
+		if db, err = sql.Open(driverFor("sqlite"), "file:"+path+"?"+q.Encode()); err != nil {
 			return nil, storageErr("open", err)
 		}
 	}

@@ -227,8 +227,11 @@ says why:
 - a package of a format this engine does not read, or one with
   documents in it.
 
-A storage that fails in the middle of the writes is the one thing the
-check cannot foresee.
+Then it writes everything in one transaction: the app, its tables,
+its actions, its classes and its groups. A storage that fails at any of
+its statements takes all of it back, and the database is as it was;
+the import is refused with `storage`, and says that nothing was
+written.
 
 ### Through a server
 

@@ -17,14 +17,15 @@ import (
 // Expenses and Travel requests, Travel requests defined first, so that
 // the sandbox brings Expenses before it; three groups with people in
 // them; a row of a table, a travel request Ann approved and the expense
-// it made. It answers the path.
+// it made, the expense made by the worker before the test goes on. It
+// answers the path.
 func acmeForASandbox(t *testing.T, dir string) string {
 	t.Helper()
 	path := filepath.Join(dir, "acme.fado")
 	if code, _, said := tool("init", path); code != 0 {
 		t.Fatal(said)
 	}
-	db, err := fado.Open(path, fado.Options{Users: true, TimeZone: "Europe/Warsaw"})
+	db, err := fado.Open(path, fado.Options{Users: true, TimeZone: "Europe/Warsaw", Outbox: fado.OutboxOptions{Manual: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +64,14 @@ func acmeForASandbox(t *testing.T, dir string) string {
 		if _, err := db.Exec(ctx, step.who, step.command, defined(step.command, step.object)); err != nil {
 			t.Fatalf("%s %s: %v", step.command, step.object, err)
 		}
+	}
+	// The approval's rule makes the expense through the queue: it is run
+	// now, so that no worker is still at it when the database closes.
+	if _, err := db.Drain(ctx, fado.As(admin)); err != nil {
+		t.Fatal(err)
+	}
+	if answer, err := db.Exec(ctx, ann, "count", []byte(`{"class": "Expense"}`)); err != nil || string(answer) != `{"count":1}` {
+		t.Fatalf("acme's expenses: %s %v", answer, err)
 	}
 	return path
 }

@@ -684,7 +684,7 @@ It answers:
 | [`define_action`](#define_action) | Defines an action a rule may name. | writes |
 | [`define_app`](#define_app) | Defines an app, a name for the classes and tables that belong together, or the next version of one. | writes |
 | [`preview_import`](#preview_import) | Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). | reads |
-| [`import_app`](#import_app) | Imports an app's package without data: every thing as preview_import says, or nothing when anything is refused (ADR-0108). | writes |
+| [`import_app`](#import_app) | Imports an app's package without data, in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). | writes |
 | [`validate_class`](#validate_class) | Reports what define_class would refuse, storing nothing. | reads |
 | [`validate_classes`](#validate_classes) | Reports what define_classes would refuse, storing nothing. | reads |
 | [`validate_action`](#validate_action) | Reports what define_action would refuse, storing nothing. | reads |
@@ -840,7 +840,7 @@ It answers:
 
 ### import_app
 
-Imports an app's package without data: every thing as preview_import says, or nothing when anything is refused (ADR-0108). It writes; in Go it is the call `ImportApp`.
+Imports an app's package without data, in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). It writes; in Go it is the call `ImportApp`.
 
 | Member | Type | | What it is |
 |---|---|---|---|

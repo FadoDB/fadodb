@@ -61,7 +61,12 @@ All notable changes to FadoDB are recorded here. The format follows
   by name and description, never with members. The import checks every
   thing before it writes any, and writes nothing when anything is
   refused: what ADR-0039 refuses, a connection the database does not
-  allow, a class or table of another app it lacks. In Go:
+  allow, a class or table of another app it lacks. It then writes
+  everything in one transaction, the app, its tables, actions, classes
+  and groups (item 11, the owner's "13. yes"): a failure of the storage
+  at any statement takes all of it back, and the store holds nothing of
+  it, which a test proves by failing each statement in turn, on SQLite
+  and on Postgres. In Go:
   `ExportApp`, `PreviewImport` and `ImportApp`. `docs/manual/apps.md`,
   "An app from one database to another", has the case of Olga's Travel
   requests. Documents, table rows and files, a clasp, schemas, inlets
@@ -127,6 +132,12 @@ All notable changes to FadoDB are recorded here. The format follows
   new.
 
 ### Fixed
+
+- `define_table` no longer takes a failed read of the storage for an
+  answer: a count of a table's rows or of its history, or of the
+  versions of a table removed before, that fails refuses the definition
+  with `storage`. Before, such a table was taken for an empty one, which
+  a new version makes again, or given a version the log already had.
 
 - `whoami` misinformed an agent a person connected through a client
   (ADR-0106). On a test server, on 2026-12-01, Claude, connected

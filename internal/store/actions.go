@@ -459,9 +459,16 @@ func (s *Store) DefineAction(ctx context.Context, data []byte, opts ...Option) (
 }
 
 // defineActionLocked stores an action definition, or its next version,
-// for by. The caller holds mu and cmu: DefineAction, or an import of an
-// app (ADR-0108).
+// for by, in a transaction of its own. The caller holds mu and cmu:
+// DefineAction.
 func (s *Store) defineActionLocked(ctx context.Context, data []byte, by Principal) (*ActionInfo, error) {
+	return s.defineActionIn(ctx, data, by, nil)
+}
+
+// defineActionIn is defineActionLocked, writing into the import's one
+// transaction when tx is given (ADR-0108, item 11): the action is then
+// the store's once the transaction is committed.
+func (s *Store) defineActionIn(ctx context.Context, data []byte, by Principal, tx *inOne) (*ActionInfo, error) {
 	compact, err := compactJSON(data)
 	if err != nil {
 		return nil, model.Diagnostics{{Code: model.CodeBadJSON, Pos: -1, Message: err.Error()}}
@@ -476,11 +483,15 @@ func (s *Store) defineActionLocked(ctx context.Context, data []byte, by Principa
 	spec.Version = version
 	now := s.now().Unix()
 	w := s.writer
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return nil, storageErr("begin", err)
+	if tx == nil {
+		if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
+			return nil, storageErr("begin", err)
+		}
 	}
 	rollback := func(err error) (*ActionInfo, error) {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		if tx == nil {
+			_, _ = w.ExecContext(ctx, "ROLLBACK")
+		}
 		return nil, err
 	}
 	if _, err := w.ExecContext(ctx, "INSERT INTO actions (name, version, json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)"+
@@ -495,10 +506,18 @@ func (s *Store) defineActionLocked(ctx context.Context, data []byte, by Principa
 	if derr != nil {
 		return rollback(derr)
 	}
+	a := &action{spec: spec, json: compact, defined: defined}
+	if tx != nil {
+		tx.actions[strings.ToUpper(spec.Name)] = spec
+		tx.after = append(tx.after, func(context.Context) error {
+			s.registerAction(a)
+			return nil
+		})
+		return s.info(a), nil
+	}
 	if err := s.endTransaction(ctx); err != nil {
 		return nil, storageErr("commit", err)
 	}
-	a := &action{spec: spec, json: compact, defined: defined}
 	s.registerAction(a)
 	return s.info(a), nil
 }
