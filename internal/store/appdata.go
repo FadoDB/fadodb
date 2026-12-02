@@ -57,11 +57,13 @@ type PackageFile struct {
 	Size int64  `json:"size"`
 }
 
-// What an import with data does with them.
+// The kinds of thing an import with data names beside the definitions:
+// the documents of a class, the rows of a table, and the files, each with
+// how many (ImportThing.Count).
 const (
-	thingDocuments = "documents"
-	thingRows      = "rows"
-	thingFiles     = "files"
+	ImportDocuments = "documents"
+	ImportRows      = "rows"
+	ImportFiles     = "files"
 )
 
 // exportWithData writes the package of an app with its documents, rows
@@ -264,7 +266,7 @@ func (s *Store) planData(ctx context.Context, pkg *AppPackage, plan *ImportPrevi
 		}
 	}
 	for _, pd := range pkg.Documents {
-		th := ImportThing{Kind: thingDocuments, Name: pd.Class, Status: ImportNew, Count: len(pd.Documents)}
+		th := ImportThing{Kind: ImportDocuments, Name: pd.Class, Status: ImportNew, Count: len(pd.Documents)}
 		t, ok := things[thingClass+" "+strings.ToUpper(pd.Class)]
 		if !ok {
 			th.Status = ImportRefused
@@ -303,7 +305,7 @@ func (s *Store) planData(ctx context.Context, pkg *AppPackage, plan *ImportPrevi
 		plan.Things = append(plan.Things, th)
 	}
 	for _, pr := range pkg.Rows {
-		th := ImportThing{Kind: thingRows, Name: pr.Table, Status: ImportNew, Count: len(pr.Rows)}
+		th := ImportThing{Kind: ImportRows, Name: pr.Table, Status: ImportNew, Count: len(pr.Rows)}
 		if t, ok := things[thingTable+" "+strings.ToUpper(pr.Table)]; ok {
 			th.As = t.As
 		} else {
@@ -313,7 +315,7 @@ func (s *Store) planData(ctx context.Context, pkg *AppPackage, plan *ImportPrevi
 		plan.Things = append(plan.Things, th)
 	}
 	if len(pkg.Files) > 0 {
-		plan.Things = append(plan.Things, ImportThing{Kind: thingFiles, Name: pkg.App, Status: ImportNew, Count: len(pkg.Files)})
+		plan.Things = append(plan.Things, ImportThing{Kind: ImportFiles, Name: pkg.App, Status: ImportNew, Count: len(pkg.Files)})
 	}
 	return nil
 }
@@ -401,7 +403,7 @@ func (s *Store) putFiles(ctx context.Context, z *zip.Reader, pkg *AppPackage) er
 func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPreview, o options, tx *inOne, hash string) error {
 	target := map[string]string{}
 	for _, t := range plan.Things {
-		if t.Kind == thingDocuments || t.Kind == thingRows {
+		if t.Kind == ImportDocuments || t.Kind == ImportRows {
 			name := t.Name
 			if t.As != "" {
 				name = t.As
@@ -413,7 +415,7 @@ func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPre
 	secs := now.Unix()
 	w := s.writer
 	for _, pr := range pkg.Rows {
-		key := strings.ToUpper(target[thingRows+" "+strings.ToUpper(pr.Table)])
+		key := strings.ToUpper(target[ImportRows+" "+strings.ToUpper(pr.Table)])
 		t := tx.tables[key]
 		if t == nil {
 			t = s.tables[key]
@@ -458,7 +460,7 @@ func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPre
 	s.actAs(o.principal)
 	actor, day, wakes := o.principal.ID, businessDay(o, now), false
 	for _, pd := range pkg.Documents {
-		key := strings.ToUpper(target[thingDocuments+" "+strings.ToUpper(pd.Class)])
+		key := strings.ToUpper(target[ImportDocuments+" "+strings.ToUpper(pd.Class)])
 		c, made := tx.classes[key], true
 		if c == nil {
 			c, made = s.classes[key], false

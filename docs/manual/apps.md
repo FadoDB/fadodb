@@ -130,11 +130,12 @@ needs to belong to it.
 
 ## An app from one database to another
 
-**Status on 2026-12-01.** On main for Phase 11, not yet in a release:
-the first step of [ADR-0108](../adr/0108-an-app-exported-and-imported.md),
+**Status on 2026-12-02.** On main for Phase 11, not yet in a release:
+the first two steps of [ADR-0108](../adr/0108-an-app-exported-and-imported.md),
 which is proposed. An app goes from one database to another without its
-documents. This is how an app goes from a sandbox to production: a
-sandbox is a second database, and what was tried there is imported.
+documents, or with them. This is how an app goes from a sandbox to
+production: a sandbox is a second database, and what was tried there is
+imported.
 
 Olga built Travel requests in `acme-sandbox`: the class `TravelRequest`,
 whose daily allowance comes from the table `Destination`, and whose rule
@@ -251,10 +252,82 @@ Both, and the export, are a designer's
 ([Who may](notions/who-may.md)); in Go they are `ExportApp`,
 `PreviewImport` and `ImportApp`.
 
-Not yet, each a later step of ADR-0108: the documents, the table rows
-and the files of an app; a clasp, which uses a thing the database has in
-place of a numbered copy; schemas, inlets and words in a package; and
-Studio's "Promote to production".
+### With its documents
+
+An app can go with its documents, the rows of its tables and the files
+its documents name: demo data, or a client's data brought back. Acme's
+auditors ask Olga for a copy of Expenses as it stands. She is a content
+administrator, and says why:
+
+<!-- an export with data -->
+```
+fadodb app export Expenses expenses.fadoapp --db acme.fado --data --reason "a copy for the auditors"
+```
+
+The package holds, besides the definitions, every document of the app's
+classes as it stands, its id, its values and its state, with who created
+it and when; every row of its tables; and the bytes of every file a
+document names, once for each, under `files/` and their hash. Users,
+keys, members, secrets, comments and the history of a document before
+its current version never travel. The export reads every document past
+every rule, so it is a content administrator's who gives a reason, and
+the log of reads of `acme` keeps what it read, with the reason. It holds
+the database's writes while it reads, so the package is the database at
+one moment.
+
+Olga, an administrator and a designer, imports it into `acme-copy`:
+
+```
+fadodb app import expenses.fadoapp --db acme-copy.fado --data
+```
+
+<!-- an import with data, the preview -->
+```
+app Expenses: new
+table Rates: new
+class Expense: new
+documents Expense: 2
+rows Rates: 2
+files: 1
+```
+
+With `--yes` it imports, in the one commit of the definitions; the
+files' bytes are kept first, under their hashes.
+
+| What comes | How |
+|---|---|
+| a document | as it stands: its id, its values, computed ones too, and its state, under the class as the import leaves it |
+| who made it, and when | the importer, at the import: `created_by` is Olga, and the document enters its state then |
+| its history | one version, and one event of the kind `imported`, by Olga, whose `reason` names the package by its hash and who created the document and when: `imported from the package 9f2c…; created by bob at 2026-11-20T10:00:00Z` |
+| its rules | none fires and no action is queued: what they did was done where it came from. A timer of its state counts from the import |
+| a row of a table | as `import_rows` writes it: a row whose key is there is replaced |
+| a file | its bytes, under its hash; the document opens it as before |
+
+The flow of a class counts an imported document as one that arrived.
+The same documents again are refused, and nothing is written: a
+document comes in once and keeps its id.
+
+<!-- an import with data, again -->
+```
+app Expenses: unchanged
+table Rates: unchanged
+class Expense: unchanged
+documents Expense: 2, refused
+  duplicate: 2 of the package's documents of Expense are in this database already, or were: EXP-1, EXP-2
+rows Rates: 2
+files: 1
+```
+
+Without `--data` the same package brings the app alone. Through a
+server, the export is `GET /v1/export_app?app=Expenses&data=true&reason=…`,
+and `preview_import` and `import_app` take `"data": true`; an import
+with data is an administrator's who is a designer too
+([Who may](notions/who-may.md)). In Go it is the option `WithData`.
+
+Not yet, each a later step of ADR-0108: a clasp, which uses a thing the
+database has in place of a numbered copy; schemas, inlets and words in a
+package; a package larger than one put through a server takes, which is
+imported on the machine; and Studio's "Promote to production".
 
 ## A sandbox of a database
 
@@ -322,9 +395,19 @@ Olga tries the change there, with Bob and Ann as test users she makes,
 and exports the app when it is right: [Into another](#into-another)
 brings it to `acme`.
 
-Not yet: documents copied into a sandbox, which an administrator will
-choose ([ADR-0108](../adr/0108-an-app-exported-and-imported.md), with
-data); sample documents; a sandbox made from a server's address while
+**With its documents, by an administrator's choice.** A sandbox gets the
+database's documents, the rows of its tables and their files only when
+asked, and the one who asks says why; the log of reads of `acme.fado`
+keeps it:
+
+```
+fadodb sandbox new acme-sandbox.fado --of acme.fado --admin olga --with-documents --reason "trying the new approval on last month's expenses"
+```
+
+Each app comes with its data as [With its documents](#with-its-documents)
+says; without a reason the sandbox is refused, and nothing is made.
+
+Not yet: sample documents; a sandbox made from a server's address while
 the server runs; and Studio's "Promote to production".
 
 ## What an app does not do yet
@@ -332,8 +415,8 @@ the server runs; and Studio's "Promote to production".
 - An app cannot be removed or renamed.
 - An app has no groups, schemas or actions of its own: a class and a
   table name their app, nothing else does today.
-- An app goes to another database without its documents
+- An app goes to another database with or without its documents
   ([An app from one database to another](#an-app-from-one-database-to-another));
-  with them, its table rows and its files, is planned, in
+  a clasp, and schemas, inlets and words in a package, are planned, in
   [ADR-0108](../adr/0108-an-app-exported-and-imported.md).
 - An app has no words in other languages.

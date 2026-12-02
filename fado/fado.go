@@ -500,6 +500,14 @@ func WithID(id string) Option { return store.WithID(id) }
 // Replace makes ImportRows empty the table before writing the rows.
 func Replace() Option { return store.Replace() }
 
+// WithData makes ExportApp carry the app's documents as they stand, the
+// rows of its tables and the files its documents name, and ImportApp and
+// PreviewImport bring them in (ADR-0108, items 4 and 18). An export with
+// data is a content administrator's, who gives a Reason, and the log of
+// reads keeps it; an import with data is an administrator's who is a
+// designer too.
+func WithData() Option { return store.WithData() }
+
 // Saw says which version of the document the sender of the command read
 // before it decided (ADR-0078, item 2). Set, Reset, Refresh, Transition
 // and Delete take it, and the previews of them. When the document is at
@@ -1779,6 +1787,15 @@ const (
 	ImportCopy      = store.ImportCopy
 	ImportThere     = store.ImportThere
 	ImportRefused   = store.ImportRefused
+)
+
+// The kinds of thing an import with data names beside the definitions
+// (ADR-0108, step 2): the documents of a class, the rows of a table, and
+// the files, each with how many.
+const (
+	ImportDocuments = store.ImportDocuments
+	ImportRows      = store.ImportRows
+	ImportFiles     = store.ImportFiles
 )
 
 // ExportApp writes the package of an app, without data, to w (ADR-0108,

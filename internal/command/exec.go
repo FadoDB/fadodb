@@ -1517,6 +1517,9 @@ func runPreviewImport(c *call) error {
 	if err != nil {
 		return err
 	}
+	if c.flag("data") {
+		c.opts = append(c.opts, store.WithData())
+	}
 	plan, err := c.s.PreviewImport(c.ctx, raw, c.opts...)
 	return c.answer("import", plan, err)
 }
@@ -1525,6 +1528,9 @@ func runImportApp(c *call) error {
 	raw, err := c.thePackage()
 	if err != nil {
 		return err
+	}
+	if c.flag("data") {
+		c.opts = append(c.opts, store.WithData())
 	}
 	done, err := c.s.ImportApp(c.ctx, raw, c.opts...)
 	if err != nil {
