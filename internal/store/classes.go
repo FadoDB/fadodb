@@ -1098,12 +1098,20 @@ func (s *Store) defineClasses(ctx context.Context, datas [][]byte, set bool, by 
 	return s.defineClassesLocked(ctx, datas, set, by)
 }
 
-// defineClassesLocked defines classes, all or none, for by. The caller
-// holds mu and cmu: defineClasses, or an import of an app (ADR-0108).
+// defineClassesLocked defines classes, all or none, for by, in a
+// transaction of its own. The caller holds mu and cmu: defineClasses.
 func (s *Store) defineClassesLocked(ctx context.Context, datas [][]byte, set bool, by Principal) ([]*model.Class, error) {
+	return s.defineClassesIn(ctx, datas, set, by, nil)
+}
+
+// defineClassesIn is defineClassesLocked, writing into the import's one
+// transaction when tx is given (ADR-0108, item 11): the classes compile
+// against what the transaction wrote before them, and are the store's
+// once it is committed.
+func (s *Store) defineClassesIn(ctx context.Context, datas [][]byte, set bool, by Principal, tx *inOne) ([]*model.Class, error) {
 	// A bundle built before this definition is built again (ADR-0070).
 	s.defined++
-	ps, diags := s.compileClasses(ctx, datas, set)
+	ps, diags := s.compileClassesIn(ctx, datas, set, s.envIn(tx))
 	if len(diags) > 0 {
 		return nil, diags
 	}
@@ -1129,8 +1137,16 @@ func (s *Store) defineClassesLocked(ctx context.Context, datas [][]byte, set boo
 	}
 	now := s.now().Unix()
 	w := s.writer
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return nil, storageErr("begin", err)
+	if tx == nil {
+		if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
+			return nil, storageErr("begin", err)
+		}
+	}
+	rollback := func(err error) ([]*model.Class, error) {
+		if tx == nil {
+			_, _ = w.ExecContext(ctx, "ROLLBACK")
+		}
+		return nil, err
 	}
 	fresh := make([]bool, len(ps))
 	for i, p := range ps {
@@ -1139,37 +1155,42 @@ func (s *Store) defineClassesLocked(ctx context.Context, datas [][]byte, set boo
 		}
 		var err error
 		if fresh[i], err = s.writeClass(ctx, p, now, by); err != nil {
-			_, _ = w.ExecContext(ctx, "ROLLBACK")
-			return nil, err
+			return rollback(err)
 		}
 		// A schedule of the class gets the row that waits for its next
 		// moment, unless one waits already (ADR-0093).
 		if err := s.scheduleRows(ctx, []*class{p.c}, time.Unix(now, 0)); err != nil {
-			_, _ = w.ExecContext(ctx, "ROLLBACK")
 			s.wakeAt = 0
-			return nil, err
+			return rollback(err)
 		}
+	}
+	adopt := func(ctx context.Context) error {
+		// The worker is told of a moment that comes before it next looks.
+		s.wakeQueued(false, false)
+		for i, p := range ps {
+			if p.same {
+				continue
+			}
+			if err := s.adoptClass(ctx, p, fresh[i]); err != nil {
+				return err
+			}
+		}
+		// The indexes the questions of the classes ask of each other
+		// (ADR-0075, items 2 and 4): one a new question asks for is made
+		// now, and the commits of the database wait meanwhile (item 7); one
+		// no definition asks for any more is dropped.
+		s.reask()
+		return s.keepIndexes(ctx)
+	}
+	if tx != nil {
+		tx.after = append(tx.after, adopt)
+		return out, nil
 	}
 	if err := s.endTransaction(ctx); err != nil {
 		s.wakeAt = 0
 		return nil, storageErr("commit", err)
 	}
-	// The worker is told of a moment that comes before it next looks.
-	s.wakeQueued(false, false)
-	for i, p := range ps {
-		if p.same {
-			continue
-		}
-		if err := s.adoptClass(ctx, p, fresh[i]); err != nil {
-			return nil, err
-		}
-	}
-	// The indexes the questions of the classes ask of each other
-	// (ADR-0075, items 2 and 4): one a new question asks for is made
-	// now, and the commits of the database wait meanwhile (item 7); one
-	// no definition asks for any more is dropped.
-	s.reask()
-	if err := s.keepIndexes(ctx); err != nil {
+	if err := adopt(ctx); err != nil {
 		return nil, err
 	}
 	return out, nil

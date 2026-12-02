@@ -49,8 +49,15 @@ func (s *Store) DefineApp(ctx context.Context, data []byte, opts ...Option) (*Ap
 }
 
 // defineAppLocked stores an app, or its next version, for by. The caller
-// holds mu and cmu: DefineApp, or an import of an app (ADR-0108).
+// holds mu and cmu: DefineApp.
 func (s *Store) defineAppLocked(ctx context.Context, data []byte, by Principal) (*App, error) {
+	return s.defineAppIn(ctx, data, by, nil)
+}
+
+// defineAppIn is defineAppLocked, writing into the import's one
+// transaction when tx is given (ADR-0108, item 11): the app is then the
+// store's once the transaction is committed.
+func (s *Store) defineAppIn(ctx context.Context, data []byte, by Principal, tx *inOne) (*App, error) {
 	compact, err := compactJSON(data)
 	if err != nil {
 		return nil, model.Diagnostics{{Code: model.CodeBadJSON, Pos: -1, Message: err.Error()}}
@@ -82,11 +89,20 @@ func (s *Store) defineAppLocked(ctx context.Context, data []byte, by Principal) 
 	if _, err := recordDefinition(ctx, s.writer, DefinitionApp, def.Name, version, by, now); err != nil {
 		return nil, err
 	}
-	if _, ok := s.apps[key]; !ok {
-		s.appOrder = append(s.appOrder, def.Name)
-	}
 	made := &app{App: App{Name: def.Name, Version: version, Def: def}, json: compact}
-	s.apps[key] = made
+	adopt := func(context.Context) error {
+		if _, ok := s.apps[key]; !ok {
+			s.appOrder = append(s.appOrder, def.Name)
+		}
+		s.apps[key] = made
+		return nil
+	}
+	if tx != nil {
+		tx.apps[key] = true
+		tx.after = append(tx.after, adopt)
+	} else {
+		_ = adopt(ctx)
+	}
 	held := made.App
 	return &held, nil
 }

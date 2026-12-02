@@ -388,9 +388,11 @@ func (s *Store) PreviewImport(ctx context.Context, raw []byte, opts ...Option) (
 
 // ImportApp imports a package without data (ADR-0108): it plans the
 // import as PreviewImport does and, when nothing is refused, makes each
-// thing as planned, holding the database's definitions from the plan to
-// the last write, so that nothing comes between. A plan that refuses
-// anything writes nothing. It answers what it did. It is a designer's.
+// thing as planned in one transaction (item 11), holding the database's
+// definitions from the plan to the commit, so that nothing comes
+// between. A plan that refuses anything writes nothing, and a failure of
+// the storage at any write takes every write back. It answers what it
+// did. It is a designer's.
 func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*ImportPreview, error) {
 	o, e := s.worker(ctx, workDesign, opts)
 	if e != nil {
@@ -422,28 +424,52 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 		}
 		return plan, &Error{Code: CodeNotAllowed, Message: "the import is refused, and nothing was written", Hint: "preview_import lists every refusal"}
 	}
+	// Everything in one transaction (ADR-0108, item 11): the app, its
+	// tables, its actions, its classes and its groups are committed
+	// together, or none of them is, and the store takes them as its own
+	// only once they are.
+	tx := &inOne{apps: map[string]bool{}, tables: map[string]*table{}, actions: map[string]*model.ActionSpec{}}
+	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return plan, storageErr("begin the import; nothing was written", err)
+	}
+	undo := func(err error) (*ImportPreview, error) {
+		_, _ = s.writer.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		s.wakeAt = 0
+		// What failed is said as one refusal, with its code: a check that
+		// read the storage answers its findings.
+		var e *Error
+		if !errors.As(err, &e) {
+			e = &Error{Code: CodeStorage, Message: err.Error()}
+			var diags model.Diagnostics
+			if errors.As(err, &diags) && len(diags) > 0 {
+				e.Code, e.Path = diags[0].Code, diags[0].Path
+			}
+		}
+		e.Message += "; the import was taken back, and nothing was written"
+		return plan, e
+	}
 	for _, t := range plan.Things {
 		if t.Kind != thingApp || (t.Status != ImportNew && t.Status != ImportVersion) {
 			continue
 		}
-		if _, err := s.defineAppLocked(ctx, t.def, o.principal); err != nil {
-			return plan, err
+		if _, err := s.defineAppIn(ctx, t.def, o.principal, tx); err != nil {
+			return undo(err)
 		}
 	}
 	for _, t := range plan.Things {
 		if t.Kind != thingTable || !writes(t.Status) {
 			continue
 		}
-		if _, err := s.defineTableLocked(ctx, t.def, o, nil, false); err != nil {
-			return plan, err
+		if _, err := s.defineTableIn(ctx, t.def, o, nil, false, tx); err != nil {
+			return undo(err)
 		}
 	}
 	for _, t := range plan.Things {
 		if t.Kind != thingAction || !writes(t.Status) {
 			continue
 		}
-		if _, err := s.defineActionLocked(ctx, t.def, o.principal); err != nil {
-			return plan, err
+		if _, err := s.defineActionIn(ctx, t.def, o.principal, tx); err != nil {
+			return undo(err)
 		}
 	}
 	var classes [][]byte
@@ -453,8 +479,8 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 		}
 	}
 	if len(classes) > 0 {
-		if _, err := s.defineClassesLocked(ctx, classes, true, o.principal); err != nil {
-			return plan, err
+		if _, err := s.defineClassesIn(ctx, classes, true, o.principal, tx); err != nil {
+			return undo(err)
 		}
 	}
 	for _, g := range plan.Groups {
@@ -463,13 +489,70 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 		}
 		for _, pg := range pkg.Groups {
 			if pg.Name == g.Name {
-				if err := s.makeGroupLocked(ctx, pg, o.principal); err != nil {
-					return plan, err
+				if err := s.makeGroupIn(ctx, pg, o.principal, tx); err != nil {
+					return undo(err)
 				}
 			}
 		}
 	}
+	if err := s.endTransaction(ctx); err != nil {
+		return undo(storageErr("commit", err))
+	}
+	// Committed: each thing is the store's, in the order it was written.
+	for _, adopt := range tx.after {
+		if err := adopt(ctx); err != nil {
+			return plan, err
+		}
+	}
 	return plan, nil
+}
+
+// inOne is the one transaction an import of an app writes everything in
+// (ADR-0108, item 11). Each definition writes into it, and what it makes
+// of the store's memory waits in after until the transaction is
+// committed, so that a failure anywhere before leaves the database, and
+// the store, as they were. A definition written later in it reads what
+// was written before as the database's: its apps, tables and actions.
+type inOne struct {
+	after      []func(context.Context) error
+	apps       map[string]bool
+	tables     map[string]*table
+	tableOrder []string
+	actions    map[string]*model.ActionSpec
+}
+
+// envIn is the store's env with what tx wrote laid over it; the store's
+// own when tx is nil. The tables are those the store will hold once tx is
+// committed, so that a class compiled against them is the class it keeps.
+func (s *Store) envIn(tx *inOne) model.Env {
+	env := s.env()
+	if tx == nil {
+		return env
+	}
+	set := formula.NewSourceSet()
+	for _, name := range s.tableOrder {
+		key := strings.ToUpper(name)
+		if t, ok := tx.tables[key]; ok {
+			set.Add(t.src)
+		} else if t, ok := s.tables[key]; ok {
+			set.Add(t.src)
+		}
+	}
+	for _, key := range tx.tableOrder {
+		if _, had := s.tables[key]; !had {
+			set.Add(tx.tables[key].src)
+		}
+	}
+	env.Sources = set
+	known, apps := env.Actions, env.Apps
+	env.Actions = func(name string) (*model.ActionSpec, bool) {
+		if spec, ok := tx.actions[strings.ToUpper(name)]; ok {
+			return spec, true
+		}
+		return known(name)
+	}
+	env.Apps = func(name string) bool { return tx.apps[strings.ToUpper(name)] || apps(name) }
+	return env
 }
 
 // writes says whether the import writes a thing of that status.
@@ -477,35 +560,30 @@ func writes(status string) bool {
 	return status == ImportNew || status == ImportVersion || status == ImportCopy
 }
 
-// makeGroupLocked makes a group a package names, with nobody in it. The
-// caller holds mu.
-func (s *Store) makeGroupLocked(ctx context.Context, g PackageGroup, by Principal) error {
+// makeGroupIn makes a group a package names, with nobody in it, in the
+// import's one transaction; the store holds it once that is committed.
+// The caller holds mu.
+func (s *Store) makeGroupIn(ctx context.Context, g PackageGroup, by Principal, tx *inOne) error {
 	if e := checkGroupName(g.Name); e != nil {
 		return e
 	}
 	made := &Group{Name: g.Name, Label: g.Label, Description: g.Description}
 	w := s.writer
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return storageErr("begin", err)
-	}
 	now := s.now().Unix()
 	made.CreatedAt, made.CreatedBy = now, by.ID
 	if _, err := w.ExecContext(ctx, "INSERT INTO fado_groups (name, label, description, created_at, created_by, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
 		made.Name, made.Label, made.Description, now, made.CreatedBy, now); err != nil {
-		_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
 		return storageErr("store the group", err)
 	}
 	if err := recordGroupChange(ctx, w, made.Name, UserCreated, by, now, made); err != nil {
-		_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
 		return err
 	}
-	if err := s.endTransaction(ctx); err != nil {
-		_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
-		return storageErr("commit", err)
-	}
-	s.people.mu.Lock()
-	s.people.groups[made.Name] = made
-	s.people.mu.Unlock()
+	tx.after = append(tx.after, func(context.Context) error {
+		s.people.mu.Lock()
+		s.people.groups[made.Name] = made
+		s.people.mu.Unlock()
+		return nil
+	})
 	return nil
 }
 
