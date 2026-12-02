@@ -272,4 +272,9 @@ silent, each the owner's to strike:
   app alone**, and a package without data imported with it is refused.
 - **On the machine, an export with data is a content administrator's**,
   and still needs the reason, which the log of reads keeps.
+- **The documents and the rows travel in `package.json`**, which an
+  engine reads up to 16 MiB; each file is at most the largest file of
+  the database that takes it. An app whose data is larger waits for a
+  package whose documents stand in entries of their own, read as they
+  go: a later step.
 
