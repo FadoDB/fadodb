@@ -3,13 +3,16 @@ package cli
 import (
 	"context"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MojoHand70/fadodb/fado"
+	"github.com/MojoHand70/fadodb/internal/store"
 )
 
 // acmeWithExpenses makes Acme's database of the chapter's part on an app
@@ -197,5 +200,54 @@ func TestASandboxWithItsDocuments(t *testing.T) {
 	reads, err := a.Reads(ctx, fado.ReadsFilter{Command: "export_app"}, fado.As(fado.Principal{ID: "olga", System: []string{fado.GroupAdministrators}}))
 	if err != nil || len(reads) != 2 || reads[0].Reason != "trying the new approval on last month's expenses" {
 		t.Errorf("the log of reads of acme: %v %+v", err, reads)
+	}
+}
+
+// Through a server (ADR-0108, item 7): GET /v1/export_app with data=true
+// is a content administrator's who gives a reason; without the reason, or
+// as a designer alone, it is refused; data is true or false.
+func TestAnExportWithDataThroughAServer(t *testing.T) {
+	dir := t.TempDir()
+	acme, _ := acmeWithExpenses(t, dir)
+	for _, made := range [][]string{
+		{"user", "add", "olga", "--kind", "person", "--system", "administrators", "--system", "designers", "--system", "content-administrators", "--db", acme},
+		{"user", "add", "dan", "--kind", "person", "--system", "designers", "--db", acme},
+	} {
+		if code, _, said := tool(made...); code != 0 {
+			t.Fatal(said)
+		}
+	}
+	keyOf := func(user string) string {
+		t.Helper()
+		code, out, said := tool("key", "new", user, "--db", acme)
+		if code != 0 {
+			t.Fatal(said)
+		}
+		return strings.TrimSpace(out)
+	}
+	olga, dan := keyOf("olga"), keyOf("dan")
+	addr, _, stop := serving(t, acme, "--listen", "127.0.0.1:0")
+	defer stop()
+	client := &http.Client{Timeout: 10 * time.Second}
+	at := "http://" + addr + "/v1/export_app?app=Expenses"
+	for _, c := range []struct {
+		key, query, says string
+		status           int
+	}{
+		{olga, "&data=true", "reason_required", 403},
+		{dan, "&data=true&reason=audit", "forbidden", 403},
+		{olga, "&data=maybe&reason=audit", "data is true or false", 400},
+	} {
+		if status, body := ask(t, client, "GET", at+c.query, c.key, ""); status != c.status || !strings.Contains(body, c.says) {
+			t.Errorf("%s: %d %s", c.query, status, body)
+		}
+	}
+	status, body := ask(t, client, "GET", at+"&data=true&reason=a+copy+for+the+auditors", olga, "")
+	pkg, err := store.ReadPackage([]byte(body))
+	if status != 200 || err != nil || !pkg.Data || len(pkg.Documents) != 1 || len(pkg.Files) != 1 {
+		t.Errorf("the export with data: %d %v %+v", status, err, pkg)
+	}
+	if status, body := ask(t, client, "GET", at, dan, ""); status != 200 || !strings.HasPrefix(body, "PK") {
+		t.Errorf("the export without data, by a designer: %d", status)
 	}
 }

@@ -684,7 +684,7 @@ It answers:
 | [`define_action`](#define_action) | Defines an action a rule may name. | writes |
 | [`define_app`](#define_app) | Defines an app, a name for the classes and tables that belong together, or the next version of one. | writes |
 | [`preview_import`](#preview_import) | Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). | reads |
-| [`import_app`](#import_app) | Imports an app's package without data, in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). | writes |
+| [`import_app`](#import_app) | Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). | writes |
 | [`validate_class`](#validate_class) | Reports what define_class would refuse, storing nothing. | reads |
 | [`validate_classes`](#validate_classes) | Reports what define_classes would refuse, storing nothing. | reads |
 | [`validate_action`](#validate_action) | Reports what define_action would refuse, storing nothing. | reads |
@@ -829,6 +829,7 @@ Answers what an import of an app's package would do, thing by thing, and writes 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `package` | object | needed | the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
+| `data` | true or false |  | true brings the documents, the rows and the files of a package exported with data too; for an administrator who is a designer |
 
 And, of the members that mean the same everywhere: `for`.
 
@@ -836,15 +837,16 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `import` | what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; each group it names, new or there; and refused, true when anything is |
+| `import` | what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is |
 
 ### import_app
 
-Imports an app's package without data, in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). It writes; in Go it is the call `ImportApp`.
+Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). It writes; in Go it is the call `ImportApp`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `package` | object | needed | the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
+| `data` | true or false |  | true brings the documents, the rows and the files of a package exported with data too: each document keeps its id, its values and its state, with one event, imported; for an administrator who is a designer |
 
 And, of the members that mean the same everywhere: `for`.
 
@@ -2112,6 +2114,7 @@ no JSON, so it travels as a file does:
 | Address | Does | Answers |
 |---|---|---|
 | `GET /v1/export_app?app=Travel_requests` | makes the package of the app, without its documents, for a designer | the bytes of `Travel_requests.fadoapp` |
+| `GET /v1/export_app?app=Expenses&data=true&reason=…` | makes the package of the app with its documents, the rows of its tables and their files, for a content administrator, who gives the reason the log of reads keeps ([With its documents](apps.md#with-its-documents)) | the bytes of `Expenses.fadoapp` |
 | `POST /v1/blobs?name=travel.fadoapp` | keeps the bytes of a package, as of any file | the facts, which `preview_import` and `import_app` take under `package` |
 
 ### The bundle for a browser's cache

@@ -283,6 +283,7 @@ Every commit has a business day beside its time. It is, in this order:
 | `Saw` | the version of the document the sender read before it decided; see [Act only on the version you read](guides/act-on-what-you-read.md) | a set, a reset, a refresh, a transition, a delete, and a preview of one |
 | `SawEach` | the same for a batch: the version of each document, in the order of the ids, 0 for none | a batch of moves, and its preview |
 | `Replace` | that a table is emptied before the rows are written; see [Tables](tables.md#rows) | an import |
+| `WithData` | that an app goes with its documents, the rows of its tables and its files; see [Apps](apps.md#with-its-documents) | an export of an app, with a `Reason`, and an import or the preview of one |
 
 ## What is refused
 

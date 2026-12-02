@@ -8,6 +8,28 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- An app with its documents (ADR-0108, step 2, Proposed). `fadodb app
+  export APP FILE --db DB --data --reason TEXT` (and `GET
+  /v1/export_app?app=…&data=true&reason=…`, `WithData` in Go) carries
+  every document of the app's classes as it stands, the rows of its
+  tables and the bytes of the files its documents name, under
+  `files/<hash>`; it is a content administrator's, who gives a reason,
+  and the log of reads keeps what it read. `fadodb app import FILE --db
+  DB --data` (`"data": true` on `preview_import` and `import_app`), an
+  administrator's who is a designer too, keeps the files first and
+  writes the rows and the documents in the import's one commit: each
+  document keeps its id, values and state, is created by the importer
+  at the import, and has one event of a new kind, `imported`, whose
+  reason names the package by its hash and who created the document and
+  when; no rule fires and no action is queued, and a timer of its state
+  counts from the import. A document whose id the database holds, or
+  held, refuses the import, and nothing is written. Flow, paths,
+  throughput and the views count an imported document as an arrival.
+  The test that fails each statement of an import in turn imports
+  documents too. `fadodb sandbox new … --with-documents --reason TEXT`
+  makes a sandbox with its database's documents, by an administrator's
+  choice. `docs/manual/apps.md`, "With its documents".
+
 - A sandbox made from a database (ADR-0110, Proposed), without its
   documents: `fadodb sandbox new acme-sandbox.fado --of acme.fado --admin
   olga` makes a second database with every app of `acme.fado`, each
