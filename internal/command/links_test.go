@@ -1,8 +1,10 @@
 package command
 
 import (
+	"context"
 	"net/url"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,5 +82,39 @@ func TestEveryAnswerWithADocumentGivesItsLink(t *testing.T) {
 	bare := open(store.DocumentLinks{})
 	if d := run(t, bare, ann, "create", `{"class": "Order", "id": "ORD-24001", "values": {}}`)["document"].(map[string]any); d["link"] != nil {
 		t.Errorf("a database told nothing gave the link %v", d["link"])
+	}
+}
+
+// What the links cost a query that answers 1,000 documents (ADR-0111,
+// item 7): the same query, answered without links and with them.
+func BenchmarkAQueryOf1000Documents(b *testing.B) {
+	for _, c := range []struct {
+		name  string
+		links store.DocumentLinks
+	}{
+		{"without links", store.DocumentLinks{}},
+		{"with links", store.DocumentLinks{Document: "https://amber-ballad-27.fadodb.app/people.html#/{app}/{class}/{id}"}},
+	} {
+		b.Run(c.name, func(b *testing.B) {
+			ann := store.Principal{ID: "ann", Kind: store.ActorPerson, System: []string{store.GroupDesigners}}
+			s, err := store.Open(filepath.Join(b.TempDir(), "amber.fado"), store.Options{Links: c.links})
+			if err != nil {
+				b.Fatal(err)
+			}
+			defer s.Close()
+			run(b, s, ann, "define_app", `{"definition": {"name": "Sales"}}`)
+			run(b, s, ann, "define_class", `{"definition": {"name": "Order", "app": "Sales", "variables": {"what": {"type": "text"}},
+ "states": {"initial": "open", "list": ["open"]}, "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}`)
+			docs := strings.Repeat(`{"values": {"what": "a sofa"}},`, 999) + `{"values": {"what": "a sofa"}}`
+			run(b, s, ann, "create_many", `{"class": "Order", "documents": [`+docs+`]}`)
+			ctx := context.Background()
+			ask := []byte(`{"class": "Order", "limit": 1000}`)
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				if _, err := Exec(ctx, s, ann, "query", ask); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }

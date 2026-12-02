@@ -171,7 +171,26 @@ func (s *Store) DocumentLink(class string) func(id string) string {
 		return nil
 	}
 	only := form.partial(app, c.cls.Name)
-	return func(id string) string { return only.fill("", "", id) }
+	return only.fillID
+}
+
+// fillID makes the address of one document from a form whose only holes
+// are its id, in one allocation: an id that needs no escaping is not
+// copied first.
+func (f *linkForm) fillID(id string) string {
+	id = url.PathEscape(id)
+	n := len(id) * len(f.holes)
+	for _, t := range f.texts {
+		n += len(t)
+	}
+	var b strings.Builder
+	b.Grow(n)
+	for i := range f.holes {
+		b.WriteString(f.texts[i])
+		b.WriteString(id)
+	}
+	b.WriteString(f.texts[len(f.texts)-1])
+	return b.String()
 }
 
 // partial is the form with the app and the class filled in, and the id
