@@ -38,6 +38,7 @@
         "class": {"type": "string"},
         "id": {"type": "string"},
         "title": {"type": "string"},
+        "link": {"description": "The address the document opens at for people, in the answers of commands when the server says where documents open (ADR-0111); an event delivered to an action carries none.", "type": "string"},
         "state": {"type": "string"},
         "version": {"type": "integer", "minimum": 1},
         "class_version": {"description": "The version of the class that computed this version of the document.", "type": "integer", "minimum": 1},
