@@ -273,6 +273,20 @@ const (
 	// is the one the rule gives, its after_version the version of the
 	// commit that ran the rule and its cause that commit's event.
 	EventCustom = "custom"
+	// EventImported is the first and only event of a document an import
+	// of an app brought with its data (ADR-0108, item 18): it puts the
+	// document in its state, as a creation does, by the importer, and
+	// its reason names the package by its hash and who created the
+	// document and when, where it came from.
+	EventImported = "imported"
+)
+
+// The kinds of event that put a document in a state, spelled for a
+// question over the events: a creation, an import and a transition; and
+// the first two alone, the arrivals.
+const (
+	entryKinds   = `'` + EventCreated + `', '` + EventImported + `', '` + EventTransition + `'`
+	arrivalKinds = `'` + EventCreated + `', '` + EventImported + `'`
 )
 
 // TransitionInfo is one named transition leaving a document's state, as
@@ -367,7 +381,10 @@ type options struct {
 	// are made for every call.
 	received bool
 	replace  bool
-	id       string
+	// data asks an export or an import of an app for its documents, the
+	// rows of its tables and its files too (ADR-0108, item 4).
+	data bool
+	id   string
 	// version is the version of the document the call names, 0 when it
 	// names none: the one OpenFile reads, given with AtVersion, or the
 	// one the sender of a command that changes the document read, given
@@ -417,6 +434,13 @@ func WithID(id string) Option { return func(o *options) { o.id = id } }
 // Replace makes an import empty the table first, so that the rows given
 // are all the rows.
 func Replace() Option { return func(o *options) { o.replace = true } }
+
+// WithData makes an export of an app carry its documents as they stand,
+// the rows of its tables and the files its documents name, and an import
+// bring them in (ADR-0108, items 4 and 18). An export with data is a
+// content administrator's, who gives a reason; an import with data an
+// administrator's who is a designer too.
+func WithData() Option { return func(o *options) { o.data = true } }
 
 // Saw says which version of the document the sender of the command read
 // before it decided (ADR-0078, item 2). Set, Reset, Refresh, Transition

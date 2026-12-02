@@ -248,8 +248,8 @@ func (s *Store) throughputFromStore(ctx context.Context, c *class, o options, ou
 		finished = `sum(CASE WHEN e."to_state" IN (` + finals + `) THEN 1 ELSE 0 END)`
 	}
 	args := []any{c.cls.Name}
-	text := `SELECT e."ts" / 900, sum(CASE WHEN e."kind" = '` + EventCreated + `' THEN 1 ELSE 0 END), ` + finished +
-		` FROM "events" e WHERE e."class" = ? AND e."kind" IN ('` + EventCreated + `', '` + EventTransition + `')`
+	text := `SELECT e."ts" / 900, sum(CASE WHEN e."kind" IN (` + arrivalKinds + `) THEN 1 ELSE 0 END), ` + finished +
+		` FROM "events" e WHERE e."class" = ? AND e."kind" IN (` + entryKinds + `)`
 	if out.Since != 0 {
 		text += ` AND e."ts" >= ?`
 		args = append(args, out.Since)

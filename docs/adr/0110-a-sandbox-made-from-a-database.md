@@ -1,6 +1,6 @@
 # ADR-0110: A sandbox made from a database
 
-- Status: Proposed; built on 2026-12-01 without the database's documents (items 1 to 9); amends ADR-0108 (the second of the three steps its context names, a sandbox made from a server), ADR-0055 (`whoami` answers one member more) and ADR-0059 (one command more on the machine that holds a database)
+- Status: Proposed; built on 2026-12-01 without the database's documents (items 1 to 9); with them, by an administrator's choice, on 2026-12-02: `--with-documents` and a reason, through an export and an import with data (ADR-0108, step 2); amends ADR-0108 (the second of the three steps its context names, a sandbox made from a server), ADR-0055 (`whoami` answers one member more) and ADR-0059 (one command more on the machine that holds a database)
 - Date: 2026-12-01
 
 ## Context
@@ -83,10 +83,6 @@ otherwise (ADR-0021, ADR-0033).
 
 ## Not decided here
 
-- Production's documents in a sandbox, by an administrator's choice
-  ("11. yes"): with the import of an app with data (ADR-0108, items 4
-  and 18), which comes after an import in one commit (ADR-0108, item
-  11, built).
 - Sample documents: what they are and where they come from.
 - A sandbox made from a server's address while the server runs, by its
   `GET /v1/export_app` and a designer's key; a button in FadoConsole.

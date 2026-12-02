@@ -3284,6 +3284,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "data": {
+                    "description": "true brings the documents, the rows and the files of a package exported with data too: each document keeps its id, its values and its state, with one event, imported; for an administrator who is a designer",
+                    "type": "boolean"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -3325,7 +3329,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Imports an app's package without data, in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108).",
+        "summary": "Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108).",
         "tags": [
           "Definitions"
         ],
@@ -5111,6 +5115,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "data": {
+                    "description": "true brings the documents, the rows and the files of a package exported with data too; for an administrator who is a designer",
+                    "type": "boolean"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -5136,7 +5144,7 @@
                 "schema": {
                   "properties": {
                     "import": {
-                      "description": "what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; each group it names, new or there; and refused, true when anything is"
+                      "description": "what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is"
                     }
                   },
                   "required": [

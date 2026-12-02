@@ -27,8 +27,8 @@ const (
 	lifeSQL  = lifeSelect + `, '` + EventSet + `', '` + EventReset + `') ORDER BY ts`
 	movesSQL = lifeSelect + `) ORDER BY ts`
 
-	lifeSelect = `SELECT CASE kind WHEN '` + EventCreated + `' THEN 1 WHEN '` + EventTransition + `' THEN 2 ELSE 3 END, from_state, to_state, actor_id, ts, after_version FROM events` +
-		` WHERE class = ? AND doc_id = ? AND after_version <= ? AND kind IN ('` + EventCreated + `', '` + EventTransition + `'`
+	lifeSelect = `SELECT CASE WHEN kind IN (` + arrivalKinds + `) THEN 1 WHEN kind = '` + EventTransition + `' THEN 2 ELSE 3 END, from_state, to_state, actor_id, ts, after_version FROM events` +
+		` WHERE class = ? AND doc_id = ? AND after_version <= ? AND kind IN (` + entryKinds
 )
 
 // lifeRow is one event as lifeSQL reads it, with the version it made.

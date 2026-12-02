@@ -386,6 +386,7 @@ func overHTTP(b *strings.Builder, root string) error {
 	b.WriteString("An app goes from one database to another in a package, a zip archive\n([Apps](apps.md#an-app-from-one-database-to-another), ADR-0108). It is\nno JSON, so it travels as a file does:\n\n")
 	b.WriteString("| Address | Does | Answers |\n|---|---|---|\n")
 	b.WriteString("| `GET /v1/export_app?app=Travel_requests` | makes the package of the app, without its documents, for a designer | the bytes of `Travel_requests.fadoapp` |\n")
+	b.WriteString("| `GET /v1/export_app?app=Expenses&data=true&reason=…` | makes the package of the app with its documents, the rows of its tables and their files, for a content administrator, who gives the reason the log of reads keeps ([With its documents](apps.md#with-its-documents)) | the bytes of `Expenses.fadoapp` |\n")
 	b.WriteString("| `POST /v1/blobs?name=travel.fadoapp` | keeps the bytes of a package, as of any file | the facts, which `preview_import` and `import_app` take under `package` |\n\n")
 	b.WriteString("### The bundle for a browser's cache\n\n")
 	b.WriteString("`GET /v1/bundle?class=Invoice&language=pl` answers what the command\n`get_bundle` answers, with its tag as the `ETag` and `Cache-Control:\nprivate, no-cache`, so that a browser keeps it. It takes `class`,\n`language` and `version`. A browser that sends the tag back in\n`If-None-Match` is answered with the status 304 and no body until\nsomething changes. [The bundle](the-bundle.md) says what a page does\nwith it.\n\n")

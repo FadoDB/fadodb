@@ -41,8 +41,9 @@ type AppPackage struct {
 	App    string `json:"app"`
 	// Made says when, by whom and from which engine the package was made.
 	Made PackageMade `json:"made"`
-	// Data says whether the package holds documents and rows; this build
-	// makes and takes packages without.
+	// Data says whether the package holds documents, rows and files
+	// (ADR-0108, item 4): Documents, Rows and Files then say which, and
+	// the bytes of each file stand in the archive under files/<hash>.
 	Data        bool               `json:"data"`
 	Definitions PackageDefinitions `json:"definitions"`
 	// Groups are the groups the formulas of the package name, by name and
@@ -52,6 +53,12 @@ type AppPackage struct {
 	// does not hold (ADR-0108, item 6): the database that takes it has
 	// them, or the import is refused.
 	Needs []PackageNeed `json:"needs,omitempty"`
+	// Documents are the documents of each class of the app, as they
+	// stand; Rows the rows of each of its tables; Files the files the
+	// documents name. A package without data has none.
+	Documents []PackageDocuments `json:"documents,omitempty"`
+	Rows      []PackageRows      `json:"rows,omitempty"`
+	Files     []PackageFile      `json:"files,omitempty"`
 }
 
 // PackageMade says where a package came from.
@@ -111,6 +118,9 @@ type ImportThing struct {
 	As      string `json:"as,omitempty"`
 	Status  string `json:"status"`
 	Version int    `json:"version,omitempty"`
+	// Count is, for the documents of a class, the rows of a table or the
+	// files of a package with data, how many there are.
+	Count int `json:"count,omitempty"`
 	// Replaces is the version a new version replaces: its number, who
 	// defined it and when.
 	Replaces *ImportReplaced    `json:"replaces,omitempty"`
@@ -140,10 +150,15 @@ const (
 	thingClass  = "class"
 )
 
-// ExportApp writes the package of an app without data to w (ADR-0108,
-// item 7). It is a designer's. A thing of the app that names a schema of
-// the database's own is refused: schemas come with a later step.
+// ExportApp writes the package of an app to w (ADR-0108, item 7):
+// without data a designer's; WithData, a content administrator's who
+// gives a reason, with the documents, the rows and the files (item 4). A
+// thing of the app that names a schema of the database's own is refused:
+// schemas come with a later step.
 func (s *Store) ExportApp(ctx context.Context, w io.Writer, app string, opts ...Option) error {
+	if o := apply(opts); o.data {
+		return s.exportWithData(ctx, w, app, opts)
+	}
 	o, e := s.worker(ctx, workDesign, opts)
 	if e != nil {
 		return e
@@ -152,7 +167,7 @@ func (s *Store) ExportApp(ctx context.Context, w io.Writer, app string, opts ...
 	if err != nil {
 		return err
 	}
-	return writePackage(w, pkg)
+	return writePackage(w, pkg, nil)
 }
 
 // packageOf describes the app's package as the database holds it now.
@@ -291,7 +306,7 @@ func sortedKeys[V any](m map[string]V) []string {
 }
 
 // writePackage writes a package: one zip archive, its description in it.
-func writePackage(w io.Writer, pkg *AppPackage) error {
+func writePackage(w io.Writer, pkg *AppPackage, file func(hash string) (io.ReadCloser, error)) error {
 	text, err := json.MarshalIndent(pkg, "", "  ")
 	if err != nil {
 		return &Error{Code: CodeStorage, Message: "write the package: " + err.Error()}
@@ -304,6 +319,22 @@ func writePackage(w io.Writer, pkg *AppPackage) error {
 	if _, err := f.Write(append(text, '\n')); err != nil {
 		return &Error{Code: CodeStorage, Message: "write the package: " + err.Error()}
 	}
+	// The bytes of each file, once for each hash, stored as they are: a
+	// file is most often compressed already.
+	for _, pf := range pkg.Files {
+		from, err := file(pf.Hash)
+		if err != nil {
+			return err
+		}
+		to, err := z.CreateHeader(&zip.FileHeader{Name: packageFiles + pf.Hash, Method: zip.Store})
+		if err == nil {
+			_, err = io.Copy(to, from)
+		}
+		from.Close()
+		if err != nil {
+			return &Error{Code: CodeStorage, Message: "write the file " + pf.Hash + " into the package: " + err.Error()}
+		}
+	}
 	if err := z.Close(); err != nil {
 		return &Error{Code: CodeStorage, Message: "write the package: " + err.Error()}
 	}
@@ -313,56 +344,72 @@ func writePackage(w io.Writer, pkg *AppPackage) error {
 // ReadPackage reads the description of a package, and refuses what is no
 // package this engine takes.
 func ReadPackage(raw []byte) (*AppPackage, error) {
+	pkg, _, err := openPackage(raw)
+	return pkg, err
+}
+
+// openPackage reads a package: its description, and the archive whose
+// entries hold the bytes of its files, each of which the description
+// names.
+func openPackage(raw []byte) (*AppPackage, *zip.Reader, error) {
 	notOne := func(why string) error {
 		return hintf(CodeBadValue, "package", "this is no package of an app: "+why, "a package is the file export_app made, a zip archive with "+PackageEntry+" in it")
 	}
 	z, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
-		return nil, notOne(err.Error())
+		return nil, nil, notOne(err.Error())
 	}
 	var entry *zip.File
+	files := map[string]bool{}
 	for _, f := range z.File {
 		if f.Name == PackageEntry {
 			entry = f
+		} else if hash, ok := strings.CutPrefix(f.Name, packageFiles); ok {
+			files[hash] = true
 		}
 	}
 	if entry == nil {
-		return nil, notOne("it holds no " + PackageEntry)
+		return nil, nil, notOne("it holds no " + PackageEntry)
 	}
 	r, err := entry.Open()
 	if err != nil {
-		return nil, notOne(err.Error())
+		return nil, nil, notOne(err.Error())
 	}
 	defer r.Close()
 	text, err := io.ReadAll(io.LimitReader(r, maxPackageJSON+1))
 	if err != nil {
-		return nil, notOne(err.Error())
+		return nil, nil, notOne(err.Error())
 	}
 	if len(text) > maxPackageJSON {
-		return nil, notOne(PackageEntry + " is larger than the engine reads")
+		return nil, nil, notOne(PackageEntry + " is larger than the engine reads")
 	}
 	var head struct {
 		Format int `json:"format"`
 	}
 	if err := json.Unmarshal(text, &head); err != nil {
-		return nil, notOne(err.Error())
+		return nil, nil, notOne(err.Error())
 	}
 	if head.Format != PackageFormat {
-		return nil, hintf(CodeBadValue, "package", "the package is of format "+strconv.Itoa(head.Format)+", and this engine reads format "+strconv.Itoa(PackageFormat), "make the package again with this engine, or import it with the engine that made it")
+		return nil, nil, hintf(CodeBadValue, "package", "the package is of format "+strconv.Itoa(head.Format)+", and this engine reads format "+strconv.Itoa(PackageFormat), "make the package again with this engine, or import it with the engine that made it")
 	}
 	pkg := &AppPackage{}
 	dec := json.NewDecoder(bytes.NewReader(text))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(pkg); err != nil {
-		return nil, notOne(err.Error())
-	}
-	if pkg.Data {
-		return nil, hintf(CodeNotSupported, "package", "the package holds documents, and this build imports an app without them", "export the app without data; with data comes with a later step of ADR-0108")
+		return nil, nil, notOne(err.Error())
 	}
 	if len(pkg.Definitions.App) == 0 || pkg.App == "" {
-		return nil, notOne("it names no app")
+		return nil, nil, notOne("it names no app")
 	}
-	return pkg, nil
+	if !pkg.Data && (len(pkg.Documents) > 0 || len(pkg.Rows) > 0 || len(pkg.Files) > 0) {
+		return nil, nil, notOne("it holds documents, rows or files and says it holds no data")
+	}
+	for _, f := range pkg.Files {
+		if !files[f.Hash] {
+			return nil, nil, notOne("it names the file " + f.Hash + " and holds no bytes of it")
+		}
+	}
+	return pkg, z, nil
 }
 
 // PreviewImport answers what an import of the package would do, and
@@ -375,6 +422,11 @@ func (s *Store) PreviewImport(ctx context.Context, raw []byte, opts ...Option) (
 	pkg, err := ReadPackage(raw)
 	if err != nil {
 		return nil, err
+	}
+	if o.data {
+		if e := allowsData(o.principal, pkg); e != nil {
+			return nil, e
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -398,9 +450,20 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 	if e != nil {
 		return nil, e
 	}
-	pkg, err := ReadPackage(raw)
+	pkg, z, err := openPackage(raw)
 	if err != nil {
 		return nil, err
+	}
+	if o.data {
+		if e := allowsData(o.principal, pkg); e != nil {
+			return nil, e
+		}
+		// The bytes of the files come first, under their hashes, before
+		// anything is planned or written (item 11): the blob store takes
+		// the writer's lock of its own.
+		if err := s.putFiles(ctx, z, pkg); err != nil {
+			return nil, err
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -428,7 +491,7 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 	// tables, its actions, its classes and its groups are committed
 	// together, or none of them is, and the store takes them as its own
 	// only once they are.
-	tx := &inOne{apps: map[string]bool{}, tables: map[string]*table{}, actions: map[string]*model.ActionSpec{}}
+	tx := &inOne{apps: map[string]bool{}, tables: map[string]*table{}, actions: map[string]*model.ActionSpec{}, classes: map[string]*class{}}
 	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return plan, storageErr("begin the import; nothing was written", err)
 	}
@@ -495,6 +558,11 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 			}
 		}
 	}
+	if o.data {
+		if err := s.importData(ctx, pkg, plan, o, tx, packageHash(raw)); err != nil {
+			return undo(err)
+		}
+	}
 	if err := s.endTransaction(ctx); err != nil {
 		return undo(storageErr("commit", err))
 	}
@@ -519,6 +587,10 @@ type inOne struct {
 	tables     map[string]*table
 	tableOrder []string
 	actions    map[string]*model.ActionSpec
+	// classes are the classes the transaction defined, or gave a new
+	// version, as the store will hold them: an import with data writes
+	// their documents.
+	classes map[string]*class
 }
 
 // envIn is the store's env with what tx wrote laid over it; the store's
@@ -830,6 +902,11 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 			}
 		}
 		plan.Groups = append(plan.Groups, ImportGroup{Name: g.Name, Status: status})
+	}
+	if o.data {
+		if err := s.planData(ctx, pkg, plan); err != nil {
+			return nil, err
+		}
 	}
 	for _, t := range plan.Things {
 		if t.Status == ImportRefused {

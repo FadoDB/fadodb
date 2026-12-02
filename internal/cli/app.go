@@ -14,24 +14,40 @@ import (
 const appUsage = `fadodb app - take an app out of one database and into another, on the machine
 
 Usage:
-  fadodb app export APP FILE --db DATABASE
-                     write the package of an app, without its documents, to FILE
-  fadodb app import FILE --db DATABASE [--yes]
+  fadodb app export APP FILE --db DATABASE [--data --reason TEXT]
+                     write the package of an app to FILE: without its
+                     documents, or with --data with them, the rows of its
+                     tables and its files, which needs the reason why
+  fadodb app import FILE --db DATABASE [--data] [--yes]
                      say what an import of the package would do, thing by thing,
-                     and with --yes do it: all of it, or nothing when anything
-                     is refused
+                     and with --yes do it, in one commit: all of it, or nothing
+                     when anything is refused; --data brings the documents, the
+                     rows and the files of a package exported with them
 
 A package holds the app, its tables and classes, the action definitions
 their rules name and the groups their formulas name, by name and
 description: never users, members, keys or secrets. A thing of the app
 that the database has gets a new version, and no document is touched; a
 name another app holds becomes a numbered copy, Destination_2, and the
-package's references follow it. See docs/manual/apps.md and ADR-0108.
+package's references follow it.
+
+With data, each document comes as it stands, keeping its id, its values
+and its state, created by the import, with one event, imported, which
+names the package and who created the document and when; no rule fires.
+A document whose id the database holds already refuses the import. The
+log of reads of the database exported from keeps the reason. See
+docs/manual/apps.md and ADR-0108.
 `
 
 // appOnTheMachine is who an export and an import on the machine are done
 // as: whoever holds the database file designs its apps.
 var appOnTheMachine = fado.As(fado.Principal{System: []string{fado.GroupAdministrators, fado.GroupDesigners}})
+
+// readsOnTheMachine is who an export with data is done as: on the
+// machine that holds the file, whoever reads every document reads it as
+// a content administrator, with the reason the command is given, which
+// the log of reads keeps (ADR-0108, item 9).
+var readsOnTheMachine = fado.As(fado.Principal{System: []string{fado.GroupAdministrators, fado.GroupDesigners, fado.GroupContentAdministrators}})
 
 // runApp is "fadodb app export …" and "fadodb app import …" (ADR-0108).
 func runApp(args []string, stdout, stderr io.Writer) int {
@@ -46,6 +62,8 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 	fs := flags(name)
 	path := fs.String("db", "", "")
 	yes := fs.Bool("yes", false, "")
+	data := fs.Bool("data", false, "")
+	reason := fs.String("reason", "", "")
 	rest, err := parse(fs, args[1:])
 	if err != nil {
 		return asked(name, appUsage, err, stderr)
@@ -58,6 +76,14 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		if len(rest) != 2 {
 			return asked(name, appUsage, errors.New("give the name of the app and the file to write"), stderr)
 		}
+		if *reason != "" && !*data {
+			return asked(name, appUsage, errors.New("--reason is for an export with --data"), stderr)
+		}
+		as := []fado.Option{appOnTheMachine}
+		if *data {
+			// Without a reason the engine refuses, and says why.
+			as = []fado.Option{readsOnTheMachine, fado.WithData(), fado.Reason(*reason)}
+		}
 		db, code := openOnTheMachine(name, *path, stderr)
 		if db == nil {
 			return code
@@ -68,7 +94,7 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "%s: %v; a package is never written over a file\n", name, err)
 			return 1
 		}
-		if err := db.ExportApp(ctx, f, rest[0], appOnTheMachine); err != nil {
+		if err := db.ExportApp(ctx, f, rest[0], as...); err != nil {
 			f.Close()
 			os.Remove(rest[1])
 			fmt.Fprintf(stderr, "%s: %v\n", name, err)
@@ -79,8 +105,19 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stderr, "%s: %v\n", name, err)
 			return 1
 		}
-		fmt.Fprintf(stderr, "wrote the package of %s, without its documents, to %s\n", rest[0], rest[1])
+		if *data {
+			fmt.Fprintf(stderr, "wrote the package of %s, with its documents, to %s; the log of reads keeps why\n", rest[0], rest[1])
+		} else {
+			fmt.Fprintf(stderr, "wrote the package of %s, without its documents, to %s\n", rest[0], rest[1])
+		}
 		return 0
+	}
+	if *reason != "" {
+		return asked(name, appUsage, errors.New("--reason is for an export with --data"), stderr)
+	}
+	as := []fado.Option{appOnTheMachine}
+	if *data {
+		as = append(as, fado.WithData())
 	}
 	if len(rest) != 1 {
 		return asked(name, appUsage, errors.New("give the file of the package"), stderr)
@@ -95,7 +132,7 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	defer db.Close()
-	plan, err := db.PreviewImport(ctx, pkg, appOnTheMachine)
+	plan, err := db.PreviewImport(ctx, pkg, as...)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
@@ -109,7 +146,7 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "nothing was imported: give --yes to import %s as above\n", plan.App)
 		return 0
 	}
-	if _, err := db.ImportApp(ctx, pkg, appOnTheMachine); err != nil {
+	if _, err := db.ImportApp(ctx, pkg, as...); err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
 	}
@@ -121,6 +158,24 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 func writePlan(w io.Writer, plan *fado.ImportPreview) {
 	for _, t := range plan.Things {
 		line := t.Kind + " " + t.Name + ": "
+		if t.Kind == fado.ImportDocuments || t.Kind == fado.ImportRows || t.Kind == fado.ImportFiles {
+			// The data of a package: how many, and whether it comes.
+			if t.Kind == fado.ImportFiles {
+				line = "files: "
+			}
+			if t.As != "" {
+				line = t.Kind + " " + t.Name + " into " + t.As + ": "
+			}
+			line += strconv.Itoa(t.Count)
+			if t.Status == fado.ImportRefused {
+				line += ", refused"
+				for _, d := range t.Refusals {
+					line += "\n  " + d.Code + ": " + d.Message
+				}
+			}
+			fmt.Fprintln(w, line)
+			continue
+		}
 		switch t.Status {
 		case fado.ImportNew:
 			line += "new"

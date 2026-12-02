@@ -1,6 +1,6 @@
 # ADR-0108: An app exported from one database and imported into another
 
-- Status: Proposed; step 1, an app without its documents, built on 2026-12-01 (items 1 to 3, 7 to 14, 16, 17 and 20, without data; item 11 as written: one commit, on the owner's "13. yes" of 2026-12-01); amends ADR-0077 (an app goes from one database to another, with or without its documents), ADR-0055 (two commands, `preview_import` and `import_app`, and an address that exports an app join the table), ADR-0026 (an event of the kind `imported`)
+- Status: Proposed; step 1, an app without its documents, built on 2026-12-01 (items 1 to 3, 7 to 14, 16, 17 and 20, without data; item 11 as written: one commit, on the owner's "13. yes" of 2026-12-01); step 2, an app with its documents, built on 2026-12-02 (items 4, 5, 9 and 18, and with data items 7, 8, 10, 11 and 20; item 19 for the documents, one sealed event each; what building it decided is under "Step 2, as built"); amends ADR-0077 (an app goes from one database to another, with or without its documents), ADR-0055 (two commands, `preview_import` and `import_app`, and an address that exports an app join the table), ADR-0026 (an event of the kind `imported`)
 - Date: 2026-12-01
 
 ## Context
@@ -237,3 +237,44 @@ are proposed: each is the owner's to strike or to change.
 - Not decided here, and next in Phase 11 by the owner's ruling 12: how
   a sandbox is made from a server, proposed in ADR-0110, and Studio's
   "Promote to production", which is the import seen from Studio.
+
+## Step 2, as built
+
+Built on 2026-12-02. What building it decided where the items above are
+silent, each the owner's to strike:
+
+- **Where the event says where a document came from.** The event
+  `imported` has no name; its `reason` says it in one line:
+  `imported from the package 9f2c…; created by bob at
+  2026-11-20T10:00:00Z`. The log keeps it sealed, and no column was
+  added to it.
+- **An import is an arrival.** The flow, the paths, the throughput, a
+  document's life, the drill-down, the view of the stays and the
+  analytical copy count an imported document as one that arrived in its
+  state, as a created one. The views of a class an import brings
+  documents into are made again in its transaction, so that they know
+  the new kind.
+- **An export with data holds the database's writes while it reads**, so
+  that the package is the database at one moment. It writes the log of
+  reads before it writes the package.
+- **A document is exported under the version of its class that computed
+  it**, as `get` answers it. Imported under the class as the import
+  leaves it, a variable the class no longer has refuses the import.
+- **The stored values come as they stand, the computed ones too.** The
+  moment a triggered variable was computed does not travel, and a ref is
+  not checked: the document it names comes in the same package, or is
+  in another app.
+- **The rows of a table queue no follow** (ADR-0091): the documents that
+  follow it come as they stand.
+- **A file's bytes must be the file their name says**; other bytes
+  refuse the import.
+- **A package with data imported without asking for the data brings the
+  app alone**, and a package without data imported with it is refused.
+- **On the machine, an export with data is a content administrator's**,
+  and still needs the reason, which the log of reads keeps.
+- **The documents and the rows travel in `package.json`**, which an
+  engine reads up to 16 MiB; each file is at most the largest file of
+  the database that takes it. An app whose data is larger waits for a
+  package whose documents stand in entries of their own, read as they
+  go: a later step.
+

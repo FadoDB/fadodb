@@ -764,8 +764,13 @@ func (s *Store) feedOnce(ctx context.Context, f *feeder, most int64, kind feedKi
 			case EventDeleted:
 				doc, _ := event[eventDoc].(string)
 				removed[strings.ToUpper(class)] = append(removed[strings.ToUpper(class)], doc)
-			case EventCreated, EventTransition:
-				// A move of a document of a class the database has.
+			case EventCreated, EventImported, EventTransition:
+				// A move of a document of a class the database has. An
+				// import puts the document in its state as a creation
+				// does, and the copy keeps it as one (ADR-0108, item 18).
+				if kind == EventImported {
+					kind = EventCreated
+				}
 				if l := byClass[strings.ToUpper(class)]; l != nil {
 					move[0], move[1], move[2], move[3], move[4], move[5], move[6] = event[eventDoc], kind, event[eventName], event[eventFrom], event[eventTo], event[eventTS], row[leftAt]
 					move[7] = event[eventAfter]

@@ -31,7 +31,9 @@ const (
 	// administrator: GET /v1/blob?hash=d694….
 	addressBlob = "blob"
 	// addressExport streams the package of an app, for a designer
-	// (ADR-0108, item 7): GET /v1/export_app?app=Travel_requests.
+	// (ADR-0108, item 7): GET /v1/export_app?app=Travel_requests; with
+	// data=true and a reason, for a content administrator, with its
+	// documents, rows and files.
 	addressExport = "export_app"
 )
 
@@ -47,9 +49,19 @@ func (d *Door) export(out *reply, r *http.Request, told *Request) {
 	if !ok {
 		return
 	}
-	asked, refusal := parameters(r, addressExport, "app")
+	asked, refusal := parameters(r, addressExport, "app", "data", "reason")
 	if refusal == nil {
 		refusal = needs(asked, addressExport, "app")
+	}
+	opts := []store.Option{store.As(p)}
+	switch asked.Get("data") {
+	case "", "false":
+	case "true":
+		opts = append(opts, store.WithData(), store.Reason(asked.Get("reason")))
+	default:
+		if refusal == nil {
+			refusal = &store.Error{Code: command.CodeBadJSON, Message: "data is true or false", Hint: "such as GET /v1/export_app?app=Expenses&data=true&reason=…", Path: "/data"}
+		}
 	}
 	if refusal != nil {
 		d.refused(out, told, refusal)
@@ -60,7 +72,7 @@ func (d *Door) export(out *reply, r *http.Request, told *Request) {
 	}
 	defer d.leave()
 	var pkg bytes.Buffer
-	if err := d.db.ExportApp(r.Context(), &pkg, asked.Get("app"), store.As(p)); err != nil {
+	if err := d.db.ExportApp(r.Context(), &pkg, asked.Get("app"), opts...); err != nil {
 		d.refused(out, told, err)
 		return
 	}

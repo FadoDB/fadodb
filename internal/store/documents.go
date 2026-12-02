@@ -546,7 +546,7 @@ func drillRows(c *class, d drill, copy bool, rule string, bind func(name string,
 		// values of a statement in the order the text holds them, and
 		// the rule names its values about the caller.
 		ways := `SELECT e."doc_id" AS "id", ` + c.be.joinedInOrder(`e."to_state"`, pathStep, `e."after_version"`) + ` AS "p" FROM "events" e` +
-			` WHERE e."class" = ` + bind("drill_class", c.cls.Name) + ` AND e."kind" IN ('` + EventCreated + `', '` + EventTransition + `') GROUP BY e."doc_id"`
+			` WHERE e."class" = ` + bind("drill_class", c.cls.Name) + ` AND e."kind" IN (` + entryKinds + `) GROUP BY e."doc_id"`
 		text := `SELECT w."id", m."created_at" AS "at", ` + whole + ` AS "secs", ` + whole + ` AS "ver", m."created_by" AS "by" FROM (` + ways + `) w JOIN ` + view +
 			` m ON m."id" = w."id" WHERE w."p" = ` + bind("drill_path", d.path)
 		if d.since != 0 {
@@ -593,9 +593,9 @@ func drillRows(c *class, d drill, copy bool, rule string, bind func(name string,
 	only := `e."class" = ` + bind("drill_class", c.cls.Name)
 	switch d.kind {
 	case drillCreated:
-		only += ` AND e."kind" = '` + EventCreated + `'`
+		only += ` AND e."kind" IN (` + arrivalKinds + `)`
 	case drillFinished:
-		only += ` AND e."kind" IN ('` + EventCreated + `', '` + EventTransition + `') AND e."to_state" IN (` + finals + `)`
+		only += ` AND e."kind" IN (` + entryKinds + `) AND e."to_state" IN (` + finals + `)`
 	case drillStays:
 		from += ` LEFT JOIN ` + quote(c.history) + ` h ON h."id" = e."doc_id" AND h."version" = e."before_version"`
 		secs = `e."ts" - h."state_entered_at"`
