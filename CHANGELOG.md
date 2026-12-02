@@ -155,6 +155,15 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- An app exported from a database and imported back into it gave a new
+  version to a class whose formulas hold `&` or `>`, though nothing had
+  changed: the package wrote them as `\u0026` and `\u003e`, and the
+  import compared the definitions byte by byte. It now compares them by
+  meaning, whatever the order of their members, their spaces and their
+  escapes, for apps, tables, actions and classes alike, and a package
+  writes a definition as it is stored. A definition that says the same is
+  `unchanged`, and the import gives it no new version.
+
 - `define_table` no longer takes a failed read of the storage for an
   answer: a count of a table's rows or of its history, or of the
   versions of a table removed before, that fails refuses the definition

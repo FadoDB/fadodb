@@ -200,7 +200,7 @@ group travellers: there
 | What the database has | What the import does |
 |---|---|
 | nothing of that name | makes it, as version 1: `new` |
-| the same definition, in the same app | nothing: `unchanged` |
+| the same definition, in the same app, whatever its form: its members in another order, other spaces, another escape of a text | nothing: `unchanged` |
 | another definition, in the same app | its next version, with the version it replaces and who defined it: `version`. No document is touched; a live one adopts the new version at its next commit ([Class versions](../adr/0039-class-versions-terminal-states-and-migrations.md)) |
 | a thing of that name in another app, or in none | a numbered copy, `Destination_2`, and every reference of the package to it follows: a `LOOKUP` or a `QUERY` that names it, a rule's `class`, `table` or `action`. Words for people are not renamed |
 | a class or table of another app the package needs | nothing, when it is there; refused, when it is not |
