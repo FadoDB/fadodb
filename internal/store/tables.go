@@ -155,6 +155,19 @@ func (t *table) conflictSQL() string {
 	return " DO UPDATE SET " + strings.Join(sets, ", ") + ", " + quote(sinceColumn) + " = excluded." + quote(sinceColumn) + " WHERE " + strings.Join(differ, " OR ")
 }
 
+// intoSQL is the start of the statement that writes a row: the insert
+// that a conflict on the key ends, or turns into a change of the row.
+func (t *table) intoSQL() string {
+	cols := quoteAll(columnNames(t.def.Columns))
+	return "INSERT INTO " + quote(t.name) + " (" + strings.Join(cols, ", ") + ", " + quote(sinceColumn) + ") VALUES (" + marks(len(cols)) + ", " + t.tokenSQL() + ") ON CONFLICT (" + strings.Join(quoteAll(t.def.Key), ", ") + ")"
+}
+
+// upsertSQL is the statement that writes a row, inserting one whose key
+// is new and replacing one whose key is there: the table's upsert, for a
+// writer that has not prepared it, such as an import that made the table
+// in its own transaction (ADR-0108, item 11).
+func (t *table) upsertSQL() string { return t.intoSQL() + t.conflictSQL() }
+
 func (t *table) prepare(ctx context.Context, writer *sql.Conn, db *sql.DB) error {
 	cols := quoteAll(columnNames(t.def.Columns))
 	conflict := t.conflictSQL()
@@ -181,7 +194,7 @@ func (t *table) prepare(ctx context.Context, writer *sql.Conn, db *sql.DB) error
 	// A row inserted is the change being written (ADR-0099, step 3): the
 	// statement reads it, so that nothing more is bound to it. A row
 	// changed is the triggers' (triggerDDL).
-	into := "INSERT INTO " + quote(t.name) + " (" + strings.Join(cols, ", ") + ", " + quote(sinceColumn) + ") VALUES (" + marks(len(cols)) + ", " + t.tokenSQL() + ") ON CONFLICT (" + strings.Join(quoteAll(t.def.Key), ", ") + ")"
+	into := t.intoSQL()
 	prep(&t.upsert, writer, into+conflict)
 	// The insert of a rule's table.insert, which an existing key refuses.
 	prep(&t.insert, writer, into+" DO NOTHING")

@@ -311,7 +311,7 @@ func TestAMissingConnectionRefuses(t *testing.T) {
 	pkg.Definitions.Actions = append(pkg.Definitions.Actions, []byte(`{"name": "agency.book", "params": {"trip": "text"}, "connection": {"name": "agency", "secrets": ["token"]},
  "request": {"url": "\"https://agency.example/v1/bookings\"", "headers": {"Authorization": "\"Bearer \" & SECRET(\"token\")"}, "body": {"trip": "trip"}}}`))
 	var buf bytes.Buffer
-	if err := writePackage(&buf, pkg); err != nil {
+	if err := writePackage(&buf, pkg, nil); err != nil {
 		t.Fatal(err)
 	}
 	plan, err := acme.PreviewImport(ctx, buf.Bytes(), olgaDesigns)
@@ -339,7 +339,7 @@ func TestThePackageAndItsRewrite(t *testing.T) {
 	future := &AppPackage{Format: 2, App: "X"}
 	future.Definitions.App = []byte(`{"name": "X"}`)
 	var buf bytes.Buffer
-	_ = writePackage(&buf, future)
+	_ = writePackage(&buf, future, nil)
 	if _, err := ReadPackage(buf.Bytes()); codeOfErr(err) != CodeBadValue || !strings.Contains(err.Error(), "this engine reads format 1") {
 		t.Errorf("a package of format 2: %v", err)
 	}

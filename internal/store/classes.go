@@ -606,8 +606,11 @@ func (c *class) prepare(ctx context.Context, writer *sql.Conn, db *sql.DB) error
 			*dst, err = writer.PrepareContext(ctx, text)
 		}
 	}
+	// Without the pool, the writer's statements alone: an import that
+	// made the class in its own transaction writes its documents before
+	// the pool can see its tables (ADR-0108, item 11).
 	prepR := func(dst **sql.Stmt, text string) {
-		if err == nil {
+		if err == nil && db != nil {
 			*dst, err = db.PrepareContext(ctx, text)
 		}
 	}
@@ -1183,6 +1186,11 @@ func (s *Store) defineClassesIn(ctx context.Context, datas [][]byte, set bool, b
 		return s.keepIndexes(ctx)
 	}
 	if tx != nil {
+		for _, p := range ps {
+			if !p.same {
+				tx.classes[strings.ToUpper(p.cls.Name)] = p.c
+			}
+		}
 		tx.after = append(tx.after, adopt)
 		return out, nil
 	}

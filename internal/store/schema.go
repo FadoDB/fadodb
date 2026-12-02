@@ -15,7 +15,7 @@ import (
 var qualifiers = [][2]string{
 	{EventCreated, "created"}, {EventSet, "changed"}, {EventReset, "changed"}, {EventRefresh, "refreshed"},
 	{EventTransition, "transitioned"}, {EventDeleted, "deleted"}, {EventMigrated, "migrated"}, {EventCustom, "emitted"},
-	{EventCommented, "commented"},
+	{EventCommented, "commented"}, {EventImported, "imported"},
 }
 
 // qualifierOf is how the event_docs row of an event of the kind
@@ -325,7 +325,7 @@ func (c *class) statesViewDDL() string {
 		` lead(h."version") ` + window + ` AS next_version, lead(h."valid_from") ` + window + ` AS next_from,` +
 		` lead(h."actor_id") ` + window + ` AS next_by, lead(ev."actor_kind") ` + window + ` AS next_kind, lead(ev."actor_for") ` + window + ` AS next_for,` +
 		` lead(ev."name") ` + window + ` AS next_via, lead(` + originSQL("ev") + `) ` + window + ` AS next_how` +
-		` FROM ` + quote(c.history) + ` h JOIN "events" ev ON ev."event_id" = h."event_id" AND ev."kind" IN ('` + EventCreated + `', '` + EventTransition + `'))` +
+		` FROM ` + quote(c.history) + ` h JOIN "events" ev ON ev."event_id" = h."event_id" AND ev."kind" IN (` + entryKinds + `))` +
 		` SELECT "id", "state", "valid_from" AS "entered_at", next_from AS "left_at", next_from - "valid_from" AS "duration", "version" AS "entry_version", next_version - 1 AS "exit_version",` +
 		` by_id AS "entered_by", came_from AS "entered_from", via AS "entered_via", how AS "entered_how", next_by AS "left_by", next_via AS "left_via", next_how AS "left_how",` +
 		// What the one who made each move was, and for whom (ADR-0050).

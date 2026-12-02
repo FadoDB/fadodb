@@ -168,7 +168,7 @@ func (s *Store) Flow(ctx context.Context, class string, period FlowPeriod, opts 
 	moved := map[edge]int64{}
 	lasted := map[string]*struct{ timed, seconds int64 }{}
 	for _, m := range moves {
-		if m.kind == EventCreated {
+		if m.kind == EventCreated || m.kind == EventImported {
 			flow.Created += m.moves
 			continue
 		}
@@ -347,7 +347,7 @@ func flowStatements(c *class, flow *Flow, where, versions string, bind func(name
 	moves := `SELECT e."kind", e."name", e."from_state", e."to_state", count(*), count(h."state_entered_at"), ` +
 		whole(`sum(e."ts" - h."state_entered_at")`) + `, max(e."ts" - h."state_entered_at")` +
 		` FROM "events" e LEFT JOIN ` + quote(versions) + ` h ON h."id" = e."doc_id" AND h."version" = e."before_version"` +
-		` WHERE e."class" = ` + bind("flow_class", c.cls.Name) + ` AND e."kind" IN ('` + EventCreated + `', '` + EventTransition + `')`
+		` WHERE e."class" = ` + bind("flow_class", c.cls.Name) + ` AND e."kind" IN (` + entryKinds + `)`
 	if flow.Since != 0 {
 		moves += ` AND e."ts" >= ` + bind("flow_since", flow.Since)
 	}
