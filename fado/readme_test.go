@@ -91,7 +91,7 @@ func TestReadmeClass(t *testing.T) {
 		t.Fatalf("the README's drain: %d %v", n, err)
 	}
 	receipts, err := db.Query(ctx, fado.Filter{Class: "Receipt"}, fado.As(fin))
-	if err != nil || len(receipts) != 1 || receipts[0].Values["invoice"] != doc.ID || receipts[0].Values["amount"] != "90.00 PLN" || receipts[0].Title != "Receipt for "+doc.ID {
+	if err != nil || len(receipts) != 1 || receipts[0].Values["invoice"] != "Invoice:"+doc.ID || receipts[0].Values["amount"] != "90.00 PLN" || receipts[0].Title != "Receipt for Invoice:"+doc.ID {
 		t.Errorf("the README's receipt: %v %+v", err, receipts)
 	}
 }

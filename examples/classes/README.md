@@ -11,11 +11,21 @@ that neither could be first, are defined together with `DefineClasses`,
 which takes several definitions in one call.
 
 **Status on 2026-11-11:** four samples; a fifth since 2026-11-21, below. The Invoice from the README is
-`invoice.json` and the Receipt its rule creates `receipt.json`.
+`invoice.json` and the Receipt its rule creates `receipt.json`; the
+receipt points at its invoice with a `ref`, which the rule sets to
+`REF()`, never the invoice's id written as text.
 `purchase.json` and `approval.json` are parallel approvals: submitting a
 purchase creates one approval for each approver, each approver answers
 their own, and the purchase counts them with a `LOOKUP` over the
-Approval class and moves by its own guards. The two name each other.
+Approval class and moves by its own guards; it is sent only once it
+names at least as many approvers as it needs. The two name each other.
+The approval still holds its purchase's id as text: a rule's `refresh`
+names the document it refreshes by an id, a text, and no function
+gives the id a pointer holds (`TEXT` writes it as `Purchase:P-1`), so a
+`ref` there could be refreshed only by cutting the text apart. The two moves of
+the purchase that have no name are the engine's present form for a move
+it takes by itself; they get names when the named automatic move with
+its mark is built.
 An approval is answered by its approver or by whoever acts for them
 with a substitution (ADR-0053): `approver = USER() OR approver =
 ACTINGFOR()`. `TestExampleApprovals` walks them through.

@@ -115,6 +115,14 @@ func TestExampleApprovals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// A purchase that names fewer approvers than it needs is not sent:
+	// two must grant it, and one alone could never do so.
+	if _, err := db.Create(ctx, "Purchase", fado.Values{"number": "P-0", "approvers": []any{"ann"}}, fado.WithID("P-0"), ann); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Transition(ctx, "Purchase", "P-0", "submit", nil, ann); err == nil {
+		t.Error("a purchase with one approver of the two it needs was submitted")
+	}
 	for _, id := range []string{"P-1", "P-2"} {
 		if _, err := db.Create(ctx, "Purchase", fado.Values{"number": id, "approvers": []any{"ann", "bob"}}, fado.WithID(id), ann); err != nil {
 			t.Fatal(err)

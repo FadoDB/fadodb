@@ -17,14 +17,16 @@ The short way in is the guide
 |---|---|---|
 | Holds | rows | documents |
 | One of them is found by | its key: the values of the key columns | its id |
-| A change | replaces the row, and nothing is kept of what it was | makes a version and an event |
+| A change | replaces the row; the row as it was is kept, with who changed it and when ([The history of the rows](#the-history-of-the-rows)), unless the table says `"history": false` | makes a version and an event |
 | States, transitions, rules | no | yes |
 | Who may | two lines, each about the whole table | lines for each document, by state and by variable |
 | A formula reads it with | `LOOKUP` | `LOOKUP` |
 
 Keep in a table what is looked up and loaded in bulk. Keep as
-documents whatever has a life of its own, or needs a record of who
-changed it. The two work together: in this chapter a class of
+documents whatever has a life of its own: a state it waits in, a
+decision somebody takes on it, a rule that runs when it changes, or
+rights that differ from one document to another. Both keep who changed
+what and when. The two work together: in this chapter a class of
 documents feeds a table, so that every row has an approval behind it.
 
 ## The definition
