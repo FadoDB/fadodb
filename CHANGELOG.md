@@ -159,6 +159,14 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- The samples teach pointers: the Receipt sample points at its invoice
+  with a `ref`, set by the Invoice's rule to `REF()`, in place of the
+  invoice's id written as text, and the Purchase sample is sent only once
+  it names at least as many approvers as it needs. `docs/manual/tables.md`
+  no longer says a table keeps nothing of a changed row: it keeps each
+  row as it was, with who changed it and when, unless the table says
+  `"history": false`.
+
 - The door for agents asks an agent to learn how a thing works before
   it drafts it. After "Look before you build", its sign says: ask the
   person three to five questions on how the thing works in their

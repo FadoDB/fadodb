@@ -117,7 +117,7 @@ defined first. Formulas over `lines` arrive with composites:
   ],
   "rules": [
     {"on": "enter", "state": "paid",
-     "do": [{"action": "create", "class": "Receipt", "values": {"invoice": "ID()", "amount": "total"}}]}
+     "do": [{"action": "create", "class": "Receipt", "values": {"invoice": "REF()", "amount": "total"}}]}
   ],
   "access": {
     "read":   "INGROUP(\"finance\") OR INGROUP(\"sales\") OR customer = USER()",
