@@ -6,7 +6,7 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The files travel beside the commands, as over HTTP (ADR-0033, item 6;

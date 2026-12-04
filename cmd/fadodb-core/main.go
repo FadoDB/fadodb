@@ -8,7 +8,7 @@ package main
 import (
 	"os"
 
-	"github.com/MojoHand70/fadodb/internal/cli"
+	"github.com/FadoDB/fadodb/internal/cli"
 )
 
 // Set by the release build through -ldflags. A plain "go build" leaves

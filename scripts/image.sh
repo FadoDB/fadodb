@@ -20,7 +20,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Where a release publishes the image, and the machines it is for.
-REGISTRY="${FADODB_REGISTRY:-ghcr.io/mojohand70/fadodb}"
+REGISTRY="${FADODB_REGISTRY:-ghcr.io/fadodb/fadodb}"
 PLATFORMS="linux/amd64,linux/arm64"
 
 commit="$(git rev-parse --short HEAD 2>/dev/null || echo "")"

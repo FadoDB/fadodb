@@ -57,8 +57,8 @@ package httpdoor
 import (
 	"context"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/server"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/server"
 )
 
 // Door is the HTTP door of one database. It is an http.Handler, safe for

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // An app's package is put as a file and named by its facts (ADR-0108,

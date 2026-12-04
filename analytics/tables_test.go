@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The questions a class asks of a table are answered by the copy when

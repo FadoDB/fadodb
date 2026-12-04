@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The campaign of the library (docs/perf/v0.9.0.md): what one command

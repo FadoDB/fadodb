@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/MojoHand70/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/command"
 )
 
 // Send carries a command to a database and brings back what it

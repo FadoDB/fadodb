@@ -1,11 +1,11 @@
-module github.com/MojoHand70/fadodb/cabi
+module github.com/FadoDB/fadodb/cabi
 
 go 1.26.11
 
 require (
-	github.com/MojoHand70/fadodb v0.0.0
-	github.com/MojoHand70/fadodb/analytics v0.0.0
-	github.com/MojoHand70/fadodb/postgres v0.0.0
+	github.com/FadoDB/fadodb v0.0.0
+	github.com/FadoDB/fadodb/analytics v0.0.0
+	github.com/FadoDB/fadodb/postgres v0.0.0
 )
 
 require (
@@ -48,7 +48,7 @@ require (
 )
 
 replace (
-	github.com/MojoHand70/fadodb => ../
-	github.com/MojoHand70/fadodb/analytics => ../analytics
-	github.com/MojoHand70/fadodb/postgres => ../postgres
+	github.com/FadoDB/fadodb => ../
+	github.com/FadoDB/fadodb/analytics => ../analytics
+	github.com/FadoDB/fadodb/postgres => ../postgres
 )

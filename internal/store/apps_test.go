@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // TestApps_KeptAcrossAnOpen follows Acme (ADR-0077): the app Expenses and

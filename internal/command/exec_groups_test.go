@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The groups of a database (ADR-0086), command by command: Olga, the

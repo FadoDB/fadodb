@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // A list of totals by group (ADR-0090) is answered by the copy when no

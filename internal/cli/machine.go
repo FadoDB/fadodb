@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The commands that work on a database on the machine that holds it

@@ -40,7 +40,7 @@ program of another language that holds a database in its own process
 ([in a program of another language](other-languages.md#the-library)).
 `fadodb-core`, the small program, and `libfadodb-core`, the small
 library, open files only, and answer `not_supported` to an address. A
-program in Go imports `github.com/MojoHand70/fadodb/postgres` beside
+program in Go imports `github.com/FadoDB/fadodb/postgres` beside
 `fado`, and opens the address as it opens a path.
 
 ## What Postgres has to offer

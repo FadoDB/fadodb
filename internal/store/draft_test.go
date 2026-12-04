@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 func TestPreviewDraft(t *testing.T) {

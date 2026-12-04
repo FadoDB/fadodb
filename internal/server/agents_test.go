@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/command"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // acmeOrigin is the address Acme's people and agents reach the server

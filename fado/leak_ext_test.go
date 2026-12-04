@@ -3,7 +3,7 @@ package fado_test
 import (
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/leak"
+	"github.com/FadoDB/fadodb/internal/leak"
 )
 
 // A test that leaves a database open fails on Windows; this fails it

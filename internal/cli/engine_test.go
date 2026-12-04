@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The program built with an analytical engine gives it to the database

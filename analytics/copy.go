@@ -16,8 +16,8 @@ import (
 
 	duckdb "github.com/duckdb/duckdb-go/v2"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // Engine is FadoDB's analytical engine, made with DuckDB (ADR-0017,

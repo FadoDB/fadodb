@@ -42,7 +42,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The two actions, each the contract of a Go function of this program.

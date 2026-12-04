@@ -17,7 +17,7 @@ Whoever helps somebody write a formula needs the same list.
 - A formula editor in a face offers the names as a person types, and
   shows the arguments of the function the cursor is in. The owner asked
   for one on 2026-11-19, for
-  [FadoDB Workshop](https://github.com/MojoHand70/fadodb-workshop).
+  [FadoDB Workshop](https://github.com/FadoDB/fadodb-workshop).
 - An agent that designs a class through the door for agents has to
   know what a formula may call before it writes one.
 

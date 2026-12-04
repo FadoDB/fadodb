@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/qrcode/qrcodetest"
+	"github.com/FadoDB/fadodb/internal/qrcode/qrcodetest"
 )
 
 // The Reed-Solomon codewords of two blocks published with the standard:

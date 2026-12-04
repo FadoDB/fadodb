@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The chapter on views and SQL is a reference: the views of a class,

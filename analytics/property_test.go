@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/formula/fuzz"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula/fuzz"
 )
 
 // The property test on DuckDB: generated formulas must evaluate the same

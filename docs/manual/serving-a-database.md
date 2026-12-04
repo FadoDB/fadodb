@@ -348,8 +348,8 @@ import (
 	"os/signal"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado/httpdoor"
 )
 
 func main() {
@@ -435,7 +435,7 @@ program may say when it opens one.
 The server has no pages of a face of its own. What people see is a
 face: a program of its own, which sends the commands as every other
 caller does. A face made of plain files, as
-[FadoDB Workshop](https://github.com/MojoHand70/fadodb-workshop) is,
+[FadoDB Workshop](https://github.com/FadoDB/fadodb-workshop) is,
 needs no server of its own. Olga starts the server with the folder:
 
 <!-- the server with a face -->

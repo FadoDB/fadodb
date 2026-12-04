@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // TestExampleClasses keeps examples/classes honest: every sample class

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // The purchase of ADR-0078, item 4: the limit is brought before approve

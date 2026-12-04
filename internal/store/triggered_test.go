@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // quote1 is a class with one triggered variable that locks a rate when a

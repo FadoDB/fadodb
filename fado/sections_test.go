@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // classIn returns the class of a chapter of the manual by its name,

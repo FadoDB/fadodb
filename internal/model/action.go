@@ -8,7 +8,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // ActionDef is an action definition as written (ADR-0045, items 1 and

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/command"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The stream of changes over HTTP (ADR-0058): the command subscribe,

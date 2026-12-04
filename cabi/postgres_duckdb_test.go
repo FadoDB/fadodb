@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/postgres"
+	"github.com/FadoDB/fadodb/postgres"
 )
 
 // libfadodb opens a database on Postgres by its address, as fadodb does

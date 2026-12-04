@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/command"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // shelf stands in for a database with the bundle of one class: it

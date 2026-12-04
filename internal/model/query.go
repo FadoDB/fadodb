@@ -3,7 +3,7 @@ package model
 import (
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // Query is the list a live variable answers (ADR-0076, item 9): a QUERY

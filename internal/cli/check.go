@@ -6,8 +6,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 const checkUsage = `fadodb check - verify a database file

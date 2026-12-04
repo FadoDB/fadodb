@@ -7,7 +7,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // TestReadmeClass keeps the README honest: the class it shows defines,

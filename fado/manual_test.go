@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // TestManualExamples keeps the manual honest. Every block of JSON in a

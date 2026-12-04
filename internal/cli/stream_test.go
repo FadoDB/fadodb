@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/fado/httpdoor"
 )
 
 // streamChapter reads the chapter of the manual on the stream of

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/query"
+	"github.com/FadoDB/fadodb/internal/query"
 )
 
 // A reader's own condition on a list (ADR-0105): the command live takes

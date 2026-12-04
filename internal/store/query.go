@@ -11,8 +11,8 @@ import (
 
 	"modernc.org/sqlite"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/query"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/query"
 )
 
 // Filter is a query over a class (ADR-0038).

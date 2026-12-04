@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // flowCampaignInvoice is the class of the campaign of the flow: sales

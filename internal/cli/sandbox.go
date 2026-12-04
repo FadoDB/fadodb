@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 const sandboxUsage = `fadodb sandbox new - make a sandbox of a database, on the machine that holds it

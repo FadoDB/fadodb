@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/command"
 )
 
 // TestEveryCallIsACommand walks the methods of fado.DB (ADR-0055, item

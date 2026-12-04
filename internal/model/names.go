@@ -3,7 +3,7 @@ package model
 import (
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // The columns the generated tables and views add, reserved for variables

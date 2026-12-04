@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The chapter on a way in for messages says a list in a message becomes

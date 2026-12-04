@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado/httpdoor"
 )
 
 // The counts of the server (ADR-0059, item 9), as it writes them for

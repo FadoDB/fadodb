@@ -3,8 +3,8 @@ package server
 import (
 	"net/http"
 
-	"github.com/MojoHand70/fadodb/internal/command"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The codes a door answers with for what happens before a command runs

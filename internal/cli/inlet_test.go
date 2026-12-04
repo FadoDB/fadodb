@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/fado/httpdoor"
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // The chapter of the manual on the way in for messages (ADR-0065),

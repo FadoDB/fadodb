@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // The class of the tests of acting for somebody (ADR-0053, item 4): the

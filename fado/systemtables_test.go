@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // TestSystemTables plays the chapter on the system tables (ADR-0092):

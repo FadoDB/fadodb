@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/fado/outbound"
-	"github.com/MojoHand70/fadodb/internal/secret"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado/outbound"
+	"github.com/FadoDB/fadodb/internal/secret"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The library in Go: the databases it opened and what each function of

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // MaxObjectDepth is how deep objects may nest below a variable: a schema

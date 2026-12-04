@@ -43,7 +43,7 @@ load of a small team.
 
 ## Decision
 
-- The core module `github.com/MojoHand70/fadodb` depends on the Go standard
+- The core module `github.com/FadoDB/fadodb` depends on the Go standard
   library and `modernc.org/sqlite` only.
 - Anything that needs cgo or a database driver lives in a separate Go module
   under the same repository: `analytics/` for DuckDB, `postgres/` for pgx.

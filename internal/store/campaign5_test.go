@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // TestAccessCampaign is the campaign the records of Phase 5 ask for, on

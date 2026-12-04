@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/qrcode"
-	"github.com/MojoHand70/fadodb/internal/server/web"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/qrcode"
+	"github.com/FadoDB/fadodb/internal/server/web"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The pages where a person signs in (ADR-0071, items 1 to 5 and 9, and

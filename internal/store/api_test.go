@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // The schemas under api/ are public contracts (ADR-0026, ADR-0045, item

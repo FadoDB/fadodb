@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // An action definition (ADR-0045, item 1): a name of a namespace and a

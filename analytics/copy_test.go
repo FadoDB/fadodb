@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The copy of the documents in DuckDB (ADR-0089), fed by a real

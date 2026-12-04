@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/formula/fuzz"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula/fuzz"
 )
 
 // The functions that read a text or a number are held to the VM over

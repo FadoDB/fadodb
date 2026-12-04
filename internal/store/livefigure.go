@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/query"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/query"
 )
 
 // Figures over a list (ADR-0081). A live variable may count a list of

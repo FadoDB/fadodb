@@ -24,7 +24,7 @@ import (
 	"runtime/debug"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 
 	// The time zones, so that a database has its zone (ADR-0093) on a
 	// machine that has no database of them, as the image for containers
@@ -99,7 +99,7 @@ Usage:
 Run a command with --help for its flags. A database that is served
 answers the commands of docs/manual/commands.md, each sent as
 POST /v1/<command> with a key of a user, which fadodb exec does.
-Roadmap: https://github.com/MojoHand70/fadodb/blob/main/ROADMAP.md
+Roadmap: https://github.com/FadoDB/fadodb/blob/main/ROADMAP.md
 `
 
 // Main runs the program for the arguments after its name and answers

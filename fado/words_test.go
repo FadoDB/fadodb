@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // wordsIn returns the words a chapter of the manual shows for a class,

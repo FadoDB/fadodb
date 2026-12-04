@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/query"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/query"
 )
 
 // Paths are the paths the documents of a class took through its states,

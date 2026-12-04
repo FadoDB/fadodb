@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // setup is the caller of a host program's own setup code (ADR-0052): it

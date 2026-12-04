@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The flow of a class is answered from the copy (ADR-0089, step 2), and

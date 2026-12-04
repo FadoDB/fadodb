@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // LookupReport is the result of the point-lookup benchmark at one table

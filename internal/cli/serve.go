@@ -19,13 +19,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/fado/httpdoor"
-	"github.com/MojoHand70/fadodb/fado/outbound"
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/server"
-	"github.com/MojoHand70/fadodb/internal/signon"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/fado/outbound"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/server"
+	"github.com/FadoDB/fadodb/internal/signon"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 const serveUsage = `fadodb serve - serve a database over HTTP

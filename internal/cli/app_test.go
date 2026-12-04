@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The case of the chapter on apps (ADR-0108, step 1): Olga exports

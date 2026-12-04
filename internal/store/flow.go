@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/query"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/query"
 )
 
 // The flow of a class (ADR-0063): its states with the documents that

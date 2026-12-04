@@ -155,7 +155,7 @@ func listed(root string, s shipped, sys [2]string, modules map[string]*piece) er
 	lines := bufio.NewScanner(strings.NewReader(out))
 	for lines.Scan() {
 		fields := strings.Split(lines.Text(), "\t")
-		if len(fields) != 3 || strings.HasPrefix(fields[0], "github.com/MojoHand70/fadodb") {
+		if len(fields) != 3 || strings.HasPrefix(fields[0], "github.com/FadoDB/fadodb") {
 			continue
 		}
 		p := modules[fields[0]]

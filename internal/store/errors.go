@@ -3,7 +3,7 @@ package store
 import (
 	"fmt"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // Error is a refusal of the store: a stable code from the list below or

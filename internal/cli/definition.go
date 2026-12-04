@@ -9,9 +9,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/fado/outbound"
-	"github.com/MojoHand70/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado/outbound"
+	"github.com/FadoDB/fadodb/internal/command"
 )
 
 const classUsage = `fadodb class check - ask whether the engine would take a class

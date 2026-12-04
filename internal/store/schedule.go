@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // A kept value that follows the clock (ADR-0093). A triggered variable

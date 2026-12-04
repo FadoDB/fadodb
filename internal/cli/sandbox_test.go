@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // acmeForASandbox makes Acme's database of the chapter on a sandbox:

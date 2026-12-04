@@ -17,7 +17,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // A client known by the document it publishes (ADR-0071, item 6): its id

@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/mcp"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/mcp"
 )
 
 // doorChapter reads the chapter of the manual on the door for agents.

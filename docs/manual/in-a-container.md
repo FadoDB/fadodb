@@ -16,15 +16,15 @@ What is not here yet is listed at the end.
 
 ## The image
 
-A release publishes the image at `ghcr.io/mojohand70/fadodb`, for
+A release publishes the image at `ghcr.io/fadodb/fadodb`, for
 `linux/amd64` and `linux/arm64`, under its version and under no other
 name: there is no `latest`, so that a server never changes its engine
 by itself. The first was v0.6.0, and the last is v0.10.0:
 
 <!-- pulling it -->
 ```sh
-docker pull ghcr.io/mojohand70/fadodb:0.10.0
-docker tag ghcr.io/mojohand70/fadodb:0.10.0 fadodb
+docker pull ghcr.io/fadodb/fadodb:0.10.0
+docker tag ghcr.io/fadodb/fadodb:0.10.0 fadodb
 ```
 
 The second command gives the image the short name `fadodb`, which the
@@ -36,8 +36,8 @@ and from v0.8.0 on there is an image of each:
 
 | The image | The program in it |
 |---|---|
-| `ghcr.io/mojohand70/fadodb:<version>` | `fadodb`, with the analytical engine. This chapter is about it |
-| `ghcr.io/mojohand70/fadodb:<version>-core` | `fadodb-core`, the same program in pure Go, without the engine; see [The small image](#the-small-image) |
+| `ghcr.io/fadodb/fadodb:<version>` | `fadodb`, with the analytical engine. This chapter is about it |
+| `ghcr.io/fadodb/fadodb:<version>-core` | `fadodb-core`, the same program in pure Go, without the engine; see [The small image](#the-small-image) |
 
 The images up to v0.7.0 hold the program without the engine, under
 the plain name.

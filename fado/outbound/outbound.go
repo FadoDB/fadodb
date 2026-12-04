@@ -41,8 +41,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The defaults of Options.

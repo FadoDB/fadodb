@@ -36,7 +36,7 @@ fi
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 printf '{"Replace": {"%s/internal/store/zz_postgres_test.go": "%s/driver.go.txt"}}\n' "$root" "$here" > "$out/overlay.json"
-(cd "$here/.." && go test -overlay "$out/overlay.json" -c -o "$out/store.test" github.com/MojoHand70/fadodb/internal/store) || exit 2
+(cd "$here/.." && go test -overlay "$out/overlay.json" -c -o "$out/store.test" github.com/FadoDB/fadodb/internal/store) || exit 2
 cd "$root/internal/store"
 if [ "${1:-}" = one ]; then
   exec "$out/store.test" -test.run "^${2:?the name of a test}\$" -test.count=1 -test.v

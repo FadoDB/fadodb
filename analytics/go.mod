@@ -1,10 +1,10 @@
-module github.com/MojoHand70/fadodb/analytics
+module github.com/FadoDB/fadodb/analytics
 
 go 1.26.11
 
 require (
-	github.com/MojoHand70/fadodb v0.0.0
-	github.com/MojoHand70/fadodb/postgres v0.0.0
+	github.com/FadoDB/fadodb v0.0.0
+	github.com/FadoDB/fadodb/postgres v0.0.0
 	github.com/duckdb/duckdb-go/v2 v2.20000.0
 )
 
@@ -46,6 +46,6 @@ require (
 	modernc.org/sqlite v1.63.0 // indirect
 )
 
-replace github.com/MojoHand70/fadodb => ../
+replace github.com/FadoDB/fadodb => ../
 
-replace github.com/MojoHand70/fadodb/postgres => ../postgres
+replace github.com/FadoDB/fadodb/postgres => ../postgres

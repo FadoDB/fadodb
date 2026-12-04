@@ -1,6 +1,6 @@
 package main
 
-import "github.com/MojoHand70/fadodb/fado"
+import "github.com/FadoDB/fadodb/fado"
 
 // engine makes the analytical engine of a database the library opens
 // (ADR-0102, item 6): nil in libfadodb-core, which has none, and

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // TestTableApps_ATableNamesItsApp follows Acme (ADR-0079): Dan puts the

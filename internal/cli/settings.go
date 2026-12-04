@@ -14,11 +14,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado/httpdoor"
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/server"
-	"github.com/MojoHand70/fadodb/internal/signon"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/server"
+	"github.com/FadoDB/fadodb/internal/signon"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // settings are what the operator tells the server in one JSON file,

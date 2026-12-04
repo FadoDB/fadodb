@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The chapter on the log of reads (ADR-0067): TestTheLogOfReads takes

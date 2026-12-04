@@ -11,9 +11,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/query"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/query"
 )
 
 // The database under the store (ADR-0104). The store is one body of
@@ -109,7 +109,7 @@ func OnPostgres(path string) bool { return backendOf(path).postgres }
 // noPostgres is the refusal of a Postgres address by a program that
 // links no Postgres driver.
 func noPostgres() *Error {
-	return hintf(CodeNotSupported, "", "this program has no Postgres store", "use fadodb, the program that has it, or libfadodb, the library that has it; fadodb-core and libfadodb-core open SQLite files only. A program in Go imports github.com/MojoHand70/fadodb/postgres")
+	return hintf(CodeNotSupported, "", "this program has no Postgres store", "use fadodb, the program that has it, or libfadodb, the library that has it; fadodb-core and libfadodb-core open SQLite files only. A program in Go imports github.com/FadoDB/fadodb/postgres")
 }
 
 // begin spells the start of a write.

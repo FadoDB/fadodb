@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // TableDef is an explicit table as written (ADR-0016, ADR-0037): a name,

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // ticketV1 and ticketV2 are two versions of a class: the second adds a
