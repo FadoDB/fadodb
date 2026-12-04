@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/command"
-	"github.com/MojoHand70/fadodb/internal/mcp"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/mcp"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // Database is the one database a door serves: what runs a command of the

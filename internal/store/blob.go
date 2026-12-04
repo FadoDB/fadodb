@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // Attachments (ADR-0033): a File value on a document is the facts of a

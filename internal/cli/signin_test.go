@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/signon/signontest"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/signon/signontest"
 )
 
 // browser is a person's browser in a test: it keeps cookies, follows

@@ -95,7 +95,7 @@ class; the evidence is the log.
   it by you or by an agent, and a server hands out their pages from a
   folder ([serving a database](serving-a-database.md#the-pages-of-a-face)).
   The open face,
-  [FadoDB Workshop](https://github.com/MojoHand70/fadodb-workshop), is a
+  [FadoDB Workshop](https://github.com/FadoDB/fadodb-workshop), is a
   project of its own, where a person signs in and works the documents
   of a class of plain values; work on it stopped on 2026-11-21.
 - **Not a user directory.** The engine checks no passwords. The program

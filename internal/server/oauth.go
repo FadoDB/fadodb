@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/command"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The server gives passes for its own database (ADR-0071, items 6 to 9),

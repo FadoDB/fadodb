@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // The statechart conformance suite (ADR-0040) is the specification of the

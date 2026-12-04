@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // streamInvoice is the class of the campaign of the stream: an invoice

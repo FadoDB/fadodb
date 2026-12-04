@@ -17,8 +17,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // A declared action is a definition with a request, which the engine

@@ -9,7 +9,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/MojoHand70/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/command"
 )
 
 // The conversation of the door with one agent's program: JSON-RPC 2.0,

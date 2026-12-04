@@ -18,8 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/command"
 )
 
 // "fadodb exec" sends a command to a server (ADR-0062). The tool is a

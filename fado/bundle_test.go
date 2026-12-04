@@ -15,9 +15,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/fado/httpdoor"
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // bundlePage is the chapter on the bundle, its line endings made plain.

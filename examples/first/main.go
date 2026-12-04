@@ -16,7 +16,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 func main() {

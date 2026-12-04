@@ -34,4 +34,4 @@ A formula that reads other documents is worked out by the server, and
 the page is given its last value.
 
 Apache License 2.0. The source, the decisions and the tests are at
-[github.com/MojoHand70/fadodb](https://github.com/MojoHand70/fadodb/tree/main/web/vm).
+[github.com/FadoDB/fadodb](https://github.com/FadoDB/fadodb/tree/main/web/vm).

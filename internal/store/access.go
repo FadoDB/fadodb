@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // The four rules of a class, read, create, update and delete (ADR-0010),

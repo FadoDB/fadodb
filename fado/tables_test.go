@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The chapter on tables is a reference: it says how a table is defined,

@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 const formulaUsage = `fadodb formula eval - run a formula through the engine

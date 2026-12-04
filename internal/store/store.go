@@ -19,10 +19,10 @@ import (
 
 	_ "modernc.org/sqlite" // the pure-Go driver, the core's one dependency (ADR-0002, ADR-0035)
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/formula/sqlitefn"
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/query"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula/sqlitefn"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/query"
 )
 
 // DefaultWALLimit is the size past which the write-ahead log is emptied

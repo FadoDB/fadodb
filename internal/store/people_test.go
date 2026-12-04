@@ -1,6 +1,6 @@
 package store
 
-import "github.com/MojoHand70/fadodb/internal/model"
+import "github.com/FadoDB/fadodb/internal/model"
 
 // withoutDescriptions drops the notes of a missing description (ADR-0068,
 // item 3), for a test about something else that defines a class without

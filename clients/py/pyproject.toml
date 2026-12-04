@@ -17,7 +17,7 @@ dependencies = []
 
 [project.urls]
 Homepage = "https://fadodb.org"
-Source = "https://github.com/MojoHand70/fadodb"
+Source = "https://github.com/FadoDB/fadodb"
 
 [tool.setuptools]
 packages = ["fadodb"]

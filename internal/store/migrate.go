@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // Class versions and migrations (ADR-0039). A redefinition makes a new

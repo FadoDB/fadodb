@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/MojoHand70/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/command"
 )
 
 // An export for a person (ADR-0062, item 7): an Excel file. A CSV file

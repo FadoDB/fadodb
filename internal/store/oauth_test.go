@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // The clients of the tests: Claude, known by the document it publishes,

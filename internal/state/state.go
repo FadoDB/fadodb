@@ -10,7 +10,7 @@ package state
 import (
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // MaxEventless is the bound of eventless transitions one command may fire

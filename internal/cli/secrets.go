@@ -3,7 +3,7 @@ package cli
 import (
 	"context"
 
-	"github.com/MojoHand70/fadodb/internal/secret"
+	"github.com/FadoDB/fadodb/internal/secret"
 )
 
 // secrets finds the secrets of the connections for the server (ADR-0059,

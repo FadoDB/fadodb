@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // maxFields is the most members the object of a command has.

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // The trigger table:<name> (ADR-0091): a triggered variable follows a

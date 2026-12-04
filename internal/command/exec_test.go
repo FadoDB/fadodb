@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/store"
-	"github.com/MojoHand70/fadodb/internal/webauthn/webauthntest"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/webauthn/webauthntest"
 )
 
 // The people of the tests. Olga runs the database and is in every system

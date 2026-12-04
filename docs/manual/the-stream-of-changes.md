@@ -40,7 +40,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // An invoice that sales writes and finance approves. Its owner and

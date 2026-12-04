@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/webauthn/webauthntest"
+	"github.com/FadoDB/fadodb/internal/webauthn/webauthntest"
 )
 
 const (

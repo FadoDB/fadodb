@@ -3,7 +3,7 @@ package server
 import (
 	"net/http"
 
-	"github.com/MojoHand70/fadodb/internal/server/web"
+	"github.com/FadoDB/fadodb/internal/server/web"
 )
 
 // serveAsset answers a file the pages load (package web), and false for

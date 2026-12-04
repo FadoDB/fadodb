@@ -9,7 +9,7 @@ FadoDB has no release suitable for production use yet. Security fixes land on `m
 Please do not open a public issue for a security problem.
 
 Use GitHub's private vulnerability reporting for this repository:
-https://github.com/MojoHand70/fadodb/security/advisories/new
+https://github.com/FadoDB/fadodb/security/advisories/new
 
 You will get an acknowledgement within 72 hours and a plan, or a request for more detail, within 7 days. Credit is given in the advisory and the changelog unless you prefer to stay anonymous. There is no bug bounty.
 

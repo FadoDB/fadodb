@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/command"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // engine stands in for a database: it runs a command as the test says.

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // An app with its data (ADR-0108, step 2): the package carries every

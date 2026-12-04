@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // TestFormulaLanguage works out every example of the chapter on the

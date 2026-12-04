@@ -1,6 +1,6 @@
 package store
 
-import "github.com/MojoHand70/fadodb/internal/formula"
+import "github.com/FadoDB/fadodb/internal/formula"
 
 // FunctionCatalogue is the engine's list of the functions a formula can
 // call, as it is told to a caller (ADR-0074): each a FunctionInfo, and

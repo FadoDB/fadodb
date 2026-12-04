@@ -5,7 +5,7 @@ direct requirement that is not listed in the table below. Adding a row needs a
 justification and a reviewer who agrees with it. See
 [ADR-0002](adr/0002-pure-go-core-and-dependency-budget.md).
 
-## Core module (`github.com/MojoHand70/fadodb`)
+## Core module (`github.com/FadoDB/fadodb`)
 
 | Module | License | Status | Justification |
 |---|---|---|---|

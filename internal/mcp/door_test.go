@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/command"
 )
 
 // database is a database as a door sees one: what it answers to each

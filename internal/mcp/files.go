@@ -8,7 +8,7 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/MojoHand70/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/command"
 )
 
 // Files through the door (ADR-0064, ruling 4 and items 31 to 38). The

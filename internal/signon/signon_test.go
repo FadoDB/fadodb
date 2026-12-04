@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/signon/signontest"
+	"github.com/FadoDB/fadodb/internal/signon/signontest"
 )
 
 const back = "http://127.0.0.1:8080/auth/callback"

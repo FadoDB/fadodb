@@ -19,7 +19,7 @@ import (
 	// chapter's database is in Warsaw.
 	_ "time/tzdata"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The chapter on triggered variables is a reference: it says how a

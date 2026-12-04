@@ -3,7 +3,7 @@ package store
 import (
 	"context"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // Three kinds of work are not about one document (ADR-0051), and each is

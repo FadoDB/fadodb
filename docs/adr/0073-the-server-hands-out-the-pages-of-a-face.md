@@ -13,7 +13,7 @@ a session.
 On 2026-11-18 the owner took the kit out of the server: a database
 carries no application, as PostgreSQL and MariaDB carry none, and what
 people see is a face, a program of its own. The open face,
-[FadoDB Workshop](https://github.com/MojoHand70/fadodb-workshop), is in
+[FadoDB Workshop](https://github.com/FadoDB/fadodb-workshop), is in
 a repository of its own and uses only the commands every caller has.
 
 A face made of plain files has no server of its own. To sign people in

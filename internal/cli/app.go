@@ -8,7 +8,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 const appUsage = `fadodb app - take an app out of one database and into another, on the machine

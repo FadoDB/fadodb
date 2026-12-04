@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/command"
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/server"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/server"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The command set and the HTTP door import the store, so the store's

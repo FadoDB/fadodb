@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // An app goes from one database to another in a package (ADR-0108): a

@@ -303,7 +303,7 @@ image that holds the tool and nothing else, in which `fadodb serve`
 runs as a user that is not root, with the database in a volume;
 `fadodb health` asks a server whether it answers, which is how Docker
 watches one; and a compose file keeps a served database running. A
-release publishes the image at `ghcr.io/mojohand70/fadodb`, under its
+release publishes the image at `ghcr.io/fadodb/fadodb`, under its
 version and under no other name; v0.6.0 is the first.
 The thirteenth is the way in for messages from outside (ADR-0065):
 an inlet, a definition that is the

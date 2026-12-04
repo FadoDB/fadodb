@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // The case of ADR-0065, item 1: Acme's bank tells Acme that an invoice

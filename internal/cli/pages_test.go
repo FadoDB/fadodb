@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/server"
+	"github.com/FadoDB/fadodb/internal/server"
 )
 
 // aFace makes the folder of a small face under dir and answers where it

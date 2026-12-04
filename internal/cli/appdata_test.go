@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // acmeWithExpenses makes Acme's database of the chapter's part on an app

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/bench"
+	"github.com/FadoDB/fadodb/bench"
 )
 
 // The DuckDB runs of the Phase 2 benchmarks, mirroring bench/store_test.go:

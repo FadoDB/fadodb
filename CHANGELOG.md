@@ -159,6 +159,16 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- The repository moved to the FadoDB organization, and the module with
+  it: `github.com/FadoDB/fadodb` in place of
+  `github.com/MojoHand70/fadodb`, and so `github.com/FadoDB/fadodb/analytics`
+  and `github.com/FadoDB/fadodb/cabi`. A program that imports the engine
+  changes its imports when it takes the next release; v0.10.0 and the
+  releases before it keep the old path, which GitHub still sends on to
+  the new place. A release publishes its images at
+  `ghcr.io/fadodb/fadodb`; those of v0.10.0 and before stay at
+  `ghcr.io/mojohand70/fadodb`.
+
 - The samples teach pointers: the Receipt sample points at its invoice
   with a `ref`, set by the Invoice's rule to `REF()`, in place of the
   invoice's id written as text, and the Purchase sample is sent only once
@@ -1282,7 +1292,7 @@ released with v0.9.0.
   repository `make build` makes `bin/fadodb-core` and `make full`
   makes `bin/fadodb`; the program in pure Go is `cmd/fadodb-core`, so
   from v0.8.0 on it is installed with
-  `go install github.com/MojoHand70/fadodb/cmd/fadodb-core@latest`.
+  `go install github.com/FadoDB/fadodb/cmd/fadodb-core@latest`.
   The releases up to v0.7.0 have one program, named `fadodb`: it is
   the one without the engine.
 - A release has both programs. `fadodb` is built on a machine of each
@@ -3734,16 +3744,16 @@ Project scaffold. Nothing to run beyond `fadodb version`.
 - Contributing guide, code of conduct, security policy, issue and pull request
   templates, roadmap.
 
-[Unreleased]: https://github.com/MojoHand70/fadodb/compare/v0.10.0...HEAD
-[0.10.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.10.0
-[0.9.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.9.0
-[0.8.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.8.0
-[0.7.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.7.0
-[0.6.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.6.0
-[0.5.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.5.0
-[0.4.1]: https://github.com/MojoHand70/fadodb/releases/tag/v0.4.1
-[0.4.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.4.0
-[0.3.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.3.0
-[0.2.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.2.0
-[0.1.0]: https://github.com/MojoHand70/fadodb/releases/tag/v0.1.0
-[0.0.1]: https://github.com/MojoHand70/fadodb/releases/tag/v0.0.1
+[Unreleased]: https://github.com/FadoDB/fadodb/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.10.0
+[0.9.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.9.0
+[0.8.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.8.0
+[0.7.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.7.0
+[0.6.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.6.0
+[0.5.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.5.0
+[0.4.1]: https://github.com/FadoDB/fadodb/releases/tag/v0.4.1
+[0.4.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.4.0
+[0.3.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.3.0
+[0.2.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.2.0
+[0.1.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.1.0
+[0.0.1]: https://github.com/FadoDB/fadodb/releases/tag/v0.0.1

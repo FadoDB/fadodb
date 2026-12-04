@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 const rates = `{"name": "Rates", "label": "Exchange rates", "columns": {"code": "text", "rate": "decimal(6)", "fee": "money(2)", "since": "date"}, "key": ["code"], "indexes": [["since"]]}`

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/webauthn"
-	"github.com/MojoHand70/fadodb/internal/webauthn/webauthntest"
+	"github.com/FadoDB/fadodb/internal/webauthn"
+	"github.com/FadoDB/fadodb/internal/webauthn/webauthntest"
 )
 
 var acme = webauthn.Party{ID: "fado.acme.example", Origin: "https://fado.acme.example"}

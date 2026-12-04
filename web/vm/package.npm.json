@@ -19,10 +19,10 @@
   "files": ["fadodb-vm.js", "fadodb-vm.iife.js", "fadodb-vm.d.ts"],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/MojoHand70/fadodb.git",
+    "url": "git+https://github.com/FadoDB/fadodb.git",
     "directory": "web/vm"
   },
   "homepage": "https://fadodb.org",
-  "bugs": "https://github.com/MojoHand70/fadodb/issues",
+  "bugs": "https://github.com/FadoDB/fadodb/issues",
   "keywords": ["fadodb", "formula", "bytecode", "vm", "spreadsheet", "decimal", "money"]
 }

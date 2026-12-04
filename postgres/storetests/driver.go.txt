@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync"
 
-	_ "github.com/MojoHand70/fadodb/postgres"
+	_ "github.com/FadoDB/fadodb/postgres"
 )
 
 // The store's own tests on Postgres (ADR-0104, item 8). This file is

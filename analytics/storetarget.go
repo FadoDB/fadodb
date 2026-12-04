@@ -7,8 +7,8 @@ import (
 
 	_ "github.com/duckdb/duckdb-go/v2" // the DuckDB driver; cgo lives in this module only (ADR-0017)
 
-	"github.com/MojoHand70/fadodb/bench"
-	"github.com/MojoHand70/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/bench"
+	"github.com/FadoDB/fadodb/internal/formula"
 )
 
 // DuckDBTarget is DuckDB as a candidate transactional store, the second

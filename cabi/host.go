@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"sync"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // The actions the program carries out itself (ADR-0102, items 1 to 4):

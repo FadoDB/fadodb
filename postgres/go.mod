@@ -1,9 +1,9 @@
-module github.com/MojoHand70/fadodb/postgres
+module github.com/FadoDB/fadodb/postgres
 
 go 1.26.11
 
 require (
-	github.com/MojoHand70/fadodb v0.0.0
+	github.com/FadoDB/fadodb v0.0.0
 	github.com/jackc/pgx/v5 v5.13.0
 )
 
@@ -25,4 +25,4 @@ require (
 	modernc.org/sqlite v1.63.0 // indirect
 )
 
-replace github.com/MojoHand70/fadodb => ../
+replace github.com/FadoDB/fadodb => ../

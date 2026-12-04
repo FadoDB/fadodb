@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 const ratesTable = `{"name": "Rates", "label": "Exchange rates", "columns": {"code": "text", "rate": "decimal(6)", "fee": "money(2)", "name": "text"}, "key": ["code"], "indexes": [["name"]]}`

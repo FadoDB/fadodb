@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/qrcode/qrcodetest"
-	"github.com/MojoHand70/fadodb/internal/webauthn/webauthntest"
+	"github.com/FadoDB/fadodb/internal/qrcode/qrcodetest"
+	"github.com/FadoDB/fadodb/internal/webauthn/webauthntest"
 )
 
 var (

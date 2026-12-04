@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // withoutDescriptions drops the notes of a missing description (ADR-0068,

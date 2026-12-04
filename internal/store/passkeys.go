@@ -15,7 +15,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/MojoHand70/fadodb/internal/webauthn"
+	"github.com/FadoDB/fadodb/internal/webauthn"
 )
 
 // Passkeys and invitations (ADR-0088): an administrator invites a

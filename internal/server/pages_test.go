@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/server/web"
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/server/web"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // Where a page sends a person when they are done: a path of the server,

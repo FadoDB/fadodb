@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // Passes for clients (ADR-0071, items 6 and 7). The server is the

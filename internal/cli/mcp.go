@@ -7,7 +7,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/mcp"
+	"github.com/FadoDB/fadodb/internal/mcp"
 )
 
 // "fadodb mcp" is the door for agents (ADR-0064): a program that an

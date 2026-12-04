@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/command"
-	"github.com/MojoHand70/fadodb/internal/server"
+	"github.com/FadoDB/fadodb/internal/command"
+	"github.com/FadoDB/fadodb/internal/server"
 )
 
 // The description of the commands for other languages (ADR-0055, item

@@ -22,10 +22,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/fado/httpdoor"
-	"github.com/MojoHand70/fadodb/fado/outbound"
-	"github.com/MojoHand70/fadodb/internal/server"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/fado/outbound"
+	"github.com/FadoDB/fadodb/internal/server"
 )
 
 // requestOfTheChapter is the request whose line the chapter on serving

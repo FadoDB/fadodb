@@ -11,13 +11,13 @@ package main
 import (
 	"os"
 
-	"github.com/MojoHand70/fadodb/analytics"
-	"github.com/MojoHand70/fadodb/fado"
-	"github.com/MojoHand70/fadodb/internal/cli"
+	"github.com/FadoDB/fadodb/analytics"
+	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/cli"
 
 	// The Postgres store: this program opens a database on Postgres
 	// too, by its address (ADR-0104). The program in pure Go does not.
-	_ "github.com/MojoHand70/fadodb/postgres"
+	_ "github.com/FadoDB/fadodb/postgres"
 )
 
 // Set by the release build through -ldflags. A plain "go build" leaves

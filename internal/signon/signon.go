@@ -31,7 +31,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/MojoHand70/fadodb/internal/store"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // Provider is a company's sign-on as the operator's settings give it.

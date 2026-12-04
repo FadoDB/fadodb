@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // Every version of a class, a schema, a table and an action records who

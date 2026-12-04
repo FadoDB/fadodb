@@ -8,10 +8,10 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/MojoHand70/fadodb/internal/formula"
-	"github.com/MojoHand70/fadodb/internal/model"
-	"github.com/MojoHand70/fadodb/internal/query"
-	"github.com/MojoHand70/fadodb/internal/state"
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/query"
+	"github.com/FadoDB/fadodb/internal/state"
 )
 
 // DueDocument is one document a commit would move now (ADR-0047, item

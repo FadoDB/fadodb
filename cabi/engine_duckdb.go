@@ -3,13 +3,13 @@
 package main
 
 import (
-	"github.com/MojoHand70/fadodb/analytics"
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/analytics"
+	"github.com/FadoDB/fadodb/fado"
 
 	// The Postgres store: the full library opens a database on
 	// Postgres too, by its address, as the full program does
 	// (ADR-0104, item 52). libfadodb-core does not link it.
-	_ "github.com/MojoHand70/fadodb/postgres"
+	_ "github.com/FadoDB/fadodb/postgres"
 )
 
 // libfadodb: the library with DuckDB, which keeps a copy of a

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // A page of a list that no index serves is found in the copy (ADR-0089,

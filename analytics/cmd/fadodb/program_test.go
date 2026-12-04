@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/postgres"
+	"github.com/FadoDB/fadodb/postgres"
 )
 
 // The program with the analytical engine, built and run as an operator

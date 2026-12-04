@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // TestServeCampaign measures fadodb serve as it is told nothing more

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/MojoHand70/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // Acme's books (ADR-0090): Ewa, in finance, wants one line for each

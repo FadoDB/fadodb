@@ -312,7 +312,7 @@ may send the same commands with `db.Exec`, as here, or call
 // itself (docs/manual/other-languages.md). Run it in a folder with
 // invoice.json and nothing else:
 //
-//	go run github.com/MojoHand70/fadodb/examples/languages/golang
+//	go run github.com/FadoDB/fadodb/examples/languages/golang
 package main
 
 import (
@@ -321,7 +321,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 func main() {

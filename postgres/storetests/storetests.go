@@ -9,4 +9,4 @@
 // SQLite's driver with it, in this module's go.sum.
 package storetests
 
-import _ "github.com/MojoHand70/fadodb/internal/store"
+import _ "github.com/FadoDB/fadodb/internal/store"

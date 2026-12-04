@@ -22,7 +22,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/MojoHand70/fadodb/fado"
+	"github.com/FadoDB/fadodb/fado"
 )
 
 // person is a principal as whoami answers it and a page gives it to the

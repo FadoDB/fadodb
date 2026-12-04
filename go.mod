@@ -1,4 +1,4 @@
-module github.com/MojoHand70/fadodb
+module github.com/FadoDB/fadodb
 
 go 1.26.11
 
