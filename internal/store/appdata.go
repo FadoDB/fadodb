@@ -294,8 +294,14 @@ func (s *Store) planData(ctx context.Context, pkg *AppPackage, plan *ImportPrevi
 			}
 			seen[d.ID] = true
 		}
+		// The documents go into the class, or into its numbered copy: one
+		// an earlier import made may hold them already.
+		into := pd.Class
+		if t.As != "" {
+			into = t.As
+		}
 		var held []string
-		if c := s.classes[strings.ToUpper(pd.Class)]; c != nil && t.As == "" {
+		if c := s.classes[strings.ToUpper(into)]; c != nil {
 			var err error
 			if held, err = s.heldIDs(ctx, c, ids); err != nil {
 				return err

@@ -253,6 +253,223 @@ func TestANameOfAnotherAppIsANumberedCopy(t *testing.T) {
 	}
 }
 
+// An app imported again finds the numbered copy the first import made, and
+// makes no other (ADR-0108, items 12 and 14): Destination_2 is the app's
+// table, unchanged by the same package, and given a new version by a
+// changed one. Before, each import made one more copy: Destination_3, then
+// Destination_4.
+func TestAnImportAgainFindsItsNumberedCopy(t *testing.T) {
+	ctx := context.Background()
+	sandbox, acme := openAcme(t, "acme-sandbox"), openAcme(t, "acme")
+	for _, step := range []func() error{
+		func() error { _, err := sandbox.DefineApp(ctx, []byte(travelApp), olgaDesigns); return err },
+		func() error { _, err := sandbox.DefineTable(ctx, []byte(destination), olgaDesigns); return err },
+		func() error { _, err := sandbox.DefineClass(ctx, []byte(travelRequest), olgaDesigns); return err },
+		func() error { _, err := acme.DefineApp(ctx, []byte(`{"name": "Logistics"}`), olgaDesigns); return err },
+		func() error {
+			_, err := acme.DefineTable(ctx, []byte(`{"name": "Destination", "app": "Logistics", "columns": {"depot": "text"}, "key": ["depot"]}`), olgaDesigns)
+			return err
+		},
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pkg := exported(t, sandbox, "Travel_requests")
+	if done, err := acme.ImportApp(ctx, pkg, olgaDesigns); err != nil || !strings.Contains(says(done), "table Destination copy as Destination_2") {
+		t.Fatalf("the first import: %v %s", err, says(done))
+	}
+	// The same package again: everything is there as it was.
+	want := "app Travel_requests unchanged; table Destination unchanged as Destination_2; class TravelRequest unchanged; class Expense there; group travel_approvers there; group travellers there"
+	seen, err := acme.PreviewImport(ctx, pkg, olgaDesigns)
+	if err != nil || says(seen) != want {
+		t.Fatalf("the preview of the same package again: %v\n%s\nwanted\n%s", err, says(seen), want)
+	}
+	done, err := acme.ImportApp(ctx, pkg, olgaDesigns)
+	if err != nil || says(done) != want {
+		t.Fatalf("the same package again: %v\n%s\nwanted\n%s", err, says(done), want)
+	}
+	if _, ok := acme.Table("Destination_3"); ok {
+		t.Error("the import made one more copy, Destination_3")
+	}
+	// The sandbox changes the table: the copy gets the new version.
+	changed := strings.Replace(destination, `"key": ["code"]`, `"key": ["code"], "description": "Where a trip goes; its country too."`, 1)
+	changed = strings.Replace(changed, `"description": "Where a trip goes, and its daily allowance; a Destination is looked up by code.",`, ``, 1)
+	changed = strings.Replace(changed, `"code": "text",`, `"code": "text", "country": "text",`, 1)
+	if _, err := sandbox.DefineTable(ctx, []byte(changed), olgaDesigns); err != nil {
+		t.Fatal(err)
+	}
+	done, err = acme.ImportApp(ctx, exported(t, sandbox, "Travel_requests"), olgaDesigns)
+	if err != nil || !strings.Contains(says(done), "table Destination version as Destination_2; class TravelRequest unchanged") {
+		t.Fatalf("a changed table: %v %s", err, says(done))
+	}
+	for _, th := range done.Things {
+		if th.Name == "Destination" && (th.Version != 2 || th.Replaces == nil || th.Replaces.Version != 1 || th.Replaces.By != "olga") {
+			t.Errorf("the new version of the copy: %+v %+v", th, th.Replaces)
+		}
+	}
+	tbl, ok := acme.Table("Destination_2")
+	if !ok || tbl.Version != 2 || tbl.App != "Travel_requests" || tbl.Description != "Where a trip goes; its country too." {
+		t.Errorf("the copy: %+v", tbl)
+	}
+	if _, ok := acme.Table("Destination_3"); ok {
+		t.Error("the changed table made one more copy, Destination_3")
+	}
+	if logistics, _ := acme.Table("Destination"); logistics.App != "Logistics" || logistics.Version != 1 {
+		t.Errorf("the other app's table: %+v", logistics)
+	}
+	if stored := acme.classes["TRAVELREQUEST"].json; !bytes.Contains(stored, []byte("LOOKUP(Destination_2, per_diem, code = THIS.destination)")) {
+		t.Errorf("the reference: %s", stored)
+	}
+}
+
+// A database the fault before this hit holds two copies of the app's
+// table, Destination_2 and Destination_3: the import again takes the first,
+// and makes no fourth.
+func TestTheFirstOfTwoCopiesIsTaken(t *testing.T) {
+	ctx := context.Background()
+	sandbox, acme := openAcme(t, "acme-sandbox"), openAcme(t, "acme")
+	copyOf := func(name string) string {
+		return strings.Replace(destination, `"name": "Destination"`, `"name": "`+name+`"`, 1)
+	}
+	for _, step := range []func() error{
+		func() error { _, err := sandbox.DefineApp(ctx, []byte(travelApp), olgaDesigns); return err },
+		func() error { _, err := sandbox.DefineTable(ctx, []byte(destination), olgaDesigns); return err },
+		func() error { _, err := acme.DefineApp(ctx, []byte(`{"name": "Logistics"}`), olgaDesigns); return err },
+		func() error {
+			_, err := acme.DefineTable(ctx, []byte(`{"name": "Destination", "app": "Logistics", "columns": {"depot": "text"}, "key": ["depot"]}`), olgaDesigns)
+			return err
+		},
+		func() error { _, err := acme.DefineApp(ctx, []byte(travelApp), olgaDesigns); return err },
+		func() error {
+			_, err := acme.DefineTable(ctx, []byte(copyOf("Destination_3")), olgaDesigns)
+			return err
+		},
+		func() error {
+			_, err := acme.DefineTable(ctx, []byte(copyOf("Destination_2")), olgaDesigns)
+			return err
+		},
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	done, err := acme.ImportApp(ctx, exported(t, sandbox, "Travel_requests"), olgaDesigns)
+	if err != nil || !strings.Contains(says(done), "table Destination unchanged as Destination_2") {
+		t.Fatalf("%v %s", err, says(done))
+	}
+	if _, ok := acme.Table("Destination_4"); ok {
+		t.Error("the import made a fourth")
+	}
+}
+
+// A class and an action find the copies an earlier import made of them
+// too: a class of the app named TravelRequest_2, and an action audit.note_2
+// that only the app's classes call.
+func TestAClassAndAnActionFindTheirCopiesAgain(t *testing.T) {
+	ctx := context.Background()
+	// Both programs implement the note, and the copy's too.
+	open := func(name string) *Store {
+		note := func(context.Context, *ActionCall) (Values, error) { return nil, nil }
+		s, err := Open(filepath.Join(t.TempDir(), name+".fado"), Options{Users: true, Outbox: OutboxOptions{Manual: true},
+			Actions: map[string]ActionFunc{"audit.note": note, "audit.note_2": note}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { s.Close() })
+		if _, err := s.CreateUser(ctx, User{ID: "olga", Kind: ActorPerson, System: []string{GroupAdministrators, GroupDesigners}}, machine); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	sandbox, acme := open("acme-sandbox"), open("acme")
+	trip := `{"name": "TravelRequest", "app": "Travel_requests", "variables": {"destination": {"type": "text"}},
+ "states": {"initial": "asked", "list": ["asked", "approved"], "final": ["approved"]}, "transitions": [{"name": "approve", "from": "asked", "to": "approved"}],
+ "rules": [{"on": "transition", "name": "approve", "do": [{"action": "audit.note", "args": {"what": "destination"}}]}],
+ "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`
+	theirs := `{"name": "TravelRequest", "app": "Logistics", "variables": {"depot": {"type": "text"}},
+ "states": {"initial": "open", "list": ["open", "shut"], "final": ["shut"]}, "transitions": [{"name": "shut", "from": "open", "to": "shut"}],
+ "rules": [{"on": "transition", "name": "shut", "do": [{"action": "audit.note"}]}],
+ "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`
+	for _, step := range []func() error{
+		func() error { _, err := sandbox.DefineApp(ctx, []byte(travelApp), olgaDesigns); return err },
+		func() error {
+			_, err := sandbox.DefineAction(ctx, []byte(`{"name": "audit.note", "params": {"what": "text"}}`), olgaDesigns)
+			return err
+		},
+		func() error { _, err := sandbox.DefineClass(ctx, []byte(trip), olgaDesigns); return err },
+		func() error { _, err := acme.DefineApp(ctx, []byte(`{"name": "Logistics"}`), olgaDesigns); return err },
+		func() error {
+			_, err := acme.DefineAction(ctx, []byte(`{"name": "audit.note"}`), olgaDesigns)
+			return err
+		},
+		func() error { _, err := acme.DefineClass(ctx, []byte(theirs), olgaDesigns); return err },
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pkg := exported(t, sandbox, "Travel_requests")
+	first := "app Travel_requests new; action audit.note copy as audit.note_2; class TravelRequest copy as TravelRequest_2"
+	if done, err := acme.ImportApp(ctx, pkg, olgaDesigns); err != nil || !strings.HasPrefix(says(done), first) {
+		t.Fatalf("the first import: %v\n%s\nwanted it to begin\n%s", err, says(done), first)
+	}
+	again := "app Travel_requests unchanged; action audit.note unchanged as audit.note_2; class TravelRequest unchanged as TravelRequest_2"
+	done, err := acme.ImportApp(ctx, pkg, olgaDesigns)
+	if err != nil || !strings.HasPrefix(says(done), again) {
+		t.Fatalf("the same package again: %v\n%s\nwanted it to begin\n%s", err, says(done), again)
+	}
+	if _, ok := acme.Class("TravelRequest_3"); ok {
+		t.Error("one more copy of the class")
+	}
+	if _, ok := acme.actions["AUDIT.NOTE_3"]; ok {
+		t.Error("one more copy of the action")
+	}
+	if stored := acme.classes["TRAVELREQUEST_2"].json; !bytes.Contains(stored, []byte(`"audit.note_2"`)) {
+		t.Errorf("the class calls: %s", stored)
+	}
+	if theirs, _ := acme.Class("TravelRequest"); theirs.App != "Logistics" || theirs.Version != 1 {
+		t.Errorf("the other app's class: %+v", theirs)
+	}
+}
+
+// With data, the documents of a class imported again go into its copy, and
+// the copy's documents are the ones the check of ids asks after: the same
+// documents a second time are refused, as for a class of the app's own name.
+func TestTheDataOfACopyComesOnce(t *testing.T) {
+	ctx := context.Background()
+	sandbox, acme := openAcme(t, "acme-sandbox"), openAcme(t, "acme")
+	for _, step := range []func() error{
+		func() error { _, err := sandbox.DefineApp(ctx, []byte(travelApp), olgaDesigns); return err },
+		func() error { _, err := sandbox.DefineTable(ctx, []byte(destination), olgaDesigns); return err },
+		func() error { _, err := sandbox.DefineClass(ctx, []byte(travelRequest), olgaDesigns); return err },
+		func() error { _, err := acme.DefineApp(ctx, []byte(`{"name": "Logistics"}`), olgaDesigns); return err },
+		func() error {
+			_, err := acme.DefineClass(ctx, []byte(`{"name": "TravelRequest", "app": "Logistics", "variables": {"depot": {"type": "text"}}, "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`), olgaDesigns)
+			return err
+		},
+	} {
+		if err := step(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := sandbox.Create(ctx, "TravelRequest", Values{"destination": "LIS", "days": 2}, annTravels); err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	if err := sandbox.ExportApp(ctx, &buf, "Travel_requests", olgaKeeps, WithData(), forAuditor); err != nil {
+		t.Fatal(err)
+	}
+	pkg := buf.Bytes()
+	if done, err := acme.ImportApp(ctx, pkg, olgaDesigns, WithData()); err != nil || !strings.Contains(says(done), "documents TravelRequest new as TravelRequest_2") {
+		t.Fatalf("the first import: %v %s", err, says(done))
+	}
+	done, err := acme.ImportApp(ctx, pkg, olgaDesigns, WithData())
+	if code(err) != CodeNotAllowed || !strings.Contains(says(done), "class TravelRequest unchanged as TravelRequest_2") || !strings.Contains(says(done), "documents TravelRequest refused as TravelRequest_2 (duplicate)") {
+		t.Fatalf("the same documents again: %v %s", err, says(done))
+	}
+}
+
 // What ADR-0039 refuses refuses the whole import, and the database is as
 // it was: a state the package's class no longer has, while a document of
 // acme stands in it.

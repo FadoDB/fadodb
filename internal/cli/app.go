@@ -158,6 +158,10 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 func writePlan(w io.Writer, plan *fado.ImportPreview) {
 	for _, t := range plan.Things {
 		line := t.Kind + " " + t.Name + ": "
+		if t.As != "" && t.Status != fado.ImportCopy {
+			// imported again: the numbered copy an earlier import made
+			line = t.Kind + " " + t.Name + ", as its numbered copy " + t.As + ": "
+		}
 		if t.Kind == fado.ImportDocuments || t.Kind == fado.ImportRows || t.Kind == fado.ImportFiles {
 			// The data of a package: how many, and whether it comes.
 			if t.Kind == fado.ImportFiles {

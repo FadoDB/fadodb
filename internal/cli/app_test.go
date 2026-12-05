@@ -86,6 +86,23 @@ func TestTheChapterOnAnAppFromOneDatabaseToAnother(t *testing.T) {
 	if code, out, _ := tool("app", "import", pkg, "--db", acme); code != 0 || out != blockOf(t, chapter, "an import, again")+"\n" {
 		t.Errorf("the same package again: %d\n%s", code, out)
 	}
+	// Beside a table Destination of another app, the import makes a
+	// numbered copy, and the same package again finds it.
+	logistics := made("acme-logistics",
+		func(db *fado.DB) error {
+			_, err := db.DefineApp(ctx, []byte(`{"name": "Logistics"}`), designer)
+			return err
+		},
+		func(db *fado.DB) error {
+			_, err := db.DefineTable(ctx, []byte(`{"name": "Destination", "app": "Logistics", "columns": {"depot": "text"}, "key": ["depot"]}`), designer)
+			return err
+		})
+	if code, out, said := tool("app", "import", pkg, "--db", logistics, "--yes"); code != 0 || !strings.Contains(out, "table Destination: a numbered copy, Destination_2") {
+		t.Fatalf("the import beside another app's table: %d %s\n%s", code, said, out)
+	}
+	if code, out, _ := tool("app", "import", pkg, "--db", logistics); code != 0 || out != blockOf(t, chapter, "an import, again, beside another app's table")+"\n" {
+		t.Errorf("the same package again, beside another app's table: %d\n%s", code, out)
+	}
 	if code, _, said := tool("app", "import", filepath.Join(dir, "none.fadoapp"), "--db", acme); code != 1 || !strings.Contains(said, "none.fadoapp") {
 		t.Errorf("a package that is not there: %d %s", code, said)
 	}

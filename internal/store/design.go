@@ -504,12 +504,13 @@ func (s *Store) recordsOf(ctx context.Context, app string) ([]PackageDocument, e
 	return s.documentsAre(ctx, c, ids, func([]formula.Value, []filePair) {})
 }
 
-// renamesOf are the numbered copies an import makes, as links name them:
-// the kind and the name in upper case, and the name the copy takes.
+// renamesOf are the numbered copies an import makes, or finds again from
+// an earlier import, as links name them: the kind and the name in upper
+// case, and the name the copy has.
 func renamesOf(plan *ImportPreview) map[string]string {
 	out := map[string]string{}
 	for _, t := range plan.Things {
-		if t.Status == ImportCopy && (t.Kind == thingClass || t.Kind == thingTable) {
+		if t.As != "" && (t.Kind == thingClass || t.Kind == thingTable) {
 			out[t.Kind+":"+strings.ToUpper(t.Name)] = t.As
 		}
 	}

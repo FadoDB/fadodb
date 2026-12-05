@@ -210,6 +210,26 @@ An action definition that only classes of the app call gets a new
 version the same way; one another app calls too becomes a numbered
 copy, `agency.book_2`.
 
+Imported again, the app finds the numbered copy the first import made:
+`Destination_2` is the app's table, so the same package leaves it
+unchanged, a changed one gives it a new version, and no
+`Destination_3` is made. Into a database where the logistics team keeps
+a table `Destination` of its own, the second import says:
+
+<!-- an import, again, beside another app's table -->
+```
+app Travel_requests: unchanged
+table Destination, as its numbered copy Destination_2: unchanged
+class TravelRequest: unchanged
+class Expense: of another app, there
+group travel_approvers: there
+group travellers: there
+```
+
+Where two copies are the app's, `Destination_2` and `Destination_3`,
+the import takes the lowest number. An action's copy is the app's when
+only the app's classes call it.
+
 ### What refuses an import
 
 The import checks every thing against the database before it writes

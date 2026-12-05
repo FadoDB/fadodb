@@ -628,7 +628,18 @@ func TestALinkFollowsTheNumberedCopy(t *testing.T) {
 		t.Fatalf("%v %s", err, says(done))
 	}
 	got, _ := acme.Get(ctx, model.DesignRecordClass, d.ID, olgaDesigns)
-	if want := []string{"table:Destination_2/columns/per_diem", "table:Destination_2", "table:Destinations", "class:TravelRequest", "app:Travel_requests"}; !reflect.DeepEqual(texts(got.Values["about"]), want) {
+	want := []string{"table:Destination_2/columns/per_diem", "table:Destination_2", "table:Destinations", "class:TravelRequest", "app:Travel_requests"}
+	if !reflect.DeepEqual(texts(got.Values["about"]), want) {
 		t.Errorf("the links: %v", got.Values["about"])
+	}
+	// The same package again finds the copy, and the record is as it was:
+	// its links still name the copy, not the other app's table.
+	again, err := acme.ImportApp(ctx, exported(t, sandbox, "Travel_requests"), olgaDesigns)
+	if err != nil || !strings.Contains(says(again), "table Destination unchanged as Destination_2") || !strings.Contains(says(again), "design "+d.ID+" unchanged") {
+		t.Fatalf("the same package again: %v %s", err, says(again))
+	}
+	got, _ = acme.Get(ctx, model.DesignRecordClass, d.ID, olgaDesigns)
+	if !reflect.DeepEqual(texts(got.Values["about"]), want) || got.Version != 1 {
+		t.Errorf("the links after the import again: %v, version %d", got.Values["about"], got.Version)
 	}
 }

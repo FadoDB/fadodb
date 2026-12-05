@@ -249,7 +249,8 @@ the same commit:
 - the preview names each record, `design` and its id, new, unchanged
   or version;
 - a link to a class or a table the import makes a numbered copy of,
-  `Expense_2`, is written with the copy's name.
+  `Expense_2`, or finds the copy of an earlier import, is written with
+  the copy's name.
 
 The definitions of the package send the database's own records to
 review first; the package's records come after them, as they stand.
