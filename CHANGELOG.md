@@ -245,6 +245,19 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- An app imported again into a database where one of its tables,
+  classes or actions had become a numbered copy (ADR-0108, item 14)
+  made one more copy each time: `Destination_2`, then `Destination_3`,
+  then `Destination_4`, and a class that reads the copy was given a new
+  version though nothing had changed. The import now finds the copy an
+  earlier import of the app made, the lowest-numbered one where there
+  are several, and treats it as the app's own thing (item 12): the same
+  package leaves it `unchanged`, a changed one gives it a new version.
+  The preview says `as Destination_2`, and `fadodb app import` prints
+  `table Destination, as its numbered copy Destination_2: unchanged`.
+  A class compared with the package is compared once the references
+  are renamed, documents imported again into a copy are refused as
+  already there, and design records' links keep naming the copy.
 - An app exported from a database and imported back into it gave a new
   version to a class whose formulas hold `&` or `>`, though nothing had
   changed: the package wrote them as `\u0026` and `\u003e`, and the

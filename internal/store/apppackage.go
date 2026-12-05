@@ -115,7 +115,10 @@ const (
 // ImportThing is one thing of a package and what the import does with
 // it: makes it new, leaves it unchanged, gives it a new version, makes a
 // numbered copy of it under As, finds it there (a thing of another app
-// the package needs), or refuses it, with the findings.
+// the package needs), or refuses it, with the findings. A thing an
+// earlier import of the app made a numbered copy of is that copy again:
+// As names it, and the import leaves it unchanged or gives it a new
+// version.
 type ImportThing struct {
 	Kind    string `json:"kind"`
 	Name    string `json:"name"`
@@ -705,6 +708,9 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 		def  []byte
 	}
 	var things []held
+	// The names the package holds itself: a numbered copy an earlier
+	// import made is never one of them.
+	inPackage := map[string]bool{}
 	add := func(kind string, defs []json.RawMessage) error {
 		for _, d := range defs {
 			name := nameOf(d)
@@ -712,6 +718,7 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 				return hintf(CodeBadValue, "package", "a "+kind+" of the package has no name", "")
 			}
 			taken[strings.ToUpper(name)] = true
+			inPackage[strings.ToUpper(name)] = true
 			things = append(things, held{kind: kind, name: name, def: withoutVersion(d)})
 		}
 		return nil
@@ -744,9 +751,14 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 	plan.Things = append(plan.Things, appThing)
 
 	// What becomes of each name: the same thing of the app, a thing of
-	// another app (a numbered copy), or nothing yet (new).
+	// another app (a numbered copy, or the copy an earlier import of the
+	// app made), or nothing yet (new). What the database holds for the
+	// app, the thing itself or its copy (holds), is compared with the
+	// package's only once the package's definitions say the names of the
+	// copies: before, a class that reads a copy never read the same.
 	renames := map[string]string{}
 	statuses := make([]ImportThing, len(things))
+	holds := make([]string, len(things))
 	for i, h := range things {
 		t := ImportThing{Kind: h.kind, Name: h.name}
 		key := strings.ToUpper(h.name)
@@ -756,12 +768,7 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 			_, isClass := s.classes[key]
 			switch {
 			case isTable && !old.system && ownApp(old.def.App):
-				t.Status = ImportVersion
-				if sameMeaning(old.json, h.def) {
-					t.Status, t.Version = ImportUnchanged, old.def.Version
-				} else {
-					t.Version, t.Replaces = old.def.Version+1, s.replaced(DefinitionTable, old.def.Name, old.def.Version)
-				}
+				holds[i] = old.def.Name
 			case isTable || isClass:
 				t.Status = ImportCopy
 			default:
@@ -772,11 +779,7 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 			_, isTable := s.tables[key]
 			switch {
 			case isClass && ownApp(old.cls.App):
-				if sameMeaning(old.json, h.def) {
-					t.Status, t.Version = ImportUnchanged, old.cls.Version
-				} else {
-					t.Status, t.Version, t.Replaces = ImportVersion, old.cls.Version+1, s.replaced(DefinitionClass, old.cls.Name, old.cls.Version)
-				}
+				holds[i] = old.cls.Name
 			case isClass || isTable:
 				t.Status = ImportCopy
 			default:
@@ -790,16 +793,23 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 			case sameMeaning(old.json, h.def):
 				t.Status, t.Version = ImportUnchanged, old.spec.Version
 			case s.onlyTheAppCalls(old.spec.Name, pkg.App):
-				t.Status, t.Version, t.Replaces = ImportVersion, old.spec.Version+1, s.replaced(DefinitionAction, old.spec.Name, old.spec.Version)
+				holds[i] = old.spec.Name
 			default:
 				t.Status = ImportCopy
 			}
 		}
 		if t.Status == ImportCopy {
-			t.As = freeName(h.name, taken)
-			taken[strings.ToUpper(t.As)] = true
+			// Imported again: the copy the app has is the package's
+			// thing (item 12), and a new copy is made only where it has
+			// none.
+			if As := s.copyOf(h.kind, h.name, pkg.App, inPackage); As != "" {
+				t.As, holds[i] = As, As
+			} else {
+				t.As = freeName(h.name, taken)
+				taken[strings.ToUpper(t.As)] = true
+				t.Version = 1
+			}
 			renames[strings.ToUpper(h.name)] = t.As
-			t.Version = 1
 		}
 		statuses[i] = t
 	}
@@ -810,6 +820,9 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 			return nil, hintf(CodeBadValue, "package", "a "+things[i].kind+" of the package does not read: "+err.Error(), "")
 		}
 		statuses[i].def = def
+		if holds[i] != "" {
+			s.settle(&statuses[i], holds[i])
+		}
 	}
 	// A thing of another app the package names and does not hold.
 	for _, n := range pkg.Needs {
@@ -960,6 +973,98 @@ func (s *Store) onlyTheAppCalls(action, app string) bool {
 		}
 	}
 	return true
+}
+
+// copyOf is the numbered copy of a thing of the package that an earlier
+// import of the app made, when the name is another app's here: the
+// lowest-numbered name_2, name_3 … of the same kind that is the app's, a
+// table or a class of the app, or an action the app's classes call and
+// no other's do. None is "". A name the package holds itself is no copy.
+func (s *Store) copyOf(kind, name, app string, inPackage map[string]bool) string {
+	prefix := strings.ToUpper(name) + "_"
+	best, found := 0, ""
+	consider := func(key, as string, ours bool) {
+		n, ok := copyNumber(key, prefix)
+		if !ok || !ours || inPackage[key] || (best != 0 && n >= best) {
+			return
+		}
+		best, found = n, as
+	}
+	switch kind {
+	case thingTable:
+		for key, t := range s.tables {
+			consider(key, t.def.Name, !t.system && strings.EqualFold(t.def.App, app))
+		}
+	case thingClass:
+		for key, c := range s.classes {
+			consider(key, c.cls.Name, strings.EqualFold(c.cls.App, app))
+		}
+	case thingAction:
+		for key, a := range s.actions {
+			consider(key, a.spec.Name, s.theAppCalls(a.spec.Name, app) && s.onlyTheAppCalls(a.spec.Name, app))
+		}
+	}
+	return found
+}
+
+// copyNumber reads the number of a numbered copy's name, NAME_3 of the
+// prefix NAME_: 2 or more, written without a leading zero.
+func copyNumber(key, prefix string) (int, bool) {
+	digits, ok := strings.CutPrefix(key, prefix)
+	if !ok || digits == "" || digits[0] == '0' {
+		return 0, false
+	}
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return 0, false
+		}
+	}
+	n, err := strconv.Atoi(digits)
+	return n, err == nil && n >= 2
+}
+
+// theAppCalls says whether a class of the app calls the action.
+func (s *Store) theAppCalls(action, app string) bool {
+	for _, c := range s.classes {
+		if !strings.EqualFold(c.cls.App, app) {
+			continue
+		}
+		for _, r := range c.cls.Rules {
+			for _, act := range r.Actions {
+				if act.Call && strings.EqualFold(act.Name, action) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// settle says what an import does with a thing the database holds for
+// the app, the thing of the package's name or the numbered copy an
+// earlier import made of it, now that the package's definition says the
+// names of the copies: leaves it unchanged, or gives it a new version.
+func (s *Store) settle(t *ImportThing, as string) {
+	key := strings.ToUpper(as)
+	var held []byte
+	var name, what string
+	var version int
+	switch t.Kind {
+	case thingTable:
+		old := s.tables[key]
+		held, name, version, what = old.json, old.def.Name, old.def.Version, DefinitionTable
+	case thingClass:
+		old := s.classes[key]
+		held, name, version, what = old.json, old.cls.Name, old.cls.Version, DefinitionClass
+	case thingAction:
+		old := s.actions[key]
+		held, name, version, what = old.json, old.spec.Name, old.spec.Version, DefinitionAction
+	}
+	if sameMeaning(held, t.def) {
+		t.Status, t.Version = ImportUnchanged, version
+		return
+	}
+	t.Status, t.Version, t.Replaces = ImportVersion, version+1, s.replaced(what, name, version)
 }
 
 // replaced says which version a new version replaces, and who defined it
