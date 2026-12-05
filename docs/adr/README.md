@@ -119,3 +119,6 @@ line says so. Copy `0000-template.md` to start.
 | [0112](0112-free-tables.md) | Free tables: people make tables in an app, and the app says who may | Proposed |
 | [0113](0113-pictures.md) | Pictures: the schema `Image`, measured and made small by the server | Proposed |
 | [0114](0114-an-app-keeps-its-design.md) | An app keeps its design: the plan, the decisions and the notes, as documents the engine brings | Accepted |
+| [0115](0115-reaching-the-lines-of-a-document.md) | Reaching the lines of a document: brackets, and QUERY over the lines of many documents | Proposed |
+| [0116](0116-documents-with-a-parent.md) | Documents with a parent: a child holds a reference to its parent, is spawned and moved by it, and moves it | Proposed |
+| [0117](0117-a-table-names-the-document-that-wrote-a-row.md) | A table names the document that wrote a row: two columns the engine fills, and the row's history | Proposed |
