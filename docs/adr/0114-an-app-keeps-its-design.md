@@ -1,6 +1,6 @@
 # ADR-0114: An app keeps its design: the plan, the decisions and the notes, as documents the engine brings
 
-- Status: Proposed; nothing built. Amends ADR-0077 (an app has design records, and `get_app` says how many), ADR-0092 (the app `System` gains a class, the engine's), ADR-0108 (a package always carries the app's design records, with or without its documents), ADR-0055 (`get_app`, `get_class` and `get_table` answer one member more, `design`)
+- Status: Accepted by the owner on 2026-12-05 ("accept ADR-0114"), none of its items struck; nothing built. Amends ADR-0077 (an app has design records, and `get_app` says how many), ADR-0092 (the app `System` gains a class, the engine's), ADR-0108 (a package always carries the app's design records, with or without its documents), ADR-0055 (`get_app`, `get_class` and `get_table` answer one member more, `design`)
 - Date: 2026-12-05
 
 ## Context
@@ -324,7 +324,8 @@ travelling with the app (6, here items 13 to 15); FadoDB says when a
 thing changed and its record did not (7, here item 11). And of
 2026-12-03: kept by the engine, as part of the app.
 
-Mine, each for the owner to strike or change:
+Mine, put to the owner to strike or change; he accepted the record with
+none struck, so each stands as proposed:
 
 - the name `DesignRecord`, and the class in the app `System`;
 - one class with three kinds, and the word `kind`;
