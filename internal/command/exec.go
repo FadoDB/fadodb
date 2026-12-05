@@ -24,6 +24,10 @@ type call struct {
 	raw  [maxFields][]byte
 	opts []store.Option
 	out  []byte
+	// caller is who calls, for a command that takes no option and still
+	// answers what depends on them: the design records a definition
+	// counts (ADR-0114, item 10).
+	caller store.Principal
 }
 
 // given is the value of a member, nil when it was not given.
@@ -65,6 +69,7 @@ func Exec(ctx context.Context, s *store.Store, p store.Principal, name string, o
 	if e := c.read(object); e != nil {
 		return refuse(e)
 	}
+	c.caller = p
 	if e := c.options(p); e != nil {
 		return refuse(e)
 	}
@@ -938,7 +943,20 @@ func runGetClass(c *call) error {
 	if e != nil {
 		return e
 	}
-	return c.stored("class", store.DefinitionClass, c.text("name"), int(version), nil)
+	return c.designed("class", store.DefinitionClass, c.text("name"), int(version))
+}
+
+// designed answers a definition with how many design records are about
+// it, to a caller who may read them (ADR-0114, item 10).
+func (c *call) designed(member, what, name string, version int) error {
+	def, err := c.s.Definition(c.ctx, what, name, version)
+	if err != nil {
+		return c.answer(member, def, err)
+	}
+	if def.Design, err = c.s.DesignCounts(c.ctx, what, def.Name, store.As(c.caller)); err != nil {
+		return err
+	}
+	return c.answer(member, def, nil)
 }
 
 func runGetSchema(c *call) error {
@@ -946,11 +964,11 @@ func runGetSchema(c *call) error {
 }
 
 func runGetApp(c *call) error {
-	return c.stored("app", store.DefinitionApp, c.text("name"), 0, nil)
+	return c.designed("app", store.DefinitionApp, c.text("name"), 0)
 }
 
 func runGetTable(c *call) error {
-	return c.stored("table", store.DefinitionTable, c.text("name"), 0, nil)
+	return c.designed("table", store.DefinitionTable, c.text("name"), 0)
 }
 
 func runGetAction(c *call) error {

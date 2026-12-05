@@ -424,7 +424,7 @@ var commands = []*Command{
 		Answer: answer("diagnostics", "the findings; an empty list when nothing is wrong"), run: runValidateAction},
 	{Group: Definitions, Name: "get_class", Mark: Reads, Call: "Definition", Does: "Reads a class back as it was defined.", takes: asNobody,
 		Fields: []Field{req("name", Text, theClass), opt("version", Integer, "an earlier version; the current one when left out")},
-		Answer: answer("class", theStored+", the notes of the class, and under pointed_at_by the ref variables of the classes defined now that point at it"), run: runGetClass},
+		Answer: answer("class", theStored+", the notes of the class, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them"), run: runGetClass},
 	{Group: Definitions, Name: "get_bundle", Mark: Reads, Call: "GetBundle", Does: "Reads the bundle of a class, for a page: the class in the person's words and its formulas compiled, so that the page works a document out as the server does.", takes: asNobody,
 		Fields: []Field{req("class", Text, theClass), opt("language", Text, "the person's language, a tag of BCP 47 in any case: pl, pt-BR; the class's own words when left out"),
 			opt("version", Integer, "an earlier version of the class that computed a document; the current one when left out"),
@@ -438,13 +438,13 @@ var commands = []*Command{
 		Answer: answer("schema", theStored), run: runGetSchema},
 	{Group: Definitions, Name: "get_table", Mark: Reads, Call: "Definition", Does: "Reads a table's definition back as it was defined.", takes: asNobody,
 		Fields: []Field{req("name", Text, "the name of the table")},
-		Answer: answer("table", theStored), run: runGetTable},
+		Answer: answer("table", theStored+", and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them"), run: runGetTable},
 	{Group: Definitions, Name: "get_action", Mark: Reads, Call: "Definition", Does: "Reads an action's definition back as it was defined.", takes: asNobody,
 		Fields: []Field{req("name", Text, "the name of the action"), opt("version", Integer, "an earlier version; the current one when left out")},
 		Answer: answer("action", theStored), run: runGetAction},
 	{Group: Definitions, Name: "get_app", Mark: Reads, Call: "Definition", Does: "Reads an app back as it was defined.", takes: asNobody,
 		Fields: []Field{req("name", Text, "the name of the app")},
-		Answer: answer("app", theStored), run: runGetApp},
+		Answer: answer("app", theStored+", and under design how many design records of the app are proposed, confirmed and to_review, to a caller who may read them"), run: runGetApp},
 	{Group: Definitions, Name: "list_classes", Mark: Reads, Call: "Classes", Does: "Lists the classes: all of them, or those of one app.", takes: asNobody,
 		Fields: []Field{opt("app", Text, "the name of an app, for the classes that belong to it; every class when left out")},
 		Answer: answer("classes", "the names, in the order they were defined"), run: runListClasses},
@@ -654,6 +654,7 @@ var commands = []*Command{
 // NotCommands are the methods of fado.DB that are not commands, each
 // with why (ADR-0055, item 2).
 var NotCommands = map[string]string{
+	"DesignCounts":        "the counts are the member design of get_app, get_class and get_table (ADR-0114, item 10)",
 	"ExportApp":           "the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108)",
 	"Close":               "closing a database is for the program that opened it",
 	"MaxQuestion":         "the limit is set by the program that opens the database, with the option of that name, and read by it",

@@ -92,6 +92,9 @@ func (s *Store) exportWithData(ctx context.Context, w io.Writer, app string, opt
 		return err
 	}
 	pkg.Data = true
+	if pkg.Design, err = s.recordsOf(ctx, pkg.App); err != nil {
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
@@ -211,6 +214,12 @@ func (s *Store) documentsOf(ctx context.Context, c *class, named func([]formula.
 	if err != nil {
 		return nil, storageErr("read the documents of "+c.cls.Name, err)
 	}
+	return s.documentsAre(ctx, c, ids, named)
+}
+
+// documentsAre reads the documents of the ids as they stand, under the
+// version of the class that computed each.
+func (s *Store) documentsAre(ctx context.Context, c *class, ids []string, named func([]formula.Value, []filePair)) ([]PackageDocument, error) {
 	docs := make([]PackageDocument, 0, len(ids))
 	for _, id := range ids {
 		row, err := c.scanRow(c.r.getCurrent.QueryRowContext(ctx, id), false)

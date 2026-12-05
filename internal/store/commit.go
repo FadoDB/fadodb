@@ -590,6 +590,11 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		if _, err := c.assign(after, kids, cmd.values, dirty, s.limits); err != nil {
 			return nil, err
 		}
+		if c.design {
+			if err := c.checkAbout(kids); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.checkFiles(ctx, c, after, dirty, kids); err != nil {
 			return nil, err
 		}
@@ -713,6 +718,16 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		changed, err := c.assign(after, kids, cmd.values, dirty, s.limits)
 		if err != nil {
 			return nil, err
+		}
+		if c.design {
+			if err := c.checkAbout(kids); err != nil {
+				return nil, err
+			}
+			// A record confirmed again, or taken back to be changed, no
+			// longer says what changed (ADR-0114, item 12).
+			if trans != nil && (trans.Name == model.DesignConfirm || trans.Name == model.DesignRevise) {
+				kids[c.designVar("changes").child] = nil
+			}
 		}
 		if cmd.op == opReset {
 			// The caller's write, like the assignments of a set: the
@@ -1297,7 +1312,7 @@ func sameRows(a, b []childRow) bool {
 // rows and the event. With kids nil and a before row, every composite is
 // carried forward from the previous version.
 func (s *Store) write(ctx context.Context, c *class, before, after *docRow, kids map[*child][]childRow, secs int64, eventID, actor string, ev eventInfo, key, hash string, day int64) error {
-	if c.brought {
+	if c.brought && !c.design {
 		s.wroteSubstitution()
 	}
 	s.aheadWritten(c, after.id)
@@ -1407,7 +1422,7 @@ func sameText(s, boxed string, box any) any {
 }
 
 func (s *Store) writeDelete(ctx context.Context, c *class, before *docRow, secs int64, eventID, actor, key, hash string, day int64, seen bool) error {
-	if c.brought {
+	if c.brought && !c.design {
 		s.wroteSubstitution()
 	}
 	s.seal.start(0)

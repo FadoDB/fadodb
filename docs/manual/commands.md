@@ -915,7 +915,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `class` | the definition as it was given, with its name, its version and who defined it, the notes of the class, and under pointed_at_by the ref variables of the classes defined now that point at it |
+| `class` | the definition as it was given, with its name, its version and who defined it, the notes of the class, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them |
 
 ### get_bundle
 
@@ -970,7 +970,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `table` | the definition as it was given, with its name, its version and who defined it |
+| `table` | the definition as it was given, with its name, its version and who defined it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them |
 
 ### get_action
 
@@ -999,7 +999,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `app` | the definition as it was given, with its name, its version and who defined it |
+| `app` | the definition as it was given, with its name, its version and who defined it, and under design how many design records of the app are proposed, confirmed and to_review, to a caller who may read them |
 
 ### list_classes
 
@@ -2154,6 +2154,7 @@ A few calls of the Go package have no command.
 | `Consent` | it belongs to the server's page /auth/allow, which asks the person |
 | `CopyState` | the analytical engine is given by the program that opens the database, which asks how its copy stands; a caller of the server has nothing to do with it |
 | `Deny` | it belongs to the server's page /auth/allow, which asks the person |
+| `DesignCounts` | the counts are the member design of get_app, get_class and get_table (ADR-0114, item 10) |
 | `DocumentLink` | the link of a document is in every answer of a command that holds one; a Go program asks it for the documents it answers itself |
 | `EnterByPhone` | it signs in the browser that showed the code, at /auth/phone/enter, with the secret of its cookie |
 | `Exchange` | a code and a pass never travel in a command: the server's address /auth/token takes them |

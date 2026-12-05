@@ -86,7 +86,7 @@ func TestSystemTables_WhatTheDatabaseHolds(t *testing.T) {
 	if got := rowsOf(t, s, model.SystemApps, "name", "label", "icon", "version"); !reflect.DeepEqual(got, []string{"Expenses|Expenses|receipt|1", "System|System|<nil>|1"}) {
 		t.Errorf("SystemApps: %q", got)
 	}
-	if got := rowsOf(t, s, model.SystemClasses, "name", "app", "label"); !reflect.DeepEqual(got, []string{"Expense|Expenses|Expense", "Substitution|<nil>|Substitution"}) {
+	if got := rowsOf(t, s, model.SystemClasses, "name", "app", "label"); !reflect.DeepEqual(got, []string{"DesignRecord|System|Design record", "Expense|Expenses|Expense", "Substitution|<nil>|Substitution"}) {
 		t.Errorf("SystemClasses: %q", got)
 	}
 	if got := rowsOf(t, s, model.SystemUsers, "id", "kind", "name", "email", "groups", "system_groups", "disabled"); !reflect.DeepEqual(got, []string{

@@ -631,8 +631,13 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 		c.add(CodeReservedName, "/name", "a class name may not start with doc_, the prefix of the generated tables")
 	}
 	if engineClass(def.Name) && !env.Engine && !env.Lenient {
-		c.hint(CodeReservedName, "/name", quote(def.Name)+" is a class the engine brings to every database, and its definition is the engine's (ADR-0053)",
-			"give the class another name; a class of the database's own that reads substitutions names "+SubstitutionClass+" as it names any class")
+		if strings.EqualFold(def.Name, DesignRecordClass) {
+			c.hint(CodeReservedName, "/name", quote(def.Name)+" is a class the engine brings to every database, and its definition is the engine's (ADR-0114)",
+				"give the class another name; an app's plan, decisions and notes are documents of "+DesignRecordClass+", created as any document is")
+		} else {
+			c.hint(CodeReservedName, "/name", quote(def.Name)+" is a class the engine brings to every database, and its definition is the engine's (ADR-0053)",
+				"give the class another name; a class of the database's own that reads substitutions names "+SubstitutionClass+" as it names any class")
+		}
 	}
 	// The class's view takes its name, and a system table's view is under
 	// its own (ADR-0092): the two may not meet. A database that has such
