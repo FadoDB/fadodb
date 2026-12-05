@@ -262,6 +262,10 @@
                     "file": {
                       "description": "the facts of the file: its hash, name, media_type and size",
                       "type": "object"
+                    },
+                    "image": {
+                      "description": "for a PNG, a JPEG, a GIF or a WebP, what the server measured of the picture (ADR-0113): its width and height as it is seen, the facts of its small copy under small when it drew one, and too_large when it has more pixels than the server draws",
+                      "type": "object"
                     }
                   },
                   "required": [

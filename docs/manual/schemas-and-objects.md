@@ -73,7 +73,7 @@ The simple types are those of a column, in [Tables](tables.md#the-types-of-a-col
 
 ## The schemas the engine brings
 
-Nine schemas are there in every database. Their names are taken: a
+Ten schemas are there in every database. Their names are taken: a
 schema of yours may not have one of them.
 
 <!-- the schemas the engine brings -->
@@ -88,11 +88,14 @@ schema of yours may not have one of them.
 | `Event` | `title` text, `start` datetime, `end` datetime, `all_day` bool, `place` Place, `organizer` Person |
 | `Quantity` | `value` decimal(6), `unit` text |
 | `File` | `hash` text, `name` text, `media_type` text, `size` int |
+| `Image` | `file` File, `small` File, `width` int, `height` int, `alt` text |
 
 The engine keeps what it is given in them and checks the types only.
 It does not know people, so `Person.id` is any text; a host program
 that writes its caller's id there can ask `driver.id = USER()`. `File`
-is the value of an attached file; see [Files](files.md).
+is the value of an attached file, and `Image` the value of a picture,
+whose width, height and small copy the server fills; see
+[Files](files.md).
 
 ## An object in a class
 

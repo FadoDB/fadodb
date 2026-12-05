@@ -50,6 +50,10 @@ func (d database) PutBlob(ctx context.Context, name, mediaType string, r io.Read
 	return d.s.PutBlob(ctx, name, mediaType, r, opts...)
 }
 
+func (d database) ImageOf(ctx context.Context, hash, name string) (*store.ImageInfo, error) {
+	return d.s.ImageOf(ctx, hash, name)
+}
+
 func (d database) OpenFile(ctx context.Context, class, id, hash string, opts ...store.Option) (io.ReadCloser, *store.FileInfo, error) {
 	return d.s.OpenFile(ctx, class, id, hash, opts...)
 }

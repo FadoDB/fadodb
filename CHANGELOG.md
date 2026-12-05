@@ -8,6 +8,31 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Pictures (ADR-0113, Proposed). A tenth schema the engine brings,
+  `Image`: `file` and `small`, both of the schema `File`, `width`,
+  `height` and `alt`. When the bytes of a PNG, a JPEG, a GIF or a WebP
+  are put, the server measures the picture from its bytes, the way a
+  phone's JPEG is seen, and draws a copy 640 pixels long on its longer
+  side, a JPEG of quality 82, or a PNG when the picture has
+  transparency, with no metadata of the original, and keeps it as a
+  further file in the same store. A WebP, and a picture no longer than
+  640 pixels, gets no copy; one of more than 40 million pixels is kept
+  as a file and not measured. The answer of `POST /v1/blobs` and of
+  `fado_put_file` has the measure under `image`; in Go, `DB.ImageOf`.
+  An `Image` set with its file alone is filled with its width, height
+  and small copy in the same commit, which draws nothing; a file that
+  is no measured picture is refused with the new code `not_an_image`,
+  and a measure given other than the server's with `bad_value`. A
+  class's next version may make a variable of the schema `File` an
+  `Image`, an object or rows, when every file it held, now and in the
+  history, is a picture: its files are measured once then, the history
+  keeps them as they were, and each document becomes the new version
+  at its next change or with `migrate`. Jan puts a 3 MB photo of a mug
+  and Ann's phone loads a copy of about 60 KB. The measures are kept in
+  a new table, `fado_images`, which makes a new database 4 KB larger;
+  the manual now says about 450 KB for one, where it said about 400. A database whose own schema is named `Image` is not
+  opened, and says why. `docs/manual/files.md`, "Pictures".
+
 - A document carries its link (ADR-0111, Proposed). When the server
   knows its address, the setting `url`, and its folder of pages holds
   `links.json`, as `{"document": "people.html#/{app}/{class}/{id}"}`,

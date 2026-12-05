@@ -143,7 +143,8 @@ func OpenAPI(root string) (string, error) {
 		"requestBody": object{"required": true, "content": bytesOf},
 		"responses": with(object{"200": object{"description": "The bytes are kept.", "content": object{"application/json": object{"schema": object{
 			"type": "object", "required": []string{"file"},
-			"properties": object{"file": object{"type": "object", "description": "the facts of the file: its hash, name, media_type and size"}},
+			"properties": object{"file": object{"type": "object", "description": "the facts of the file: its hash, name, media_type and size"},
+				"image": object{"type": "object", "description": "for a PNG, a JPEG, a GIF or a WebP, what the server measured of the picture (ADR-0113): its width and height as it is seen, the facts of its small copy under small when it drew one, and too_large when it has more pixels than the server draws"}},
 		}}}}}),
 	}}
 	paths["/v1/file"] = object{"get": object{

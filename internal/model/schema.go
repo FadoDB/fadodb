@@ -350,6 +350,12 @@ var vocabulary = []*SchemaDef{
 		Fields:       typesOnly(map[string]string{"hash": "text", "name": "text", "media_type": "text", "size": "int"}),
 		FieldOrder:   []string{"hash", "name", "media_type", "size"},
 		Presentation: &PresentationDef{Title: "name", Subtitle: `TEXT(size) & " bytes"`, Icon: "paperclip"}},
+	// A picture (ADR-0113): the file as it was put, the small copy the
+	// server made of it, its size as it is seen, and its words.
+	{Name: "Image",
+		Fields:       typesOnly(map[string]string{"file": "object<File>", "small": "object<File>", "width": "int", "height": "int", "alt": "text"}),
+		FieldOrder:   []string{"file", "small", "width", "height", "alt"},
+		Presentation: &PresentationDef{Title: `IF(ISBLANK(alt), file.name, alt)`, Subtitle: `TEXT(width) & " x " & TEXT(height)`, Icon: "image"}},
 }
 
 // VocabularyNames lists the predefined schemas in their order.

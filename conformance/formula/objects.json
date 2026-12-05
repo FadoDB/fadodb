@@ -6,9 +6,11 @@
     "GeoPoint": {"lat": "number", "lon": "number"},
     "Place": {"name": "text", "address": "object<Address>", "geo": "object<GeoPoint>"},
     "Quantity": {"value": "decimal(3)", "unit": "text"},
-    "Period": {"start": "datetime", "end": "datetime"}
+    "Period": {"start": "datetime", "end": "datetime"},
+    "File": {"hash": "text", "name": "text", "media_type": "text", "size": "int"},
+    "Image": {"file": "object<File>", "small": "object<File>", "width": "int", "height": "int", "alt": "text"}
   },
-  "variables": {"shipping": "object<Address>", "venue": "object<Place>", "weight": "object<Quantity>", "when": "object<Period>"},
+  "variables": {"shipping": "object<Address>", "venue": "object<Place>", "weight": "object<Quantity>", "when": "object<Period>", "photo": "object<Image>"},
   "cases": [
     {"name": "a text leaf",
      "formula": "shipping.city", "inputs": {"shipping.city": "Gdańsk"}, "expected": "Gdańsk"},
@@ -34,6 +36,14 @@
      "formula": "TEXT(weight.value) & \" \" & weight.unit", "inputs": {"weight.value": "1.250", "weight.unit": "kg"}, "expected": "1.250 kg"},
     {"name": "datetime leaves use the datetime functions",
      "formula": "DAYSBETWEEN(when.start, when.end)", "inputs": {"when.start": "2026-11-01 08:00:00", "when.end": "2026-11-03 08:00:00"}, "expected": 2},
+    {"name": "a picture's width and height compare (ADR-0113)",
+     "formula": "photo.width > photo.height", "inputs": {"photo.width": 1600, "photo.height": 1200}, "expected": true},
+    {"name": "a picture's sides in arithmetic keep whole numbers",
+     "formula": "photo.width * photo.height", "type": "int", "inputs": {"photo.width": 640, "photo.height": 480}, "expected": 307200},
+    {"name": "a field of the file inside a picture",
+     "formula": "photo.file.media_type = \"image/png\"", "inputs": {"photo.file.media_type": "image/png", "photo.width": 10}, "expected": true},
+    {"name": "a picture with no small copy, in a condition",
+     "formula": "IF(ISBLANK(photo.small.hash), photo.file.name, photo.small.name)", "inputs": {"photo.file.name": "icon.png", "photo.width": 64}, "expected": "icon.png"},
     {"name": "a leaf in a condition with a fallback",
      "formula": "IF(ISBLANK(venue.name), \"somewhere\", venue.name)", "inputs": {"venue.address.city": "Sopot"}, "expected": "somewhere"}
   ]

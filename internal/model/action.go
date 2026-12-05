@@ -222,6 +222,10 @@ func FileType() formula.Type {
 // FileSchema is the name of the predefined schema of a file (ADR-0033).
 const FileSchema = "File"
 
+// ImageSchema is the name of the predefined schema of a picture
+// (ADR-0113): a File with its small copy, its size and its words.
+const ImageSchema = "Image"
+
 // IsFile reports whether the parameter is a file: one file the rule's
 // document holds, whose facts go with the call and whose bytes the
 // request may carry (ADR-0107).

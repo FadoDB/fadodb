@@ -9,7 +9,7 @@ import (
 
 func TestVocabulary(t *testing.T) {
 	s := NewSchemaSet()
-	if got := strings.Join(s.Names(), " "); got != "Person Address Organization GeoPoint Place Period Event Quantity File" {
+	if got := strings.Join(s.Names(), " "); got != "Person Address Organization GeoPoint Place Period Event Quantity File Image" {
 		t.Errorf("vocabulary = %q", got)
 	}
 	// The fields of ADR-0032, pinned.
@@ -23,6 +23,7 @@ func TestVocabulary(t *testing.T) {
 		"Event":        "title text, start datetime, end datetime, all_day bool, place object<Place>, organizer object<Person>",
 		"Quantity":     "value decimal(6), unit text",
 		"File":         "hash text, name text, media_type text, size int",
+		"Image":        "file object<File>, small object<File>, width int, height int, alt text",
 	} {
 		sch, ok := s.Lookup(name)
 		if !ok {

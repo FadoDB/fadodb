@@ -40,7 +40,13 @@ func putFile(n uint64, caller, object string, data []byte) (answer []byte) {
 		case float64:
 			file.Size = int64(size)
 		}
-		return fileAnswer(file)
+		// A picture answers what the server measured of it beside the
+		// file, as POST /v1/blobs does (ADR-0113, item 3).
+		image, err := db.db.ImageOf(db.ctx, file.Hash, file.Name)
+		if err != nil {
+			return failed(err)
+		}
+		return putAnswer(file, image)
 	})
 }
 
@@ -166,6 +172,19 @@ func list(names []string) string {
 		out += n
 	}
 	return out
+}
+
+// putAnswer is the answer of a put: the file, and the measure of a
+// picture when the bytes are one.
+func putAnswer(file fado.FileInfo, image *fado.ImageInfo) []byte {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(struct {
+		File  fado.FileInfo   `json:"file"`
+		Image *fado.ImageInfo `json:"image,omitempty"`
+	}{file, image})
+	return bytes.TrimRight(b.Bytes(), "\n")
 }
 
 func fileAnswer(file fado.FileInfo) []byte {

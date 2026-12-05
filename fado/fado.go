@@ -267,6 +267,8 @@ type (
 	BlobStore = store.BlobStore
 	// FileInfo is the fact of a file as a document holds it.
 	FileInfo = store.FileInfo
+	// ImageInfo is what the server measured of a picture (ADR-0113).
+	ImageInfo = store.ImageInfo
 	// BlobCheck is what CheckBlobs found: how many blobs it read, the
 	// ones whose bytes do not match, and the files that documents hold
 	// and the store has lost.
@@ -1306,6 +1308,14 @@ func (db *DB) SQL(ctx context.Context, statement string, args []any, opts ...Opt
 // in an object<File> variable or a rows<File> element (ADR-0033).
 func (db *DB) PutBlob(ctx context.Context, name, mediaType string, r io.Reader, opts ...Option) (Values, error) {
 	return db.s.PutBlob(ctx, name, mediaType, r, opts...)
+}
+
+// ImageOf answers what the server measured of the picture with the hash
+// when it was put (ADR-0113): its width and height as it is seen and its
+// small copy, named after name; nil when the bytes are no picture it
+// measured.
+func (db *DB) ImageOf(ctx context.Context, hash, name string) (*ImageInfo, error) {
+	return db.s.ImageOf(ctx, hash, name)
 }
 
 // OpenFile opens a file a document holds, by the document and the hash,

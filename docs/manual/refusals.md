@@ -50,6 +50,7 @@ What a call is answered with when the engine does not carry it out: a create, a 
 | `too_many_rows` | A SQL statement returns more than MaxSQLRows. |
 | `too_wide` | A free question, the where and the order of a query or a count, that no index serves ran for as long as the database allows, and was stopped (ADR-0075, item 6). The hint names the variable an index would be needed on. |
 | `unknown_blob` | A File names a hash the blob store does not hold, or a size that differs from the stored one (ADR-0033). |
+| `not_an_image` | An Image names a file the server did not measure as a picture: not a PNG, a JPEG, a GIF or a WebP, or one of more pixels than the server draws (ADR-0113). |
 | `blob_too_large` | A file exceeds the database's blob limit, or the most one request of an action may carry (ADR-0107). |
 | `no_file` | An action was to send the file of a document, and the document held none there when its rule ran (ADR-0107). |
 | `terminal` | The document is in a terminal state and cannot change (ADR-0039). |

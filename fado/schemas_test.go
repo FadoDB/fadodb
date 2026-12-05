@@ -140,8 +140,8 @@ func TestSchemasAndObjects(t *testing.T) {
 	// The schemas the engine brings: the fields of each, and its name
 	// is taken.
 	brought := rows(marked(t, page, "the schemas the engine brings"))
-	if len(brought) != 9 {
-		t.Errorf("the chapter lists %d schemas, and says nine", len(brought))
+	if len(brought) != 10 {
+		t.Errorf("the chapter lists %d schemas, and says ten", len(brought))
 	}
 	// The engine lists its own schemas first: the chapter has each of
 	// them, in that order, and the caller's two follow.

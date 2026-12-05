@@ -2086,7 +2086,7 @@ facts, is a value like any other and travels in the commands;
 
 | Address | Does | Answers |
 |---|---|---|
-| `POST /v1/blobs?name=taxi.pdf` | keeps the bytes of the body under their hash, with the `Content-Type` of the request as their kind | `{"file": {"hash": …, "name": …, "media_type": …, "size": …}}`: the facts to set on a document, in a command |
+| `POST /v1/blobs?name=taxi.pdf` | keeps the bytes of the body under their hash, with the `Content-Type` of the request as their kind | `{"file": {"hash": …, "name": …, "media_type": …, "size": …}}`: the facts to set on a document, in a command; for a picture also `"image": {"width": …, "height": …, "small": {…}}`, what the server measured of it |
 | `GET /v1/file?class=Receipt&id=R-7&hash=d694…` | streams a file the document holds at its current version, or at the one `version=` names; `for=` says for whom the caller acts, and `reason=` why a content administrator opens it past a rule | the bytes |
 | `GET /v1/blob?hash=d694…&reason=…` | streams bytes by their hash alone, for a content administrator who gives a reason, which the log of reads keeps | the bytes |
 
@@ -2163,6 +2163,7 @@ A few calls of the Go package have no command.
 | `FinishSignIn` | it belongs to a sign-in under way on the server's page /auth/signin |
 | `FlowDocuments` | it is flow with documents given, for a Go program: the command takes the number to open in the same call |
 | `HasSecondStep` | the server's page /auth/account shows it to the person |
+| `ImageOf` | the measure of a picture is answered by the put of its bytes, which travel beside the commands, with the server (ADR-0113) |
 | `Inlet` | it answers one entry of the list that list_inlets answers whole |
 | `InvitationPhoneCode` | it is the code the server's page /auth/invite shows, for a phone's camera |
 | `InvitationQuestion` | it is the question the server's page /auth/invite gives the browser, to make a passkey |

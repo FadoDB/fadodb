@@ -129,9 +129,17 @@ func (d *Door) put(out *reply, r *http.Request, told *Request) {
 	case float64:
 		file.Size = int64(size)
 	}
+	// A picture answers what the server measured of it beside the file
+	// (ADR-0113, item 3).
+	image, err := d.db.ImageOf(r.Context(), file.Hash, file.Name)
+	if err != nil {
+		d.refused(out, told, err)
+		return
+	}
 	text, err := command.Marshal(struct {
-		File store.FileInfo `json:"file"`
-	}{file})
+		File  store.FileInfo   `json:"file"`
+		Image *store.ImageInfo `json:"image,omitempty"`
+	}{file, image})
 	if err != nil {
 		d.refused(out, told, err)
 		return
