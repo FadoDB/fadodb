@@ -1,6 +1,6 @@
 # ADR-0113: Pictures: the schema `Image`, measured and made small by the server
 
-- Status: Proposed; nothing built. Amends ADR-0031 (a tenth schema the engine brings, `Image`), ADR-0033 (a picture put is measured and a small copy of it is kept as a further blob, where that record left thumbnails to the embedder), ADR-0112 (a free table's column may hold an `Image` or rows of them, beside a `File`)
+- Status: Proposed; built by #339. Amends ADR-0031 (a tenth schema the engine brings, `Image`), ADR-0033 (a picture put is measured and a small copy of it is kept as a further blob, where that record left thumbnails to the embedder), ADR-0112 (a free table's column may hold an `Image` or rows of them, beside a `File`)
 - Date: 2026-12-05
 
 ## Context
@@ -93,8 +93,7 @@ shop for Jan.
      "variables": {
        "name":   {"type": "text", "required": true, "label": "Name"},
        "price":  {"type": "money(2)", "label": "Price"},
-       "images": {"type": "rows", "schema": "Image", "label": "Pictures"},
-       "cover":  {"formula": "images[1]", "label": "Cover"}
+       "images": {"type": "rows", "schema": "Image", "label": "Pictures"}
      },
      "states": {"initial": "draft", "list": ["draft", "active", "retired"]},
      "transitions": [
@@ -110,9 +109,14 @@ shop for Jan.
    }
    ```
 
-   Whether `images[1]` reads as written is the formula language's to
-   confirm when this is built. If it does not, `cover` is left out of
-   the case and a page takes the first row.
+   Whether `images[1]` reads as written was the formula language's to
+   confirm when this was built. It does not: the language has no index
+   of a row, and a formula's value is never a whole object. So `cover`
+   is left out of the case, and a page takes the first row. A formula
+   reads a field of the first picture with `INDEX(images.width, 1)`,
+   and a field of one picture held alone with `photo.width`; a field
+   two objects down in a row, `images.file.name`, is not reachable in a
+   formula yet, as for any rows of objects.
 
 3. **The server measures a picture when its bytes are put.** A put
    whose bytes are a PNG, a JPEG, a GIF or a WebP picture answers its
@@ -210,8 +214,8 @@ shop for Jan.
   gains the table, and an older engine ignores it.
 - The browser's formula machine, the Go machine and SQL read an
   `Image`'s fields as they read any object's (ADR-0031). The
-  conformance suite gains cases for `images[1].width` and for an
-  `Image` in a condition.
+  conformance suite gains cases for `photo.width`, a field of the file
+  inside a picture, and an `Image` in a condition.
 - An app exported with its documents (ADR-0108) carries the small
   copies as further files. The importing database measures them again
   as they are put.

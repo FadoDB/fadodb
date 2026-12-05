@@ -88,6 +88,9 @@ type class struct {
 	schedules []string
 	// files are the File objects among the leaves (ADR-0033).
 	files []filePair
+	// images are the Image objects a person or an agent sets, among the
+	// leaves (ADR-0113); nil when the class has none.
+	images []imagePair
 	// refs are the leaves that point at a document, each with the variable
 	// it belongs to (ADR-0076, item 11); nil when the class has none, so
 	// that a commit of such a class does not look.
@@ -178,6 +181,8 @@ type child struct {
 	fields []formula.Field
 	// files are the File objects among a row's leaves (ADR-0033).
 	files []filePair
+	// images are the Image objects among a row's leaves (ADR-0113).
+	images []imagePair
 	// refs are the leaves of a row that point at a document (ADR-0076,
 	// item 11).
 	refs []int
@@ -381,6 +386,9 @@ func newClass(cls *model.Class, src []byte) (*class, error) {
 	for _, v := range cls.Variables {
 		if v.Type.Kind == formula.KindObject {
 			c.files = append(c.files, filePairs(v.Name, v.Type, c.leafIndex)...)
+			if !v.Computed && !v.Live() {
+				c.images = append(c.images, imagePairs(v.Name, v.Type, c.leafIndex)...)
+			}
 		}
 	}
 	for _, ct := range cls.Children {
@@ -401,6 +409,9 @@ func newClass(cls *model.Class, src []byte) (*class, error) {
 		} else {
 			ch.fields = cv.v.Type.Fields()
 			ch.files = filePairs("", cv.v.Type, ch.leafIndex)
+			if !cv.v.Computed && !cv.v.Live() {
+				ch.images = imagePairs("", cv.v.Type, ch.leafIndex)
+			}
 		}
 		cv.child = ch
 		c.children = append(c.children, ch)
@@ -1254,6 +1265,11 @@ func (s *Store) writeClass(ctx context.Context, p *pending, now int64, by Princi
 			}
 		}
 	case old != nil:
+		// The files a File made an Image holds are measured once, in this
+		// transaction (ADR-0113, item 8).
+		if err := s.measureHeldFiles(ctx, old, c); err != nil {
+			return false, err
+		}
 		for _, ddl := range alterDDL(old, c) {
 			if err := s.makes(ctx, w, ddl); err != nil {
 				return false, storageErr("alter the tables of "+old.cls.Name, err)

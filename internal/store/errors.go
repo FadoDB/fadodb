@@ -119,6 +119,10 @@ const (
 	// CodeUnknownBlob: a File names a hash the blob store does not hold,
 	// or a size that differs from the stored one (ADR-0033).
 	CodeUnknownBlob = "unknown_blob"
+	// CodeNotAnImage: an Image names a file the server did not measure as
+	// a picture: not a PNG, a JPEG, a GIF or a WebP, or one of more
+	// pixels than the server draws (ADR-0113).
+	CodeNotAnImage = "not_an_image"
 	// CodeBlobTooLarge: a file exceeds the database's blob limit, or the
 	// most one request of an action may carry (ADR-0107).
 	CodeBlobTooLarge = "blob_too_large"

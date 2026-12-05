@@ -23,6 +23,13 @@ type cabinet struct {
 	fail error
 	// opened counts the files and blobs that were opened and not closed.
 	opened int
+	// image is what the server measured of the file, when it is a
+	// picture (ADR-0113).
+	image *store.ImageInfo
+}
+
+func (c *cabinet) ImageOf(context.Context, string, string) (*store.ImageInfo, error) {
+	return c.image, nil
 }
 
 type closing struct {
@@ -132,6 +139,14 @@ func TestFilesAreRequestsLikeAnyOther(t *testing.T) {
 	if want := `{"file":{"hash":"` + sum + `","name":"taxi.pdf","media_type":"application/pdf","size":4}}` + "\n"; w.Code != 200 || w.Body.String() != want {
 		t.Errorf("the put is answered %d %s", w.Code, w.Body)
 	}
+	// A picture is answered with its measure beside the file.
+	c.image = &store.ImageInfo{Width: 1200, Height: 1600, Small: &store.FileInfo{Hash: sum, Name: "taxi-small.jpg", MediaType: "image/jpeg", Size: 4}}
+	w = httptest.NewRecorder()
+	d.ServeHTTP(w, httptest.NewRequest(http.MethodPost, "/v1/blobs?name=taxi.pdf", strings.NewReader("%PDF")))
+	if !strings.Contains(w.Body.String(), `"image":{"width":1200,"height":1600,"small":{"hash":"`+sum+`","name":"taxi-small.jpg","media_type":"image/jpeg","size":4}}`) {
+		t.Errorf("a picture's put is answered %d %s", w.Code, w.Body)
+	}
+	c.image = nil
 	get(d, "/v1/file?class=Receipt&id=R-7&hash="+sum)
 	get(d, "/v1/blob?hash="+sum)
 	hidden := &store.Error{Code: store.CodeUnknownDocument, Message: "no document R-8 of class Receipt at that version"}
@@ -146,6 +161,7 @@ func TestFilesAreRequestsLikeAnyOther(t *testing.T) {
 
 	want := []Request{
 		{Command: "blobs", User: "ann", Status: 200},
+		{Command: "blobs", User: "ann", Status: 200},
 		{Command: "file", User: "ann", Status: 200},
 		{Command: "blob", User: "ann", Status: 200},
 		{Command: "file", User: "ann", Status: 404, Code: store.CodeUnknownDocument},
@@ -155,7 +171,7 @@ func TestFilesAreRequestsLikeAnyOther(t *testing.T) {
 		t.Fatalf("%d requests were reported, want %d", len(told), len(want))
 	}
 	for i, got := range told {
-		if i == 4 && (got.Err == nil || !strings.Contains(got.Err.Error(), "on fire")) {
+		if i == 5 && (got.Err == nil || !strings.Contains(got.Err.Error(), "on fire")) {
 			t.Errorf("the failure is reported without its words: %+v", got)
 		}
 		got.At, got.Took, got.Err = want[i].At, 0, nil

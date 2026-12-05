@@ -35,6 +35,8 @@ func (engine) PutBlob(context.Context, string, string, io.Reader, ...store.Optio
 	return nil, errors.New("the engine of this test keeps no file")
 }
 
+func (engine) ImageOf(context.Context, string, string) (*store.ImageInfo, error) { return nil, nil }
+
 func (engine) OpenFile(context.Context, string, string, string, ...store.Option) (io.ReadCloser, *store.FileInfo, error) {
 	return nil, nil, errors.New("the engine of this test keeps no file")
 }

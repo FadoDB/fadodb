@@ -938,7 +938,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a
@@ -1329,6 +1329,12 @@ func (s *Store) load(ctx context.Context) error {
 			}
 		}
 		if len(diags) > 0 {
+			if strings.EqualFold(st.name, model.ImageSchema) {
+				// A database of an engine before ADR-0113 may have a
+				// schema of its own by the name the engine now brings.
+				return &Error{Code: CodeStorage, Message: "the stored schema " + st.name + " has the name of the schema of a picture, which the engine brings since ADR-0113",
+					Hint: "open the database with the engine it was made with, and define the schema and the classes that use it again under another name"}
+			}
 			return &Error{Code: CodeStorage, Message: "the stored schema " + st.name + " does not compile: " + diags.Error()}
 		}
 		s.schemaJSON[strings.ToUpper(st.name)] = st.json

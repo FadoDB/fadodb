@@ -254,6 +254,66 @@ An agent puts and opens files through the door for agents, from a
 folder that whoever starts the door names: see
 [Files from a folder](the-door-for-agents.md#files-from-a-folder).
 
+## Pictures
+
+A picture is a file whose bytes are a PNG, a JPEG, a GIF or a WebP.
+When its bytes are put, the server measures it and draws a small copy
+of it, before any document names it. An object of the schema `Image`
+holds a picture: the file as it was put, the small copy, the width
+and the height as the picture is seen, and words for a person who
+cannot see it ([ADR-0113](../adr/0113-pictures.md)).
+
+Jan photographs the shop's goods with his phone, and Ann buys. A
+product holds its pictures in their order, the first one the cover:
+
+```json
+{
+  "name": "Product",
+  "title": "name",
+  "variables": {
+    "name":   {"type": "text", "required": true, "label": "Name"},
+    "price":  {"type": "money(2)", "label": "Price"},
+    "images": {"type": "rows", "schema": "Image", "label": "Pictures"},
+    "width":  {"formula": "IF(COUNT(images.width) > 0, INDEX(images.width, 1), BLANK)", "label": "Width of the cover"}
+  },
+  "states": {"initial": "draft", "list": ["draft", "active", "retired"]},
+  "transitions": [
+    {"name": "publish", "from": "draft", "to": "active", "label": "Put on sale"},
+    {"name": "retire", "from": "active", "to": "retired", "label": "Take off sale"}
+  ],
+  "access": {
+    "read":   "STATE() = \"active\" OR INGROUP(\"shop\")",
+    "create": "INGROUP(\"shop\")",
+    "update": "INGROUP(\"shop\")",
+    "delete": "FALSE"
+  }
+}
+```
+
+Jan sets each picture with its file alone, `{"file": {…facts of the
+put…}, "alt": "A white mug"}`, and the server fills the rest in the
+same commit. A page shows `small` on a tile and `file` when the
+picture is opened; both open through the document, as any file it
+holds.
+
+<!-- the pictures -->
+| What is put or set | What the server does |
+|---|---|
+| a PNG, a JPEG, a GIF or a WebP | measures its width and height from the bytes, whatever media type the caller named |
+| a JPEG a phone took on its side | measures it the way it is seen, and draws the copy turned so |
+| a picture longer than 640 pixels on a side | draws a copy 640 pixels long on its longer side, and keeps it as a further file in the same store |
+| a picture with transparency | draws the copy as a PNG; a picture with none, as a JPEG |
+| a WebP | measures it, and draws no copy |
+| a picture of more than 40 million pixels | keeps it as a file, and does not measure it |
+| an Image set with its file alone | fills its width, its height and its small copy in the same commit |
+
+The answer of a put of a picture has, beside the facts of the file,
+its measure under `image`: `width`, `height` and the facts of `small`.
+A class whose variable of the schema `File` holds only pictures may
+make it an `Image` in its next version: its documents take the new
+version at their next change or with `migrate`, and the history keeps
+the files as they were.
+
 ## What is refused
 
 <!-- what is refused -->
@@ -267,6 +327,8 @@ folder that whoever starts the door names: see
 | opens a file the document does not hold, or holds in a variable they may not read | `unknown_blob` | |
 | opens bytes by their hash alone, and is no content administrator | `not_allowed` | |
 | opens bytes by their hash alone as a content administrator, and gives no reason | `reason_required` | |
+| sets an Image whose file is no picture | `not_an_image` | the variable, as `photo` |
+| sets an Image with another width than the picture has | `bad_value` | the field, as `photo.width` |
 | checks the files, and is no administrator | `forbidden` | `/system/administrators` |
 | opens a database with another store than it was created with | `bad_value` | |
 | opens a database with a lower limit than it has | `bad_value` | |
@@ -279,5 +341,6 @@ folder that whoever starts the door names: see
   not built.
 - A caller for putting bytes.
 - Copying the bytes of a database to another store.
-- Previews, thumbnails and the text of a file. They are the host
-  program's, which may attach them as further files.
+- Previews of other files than pictures, and the text of a file. They
+  are the host program's, which may attach them as further files.
+- A small copy of a WebP, and more than one size of copy.

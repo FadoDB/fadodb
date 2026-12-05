@@ -122,7 +122,7 @@ ola reads "buy milk", version 1
 - **It makes the file when it is not there.** A new file belongs to
   the user that made it: nobody else on the machine may read or write
   it. A file that exists keeps the permissions it has.
-- **A new database is not empty.** It has the nine schemas the engine
+- **A new database is not empty.** It has the ten schemas the engine
   brings and one class, `Substitution`, which says who may act for
   whom; see [Let somebody act for a
   person](guides/acting-for-somebody.md). It has no tables of its own,

@@ -4,10 +4,16 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/crc32"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -484,7 +490,21 @@ func TestFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// An Image, on a class of its own.
+	if _, err := db.DefineClass(ctx, []byte(`{"name": "Shelf", "variables": {"photo": {"type": "object", "schema": "Image"}},
+		"states": {"initial": "open", "list": ["open"]}, "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`), setup); err != nil {
+		t.Fatal(err)
+	}
+	picture := put("shelf.png", pictureOf(t, 32, 24, 255, 1), ola)
 	calls := map[string]error{
+		"sets an Image whose file is no picture": func() error {
+			_, err := db.Create(ctx, "Shelf", fado.Values{"photo": fado.Values{"file": fact}}, ola)
+			return err
+		}(),
+		"sets an Image with another width than the picture has": func() error {
+			_, err := db.Create(ctx, "Shelf", fado.Values{"photo": fado.Values{"file": picture, "width": 33}}, ola)
+			return err
+		}(),
 		"puts bytes past the limit of the database": tooLarge,
 		"names a hash the engine does not keep, in a document": func() error {
 			_, err := db.Set(ctx, "Receipt", third.ID, fado.Values{"scan": map[string]any{"hash": strings.Repeat("a", 64), "size": 1}}, ola)
@@ -542,4 +562,140 @@ func TestFiles(t *testing.T) {
 		}
 	}
 	checks(t, page, "what is refused", by)
+}
+
+// pictureOf draws a picture of the size, red on its left half and blue
+// on its right: a PNG, with the alpha given, or with kind 2 a JPEG that
+// says a phone took it on its side.
+func pictureOf(t *testing.T, w, h int, alpha uint8, kind int) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			c := color.NRGBA{R: 200, G: 30, B: 30, A: alpha}
+			if x >= w/2 {
+				c = color.NRGBA{R: 30, G: 30, B: 200, A: alpha}
+			}
+			img.SetNRGBA(x, y, c)
+		}
+	}
+	var b bytes.Buffer
+	if kind == 1 {
+		if err := png.Encode(&b, img); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	if err := jpeg.Encode(&b, img, nil); err != nil {
+		t.Fatal(err)
+	}
+	data := b.Bytes()
+	// The Exif block of a phone that held itself on its side: the
+	// orientation 6, in Intel's order.
+	tiff := []byte("II*\x00\x08\x00\x00\x00\x01\x00\x12\x01\x03\x00\x01\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00")
+	seg := append([]byte("Exif\x00\x00"), tiff...)
+	app1 := []byte{0xFF, 0xE1, 0, 0}
+	binary.BigEndian.PutUint16(app1[2:], uint16(len(seg)+2))
+	out := append(append(append([]byte{}, data[:2]...), app1...), seg...)
+	return append(out, data[2:]...)
+}
+
+// TestFilesPictures plays the chapter's part on pictures: its class,
+// and each row of what the server does with a picture.
+func TestFilesPictures(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("..", "docs", "manual", "files.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	classes := notionClasses(t, page)
+	product := classes[len(classes)-1]
+	if kindOf(product) != "class" || !bytes.Contains(product, []byte(`"schema": "Image"`)) {
+		t.Fatalf("the chapter's last class is not the product: %s", product)
+	}
+	jan := person("jan", "shop")
+	db := notionDB(t, fado.Options{})
+	if _, err := db.DefineClass(ctx, product, setup); err != nil {
+		t.Fatal(err)
+	}
+	measured := func(name string, data []byte) (fado.Values, *fado.ImageInfo) {
+		t.Helper()
+		fact, err := db.PutBlob(ctx, name, "application/octet-stream", bytes.NewReader(data), jan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := db.ImageOf(ctx, fmt.Sprint(fact["hash"]), name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fact, info
+	}
+	mug, mugInfo := measured("mug.jpg", pictureOf(t, 1600, 1200, 255, 2))
+	checks(t, page, "the pictures", map[string]func([]string){
+		"a PNG, a JPEG, a GIF or a WebP": func([]string) {
+			if _, info := measured("label.png", pictureOf(t, 32, 24, 255, 1)); info == nil || info.Width != 32 || info.Height != 24 {
+				t.Errorf("a PNG named application/octet-stream: %+v", info)
+			}
+		},
+		"a JPEG a phone took on its side": func([]string) {
+			if mugInfo == nil || mugInfo.Width != 1200 || mugInfo.Height != 1600 {
+				t.Errorf("a photo taken on its side: %+v", mugInfo)
+			}
+		},
+		"a picture longer than 640 pixels on a side": func([]string) {
+			if mugInfo == nil || mugInfo.Small == nil || mugInfo.Small.MediaType != "image/jpeg" {
+				t.Fatalf("the mug's copy: %+v", mugInfo)
+			}
+		},
+		"a picture with transparency": func([]string) {
+			if _, info := measured("logo.png", pictureOf(t, 1000, 500, 128, 1)); info == nil || info.Small == nil || info.Small.MediaType != "image/png" {
+				t.Errorf("a picture with transparency: %+v", info)
+			}
+		},
+		"a WebP": func([]string) {
+			webp := []byte("RIFF\x00\x00\x00\x00WEBPVP8L\x15\x00\x00\x00\x2f")
+			bits := make([]byte, 4)
+			binary.LittleEndian.PutUint32(bits, uint32(2000-1)|uint32(1000-1)<<14)
+			webp = append(append(webp, bits...), make([]byte, 16)...)
+			if _, info := measured("shelf.webp", webp); info == nil || info.Width != 2000 || info.Small != nil {
+				t.Errorf("a WebP: %+v", info)
+			}
+		},
+		"a picture of more than 40 million pixels": func([]string) {
+			var head bytes.Buffer
+			if err := png.Encode(&head, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+				t.Fatal(err)
+			}
+			big := append([]byte{}, head.Bytes()...)
+			binary.BigEndian.PutUint32(big[16:], 8000)
+			binary.BigEndian.PutUint32(big[20:], 6000)
+			binary.BigEndian.PutUint32(big[29:], crc32.ChecksumIEEE(big[12:29]))
+			fact, info := measured("poster.png", big)
+			if info == nil || !info.TooLarge {
+				t.Errorf("a poster of 48 million pixels: %+v", info)
+			}
+			if _, err := db.Create(ctx, "Product", fado.Values{"name": "Poster", "images": []any{fado.Values{"file": fact}}}, jan); codeOf(err) != "not_an_image" {
+				t.Errorf("a poster as an Image: %v", err)
+			}
+		},
+		"an Image set with its file alone": func([]string) {
+			doc, err := db.Create(ctx, "Product", fado.Values{"name": "Mug", "price": "39.00 PLN", "images": []any{fado.Values{"file": mug, "alt": "A white mug"}}}, jan)
+			if err != nil {
+				t.Fatal(err)
+			}
+			first := doc.Values["images"].([]any)[0].(map[string]any)
+			if first["width"] != "1200" || first["height"] != "1600" || first["small"].(map[string]any)["hash"] != mugInfo.Small.Hash || doc.Values["width"] != "1200" {
+				t.Errorf("the mug as kept: %v", doc.Values)
+			}
+			rc, info, err := db.OpenFile(ctx, "Product", doc.ID, mugInfo.Small.Hash, jan)
+			if err != nil {
+				t.Fatalf("the small copy through the document: %v", err)
+			}
+			defer rc.Close()
+			cfg, kind, err := image.DecodeConfig(rc)
+			if err != nil || kind != "jpeg" || cfg.Width != 480 || cfg.Height != 640 || info.Name != "mug-small.jpg" {
+				t.Errorf("the small copy: %v %s %+v %+v", err, kind, cfg, info)
+			}
+		},
+	})
 }

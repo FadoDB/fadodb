@@ -333,7 +333,7 @@ the log: 2 events, all sealed, every seal matches
 <!-- the size -->
 | What | The file |
 |---|---|
-| a new database, with no class | about 400 KB |
+| a new database, with no class | about 450 KB |
 | a receipt created, or changed | about half a kilobyte more each time |
 | a receipt deleted | not smaller. Its versions and its events stay |
 

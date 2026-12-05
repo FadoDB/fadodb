@@ -296,14 +296,19 @@ func (s *Store) BlobStoreKind() string { return s.blobKind }
 // from the first bytes when none was, and the size. The fact is a Values
 // ready for an object<File> variable or an element of rows<File>. A
 // stream past the database's limit is the error blob_too_large, and
-// nothing is stored.
+// nothing is stored. Bytes that are a PNG, a JPEG, a GIF or a WebP
+// picture are measured, and a small copy of them drawn and put, before
+// it answers (ADR-0113); ImageOf reads the measure.
 func (s *Store) PutBlob(ctx context.Context, name, mediaType string, r io.Reader, opts ...Option) (Values, error) {
 	_ = apply(opts)
 	br := bufio.NewReaderSize(r, 512)
+	head, _ := br.Peek(512)
 	if mediaType == "" {
-		head, _ := br.Peek(512)
 		mediaType = http.DetectContentType(head)
 	}
+	// A picture is told by its first bytes, whatever the caller named it
+	// (ADR-0113, item 3).
+	picture := pictureKind(head) != pictureNone
 	hash, size, err := s.blobs.Put(ctx, br, s.maxBlob)
 	if err != nil {
 		if errors.Is(err, ErrBlobTooLarge) {
@@ -314,6 +319,14 @@ func (s *Store) PutBlob(ctx context.Context, name, mediaType string, r io.Reader
 			return nil, se
 		}
 		return nil, &Error{Code: CodeStorage, Message: "store the blob: " + err.Error()}
+	}
+	if picture {
+		// Measured once, and the small copy drawn and put, before any
+		// commit names the picture: nothing of it runs under the writer's
+		// lock of a commit. ImageOf answers what was measured.
+		if err := s.measureBlob(ctx, hash); err != nil {
+			return nil, err
+		}
 	}
 	return Values{"hash": hash, "name": name, "media_type": mediaType, "size": size}, nil
 }
@@ -685,6 +698,11 @@ func (ch *child) fileOf(vals []formula.Value, hash string) *FileInfo {
 // hold, or whose size differs from the stored size (ADR-0033): the
 // variables assigned in this commit, and the composites given.
 func (s *Store) checkFiles(ctx context.Context, c *class, row *docRow, dirty []bool, kids map[*child][]childRow) *Error {
+	// An Image is filled from its measure first, so that the small copy
+	// it gains is checked as any file is (ADR-0113, item 4).
+	if err := s.checkImages(ctx, c, row, dirty, kids); err != nil {
+		return err
+	}
 	for _, fp := range c.files {
 		cv := c.byName[strings.ToUpper(strings.SplitN(fp.path, ".", 2)[0])]
 		if cv == nil || !dirty[cv.idx] {

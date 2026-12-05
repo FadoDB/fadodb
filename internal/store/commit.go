@@ -650,6 +650,11 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		evalCtx.ID, evalCtx.State = before.id, before.state
 		if beforeClass != c {
 			after = c.adopted(beforeClass, before)
+			// A File the new version made an Image becomes one, measured
+			// and filled (ADR-0113, item 8).
+			if err := s.adoptImages(ctx, beforeClass, c, before, after, kids); err != nil {
+				return nil, err
+			}
 		} else {
 			after = before.clone()
 		}

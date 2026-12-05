@@ -23,6 +23,7 @@ import (
 type Database interface {
 	Exec(ctx context.Context, p store.Principal, name string, object []byte) ([]byte, error)
 	PutBlob(ctx context.Context, name, mediaType string, r io.Reader, opts ...store.Option) (store.Values, error)
+	ImageOf(ctx context.Context, hash, name string) (*store.ImageInfo, error)
 	OpenFile(ctx context.Context, class, id, hash string, opts ...store.Option) (io.ReadCloser, *store.FileInfo, error)
 	OpenBlob(ctx context.Context, hash string, opts ...store.Option) (io.ReadCloser, int64, error)
 	// ExportApp writes the package of an app (ADR-0108, item 7).
