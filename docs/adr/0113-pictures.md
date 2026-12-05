@@ -1,6 +1,6 @@
 # ADR-0113: Pictures: the schema `Image`, measured and made small by the server
 
-- Status: Proposed; built by #339; a WebP's small copy by the owner's word of 2026-12-05, built by the next pull request. Amends ADR-0031 (a tenth schema the engine brings, `Image`), ADR-0033 (a picture put is measured and a small copy of it is kept as a further blob, where that record left thumbnails to the embedder), ADR-0112 (a free table's column may hold an `Image` or rows of them, beside a `File`)
+- Status: Proposed; built by #339; a WebP's small copy by the owner's word of 2026-12-05, built by the next pull request; item 8 asks only what the documents hold now, by the owner's word of 2026-12-05 ("1. a"), as a past version stays a file. Amends ADR-0031 (a tenth schema the engine brings, `Image`), ADR-0033 (a picture put is measured and a small copy of it is kept as a further blob, where that record left thumbnails to the embedder), ADR-0112 (a free table's column may hold an `Image` or rows of them, beside a `File`)
 - Date: 2026-12-05
 
 ## Context
@@ -176,9 +176,10 @@ shop for Jan.
 
 8. **A `File` variable made an `Image`.** A class may change a variable
    from `File` to `Image`, or rows of `File` to rows of `Image`, as its
-   next version. Every value it holds must be a picture the server
-   measured. If one is not, the version is refused, `bad_value`, naming
-   the first document. A picture put before this record has no measure,
+   next version. Every value its documents hold now must be a picture
+   the server measured. If one is not, the version is refused,
+   `bad_value`, naming the first document. What a past version held is
+   not asked: it stays a file, read under the version that wrote it. A picture put before this record has no measure,
    so the change measures it and makes its small copy once. The past
    versions of each document keep their `File` values as they were.
 

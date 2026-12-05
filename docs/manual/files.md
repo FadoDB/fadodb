@@ -309,10 +309,13 @@ holds.
 
 The answer of a put of a picture has, beside the facts of the file,
 its measure under `image`: `width`, `height` and the facts of `small`.
-A class whose variable of the schema `File` holds only pictures may
-make it an `Image` in its next version: its documents take the new
-version at their next change or with `migrate`, and the history keeps
-the files as they were.
+A class whose variable of the schema `File` holds only pictures in
+its documents as they are now may make it an `Image` in its next
+version: its documents take the new version at their next change or
+with `migrate`, and the history keeps the files as they were. A past
+version that held a file that is no picture, a drawing in SVG that a
+PNG has since replaced, does not stop it: that version is read as a
+file, under the version of the class that wrote it.
 
 ## What is refused
 
