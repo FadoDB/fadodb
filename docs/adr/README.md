@@ -117,3 +117,4 @@ line says so. Copy `0000-template.md` to start.
 | [0110](0110-a-sandbox-made-from-a-database.md) | A sandbox made from a database: its apps by their packages, its groups, no document, and the database knows it is a sandbox | Proposed |
 | [0111](0111-a-document-carries-its-link.md) | A document carries its link: where it opens, from the server's url and its folder of pages | Proposed |
 | [0112](0112-free-tables.md) | Free tables: people make tables in an app, and the app says who may | Proposed |
+| [0113](0113-pictures.md) | Pictures: the schema `Image`, measured and made small by the server | Proposed |
