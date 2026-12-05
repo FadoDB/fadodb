@@ -1,6 +1,6 @@
 # ADR-0114: An app keeps its design: the plan, the decisions and the notes, as documents the engine brings
 
-- Status: Proposed; nothing built. Amends ADR-0077 (an app has design records, and `get_app` says how many), ADR-0092 (the app `System` gains a class, the engine's), ADR-0108 (a package always carries the app's design records, with or without its documents), ADR-0055 (`get_app`, `get_class` and `get_table` answer one member more, `design`)
+- Status: Accepted by the owner on 2026-12-05 ("accept ADR-0114"), none of its items struck; nothing built. Amends ADR-0077 (an app has design records, and `get_app` says how many), ADR-0092 (the app `System` gains a class, the engine's), ADR-0108 (a package always carries the app's design records, with or without its documents), ADR-0055 (`get_app`, `get_class` and `get_table` answer one member more, `design`)
 - Date: 2026-12-05
 
 ## Context
@@ -149,17 +149,15 @@ them.
 8. **A link may name a thing of another app.** A decision of Purchases
    may be about the table `Employees` of the app People.
 
-9. **A link follows the renames the engine knows.** The class format
-   knows no rename (ADR-0039: a rename is a removal and an addition),
-   so a variable given a new name leaves its link naming the old one;
-   item 11 then sends the record to review, and the link is written
-   again when the record is revised. The renames the engine does know
-   carry the links with them, in the same commit:
-   - a numbered copy at an import (ADR-0108, item 14): `Expense`
-     becomes `Expense_2`, and so does every link of the package's
-     records that names it;
-   - a column renamed with its values, in a free table (ADR-0112,
-     Proposed, not built), when it is built.
+9. **Nobody renames a thing, so a link keeps its name.** No designer
+   and no agent can rename a variable, a class or a table (ADR-0039).
+   A variable taken out of a class and another put in are two
+   variables: the record that named the first goes to review
+   (item 11), and its link is written again when it is revised.
+   One name is changed, by the engine itself: at an import, a class or
+   a table whose name another app holds becomes a numbered copy,
+   `Expense_2` (ADR-0108, item 14). Every link of the package's records
+   that names it is changed with it, in the same commit.
 
 10. **`get_app`, `get_class` and `get_table` say that records are
     there**, so that an agent that looks at an app finds them: a member
@@ -326,7 +324,8 @@ travelling with the app (6, here items 13 to 15); FadoDB says when a
 thing changed and its record did not (7, here item 11). And of
 2026-12-03: kept by the engine, as part of the app.
 
-Mine, each for the owner to strike or change:
+Mine, put to the owner to strike or change; he accepted the record with
+none struck, so each stands as proposed:
 
 - the name `DesignRecord`, and the class in the app `System`;
 - one class with three kinds, and the word `kind`;
@@ -340,15 +339,6 @@ Mine, each for the owner to strike or change:
 - `design` in `get_app`, `get_class` and `get_table`;
 - every record travels, withdrawn ones too, and an import replaces a
   record of the same id.
-
-## Open, for the owner
-
-- **A link that holds after a rename** (his "Yes, agreed!" of
-  2026-11-21) holds here only for the renames the engine knows
-  (item 9). A variable, a state or a class renamed by a designer is a
-  removal and an addition in the class format, so its records go to
-  review and are written again. A rename the format knows, with the
-  values kept, is a record of its own.
 
 ## What this record leaves out
 

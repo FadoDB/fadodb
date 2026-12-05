@@ -1,6 +1,6 @@
 # ADR-0092: The app System and its tables
 
-- Status: Proposed; builds what ADR-0077 and ADR-0079 left out (the app System, which every database is to have, and the system tables in it) and item 11 of ADR-0086 (the system table of groups); amends ADR-0036 (a system table is never kept in memory) and ADR-0091 (`table:` on a system table is refused)
+- Status: Proposed; builds what ADR-0077 and ADR-0079 left out (the app System, which every database is to have, and the system tables in it) and item 11 of ADR-0086 (the system table of groups); amends ADR-0036 (a system table is never kept in memory) and ADR-0091 (`table:` on a system table is refused); amended by ADR-0114 (the app `System` gains a class, the engine's `DesignRecord`, and its name is reserved)
 - Date: 2026-11-26
 
 ## Context
