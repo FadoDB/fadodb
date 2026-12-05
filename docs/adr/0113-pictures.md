@@ -1,6 +1,6 @@
 # ADR-0113: Pictures: the schema `Image`, measured and made small by the server
 
-- Status: Proposed; nothing built. Amends ADR-0031 (a tenth schema the engine brings, `Image`), ADR-0033 (a picture put is measured and a small copy of it is kept as a further blob, where that record left thumbnails to the embedder), ADR-0112 (a free table's column may hold an `Image` or rows of them, beside a `File`)
+- Status: Proposed; built by #339. Amends ADR-0031 (a tenth schema the engine brings, `Image`), ADR-0033 (a picture put is measured and a small copy of it is kept as a further blob, where that record left thumbnails to the embedder), ADR-0112 (a free table's column may hold an `Image` or rows of them, beside a `File`)
 - Date: 2026-12-05
 
 ## Context
