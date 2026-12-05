@@ -228,7 +228,7 @@ fadodb check books.fado
 
 <!-- the check -->
 ```text
-books.fado: 2 classes, 0 tables, 2 blobs checked, all match, no file of a document is missing
+books.fado: 3 classes, 0 tables, 2 blobs checked, all match, no file of a document is missing
 the log: 2 events, all sealed, every seal matches
 ```
 
@@ -245,7 +245,7 @@ makes himself the one who filed `R-1`:
 
 <!-- the check, an event altered -->
 ```text
-books.fado: 2 classes, 0 tables, 2 blobs checked, all match, no file of a document is missing
+books.fado: 3 classes, 0 tables, 2 blobs checked, all match, no file of a document is missing
 the log: 2 events, all sealed, 1 place does not match its seal:
   Receipt R-1, version 1, created at 2026-11-02 14:05:00 UTC: the seal does not match what the log holds: the event, or a row it wrote, was changed, or an event before it was taken out or put in
 ```
@@ -255,7 +255,7 @@ written. Then one byte of the scan of `R-1` is changed on disk:
 
 <!-- the check, a file altered -->
 ```text
-books.fado: 2 classes, 0 tables, 2 blobs checked, 1 do not match, no file of a document is missing
+books.fado: 3 classes, 0 tables, 2 blobs checked, 1 do not match, no file of a document is missing
 the bytes of these blobs are not the bytes that were put:
   7a67c33675777c40c57af1be207dd2a250dee13c3e5e8b6668371477b80b0e21
 the log: 2 events, all sealed, every seal matches
@@ -265,7 +265,7 @@ And when the scan of `R-2` is then removed from the disk:
 
 <!-- the check, a file missing -->
 ```text
-books.fado: 2 classes, 0 tables, 1 blobs checked, 1 do not match, 1 file of a document is missing
+books.fado: 3 classes, 0 tables, 1 blobs checked, 1 do not match, 1 file of a document is missing
 the bytes of these blobs are not the bytes that were put:
   7a67c33675777c40c57af1be207dd2a250dee13c3e5e8b6668371477b80b0e21
 these documents hold a file that the store does not have:
@@ -333,7 +333,7 @@ the log: 2 events, all sealed, every seal matches
 <!-- the size -->
 | What | The file |
 |---|---|
-| a new database, with no class | about 450 KB |
+| a new database, with no class | about 520 KB |
 | a receipt created, or changed | about half a kilobyte more each time |
 | a receipt deleted | not smaller. Its versions and its events stay |
 

@@ -111,9 +111,9 @@ It prints:
 
 <!-- output of examples/open -->
 ```text
-a new database has the classes [Substitution]
+a new database has the classes [Substitution DesignRecord]
 ola wrote "buy milk", version 1
-opened again, it has the classes [Substitution Note]
+opened again, it has the classes [Substitution DesignRecord Note]
 ola reads "buy milk", version 1
 ```
 
@@ -123,10 +123,12 @@ ola reads "buy milk", version 1
   the user that made it: nobody else on the machine may read or write
   it. A file that exists keeps the permissions it has.
 - **A new database is not empty.** It has the ten schemas the engine
-  brings and one class, `Substitution`, which says who may act for
-  whom; see [Let somebody act for a
-  person](guides/acting-for-somebody.md). It has no tables of its own,
-  and the four [system tables](system-tables.md) of the app `System`.
+  brings and two classes: `Substitution`, which says who may act for
+  whom (see [Let somebody act for a
+  person](guides/acting-for-somebody.md)), and `DesignRecord`, which
+  keeps the plan, the decisions and the notes of each app (see [An
+  app's design](design-records.md)). It has no tables of its own, and
+  the four [system tables](system-tables.md) of the app `System`.
 - **It reads the definitions into memory**: every class, schema, table
   and action of the file.
 - **It starts the worker**, which runs the actions that commits queued

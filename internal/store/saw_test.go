@@ -318,8 +318,8 @@ func TestSaw_ADatabaseOfSchema13IsBroughtUp(t *testing.T) {
 	if old == eventsViewDDL("Purchase") {
 		t.Fatal("the view of events does not name seen_version")
 	}
-	for _, stmt := range []string{`DROP VIEW "Purchase_events"`, `DROP VIEW "Substitution_events"`, `ALTER TABLE events DROP COLUMN seen_version`, `ALTER TABLE events DROP COLUMN seal`,
-		old, strings.ReplaceAll(old, "Purchase", "Substitution"), `UPDATE schema_version SET version = 13`} {
+	for _, stmt := range []string{`DROP VIEW "Purchase_events"`, `DROP VIEW "Substitution_events"`, `DROP VIEW "DesignRecord_events"`, `ALTER TABLE events DROP COLUMN seen_version`, `ALTER TABLE events DROP COLUMN seal`,
+		old, strings.ReplaceAll(old, "Purchase", "Substitution"), strings.ReplaceAll(old, "Purchase", "DesignRecord"), `UPDATE schema_version SET version = 13`} {
 		if _, err := raw.Exec(stmt); err != nil {
 			t.Fatalf("%s: %v", stmt, err)
 		}

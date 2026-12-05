@@ -40,6 +40,10 @@ type class struct {
 	// its rules hold for a content administrator too, and a commit of it
 	// is told to the check of "for".
 	brought bool
+	// design says the class is the engine's class of design records
+	// (ADR-0114): one a designer made under the name before this engine
+	// is not.
+	design bool
 	// who says a formula of the class reads who created, changed or moved
 	// the document, or where it came from (ADR-0047, item 5).
 	who bool
@@ -321,7 +325,7 @@ func indexOf(leaves []leaf) map[string]int {
 func newClass(cls *model.Class, src []byte) (*class, error) {
 	c := &class{cls: cls, json: src, table: "doc_" + cls.Name, history: "doc_" + cls.Name + "_history", nameArg: cls.Name,
 		byName: map[string]*cvar{}, exact: map[string]*cvar{}, slots: map[*formula.Program][]int{}, sources: map[string]bool{},
-		brought: strings.EqualFold(cls.Name, model.SubstitutionClass)}
+		brought: model.EngineClass(cls.Name), design: strings.EqualFold(cls.Name, model.DesignRecordClass)}
 	for _, v := range cls.Variables {
 		for _, name := range v.Sources {
 			c.sources[strings.ToUpper(name)] = true
@@ -1163,6 +1167,7 @@ func (s *Store) defineClassesIn(ctx context.Context, datas [][]byte, set bool, b
 		return nil, err
 	}
 	fresh := make([]bool, len(ps))
+	var changes []designChange
 	for i, p := range ps {
 		if p.same {
 			continue
@@ -1175,6 +1180,19 @@ func (s *Store) defineClassesIn(ctx context.Context, datas [][]byte, set bool, b
 		// moment, unless one waits already (ADR-0093).
 		if err := s.scheduleRows(ctx, []*class{p.c}, time.Unix(now, 0)); err != nil {
 			s.wakeAt = 0
+			return rollback(err)
+		}
+		ch := designChange{what: DefinitionClass, name: p.cls.Name, version: p.version, after: p.compact, newApp: p.cls.App}
+		if p.old != nil {
+			ch.before, ch.oldApp = p.old.json, p.old.cls.App
+		}
+		changes = append(changes, ch)
+	}
+	// The design records about what changed go to review in the same
+	// commit (ADR-0114, item 11). The classes the engine brings are
+	// defined before any record is.
+	if !s.bringing {
+		if err := s.reviewDesign(ctx, changes); err != nil {
 			return rollback(err)
 		}
 	}

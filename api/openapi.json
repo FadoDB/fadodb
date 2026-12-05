@@ -2563,7 +2563,7 @@
                 "schema": {
                   "properties": {
                     "app": {
-                      "description": "the definition as it was given, with its name, its version and who defined it"
+                      "description": "the definition as it was given, with its name, its version and who defined it, and under design how many design records of the app are proposed, confirmed and to_review, to a caller who may read them"
                     }
                   },
                   "required": [
@@ -2729,7 +2729,7 @@
                 "schema": {
                   "properties": {
                     "class": {
-                      "description": "the definition as it was given, with its name, its version and who defined it, the notes of the class, and under pointed_at_by the ref variables of the classes defined now that point at it"
+                      "description": "the definition as it was given, with its name, its version and who defined it, the notes of the class, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them"
                     }
                   },
                   "required": [
@@ -2957,7 +2957,7 @@
                 "schema": {
                   "properties": {
                     "table": {
-                      "description": "the definition as it was given, with its name, its version and who defined it"
+                      "description": "the definition as it was given, with its name, its version and who defined it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them"
                     }
                   },
                   "required": [

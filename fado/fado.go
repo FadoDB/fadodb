@@ -481,6 +481,35 @@ const (
 	SubstitutionWithdraw  = model.SubstitutionWithdraw
 )
 
+// DesignRecordClass is the second class the engine brings to every
+// database (ADR-0114): a document of it is part of an app's design, its
+// plan, a decision with its reason or a note, about the app, a class, a
+// table or a part of one, by the links in its list about.
+//
+//	// Dan's agent proposes a decision; only a person confirms it.
+//	d, _ := db.Create(ctx, fado.DesignRecordClass, fado.Values{"app": "Purchases", "kind": fado.DesignDecision,
+//		"heading": "Bob approves", "reason": "four eyes on every purchase",
+//		"about": []any{"class:PurchaseRequest/transitions/approve"}}, fado.As(agent))
+//	db.Transition(ctx, fado.DesignRecordClass, d.ID, fado.DesignConfirm, nil, fado.As(dan))
+//
+// Designers read, propose and revise records, a person confirms and
+// withdraws them, and nobody deletes one. A new version of a class or a
+// table moves each confirmed record about a part of it that changed to
+// to_review, and writes what changed into changes.
+const (
+	DesignRecordClass = model.DesignRecordClass
+	DesignPlan        = model.DesignPlan
+	DesignDecision    = model.DesignDecision
+	DesignNote        = model.DesignNote
+	DesignProposed    = model.DesignProposed
+	DesignConfirmed   = model.DesignConfirmed
+	DesignToReview    = model.DesignToReview
+	DesignWithdrawn   = model.DesignWithdrawn
+	DesignConfirm     = model.DesignConfirm
+	DesignRevise      = model.DesignRevise
+	DesignWithdraw    = model.DesignWithdraw
+)
+
 // As runs the call as the principal.
 func As(p Principal) Option { return store.As(p) }
 
@@ -741,6 +770,14 @@ func (db *DB) Schema(name string) (*Schema, bool) { return db.s.Schema(name) }
 // engine's compiled form instead. It is open to every caller.
 func (db *DB) Definition(ctx context.Context, what, name string, version int) (*StoredDefinition, error) {
 	return db.s.Definition(ctx, what, name, version)
+}
+
+// DesignCounts answers how many design records are about an app, a class
+// or a table, by state: proposed, confirmed and to_review (ADR-0114,
+// item 10). what is DefinitionApp, DefinitionClass or DefinitionTable.
+// It answers nil to a caller who may not read the records.
+func (db *DB) DesignCounts(ctx context.Context, what, name string, opts ...Option) (map[string]int64, error) {
+	return db.s.DesignCounts(ctx, what, name, opts...)
 }
 
 // What a definition is, as Definitions takes it.

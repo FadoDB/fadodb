@@ -19,7 +19,14 @@ const (
 
 // engineClass reports whether the name is that of a class the engine
 // brings, in any case: class names differ in more than case.
-func engineClass(name string) bool { return strings.EqualFold(name, SubstitutionClass) }
+func engineClass(name string) bool {
+	return strings.EqualFold(name, SubstitutionClass) || strings.EqualFold(name, DesignRecordClass)
+}
+
+// EngineClass reports whether the name is that of a class the engine
+// brings to every database: Substitution (ADR-0053) and DesignRecord
+// (ADR-0114).
+func EngineClass(name string) bool { return engineClass(name) }
 
 // SubstitutionDefinition is the definition of the class as the engine
 // defines it when it opens a database (ADR-0053).

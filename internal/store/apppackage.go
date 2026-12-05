@@ -59,6 +59,10 @@ type AppPackage struct {
 	Documents []PackageDocuments `json:"documents,omitempty"`
 	Rows      []PackageRows      `json:"rows,omitempty"`
 	Files     []PackageFile      `json:"files,omitempty"`
+	// Design are the app's design records, every one in every state, as
+	// they stand (ADR-0114, item 13): the app's own, not its data, so a
+	// package without data carries them too.
+	Design []PackageDocument `json:"design,omitempty"`
 }
 
 // PackageMade says where a package came from.
@@ -167,6 +171,9 @@ func (s *Store) ExportApp(ctx context.Context, w io.Writer, app string, opts ...
 	if err != nil {
 		return err
 	}
+	if pkg.Design, err = s.recordsOf(ctx, pkg.App); err != nil {
+		return err
+	}
 	return writePackage(w, pkg, nil)
 }
 
@@ -195,7 +202,9 @@ func (s *Store) packageOf(name string, by Principal) (*AppPackage, error) {
 	var classes []*class
 	for _, cn := range s.order {
 		c := s.classes[strings.ToUpper(cn)]
-		if c == nil || !strings.EqualFold(c.cls.App, a.Name) {
+		// A class the engine brings is in every database already
+		// (ADR-0114, item 1): no package carries it.
+		if c == nil || !strings.EqualFold(c.cls.App, a.Name) || c.brought {
 			continue
 		}
 		classes = append(classes, c)
@@ -570,6 +579,11 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 			return undo(err)
 		}
 	}
+	// The app's design records come after its definitions, in the same
+	// commit (ADR-0114, items 14 and 15).
+	if err := s.importDesign(ctx, pkg, plan, o, packageHash(raw)); err != nil {
+		return undo(err)
+	}
 	if err := s.endTransaction(ctx); err != nil {
 		return undo(storageErr("commit", err))
 	}
@@ -914,6 +928,10 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 		if err := s.planData(ctx, pkg, plan); err != nil {
 			return nil, err
 		}
+	}
+	// The app's design records, after everything else (ADR-0114, item 14).
+	if err := s.planDesign(ctx, pkg, plan); err != nil {
+		return nil, err
 	}
 	for _, t := range plan.Things {
 		if t.Status == ImportRefused {

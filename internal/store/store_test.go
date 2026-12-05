@@ -185,10 +185,10 @@ func TestDefineClass(t *testing.T) {
 	s, _ := openStore(t, Options{})
 	ctx := context.Background()
 	cls := defineInvoice(t, s)
-	// The engine's own class is there before the first of the database's
-	// (ADR-0053, item 7).
+	// The engine's own classes are there before the first of the
+	// database's (ADR-0053, item 7; ADR-0114, item 1).
 	// The fixture defines the customer an invoice points at beside it.
-	if got := s.Classes(); cls.Version != 1 || len(got) != 3 || got[0] != model.SubstitutionClass || got[1] != "Customer" {
+	if got := s.Classes(); cls.Version != 1 || len(got) != 4 || got[0] != model.SubstitutionClass || got[1] != model.DesignRecordClass || got[2] != "Customer" {
 		t.Errorf("version %d, classes %v", cls.Version, s.Classes())
 	}
 	rows, err := s.db.Query("SELECT type, name FROM " + catalogue() + " WHERE name NOT LIKE 'sqlite_%' ORDER BY type, name")
@@ -693,7 +693,7 @@ func TestReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s2.Close()
-	if got := strings.Join(s2.Classes(), ","); got != "Substitution,Customer,Invoice,Task" {
+	if got := strings.Join(s2.Classes(), ","); got != "Substitution,DesignRecord,Customer,Invoice,Task" {
 		t.Errorf("classes %s", got)
 	}
 	if sch, ok := s2.Schemas().Lookup("Employee"); !ok || sch.Version != 1 {

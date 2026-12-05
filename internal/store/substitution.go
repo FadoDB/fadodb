@@ -269,11 +269,32 @@ func quoted(text string) string { return `"` + text + `"` }
 // database gets the class, and one made by an engine with an earlier
 // definition gets the next version of it, as a redefinition gives
 // (ADR-0039). Open calls it before the store is anyone's.
+//
+// The class of design records (ADR-0114) is brought the same way, to a
+// database that holds no class or table of its name of its own; one that
+// does keeps it, and has no records (item 16).
 func (s *Store) bring(ctx context.Context) error {
 	s.bringing = true
 	defer func() { s.bringing = false }()
-	_, err := s.defineClasses(ctx, [][]byte{model.SubstitutionDefinition()}, false, engineActor)
-	return err
+	own, err := s.ownsDesign(ctx)
+	if err != nil {
+		return err
+	}
+	defs := [][]byte{model.SubstitutionDefinition()}
+	if own {
+		defs = append(defs, model.DesignRecordDefinition())
+	}
+	if _, err := s.defineClasses(ctx, defs, false, engineActor); err != nil {
+		return err
+	}
+	if !own {
+		s.cmu.Lock()
+		if c := s.classes[designKey]; c != nil {
+			c.brought, c.design = false, false
+		}
+		s.cmu.Unlock()
+	}
+	return nil
 }
 
 // wroteSubstitution notes, under the writer's lock, that the transaction

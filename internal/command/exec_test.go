@@ -390,7 +390,7 @@ func TestDefinitionsAreReadBackAsTheyWereGiven(t *testing.T) {
 	if got := versions["versions"].([]any); len(got) != 2 || got[1].(map[string]any)["by"] != "dan" || got[1].(map[string]any)["version"] != float64(2) {
 		t.Fatalf("definitions answered %v", versions)
 	}
-	if got := run(t, s, ann, "list_classes", `{}`)["classes"].([]any); len(got) != 2 || got[0] != "Substitution" || got[1] != "Invoice" {
+	if got := run(t, s, ann, "list_classes", `{}`)["classes"].([]any); len(got) != 3 || got[0] != "Substitution" || got[1] != "DesignRecord" || got[2] != "Invoice" {
 		t.Fatalf("list_classes answered %v", got)
 	}
 	if moved := run(t, s, dan, "migrate", `{"class": "Invoice"}`); moved["migrated"] != float64(0) {
@@ -1871,8 +1871,8 @@ func TestTheCommandsOfTheApps(t *testing.T) {
 	if got := run(t, s, ann, "list_classes", `{"app": "Expenses"}`)["classes"]; !reflect.DeepEqual(got, []any{"Expense", "CostCentre"}) {
 		t.Fatalf("the classes of Expenses: %v", got)
 	}
-	if got := run(t, s, ann, "list_classes", `{}`)["classes"].([]any); len(got) != 4 {
-		t.Fatalf("every class, the engine's own Substitution among them: %v", got)
+	if got := run(t, s, ann, "list_classes", `{}`)["classes"].([]any); len(got) != 5 {
+		t.Fatalf("every class, the engine's own Substitution and DesignRecord among them: %v", got)
 	}
 	if got := run(t, s, ann, "list_classes", `{"app": "Helpdesk"}`)["classes"].([]any); len(got) != 0 {
 		t.Fatalf("the classes of an app that has none: %v", got)

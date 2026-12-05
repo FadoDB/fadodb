@@ -87,7 +87,7 @@ func TestApps_AClassNamesAnAppTheDatabaseHas(t *testing.T) {
 	if _, err := s.defineOpen(ctx, trip, asSetup); !errors.As(err, &diags) || len(diags) != 1 || diags[0].Code != model.CodeUnknownApp || diags[0].Path != "/app" || diags[0].Hint == "" {
 		t.Fatalf("a class of an app that does not exist: %v", err)
 	}
-	if got := s.Classes(); len(got) != 1 {
+	if got := s.Classes(); len(got) != 2 {
 		t.Fatalf("a refused class was stored: %v", got)
 	}
 	if _, err := s.DefineApp(ctx, []byte(`{"name": "Travel"}`), asSetup); err != nil {

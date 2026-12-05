@@ -8,6 +8,30 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- An app's design (ADR-0114, accepted). A second class the engine
+  brings to every database, `DesignRecord`, in the app `System`: a
+  document of it is an app's plan, a decision with its reason, or a
+  note, with a heading, a text in Markdown, its source, and under
+  `about` links to what it is about: the app, a class, a table, or a
+  variable, state, transition, column, access or rules of one. A link
+  outside the ten forms is refused with `bad_value`; one to a thing not
+  built yet is taken. Designers read, propose and revise records; only
+  a person confirms or withdraws one, never an agent; nobody deletes
+  one. In the commit that defines a new version of a class or a table,
+  the engine moves each confirmed record about a part that changed to
+  `to_review`, as itself, and writes under `changes` which link and
+  which version; confirming or revising empties it. `get_app`,
+  `get_class` and `get_table` answer `design`, how many records about
+  the thing are proposed, confirmed and to review, to a caller who may
+  read them; in Go, `DB.DesignCounts`. A package of an app carries its
+  records, with or without data, and an import brings them after the
+  definitions: new, unchanged, or the package's version of a record of
+  the same id, each with the event `imported`, and a link to a class or
+  a table made a numbered copy written with the copy's name. The name
+  `DesignRecord` is refused to a class or a table, `reserved_name`; a
+  database that has one of its own keeps it, and has no records. A new
+  database is about 520 KB where it was 450. The chapter
+  [An app's design](docs/manual/design-records.md).
 - Pictures (ADR-0113, Proposed). A tenth schema the engine brings,
   `Image`: `file` and `small`, both of the schema `File`, `width`,
   `height` and `alt`. When the bytes of a PNG, a JPEG, a GIF or a WebP

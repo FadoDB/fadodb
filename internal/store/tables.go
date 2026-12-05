@@ -406,6 +406,12 @@ func (s *Store) defineTableIn(ctx context.Context, data []byte, o options, apps 
 			Message: strconv.Quote(def.Name) + " is a system table, which the engine keeps in every database (ADR-0092)",
 			Hint:    "give the table another name; a class reads " + def.Name + " as it reads any table"}}
 	}
+	// So is the name of the class of design records (ADR-0114, item 16).
+	if strings.EqualFold(def.Name, model.DesignRecordClass) && old == nil {
+		return nil, model.Diagnostics{{Code: model.CodeReservedName, Path: "/name", Pos: -1,
+			Message: strconv.Quote(def.Name) + " is a class the engine brings to every database, and its definition is the engine's (ADR-0114)",
+			Hint:    "give the table another name"}}
+	}
 	version := def.Version
 	// The app the table belongs to is one the database has (ADR-0079,
 	// item 2), as for a class (ADR-0077, item 3).
@@ -649,6 +655,15 @@ func (s *Store) defineTableIn(ctx context.Context, data []byte, o options, apps 
 		return rollback(derr)
 	}
 	def.Defined = defined
+	// The design records about it go to review in the same commit
+	// (ADR-0114, item 11).
+	ch := designChange{what: DefinitionTable, name: def.Name, version: version, after: compact, newApp: def.App}
+	if old != nil {
+		ch.before, ch.oldApp = old.json, old.def.App
+	}
+	if err := s.reviewDesign(ctx, []designChange{ch}); err != nil {
+		return rollback(err)
+	}
 	// A table that held rows may hold them otherwise under its new
 	// definition (ADR-0084): the values that follow it are looked at
 	// again (ADR-0091), as the designer who changed it.

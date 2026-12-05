@@ -34,7 +34,11 @@ type StoredDefinition struct {
 	Defined     *Defined          `json:"defined,omitempty"`
 	Notes       model.Diagnostics `json:"notes,omitempty"`
 	PointedAtBy []Pointer         `json:"pointed_at_by,omitempty"`
-	Definition  json.RawMessage   `json:"definition"`
+	// Design is, for an app, a class or a table, how many design records
+	// are about it in each state (ADR-0114, item 10): only to a caller
+	// who may read them, and left out otherwise.
+	Design     map[string]int64 `json:"design,omitempty"`
+	Definition json.RawMessage  `json:"definition"`
 }
 
 // Pointer is one ref variable that points at a class: the class it is

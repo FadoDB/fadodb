@@ -53,7 +53,7 @@ func TestOpeningADatabase(t *testing.T) {
 
 	// What opening does, and what is on disk.
 	db := must(open("notes.fado", fado.Options{}))
-	if got := db.Classes(); !reflect.DeepEqual(got, []string{"Substitution"}) || len(db.Schemas()) != 10 || !reflect.DeepEqual(db.Tables(), systemTables) {
+	if got := db.Classes(); !reflect.DeepEqual(got, []string{"Substitution", "DesignRecord"}) || len(db.Schemas()) != 10 || !reflect.DeepEqual(db.Tables(), systemTables) {
 		t.Errorf("a new database has the classes %v, %d schemas and the tables %v", got, len(db.Schemas()), db.Tables())
 	}
 	if info, err := os.Stat(filepath.Join(dir, "notes.fado")); err != nil {
@@ -151,7 +151,7 @@ func TestOpeningADatabase(t *testing.T) {
 		}
 	}
 	again := must(open("notes.fado", fado.Options{}))
-	if got := again.Classes(); !reflect.DeepEqual(got, []string{"Substitution", "Note", "Other"}) {
+	if got := again.Classes(); !reflect.DeepEqual(got, []string{"Substitution", "DesignRecord", "Note", "Other"}) {
 		t.Errorf("opened again, the database has the classes %v", got)
 	}
 	again.Close()

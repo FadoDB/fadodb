@@ -256,8 +256,9 @@ func packagesOf(ctx context.Context, db *fado.DB, documents bool, reason string)
 	// What no package carries.
 	var left []string
 	for _, n := range db.Classes() {
-		// The engine brings Substitution to every database, a sandbox too.
-		if !carried["class "+strings.ToUpper(n)] && !strings.EqualFold(n, model.SubstitutionClass) {
+		// The engine brings Substitution and DesignRecord to every
+		// database, a sandbox too.
+		if !carried["class "+strings.ToUpper(n)] && !model.EngineClass(n) {
 			left = append(left, "the class "+n+", which belongs to no app")
 		}
 	}
