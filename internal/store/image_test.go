@@ -441,7 +441,9 @@ func TestFileMadeImage(t *testing.T) {
 	}
 }
 
-// A File that ever held a file that is no picture stays a File.
+// A File that holds a file that is no picture stays a File; one that
+// held such a file only in a past version becomes an Image, and the past
+// version keeps the file as a file (ADR-0113, item 8).
 func TestFileMadeImageRefused(t *testing.T) {
 	s, _ := openStore(t, Options{})
 	ctx := context.Background()
@@ -452,22 +454,43 @@ func TestFileMadeImageRefused(t *testing.T) {
 	}
 	pdf, _ := s.PutBlob(ctx, "prices.pdf", "", strings.NewReader("%PDF-1.4 a price list"))
 	pic, _ := s.PutBlob(ctx, "p.png", "", bytes.NewReader(pngOf(t, 10, 10, 255)))
-	d, err := s.Create(ctx, "Sheet", Values{"name": "S", "scan": pdf, "pages": []any{pic, pdf}})
+	d, err := s.Create(ctx, "Sheet", Values{"name": "S", "scan": pdf, "pages": []any{pdf, pic}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The PDF taken off: the history still holds it.
-	if _, err := s.Set(ctx, "Sheet", d.ID, Values{"scan": pic}); err != nil {
+	// The PDF taken off the scan and off the list: only the history holds
+	// it there. A second document holds it in its list now.
+	if _, err := s.Set(ctx, "Sheet", d.ID, Values{"scan": pic, "pages": []any{pic}}); err != nil {
 		t.Fatal(err)
 	}
-	for _, v := range []string{"scan", "pages"} {
-		v2 := strings.Replace(v1, `"`+v+`": {"type": "`, `"`+v+`": {"type": "`, 1)
-		v2 = strings.Replace(v2, `"`+v+`": {"type": "object", "schema": "File"}`, `"`+v+`": {"type": "object", "schema": "Image"}`, 1)
-		v2 = strings.Replace(v2, `"`+v+`": {"type": "rows", "schema": "File"}`, `"`+v+`": {"type": "rows", "schema": "Image"}`, 1)
-		_, err := s.defineOpen(ctx, []byte(v2), asSetup)
-		if err == nil || !strings.Contains(err.Error(), "Sheet:"+d.ID) || !strings.Contains(err.Error(), "bad_value") {
-			t.Errorf("%s made an Image over a PDF: %v", v, err)
-		}
+	e, err := s.Create(ctx, "Sheet", Values{"name": "T", "pages": []any{pic, pdf}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := strings.Replace(v1, `"pages": {"type": "rows", "schema": "File"}`, `"pages": {"type": "rows", "schema": "Image"}`, 1)
+	if _, err := s.defineOpen(ctx, []byte(pages), asSetup); err == nil || !strings.Contains(err.Error(), "Sheet:"+e.ID) || strings.Contains(err.Error(), "Sheet:"+d.ID) || !strings.Contains(err.Error(), "bad_value") {
+		t.Errorf("pages made an Image over a PDF a document holds now: %v", err)
+	}
+	scan := strings.Replace(v1, `"scan": {"type": "object", "schema": "File"}`, `"scan": {"type": "object", "schema": "Image"}`, 1)
+	if _, err := s.defineOpen(ctx, []byte(scan), asSetup); err != nil {
+		t.Fatalf("scan made an Image, the PDF only in its history: %v", err)
+	}
+	now, err := s.Set(ctx, "Sheet", d.ID, Values{"name": "S2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img := now.Values["scan"].(map[string]any); img["file"].(map[string]any)["hash"] != pic["hash"] || img["width"] != "10" {
+		t.Errorf("the scan as an Image: %s", dump(now.Values))
+	}
+	old, err := s.Version(ctx, "Sheet", d.ID, 1)
+	if err != nil || old.Values["scan"].(map[string]any)["hash"] != pdf["hash"] || old.Values["pages"].([]any)[0].(map[string]any)["hash"] != pdf["hash"] {
+		t.Errorf("version 1 keeps the PDF as a file: %v %s", err, dump(old))
+	}
+	rc, _, err := s.OpenFile(ctx, "Sheet", d.ID, pdf["hash"].(string), AtVersion(1))
+	if err != nil {
+		t.Errorf("the PDF at version 1: %v", err)
+	} else {
+		rc.Close()
 	}
 }
 

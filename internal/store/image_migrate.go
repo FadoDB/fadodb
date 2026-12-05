@@ -15,10 +15,10 @@ import (
 
 // A File made an Image (ADR-0113, item 8): a class's next version may
 // turn a stored variable of the schema File into one of the schema Image,
-// an object or rows, when every value it holds, now and in the history,
-// is a picture the server measures. The file's columns stay as they are,
-// holding the history, which is read under the versions that wrote it;
-// the Image's are added beside them. A document adopts the new version at
+// an object or rows, when every value the documents hold now is a picture
+// the server measures. What a past version held is not asked: the file's
+// columns stay as they are, holding the history, which is read under the
+// versions that wrote it, as files; the Image's are added beside them. A document adopts the new version at
 // its next commit, or by Migrate, and its file then becomes the Image's,
 // measured and filled as any Image is.
 
@@ -44,9 +44,10 @@ func variableOf(cls *model.Class, name string) *model.Variable {
 // holds it.
 type heldFile struct{ hash, id string }
 
-// heldFiles lists the files a File variable of the old version holds,
-// in the current rows and in the history, once each, with the first
-// document by its id.
+// heldFiles lists the files a File variable of the old version holds
+// in the documents as they are now, once each, with the first document
+// by its id. The history is not read: a past version keeps its files as
+// files (ADR-0113, item 8).
 func (s *Store) heldFiles(ctx context.Context, old *class, name string) ([]heldFile, error) {
 	var query string
 	if ch, ok := old.childOfName(name); ok {
@@ -54,16 +55,17 @@ func (s *Store) heldFiles(ctx context.Context, old *class, name string) ([]heldF
 		if !ok {
 			return nil, nil
 		}
-		col := quote(ch.leaves[i].column)
-		query = "SELECT " + col + `, min("doc_id") FROM ` + quote(ch.table) + " WHERE " + col + " IS NOT NULL AND " + col + " <> '' GROUP BY " + col + ` ORDER BY min("doc_id"), ` + col
+		// the rows of each document's current version: a list keeps the
+		// rows of every version, by the version that wrote them
+		col := "r." + quote(ch.leaves[i].column)
+		query = "SELECT " + col + `, min(r."doc_id") FROM ` + quote(ch.table) + " r JOIN " + quote(old.table) + ` d ON d."id" = r."doc_id" AND d."version" = r."version" WHERE ` + col + " IS NOT NULL AND " + col + " <> '' GROUP BY " + col + ` ORDER BY min(r."doc_id"), ` + col
 	} else {
 		i, ok := old.leafIndex[strings.ToUpper(name)+".HASH"]
 		if !ok {
 			return nil, nil
 		}
 		col := quote(old.leaves[i].column)
-		both := "SELECT " + col + ` AS h, "id" FROM ` + quote(old.table) + " UNION ALL SELECT " + col + ` AS h, "id" FROM ` + quote(old.history)
-		query = `SELECT h, min("id") FROM (` + both + `) x WHERE h IS NOT NULL AND h <> '' GROUP BY h ORDER BY min("id"), h`
+		query = "SELECT " + col + `, min("id") FROM ` + quote(old.table) + " WHERE " + col + " IS NOT NULL AND " + col + " <> '' GROUP BY " + col + ` ORDER BY min("id"), ` + col
 	}
 	rows, err := s.db.QueryContext(ctx, query)
 	if err != nil {
@@ -104,7 +106,7 @@ func (s *Store) imageRetypeDiagnostics(ctx context.Context, old *class, nv *mode
 			why = fmt.Sprintf("has more than the %d million pixels the server draws", MaxPicturePixels/1_000_000)
 		}
 		return model.Diagnostics{{Code: model.CodeBadValue, Path: path, Pos: -1,
-			Message: fmt.Sprintf("the document %s:%s holds the file %s in %s, which %s; a File becomes an Image only when every file it holds, now and in the history, is a picture", old.cls.Name, f.id, f.hash, nv.Name, why),
+			Message: fmt.Sprintf("the document %s:%s holds the file %s in %s, which %s; a File becomes an Image only when every file the documents hold now is a picture", old.cls.Name, f.id, f.hash, nv.Name, why),
 			Hint:    "keep " + nv.Name + " a File, and add an Image variable beside it"}}
 	}
 	return nil

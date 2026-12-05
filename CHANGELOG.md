@@ -48,9 +48,9 @@ All notable changes to FadoDB are recorded here. The format follows
   is no measured picture is refused with the new code `not_an_image`,
   and a measure given other than the server's with `bad_value`. A
   class's next version may make a variable of the schema `File` an
-  `Image`, an object or rows, when every file it held, now and in the
-  history, is a picture: its files are measured once then, the history
-  keeps them as they were, and each document becomes the new version
+  `Image`, an object or rows, when every file its documents hold now
+  is a picture: its files are measured once then, the history keeps
+  them as they were, a file that is no picture among them, and each document becomes the new version
   at its next change or with `migrate`. Jan puts a 3 MB photo of a mug
   and Ann's phone loads a copy of about 60 KB. The measures are kept in
   a new table, `fado_images`, which makes a new database 4 KB larger;
