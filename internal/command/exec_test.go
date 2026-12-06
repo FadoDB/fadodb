@@ -1220,8 +1220,8 @@ func TestTheCommandsOfUsersAndKeys(t *testing.T) {
 			marked++
 		}
 	}
-	if marked != 30 {
-		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086 and the five of ADR-0088", marked)
+	if marked != 35 {
+		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088 and the five of ADR-0118", marked)
 	}
 }
 

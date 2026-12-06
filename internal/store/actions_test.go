@@ -125,8 +125,9 @@ func TestActions_Registry(t *testing.T) {
 		t.Errorf("a function given under another case: %v, %s", err, dump(ping))
 	}
 
-	// The catalogue: the engine's own actions first, http.call last among
-	// them, then the defined ones in the order they were defined.
+	// The catalogue: the engine's own actions first, http.call and the six
+	// that tell people last among them, then the defined ones in the order
+	// they were defined.
 	var names []string
 	for _, a := range s.Actions() {
 		names = append(names, a.Name)
@@ -138,11 +139,19 @@ func TestActions_Registry(t *testing.T) {
 			}
 			continue
 		}
+		if _, tells := model.TellChannel(a.Name); tells {
+			// The six that tell people (ADR-0118): the engine's by their
+			// definitions, and no function of this process carries one out.
+			if a.Kind != ActionRegistered || a.Available || a.Version != 0 || a.Label == "" || len(a.Returns) != 2 {
+				t.Errorf("the entry of %s: %s", a.Name, dump(a))
+			}
+			continue
+		}
 		if model.EngineAction(a.Name) != (a.Kind == ActionEngine) || !a.Available || a.Kind == ActionEngine && (a.Version != 0 || a.Description == "") {
 			t.Errorf("the entry of %s: %s", a.Name, dump(a))
 		}
 	}
-	if got := strings.Join(names, " "); got != "set reset refresh emit create transition table.insert table.update table.delete http.call books.post audit.ping" {
+	if got := strings.Join(names, " "); got != "set reset refresh emit create transition table.insert table.update table.delete http.call notify.mail notify.sms notify.slack notify.teams notify.chat notify.push books.post audit.ping" {
 		t.Errorf("the catalogue: %s", got)
 	}
 	if set, ok := s.Action("set"); !ok || !set.Sync || set.Params[0].Type != "formulas" {

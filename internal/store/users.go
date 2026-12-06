@@ -48,6 +48,18 @@ type User struct {
 	Groups   []string `json:"groups"`
 	System   []string `json:"system_groups"`
 	Disabled bool     `json:"disabled"`
+	// Mobile, Slack, Teams and GoogleChat are where a person is told
+	// what waits for them, beside the e-mail (ADR-0118, item 6): a mobile
+	// number with its country, and the person's ids in the company's
+	// Slack, Teams and Google Chat. Each may be empty. Quiet are the
+	// channels the person turned off for themselves (item 9). All five
+	// are read by the person and by a database administrator, and by
+	// nobody else.
+	Mobile     string   `json:"mobile,omitempty"`
+	Slack      string   `json:"slack,omitempty"`
+	Teams      string   `json:"teams,omitempty"`
+	GoogleChat string   `json:"google_chat,omitempty"`
+	Quiet      []string `json:"quiet,omitempty"`
 }
 
 // UserEdit is what SetUser changes: the members that are set, and no
@@ -58,6 +70,12 @@ type UserEdit struct {
 	Groups   *[]string
 	System   *[]string
 	Disabled *bool
+	// Mobile, Slack, Teams and GoogleChat are where the person is told
+	// (ADR-0118, item 6); an empty one takes the address away.
+	Mobile     *string
+	Slack      *string
+	Teams      *string
+	GoogleChat *string
 }
 
 // UserKey is a key of a user, as the database lists it. The database keeps
@@ -93,11 +111,13 @@ type UserChange struct {
 	For  string `json:"for,omitempty"`
 	// User is the user as the change left it; Key is the key that was
 	// made or revoked, without its secret; Invitation the invitation
-	// made, without its secret; Passkey the passkey added or removed.
+	// made, without its secret; Passkey the passkey added or removed;
+	// Phone the phone added or removed.
 	User       *User       `json:"user,omitempty"`
 	Key        *UserKey    `json:"key,omitempty"`
 	Invitation *Invitation `json:"invitation,omitempty"`
 	Passkey    *Passkey    `json:"passkey,omitempty"`
+	Phone      *Phone      `json:"phone,omitempty"`
 }
 
 // The kinds of change to a user.
@@ -194,6 +214,9 @@ func (s *Store) loadPeople(ctx context.Context) error {
 	}
 	if err := rows.Close(); err != nil {
 		return storageErr("read the e-mails of the users", err)
+	}
+	if err := s.loadReach(ctx, users); err != nil {
+		return err
 	}
 	keys := map[string]*heldKey{}
 	rows, err = s.writer.QueryContext(ctx, "SELECT id, user, label, hash, created_at, created_by, ends, revoked_at, revoked_by FROM fado_keys")
@@ -455,7 +478,10 @@ func (s *Store) CreateUser(ctx context.Context, u User, opts ...Option) (*User, 
 	if e != nil {
 		return nil, e
 	}
-	made := &User{ID: u.ID, Kind: u.Kind, Name: u.Name, Groups: groups, System: system}
+	made := &User{ID: u.ID, Kind: u.Kind, Name: u.Name, Groups: groups, System: system, Mobile: u.Mobile, Slack: u.Slack, Teams: u.Teams, GoogleChat: u.GoogleChat}
+	if e := checkReach(made); e != nil {
+		return nil, e
+	}
 	if u.Email != "" {
 		if made.Email, e = s.checkEmail(u.Email, u.Kind, ""); e != nil {
 			return nil, e
@@ -474,6 +500,9 @@ func (s *Store) CreateUser(ctx context.Context, u User, opts ...Option) (*User, 
 			return storageErr("store the user", err)
 		}
 		if err := writeEmail(ctx, s.be, w, made.ID, made.Email); err != nil {
+			return err
+		}
+		if err := writeReach(ctx, s.be, w, made); err != nil {
 			return err
 		}
 		var err error
@@ -501,8 +530,9 @@ func (s *Store) SetUser(ctx context.Context, id string, edit UserEdit, opts ...O
 	if e := refuseAt(o, "change to a user"); e != nil {
 		return nil, e
 	}
-	if edit.Name == nil && edit.Email == nil && edit.Groups == nil && edit.System == nil && edit.Disabled == nil {
-		return nil, hintf(CodeBadValue, "", "set_user was given nothing to change", "give any of name, email, groups, system_groups and disabled")
+	if edit.Name == nil && edit.Email == nil && edit.Groups == nil && edit.System == nil && edit.Disabled == nil &&
+		edit.Mobile == nil && edit.Slack == nil && edit.Teams == nil && edit.GoogleChat == nil {
+		return nil, hintf(CodeBadValue, "", "set_user was given nothing to change", "give any of name, email, groups, system_groups, disabled, mobile, slack, teams and google_chat")
 	}
 	s.people.mu.RLock()
 	old := s.people.users[id]
@@ -536,6 +566,14 @@ func (s *Store) SetUser(ctx context.Context, id string, edit UserEdit, opts ...O
 	if edit.Disabled != nil {
 		changed.Disabled = *edit.Disabled
 	}
+	for _, at := range []struct{ to, from *string }{{&changed.Mobile, edit.Mobile}, {&changed.Slack, edit.Slack}, {&changed.Teams, edit.Teams}, {&changed.GoogleChat, edit.GoogleChat}} {
+		if at.from != nil {
+			*at.to = *at.from
+		}
+	}
+	if e := checkReach(&changed); e != nil {
+		return nil, e
+	}
 	if administers(old) && !administers(&changed) && admins == 1 {
 		e := hintf(CodeNotAllowed, "", "the change would leave the database without an administrator",
 			strconv.Quote(id)+" is the only administrator who is not disabled; make another user an administrator first")
@@ -550,6 +588,11 @@ func (s *Store) SetUser(ctx context.Context, id string, edit UserEdit, opts ...O
 		}
 		if changed.Email != old.Email {
 			if err := writeEmail(ctx, s.be, w, id, changed.Email); err != nil {
+				return err
+			}
+		}
+		if !sameReach(&changed, old) {
+			if err := writeReach(ctx, s.be, w, &changed); err != nil {
 				return err
 			}
 		}
@@ -598,7 +641,8 @@ func unknownUser(id string) *Error {
 // screen shows a name for an id, and an agent finds the manager to ask
 // (ADR-0057, the owner's ruling 4).
 func (s *Store) GetUser(ctx context.Context, id string, opts ...Option) (*User, error) {
-	if _, e := s.known(ctx, opts, "read a user"); e != nil {
+	o, e := s.known(ctx, opts, "read a user")
+	if e != nil {
 		return nil, e
 	}
 	s.people.mu.RLock()
@@ -607,13 +651,14 @@ func (s *Store) GetUser(ctx context.Context, id string, opts ...Option) (*User, 
 	if u == nil {
 		return nil, unknownUser(id)
 	}
-	return u, nil
+	return shownTo(u, o.principal), nil
 }
 
 // Users lists the users of the database in the order of their ids, the
 // disabled ones among them. Every user may ask.
 func (s *Store) Users(ctx context.Context, f UserFilter, opts ...Option) ([]*User, error) {
-	if _, e := s.known(ctx, opts, "list the users"); e != nil {
+	o, e := s.known(ctx, opts, "list the users")
+	if e != nil {
 		return nil, e
 	}
 	s.people.mu.RLock()
@@ -625,7 +670,7 @@ func (s *Store) Users(ctx context.Context, f UserFilter, opts ...Option) ([]*Use
 		if f.Group != "" && !member(u, f.Group) {
 			continue
 		}
-		list = append(list, u)
+		list = append(list, shownTo(u, o.principal))
 	}
 	s.people.mu.RUnlock()
 	sort.Slice(list, func(i, j int) bool { return list[i].ID < list[j].ID })
@@ -689,6 +734,9 @@ func (s *Store) UserChanges(ctx context.Context, id string, opts ...Option) ([]U
 		case PasskeyAdded, PasskeyRemoved:
 			c.Passkey = &Passkey{}
 			err = json.Unmarshal([]byte(detail), c.Passkey)
+		case PhoneAdded, PhoneRemoved:
+			c.Phone = &Phone{}
+			err = json.Unmarshal([]byte(detail), c.Phone)
 		case PasskeyCounterFell:
 			var fell struct {
 				ID string `json:"id"`

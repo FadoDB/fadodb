@@ -156,7 +156,7 @@ func (s *Store) stored(ctx context.Context, what, name string, version int) (*St
 		}
 		return &StoredDefinition{Name: t.def.Name, Version: t.def.Version, Definition: copyJSON(t.json)}, nil
 	case DefinitionAction:
-		if model.EngineAction(name) || strings.EqualFold(name, model.ActionHTTPCall) {
+		if _, tells := model.TellChannel(name); tells || model.EngineAction(name) || strings.EqualFold(name, model.ActionHTTPCall) {
 			return nil, hintf(CodeUnknownAction, "", "the action "+name+" is the engine's own and has no definition", "Actions describes it: its parameters and what it returns")
 		}
 		a, ok := s.actions[key]

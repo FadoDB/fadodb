@@ -1,6 +1,6 @@
 # ADR-0118: Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies
 
-- Status: Proposed. Amends ADR-0045 (six actions the server brings, of the kind "registered", and a parameter that names people and groups), ADR-0057 (a person's record holds the addresses of four more channels, and which channels the person turned off), ADR-0053 (what is sent to a person goes to whoever acts for them), ADR-0055 (four commands of a person's own phones and channels), ADR-0092 (`SystemUsers` gains the addresses)
+- Status: Proposed; built in part on 2026-12-06: the six definitions, whom they tell, what comes back, a person's addresses, phones and channels, and Send to the phone carried out by `fadodb serve` (items 1 to 5, 7 to 11 and 13; of item 6 all but the search by e-mail; of item 12 the phone alone). Not built: mail, SMS, Slack, Teams and Google Chat. Amends ADR-0045 (six actions the engine defines in every database, of the kind "registered", and a parameter that names people and groups; item 7: the server calls the push services without being told a host), ADR-0057 (a person's record holds the addresses of four more channels, and which channels the person turned off), ADR-0053 (what is sent to a person goes to whoever acts for them), ADR-0055 (five commands of a person's own phones and channels), ADR-0059 (item 6: the server runs the functions of the six itself, and no other Go function), ADR-0073 (the header of a page gains `manifest-src 'self'`, so that a phone adds the people's page to its home screen)
 - Date: 2026-12-06
 
 ## Context
@@ -80,12 +80,17 @@ finance. Jan turned off mail for himself.
    | `notify.chat` | Send Google Chat | a direct message from FadoDB's app in the client's Google Chat |
    | `notify.push` | Send to the phone | each phone the person added (item 8) |
 
-   They are actions of the server program, registered as ADR-0045
-   says: `fadodb serve` carries them out, the catalogue lists them, a
-   rule names them as it names any other. A program that embeds the
-   engine gives its own functions for the same names, as for any
-   action of the program (ADR-0102). The names are in the namespace
-   `notify`, so that an embedder's own `mail.send` stays its own.
+   The engine brings their definitions to every database, as it brings
+   `http.call`, so that a class which names one is the same class in a
+   sandbox, on a server and in a program of somebody's own: no
+   `define_action` is needed, and the namespace `notify` is the
+   engine's. What carries one out is a function of the host program,
+   registered as ADR-0045 says: `fadodb serve` gives its own, the
+   package `fado/notify`, and a program that embeds the engine gives
+   that package's or its own, as for any action of the program
+   (ADR-0102). The catalogue lists the six, and `available` says which
+   of them this process carries out. The names are in a namespace of
+   their own, so that an embedder's own `mail.send` stays its own.
 
 2. **The designer hangs them on a state's door.** A rule on entering
    the state, once for the state, whatever transition led in:
@@ -157,10 +162,13 @@ finance. Jan turned off mail for himself.
      allows to an app installed in the workspace, and keeps what it
      answers. A client that uses the same e-mails in its workspace
      fills nothing in.
-   - An administrator sets them with `set_user`, as the rest of a
-     user (ADR-0057); `get_user` and `list_users` answer them, and
-     `SystemUsers` gains four columns, read by administrators and by
-     the person on their own row, as the e-mail is.
+   - An administrator sets them with `create_user` and `set_user`, as
+     the rest of a user (ADR-0057). `get_user` and `list_users` answer
+     them to the person and to a database administrator, and to nobody
+     else. This is stricter than the e-mail, which every user reads
+     today (ADR-0092, item 3). `SystemUsers` does not hold them: every
+     user reads a system table, so a formula would read a mobile
+     number.
 
 7. **Whoever acts for a person gets what is sent to them.** While a
    substitution lets Bob act for Ann (ADR-0053) on the class of the
@@ -178,14 +186,19 @@ finance. Jan turned off mail for himself.
    to the server. `notify.push` sends to each of a person's phones
    through the push service that phone names (Apple's, Google's,
    Mozilla's), by the Web Push standard: the message encrypted for
-   that phone, and signed with the server's own key, which the server
-   makes once and keeps with its secrets.
+   that phone, and signed with the server's own key. The key is made
+   the first time it is needed and kept in the database, beside the
+   phones it is good for: a phone takes messages only from the key it
+   was added under, so the two are backed up, moved and lost together.
+   A phone's address is one of the four push services and no other
+   host, so that nobody has the server call an address they made up.
 
-   Four commands, each a person's on their own record, joining the
+   Five commands, each a person's on their own record, joining the
    command set under the rules of ADR-0055:
 
    | Command | What it does |
    |---|---|
+   | `push_key` | answers the public half of the key, which the phone's browser is given; `not_supported` on a server that sends nothing to phones |
    | `add_phone` | keeps a phone: its subscription and a label, "Ann's iPhone" |
    | `remove_phone` | forgets one, by its id |
    | `list_phones` | the person's phones: id, label, when added, when last reached |
@@ -239,14 +252,16 @@ finance. Jan turned off mail for himself.
     - **sms**: a provider and its key. The outbox keeps how many
       messages, and how many parts of each, were sent, so that a
       hosting can bill them.
-    - **push**: nothing to set up; the server's key is made on first
-      start.
+    - **push**: nothing to set up. Told nothing, the server calls the
+      four push services, and no other host; `"notify": {"push":
+      false}` turns it off, and the pages then offer no phone.
 
-    A channel not set up is no fault of the class: its action misses
-    everybody with the reason "not set up on this server" (item 10),
-    and the server's start says which channels are set up. Each
-    service's host joins the hosts the server may call (ADR-0045,
-    item 7) when its channel is set up.
+    A channel not set up is no fault of the class: the engine lets its
+    action run, reach nobody and return `missed: "everybody: Send SMS
+    is not set up on this server"` (item 10), and the server's start
+    says which channels are set up. Each service's host joins the
+    hosts the server may call (ADR-0045, item 7) when its channel is
+    set up.
 
 13. **Escalation is a timed transition, drawn by the designer.** No
     property of a state says "if nobody acts". The designer draws a
@@ -356,6 +371,15 @@ Each of these is mine, written so that it can be refused.
 - Item 10: one person's missing address is that person's miss, and the
   action as a whole succeeds.
 - Item 12: MailerSend as the first sending service.
+- Item 12: the server sends to the phones without being told
+  anything, and so calls four hosts no setting named. The other way:
+  off until the settings say `"notify": {"push": true}`, as every
+  other call out is off until a host is listed.
+- Item 8: the key of the pushes is kept in the database. The other
+  way: with the server's secrets, in its directory or its environment,
+  which an operator then makes and keeps for each server.
+- Item 6: a mobile number and the three ids are read by the person
+  and an administrator only, and `SystemUsers` does not hold them.
 
 ## Consequences
 
@@ -377,4 +401,14 @@ Each of these is mine, written so that it can be refused.
   server's log of sign-ins and changes keeps.
 - Apple sends web push only to a page added to the home screen, on iOS
   16.4 and later; the page says so on an iPhone (Studio's record).
-- Nothing here is built.
+- Built on 2026-12-06: the six definitions in every database; whom
+  one tells, with deputies; `sent` and `missed`; nobody told twice
+  when an action is tried again; a person's addresses, phones and
+  channels; Send to the phone by `fadodb serve`. A stand-in for the
+  push services plays the case in the tests of `fado/notify`, and the
+  encryption is held to the example the standard prints (RFC 8291,
+  Appendix A). No real phone has been sent a message yet: that waits
+  for the people's page to add one (Studio's record 0024).
+- Not built: Send mail, Send SMS, Send Slack, Send Teams and Send
+  Google Chat; finding a person in a workspace by their e-mail; the
+  count of SMS for a bill.

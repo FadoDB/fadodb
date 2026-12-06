@@ -159,6 +159,27 @@ func (s *Store) grantsOf(ctx context.Context, by, acts string) ([]grant, *Error)
 // by.
 func (s *Store) readGrants(ctx context.Context, by, acts string) ([]grant, *Error) {
 	s.subs.reads.Add(1)
+	given, e := s.grantsWhere(ctx, `"by" = ? AND "for" = ?`, by, acts)
+	if e != nil {
+		return nil, e
+	}
+	var grants []grant
+	for i := range given {
+		grants = append(grants, given[i].grant)
+	}
+	return grants, nil
+}
+
+// givenGrant is a substitution that stands, with who holds it.
+type givenGrant struct {
+	grant
+	by string
+}
+
+// grantsWhere reads the substitutions that are planned or active and
+// meet a condition over the columns by and for, as committed, on a
+// reading connection.
+func (s *Store) grantsWhere(ctx context.Context, where string, args ...any) ([]givenGrant, *Error) {
 	c, e := s.class(model.SubstitutionClass)
 	if e != nil {
 		return nil, e
@@ -166,13 +187,13 @@ func (s *Store) readGrants(ctx context.Context, by, acts string) ([]grant, *Erro
 	cols := append(quoteAll(systemColumns), quoteAll(columnNames(c.cls.Columns))...)
 	cols = append(cols, quoteAll(c.atNames())...)
 	text := "SELECT " + strings.Join(cols, ", ") + " FROM " + quote(c.cls.Name) +
-		` WHERE "by" = ? AND "for" = ? AND "state" IN ('` + model.SubstitutionPlanned + `', '` + model.SubstitutionActive + `') ORDER BY "id"`
+		` WHERE ` + where + ` AND "state" IN ('` + model.SubstitutionPlanned + `', '` + model.SubstitutionActive + `') ORDER BY "id"`
 	st, err := s.filters.acquire(ctx, s.db, text)
 	if err != nil {
 		return nil, asError(storageErr("prepare the read of the substitutions", err))
 	}
 	defer s.filters.release(st)
-	rows, err := st.stmt.QueryContext(ctx, by, acts)
+	rows, err := st.stmt.QueryContext(ctx, args...)
 	if err != nil {
 		return nil, asError(storageErr("read the substitutions", err))
 	}
@@ -189,7 +210,7 @@ func (s *Store) readGrants(ctx context.Context, by, acts string) ([]grant, *Erro
 	if err := rows.Err(); err != nil {
 		return nil, asError(storageErr("read the substitutions", err))
 	}
-	var grants []grant
+	var grants []givenGrant
 	for _, row := range found {
 		// A substitution given under an earlier definition of the class is
 		// read under it, as every document is (ADR-0039).
@@ -202,7 +223,8 @@ func (s *Store) readGrants(ctx context.Context, by, acts string) ([]grant, *Erro
 			return nil, asError(err)
 		}
 		d := vc.document(vrow, kids)
-		g := grant{id: d.ID}
+		g := givenGrant{grant: grant{id: d.ID}}
+		g.by, _ = d.Values["by"].(string)
 		g.from, _ = d.Values["from"].(int64)
 		g.until, _ = d.Values["until"].(int64)
 		switch list := d.Values["classes"].(type) {

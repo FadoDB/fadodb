@@ -634,3 +634,23 @@ func TestAServedDatabaseWithActionsOfGoFunctions(t *testing.T) {
 		t.Errorf("the action of a Go function, tried on a server: %d %s", status, body)
 	}
 }
+
+// The settings of telling people (ADR-0118, item 12): Send to the phone
+// is on unless they turn it off, and a phone names one of the usual
+// push services unless they list others.
+func TestSettings_Notify(t *testing.T) {
+	if s, err := parseSettings([]byte(`{}`)); err != nil || s.noPush || s.pushServices != nil {
+		t.Errorf("told nothing: %+v, %v", s, err)
+	}
+	if s, err := parseSettings([]byte(`{"notify": {"push": false}}`)); err != nil || !s.noPush {
+		t.Errorf("the phones turned off: %+v, %v", s, err)
+	}
+	if s, err := parseSettings([]byte(`{"notify": {"push": true, "push_services": ["push.acme.example"]}}`)); err != nil || s.noPush || len(s.pushServices) != 1 {
+		t.Errorf("push services of the operator's own: %+v, %v", s, err)
+	}
+	for _, bad := range []string{`{"notify": {"push": "yes"}}`, `{"notify": {"mail": true}}`, `{"notify": {"push_services": []}}`, `{"notify": true}`} {
+		if _, err := parseSettings([]byte(bad)); err == nil {
+			t.Errorf("the settings %s were taken", bad)
+		}
+	}
+}

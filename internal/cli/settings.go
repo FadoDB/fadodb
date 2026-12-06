@@ -68,7 +68,10 @@ import (
 //	    "threads": 8,
 //	    "folder": "/var/lib/fadodb/copies"
 //	  },
-//	  "timezone": "Europe/Warsaw"
+//	  "timezone": "Europe/Warsaw",
+//	  "notify": {
+//	    "push": true
+//	  }
 //	}
 type settings struct {
 	// hosts and connections are the lists of package fado/outbound: the
@@ -123,6 +126,12 @@ type settings struct {
 	// it; empty when the file does not say, and the database then keeps
 	// the one it has.
 	timezone string
+	// noPush says the file turns Send to the phone off (ADR-0118, item
+	// 12): the server then sends nothing to the push services, and its
+	// pages offer no phone. pushServices are the push services a phone
+	// may name, when the file names them in place of the usual four.
+	noPush       bool
+	pushServices []string
 }
 
 // defaultEngineMemory is the most memory the analytical engine of a
@@ -135,7 +144,8 @@ var engineMemoryForm = regexp.MustCompile(`^[1-9][0-9]{0,5}(MB|GB)$`)
 
 // The names a settings file may hold, at each place.
 var (
-	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone"}
+	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone", "notify"}
+	notifyMembers   = []string{"push", "push_services"}
 	engineMembers   = []string{"memory", "threads", "folder"}
 	sessionMembers  = []string{"idle_hours", "days"}
 	grantMembers    = []string{"idle_days"}
@@ -318,6 +328,27 @@ func parseSettings(data []byte) (*settings, error) {
 		}
 		if _, err := time.LoadLocation(s.timezone); err != nil {
 			return nil, fmt.Errorf("timezone is the time zone of the database, as the database of time zones names it, such as \"Europe/Warsaw\", and %s is not known", shown(raw))
+		}
+	}
+	if raw, given := top["notify"]; given {
+		tell, err := members(raw, "notify", notifyMembers)
+		if err != nil {
+			return nil, err
+		}
+		if raw, given := tell["push"]; given {
+			var on bool
+			if json.Unmarshal(raw, &on) != nil {
+				return nil, fmt.Errorf("notify.push is true or false, and here it is %s", shown(raw))
+			}
+			s.noPush = !on
+		}
+		if raw, given := tell["push_services"]; given {
+			if s.pushServices, err = hostList(raw, "notify.push_services"); err != nil {
+				return nil, err
+			}
+			if len(s.pushServices) == 0 {
+				return nil, fmt.Errorf("notify.push_services lists no host; leave it out for the usual four, or turn the phones off with \"push\": false")
+			}
 		}
 	}
 	if raw, given := top["analytics"]; given {

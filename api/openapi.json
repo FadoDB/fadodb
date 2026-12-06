@@ -178,6 +178,69 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/add_phone": {
+      "post": {
+        "description": "It writes. In Go it is the call `AddPhone`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "add_phone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "label": {
+                    "description": "which phone it is, such as \"Ann's iPhone\"",
+                    "type": "string"
+                  },
+                  "subscription": {
+                    "description": "the subscription as the browser writes it: its endpoint, an address of a push service, and under keys its p256dh and auth",
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "subscription"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "phone": {
+                      "description": "the phone: its id, its user, its label, the push service it named, when it was added and when a message last went out to it"
+                    }
+                  },
+                  "required": [
+                    "phone"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Keeps a phone of the caller, so that Send to the phone reaches it: what the phone's browser gave the people's page when the person allowed messages. It is a person's own. The same phone added again is the same phone.",
+        "tags": [
+          "Users, groups and keys"
+        ],
+        "x-fado-call": "AddPhone",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/blob": {
       "get": {
         "description": "Bytes opened by their hash alone get past the rules of every document that holds them, so the reason is needed every time, and the log of reads keeps it with the hash.",
@@ -1172,6 +1235,10 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "google_chat": {
+                    "description": "the person's id in the company's Google Chat; left out, they are found there by their e-mail",
+                    "type": "string"
+                  },
                   "groups": {
                     "description": "the groups of the user, which INGROUP answers",
                     "items": {
@@ -1187,8 +1254,16 @@
                     "description": "person, agent or service",
                     "type": "string"
                   },
+                  "mobile": {
+                    "description": "a person's mobile number with its country, such as +48601200300, where Send SMS reaches them",
+                    "type": "string"
+                  },
                   "name": {
                     "description": "how a screen shows the user",
+                    "type": "string"
+                  },
+                  "slack": {
+                    "description": "the person's id in the company's Slack; left out, they are found there by their e-mail",
                     "type": "string"
                   },
                   "system_groups": {
@@ -1197,6 +1272,10 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "teams": {
+                    "description": "the person's id in the company's Teams; left out, they are found there by their e-mail",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -4161,6 +4240,62 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/list_phones": {
+      "post": {
+        "description": "It reads. In Go it is the call `Phones`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "list_phones",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "user": {
+                    "description": "the id of the user; left out, the caller",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "phones": {
+                      "description": "the phones, oldest first: their id, their user, their label, the push service they named, when they were added and when a message last went out to them"
+                    }
+                  },
+                  "required": [
+                    "phones"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the phones of a user, never what a message is sent to them with. A database administrator may ask of any user, and a user of itself.",
+        "tags": [
+          "Users, groups and keys"
+        ],
+        "x-fado-call": "Phones",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/list_schemas": {
       "post": {
         "description": "It reads. In Go it is the call `Schemas`.",
@@ -5270,6 +5405,58 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/push_key": {
+      "post": {
+        "description": "It reads. In Go it is the call `PushKey`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "push_key",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "key": {
+                      "description": "the public key of the server's pushes, 65 bytes in the URL alphabet of base64"
+                    }
+                  },
+                  "required": [
+                    "key"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Answers the public key a phone's browser is given when a person allows messages, so that the phone takes messages from this server alone. Every user may ask. A server that sends nothing to phones answers not_supported.",
+        "tags": [
+          "Users, groups and keys"
+        ],
+        "x-fado-call": "PushKey",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/query": {
       "post": {
         "description": "It reads. In Go it is the call `Query`.",
@@ -5755,6 +5942,58 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/remove_phone": {
+      "post": {
+        "description": "It writes. In Go it is the call `RemovePhone`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "remove_phone",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "phone": {
+                    "description": "the id of the phone, as list_phones shows it",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "phone"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Forgets a phone: nothing is sent to it any more. A person removes their own, and a database administrator anybody's.",
+        "tags": [
+          "Users, groups and keys"
+        ],
+        "x-fado-call": "RemovePhone",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/remove_table": {
       "post": {
         "description": "It writes. In Go it is the call `RemoveTable`.",
@@ -6229,6 +6468,68 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/set_channels": {
+      "post": {
+        "description": "It writes. In Go it is the call `SetChannels`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "set_channels",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "quiet": {
+                    "description": "the channels turned off, of push, teams, slack, chat, mail and sms; an empty list turns every channel on again",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "quiet"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "user": {
+                      "description": "the user: its id, its kind, its name, its groups, its system groups and whether it is disabled, after the change"
+                    }
+                  },
+                  "required": [
+                    "user"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Says which channels the caller turned off for themselves, the whole list each time: a message on one of them goes to the first channel they keep on. It is a person's own, and one way to reach them always stays.",
+        "tags": [
+          "Users, groups and keys"
+        ],
+        "x-fado-call": "SetChannels",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/set_group": {
       "post": {
         "description": "It writes. In Go it is the call `SetGroup`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -6318,6 +6619,10 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "google_chat": {
+                    "description": "the person's id in the company's Google Chat, in place of the one they have; empty takes it away",
+                    "type": "string"
+                  },
                   "groups": {
                     "description": "the groups of the user, in place of the ones it has",
                     "items": {
@@ -6329,8 +6634,16 @@
                     "description": "the id of the user",
                     "type": "string"
                   },
+                  "mobile": {
+                    "description": "a person's mobile number with its country, in place of the one they have; empty takes it away",
+                    "type": "string"
+                  },
                   "name": {
                     "description": "how a screen shows the user",
+                    "type": "string"
+                  },
+                  "slack": {
+                    "description": "the person's id in the company's Slack, in place of the one they have; empty takes it away",
                     "type": "string"
                   },
                   "system_groups": {
@@ -6339,6 +6652,10 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "teams": {
+                    "description": "the person's id in the company's Teams, in place of the one they have; empty takes it away",
+                    "type": "string"
                   }
                 },
                 "required": [

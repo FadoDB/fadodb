@@ -240,7 +240,7 @@ func (s *Store) packageOf(name string, by Principal) (*AppPackage, error) {
 		for _, r := range c.cls.Rules {
 			for _, act := range r.Actions {
 				if act.Call {
-					if def, ok := s.actions[strings.ToUpper(act.Name)]; ok && !actions[strings.ToUpper(act.Name)] && !model.EngineAction(act.Name) && act.Name != model.ActionHTTPCall {
+					if def, ok := s.actions[strings.ToUpper(act.Name)]; ok && !actions[strings.ToUpper(act.Name)] && !model.EngineAction(act.Name) && act.Name != model.ActionHTTPCall && !tells(act.Name) {
 						actions[strings.ToUpper(act.Name)] = true
 						pkg.Definitions.Actions = append(pkg.Definitions.Actions, withoutVersion(def.json))
 					}

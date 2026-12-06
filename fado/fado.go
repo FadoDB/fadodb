@@ -316,6 +316,17 @@ type (
 	Invitation = store.Invitation
 	Invited    = store.Invited
 	Passkey    = store.Passkey
+	// Telling people what waits for them (ADR-0118): Phone is a phone a
+	// person added, as the database lists it, and PhoneSubscription what
+	// the phone's browser gave. PhoneToReach and Reach are for the
+	// program that sends (package fado/notify): a phone with what a
+	// message is sent to it with, and a person with their phones.
+	Phone             = store.Phone
+	PhoneSubscription = store.PhoneSubscription
+	PhoneToReach      = store.PhoneToReach
+	Reach             = store.Reach
+	// ToldRow says that a queued action reached a person on a channel.
+	ToldRow = store.ToldRow
 	// PhoneCode is the code for a phone a page shows (ADR-0088, item
 	// 3), and PhoneFor whom its link is for.
 	PhoneCode = store.PhoneCode
@@ -1431,6 +1442,80 @@ func (db *DB) GetUser(ctx context.Context, id string, opts ...Option) (*User, er
 func (db *DB) Users(ctx context.Context, f UserFilter, opts ...Option) ([]*User, error) {
 	return db.s.Users(ctx, f, opts...)
 }
+
+// AddPhone keeps a phone of the caller, so that Send to the phone
+// reaches it (ADR-0118, item 8): what the phone's browser gave the
+// people's page when the person allowed messages. It is a person's own.
+func (db *DB) AddPhone(ctx context.Context, sub PhoneSubscription, label string, opts ...Option) (*Phone, error) {
+	return db.s.AddPhone(ctx, sub, label, opts...)
+}
+
+// Phones lists the phones of a user, oldest first. A database
+// administrator may ask of any user, and a user of itself; "" is the
+// caller.
+func (db *DB) Phones(ctx context.Context, user string, opts ...Option) ([]*Phone, error) {
+	return db.s.Phones(ctx, user, opts...)
+}
+
+// RemovePhone forgets a phone by its id. A person removes their own, and
+// a database administrator anybody's.
+func (db *DB) RemovePhone(ctx context.Context, id string, opts ...Option) error {
+	return db.s.RemovePhone(ctx, id, opts...)
+}
+
+// SetChannels says which channels the caller turned off for themselves
+// (ADR-0118, item 9), the whole list each time. One way to reach the
+// person always stays.
+func (db *DB) SetChannels(ctx context.Context, quiet []string, opts ...Option) (*User, error) {
+	return db.s.SetChannels(ctx, quiet, opts...)
+}
+
+// PushKey answers the public half of the key the pushes are signed
+// with, which a phone's browser is given when a person allows messages.
+// Every user may ask; a program that sends nothing to phones answers
+// not_supported.
+func (db *DB) PushKey(ctx context.Context, opts ...Option) (string, error) {
+	return db.s.PushKey(ctx, opts...)
+}
+
+// The seven calls below are for the program that carries out the six
+// actions that tell people (ADR-0118), as package fado/notify does for
+// fadodb serve. They ask nobody who calls: the program that opened the
+// database is trusted with all of it, and none is a command.
+
+// ReachOf answers a user with where they are reached and their phones,
+// or nil for an id the database does not know.
+func (db *DB) ReachOf(ctx context.Context, id string) (*Reach, error) { return db.s.ReachOf(ctx, id) }
+
+// MembersOf answers the ids of the users in a group, in their order.
+func (db *DB) MembersOf(group string) []string { return db.s.MembersOf(group) }
+
+// ActingFor answers the people who act for a person on a class at this
+// moment (ADR-0053), in the order of their ids.
+func (db *DB) ActingFor(ctx context.Context, person, class string) ([]string, error) {
+	return db.s.ActingFor(ctx, person, class)
+}
+
+// Told answers whom the actions of one commit reached already, by the
+// key of one of them: each person, the channel, and the action that
+// reached them.
+func (db *DB) Told(ctx context.Context, call string) ([]ToldRow, error) {
+	return db.s.Told(ctx, call)
+}
+
+// MarkTold writes that a queued action reached a person on a channel,
+// and through which of their phones.
+func (db *DB) MarkTold(ctx context.Context, call, user, channel string, phones []string) error {
+	return db.s.MarkTold(ctx, call, user, channel, phones)
+}
+
+// ForgetPhone forgets a phone whose push service answered that it is
+// gone.
+func (db *DB) ForgetPhone(ctx context.Context, id string) error { return db.s.ForgetPhone(ctx, id) }
+
+// PushSigningKey answers the key the pushes of this database are signed with,
+// a P-256 private key as 32 bytes, made the first time it is asked for.
+func (db *DB) PushSigningKey(ctx context.Context) ([]byte, error) { return db.s.PushSigningKey(ctx) }
 
 // CreateGroup makes a group, with nobody in it yet (ADR-0086): its name,
 // which never changes and which INGROUP names, its label and what it is
