@@ -5,15 +5,17 @@ this page on every push.
 
 ## When
 
-People keep a list up to date, together, and nobody decides anything
-about a row: the trade fairs of next year, the company's cars, the
+People keep a list up to date, together, and a row goes through no
+steps anyone follows or measures: the trade fairs of next year, the company's cars, the
 suppliers' contacts, what used to be an Excel file mailed around. Then
 the list is a **table** in the app, with no states and no transitions:
 an app of tables alone is a stateless app. People add, change and
 remove rows through Studio's row form, or an agent does it for them.
 
-A status column people set by hand belongs here too. A class whose
-states are only a status nobody decides on is this shape drawn wrong.
+A status column people set by hand belongs here too, when nobody
+measures how long a row stays in it. When the organisation wants to see
+those times, or who moved it, the status is a state: [a
+process](a-decision.md).
 
 ## The case
 

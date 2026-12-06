@@ -250,6 +250,13 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- The guide imposes no process logic. It no longer tells an agent that
+  every decision has four eyes, nor that a status people set by hand is
+  a table: who may take each step, whether the person who filed may
+  decide too and how many approve are the client's rules, asked and
+  written as they say. A thing whose steps wait for a condition or a
+  date, or whose times the organisation wants to measure, is a process
+  with states. The stories' score counts neither any more.
 - The core module requires `golang.org/x/image` (BSD-3-Clause), of which
   the engine imports only `webp`, so that a WebP picture gets its small
   copy as a PNG, a JPEG or a GIF does (ADR-0113, item 5, by the owner's

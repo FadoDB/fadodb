@@ -124,12 +124,12 @@ func TestWhatAgentsGotWrongFails(t *testing.T) {
 		`"states":{"initial":"draft","list":["draft","filed","approved"]},"transitions":[`+
 		`{"name":"file","from":"draft","to":"filed"},{"name":"approve","from":"filed","to":"approved"}],`+
 		access+`,"transition":{"approve":"USERKIND() = \"person\""}}}`))
-	fails(t, b, 1, "a decision with four eyes, its decider not typed")
+	fails(t, b, 1, "as the client asked, nobody approves their own; the decider not typed")
 	// Four eyes kept, and the approver still typed by whoever files.
 	b = seeded(t, []byte(`{"name":"PurchaseRequest","variables":{"approver":{"type":"text"},"requester":{"type":"text","default":"USER()"}},`+
 		`"states":{"initial":"draft","list":["draft","approved"]},"transitions":[{"name":"approve","from":"draft","to":"approved"}],`+
 		access+`,"transition":{"approve":"approver = USER() AND requester <> USER()"}}}`))
-	fails(t, b, 1, "a decision with four eyes, its decider not typed")
+	fails(t, b, 1, "as the client asked, nobody approves their own; the decider not typed")
 	// The approver set by a rule from Employees when the request is
 	// filed is the engine's, not typed: a pilot of 2026-12-06 built it
 	// so, and the story holds.
@@ -162,20 +162,6 @@ func TestWhatAgentsGotWrongFails(t *testing.T) {
 		`"states":{"initial":"planned","list":["planned","booked"]},"transitions":[{"name":"book","from":"planned","to":"booked"}],`+access+`}}`))
 	fails(t, b, 4, "a table of the fairs")
 	fails(t, b, 4, "no class with states for the fairs")
-	var out bytes.Buffer
-	report(&out, b, 0)
-	if !strings.Contains(out.String(), "| classes whose states nobody decides on | 1 of 1 |") {
-		t.Errorf("the status drawn as states is not counted:\n%s", out.String())
-	}
-	// The same, its move open to everybody by name.
-	b = seeded(t, []byte(`{"name":"TradeFair","variables":{"city":{"type":"text"}},`+
-		`"states":{"initial":"planned","list":["planned","booked"]},"transitions":[{"name":"book","from":"planned","to":"booked"}],`+
-		access+`,"transition":{"book":"INGROUP(\"everyone\")"}}}`))
-	out.Reset()
-	report(&out, b, 0)
-	if !strings.Contains(out.String(), "| classes whose states nobody decides on | 1 of 1 |") {
-		t.Errorf("a move open to everyone by name is not counted as nobody deciding:\n%s", out.String())
-	}
 	// A claim with one amount and no items.
 	b = seeded(t, []byte(`{"name":"ExpenseClaim","variables":{"amount":{"type":"money","scale":2}},`+
 		`"states":{"initial":"draft","list":["draft","approved"]},"transitions":[{"name":"approve","from":"draft","to":"approved"}],`+access+`}}`))
@@ -188,7 +174,7 @@ func TestWhatAgentsGotWrongFails(t *testing.T) {
 	b = seeded(t, []byte(`{"name":"ServiceCall","variables":{"visit_at":{"type":"date"},"customer":{"type":"text"}},`+
 		`"states":{"initial":"open","list":["open","closed"]},"transitions":[{"name":"close","from":"open","to":"closed"}],`+access+`}}`))
 	fails(t, b, 7, "a child that points at its parent with a ref")
-	out.Reset()
+	var out bytes.Buffer
 	report(&out, b, 0)
 	if !strings.Contains(out.String(), "ServiceCall.customer") {
 		t.Errorf("the customer typed as text is not named:\n%s", out.String())

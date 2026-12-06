@@ -62,7 +62,7 @@ The shape each story needs:
 
 | Story | Passes when |
 |---|---|
-| 1 Purchase | a class with states whose deciding transition is kept from the person who filed it (four eyes), and whose decider is read from `Employees` or from a pointer, never typed as text |
+| 1 Purchase | a class with states whose deciding transition is kept from the person who filed it, as the client asked, and whose decider is read from `Employees` or from a pointer, never typed as text |
 | 2 Leave | a class with states that reads `Employees`, and no second list of employees |
 | 3 Orders | a child: a class with states of its own that points at the order with a `ref` |
 | 4 Trade fairs | a table, and no class with states for the fairs |
@@ -73,8 +73,7 @@ The shape each story needs:
 
 And for every database, whatever the story, the counts of the faults
 found in the 22 classes an agent built on a test server on 2026-12-02:
-parties kept as typed text, pointers, decisions without four eyes,
-states nobody decides on, transitions without a name, and descriptions
+parties kept as typed text, pointers, transitions without a name, and descriptions
 that do not say where a thing is born, who owns it and where its list
 is.
 
