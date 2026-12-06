@@ -5,21 +5,21 @@ this page on every push.
 
 ## When
 
-Somebody decides something about the thing (yes or no, how much, who
-does it), or it waits for a date, and the organisation must be able to
-say afterwards who did what and when. Then the thing is a class, with
-a state for each place it waits in and a named transition for each
-decision.
+The thing goes through steps: somebody decides (yes or no, how much,
+who does it), it waits for a condition or a date, or the organisation
+wants to see how long each step takes and who took it. Then the thing
+is a class, with a state for each place it waits in and a named
+transition for each step, whether a person, the clock or a condition
+takes it.
 
-When nobody decides anything, it is not this shape, however many
-statuses it has: a status that people set by hand is a column of a
-table ([A list people keep](a-list-people-keep.md)).
+When people only keep a list, with no steps to follow and none to
+measure, it is [a list people keep](a-list-people-keep.md).
 
 ## The case
 
 Ann asks to buy a laptop for 2,400.00 PLN. Her manager, Bob, approves
-or refuses. Ann may not approve her own request, even if she is a
-manager herself. Once filed, the request changes no more: what Bob
+or refuses. This company wants nobody to approve their own request,
+not even a manager. Once filed, the request changes no more: what Bob
 decided on is what Ann wrote.
 
 The people are kept in a table HR fills, `People`. The request does
@@ -109,7 +109,7 @@ many do for the top of the tree.
 | 5 | Cecilia | approves PR-1 | refused, `unknown_document`: she is not Ann's manager, so she does not even see it |
 | 6 | Bob | approves PR-1 | done: `approved` |
 | 7 | Bob | creates PR-2, a monitor, for himself, and files it | done; `approver` is `cecilia`, so Bob cannot approve his own |
-| 8 | Cecilia | creates and files PR-3, a car, and approves it | filed; `approver` is `cecilia` herself, and her approval is refused, `forbidden`: four eyes |
+| 8 | Cecilia | creates and files PR-3, a car, and approves it | filed; `approver` is `cecilia` herself, and her approval is refused, `forbidden`: nobody approves their own |
 
 ## What makes it this shape
 
@@ -120,10 +120,15 @@ many do for the top of the tree.
 - **Who decides is `access.transition`; what must hold is the
   `guard`.** "Only the manager" is access, "the amount is above zero"
   is a guard.
-- **Four eyes**: the line `requester <> USER()` beside who decides.
-  Without it Cecilia approves her own car, because the data says she
-  is her own manager. Never trust the data to keep four eyes: write
-  them in `access`.
+- **Who may take a step is the client's rule, written in `access`.**
+  This company wants nobody to approve their own request, so the line
+  says `requester <> USER()` beside who decides; without it Cecilia
+  approves her own car, because the data says she is her own manager.
+  Another client may let the same person take two steps, or want three
+  people to approve: write what they say. Several approvers at once
+  are each a document of their own, as
+  [`approval.json`](../../../examples/classes/approval.json) with
+  [`purchase.json`](../../../examples/classes/purchase.json).
 - **The party is a pointer, never a name typed again.** `approver` is
   read from `People`; a class that kept "manager: Bob" as text would
   keep a second list of managers that drifts.

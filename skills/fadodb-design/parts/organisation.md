@@ -8,7 +8,7 @@ asks again what the last one was told wastes the person's time.
 
 | What | Ask | Why it matters later |
 |---|---|---|
-| the teams, and who decides what | which teams there are, who heads each, who approves what and up to which amount, who stands in for whom | every rule that names a group, every decider, four eyes and substitutes |
+| the teams, and who decides what | which teams there are, who heads each, who approves what and up to which amount, who stands in for whom | every rule that names a group, every decider and every substitute |
 | the people | where the list of employees is kept, and who keeps it | every party that is a person is a pointer into that one list |
 | the systems | which systems the organisation has (accounting, HR, the shop, the warehouse, e-mail, chat), and which of them is the source of truth for each thing: customers, suppliers, products, employees, cost centres, prices | a thing born in another system is read here, never kept twice; where nothing is the source of truth, FadoDB can become it |
 | the processes | which processes run today, on paper, in spreadsheets, in e-mail; which hurt most | where to start, and what the first app should prove |

@@ -15,9 +15,9 @@ something.
 | Is it born in another system, and only read here? | a table an import fills, never edited here: [Look before you build](look.md), step 4 | employees from the HR system, every night |
 | Is it a part of another thing of the story, with a life of its own: its own states, its own decision, another person or team working it? | [a child: a document that points at its parent](../shapes/children.md) | an order's table made in Poznań and its sofa in Łódź, each factory moving its own line |
 | Is it a part of another thing, with no life of its own, decided with the whole? | [lines: a `rows` variable of the document](../shapes/lines.md) | the taxi, the hotel and the dinner of one expense claim |
-| Does somebody decide something about it, or does it wait for a date, and must the organisation say afterwards who did what? | [a decision: a document with states](../shapes/a-decision.md) | Ann asks for a laptop; her manager Bob approves; Ann cannot approve her own |
+| Does it go through steps: somebody decides, it waits for a condition or a date, or the organisation wants to see how long each step takes and who took it? | [a process: a document with states](../shapes/a-decision.md) | Ann asks for a laptop; her manager Bob approves |
 | Is it a trace a decision leaves, counted or looked up later, that nobody decides on again? | [a row a document writes to a table](../shapes/a-table-a-document-writes.md) | an approved purchase commits its amount against a cost centre |
-| Do people only keep it up to date, with nobody deciding? | [a list people keep: a table in an app](../shapes/a-list-people-keep.md) | the trade fairs of 2027 that sales keeps |
+| Do people only keep it up to date, with no steps to follow and none to measure? | [a list people keep: a table in an app](../shapes/a-list-people-keep.md) | the trade fairs of 2027 that sales keeps |
 
 Read the page of the shape you chose before you write it. Each holds a
 whole definition that the engine accepts as it stands, a story of
@@ -33,9 +33,9 @@ that the next agent reads why and does not ask again.
 
 A shape changes when the business does. Watch for these:
 
-- **A status nobody decides on** (a class whose states people set by
-  hand, with no guard, no rule and no one person who may) is a table
-  with a status column.
+- **A status people set by hand** stays a state when the organisation
+  wants to see how long each step takes and who moved it, and is a
+  column of a table when it is only a label nobody measures. Ask which.
 - **A row that starts to need a yes** (a fair's budget approved before
   the stand is booked) becomes a decision that writes the row.
 - **A line that one person approves and another refuses**, or that
