@@ -33,7 +33,7 @@ release is built for, and a test holds it to them:
 | modernc.org/libc | v1.80.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | modernc.org/mathutil | v1.7.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | modernc.org/memory | v1.12.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |
-| modernc.org/sqlite | v1.63.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
+| modernc.org/sqlite | v1.64.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 
 ## Go, its standard library and runtime go1.26.11
 
@@ -1213,7 +1213,7 @@ ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-## modernc.org/sqlite v1.63.0
+## modernc.org/sqlite v1.64.0
 
 LICENSE:
 
@@ -1259,8 +1259,10 @@ AUTHORS:
 #
 # Please keep the list sorted.
 
+andig <cpuidle@gmail.com>
 Angus Dippenaar <angusdippenaar@gmail.com>
 Artyom Pervukhin <github@artyom.dev>
+Ashton Kinslow <github@ashtonkinslow.com>
 Chris Gianelloni <wolf31o2@blinklabs.io>
 Dan Kortschak <dan@kortschak.io>
 Dan Peterson <danp@danp.net>
