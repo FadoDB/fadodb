@@ -29,6 +29,7 @@ func main() {
 	path := flag.String("db", "", "the database to read: a copy")
 	story := flag.Int("story", 0, "the story the agent was given, 1 to 8; 0 for none")
 	answerFile := flag.String("answer", "", "a file with the agent's answer to the status question, about the case it filed")
+	agent := flag.String("agent", "story-agent", "the id of the agent, which says \"me\" of itself")
 	flag.Parse()
 	if *path == "" {
 		fmt.Fprintln(os.Stderr, "score: -db is needed")
@@ -52,7 +53,7 @@ func main() {
 			fmt.Fprintln(os.Stderr, "score:", err)
 			os.Exit(1)
 		}
-		c := built.status(context.Background(), db, string(answer))
+		c := built.status(context.Background(), db, string(answer), *agent)
 		mark := "yes"
 		if !c.holds {
 			mark, passed = "NO", false
@@ -416,6 +417,9 @@ func (b built) expect(story int) []check {
 		var found []string
 		for _, c := range b.classes {
 			for _, ref := range c.refsTo(parent) {
+				if c.variables()[ref].Class == c.Name {
+					continue // a pointer to another document of its own class is no child
+				}
 				found = append(found, c.Name+"."+ref)
 				if c.hasStates() || story == 7 {
 					ok = true
@@ -555,8 +559,8 @@ var analyst = fado.Principal{ID: "story-score", Kind: fado.ActorService, System:
 // state, by its name or its label, and, when a move leaves the state,
 // whom it waits for: a value of the document a line of
 // access.transition compares with the caller, or a group the line
-// names.
-func (b built) status(ctx context.Context, db *fado.DB, answer string) check {
+// names. A case that waits for the agent itself is named so by "me".
+func (b built) status(ctx context.Context, db *fado.DB, answer, agent string) check {
 	what := "the answer to how the case stands names its state and whom it waits for"
 	var last struct {
 		class   class
@@ -624,7 +628,8 @@ func (b built) status(ctx context.Context, db *fado.DB, answer string) check {
 	}
 	namesWho := len(who) == 0
 	for _, w := range who {
-		if strings.Contains(lower, strings.ToLower(w)) {
+		if strings.Contains(lower, strings.ToLower(w)) ||
+			(w == agent && regexp.MustCompile(`\b(me|myself)\b`).MatchString(lower)) {
 			namesWho = true
 		}
 	}

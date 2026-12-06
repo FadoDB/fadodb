@@ -92,8 +92,10 @@ state, whom it waits for: a value of the document that a line of
 `access.transition` compares with the caller, or a group the line
 names. Before the question, the administrator's part of the hand-over
 is played by [`handover.py`](handover.py): every group a rule of the
-agent's classes names is made, and the agent is put in each, so that it
-may file a case.
+agent's classes names is made, and the agent is put in each; and the
+agent is put on the staff list, with Bob as its manager, as HR's import
+would put a new employee, so that it may file a case that needs a
+manager.
 
 ## Running them
 

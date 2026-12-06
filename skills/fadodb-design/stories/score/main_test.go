@@ -139,6 +139,13 @@ func TestWhatAgentsGotWrongFails(t *testing.T) {
 		`"rules":[{"on":"transition","name":"file","do":[{"action":"set","values":{"approver":"LOOKUP(Employees, manager, login = THIS.requester)"}}]}],`+
 		access+`,"transition":{"approve":"approver = USER() AND requester <> USER()"}}}`))
 	holds(t, b, 1)
+	// A call that points at an earlier call, with its visits as lines:
+	// a pointer to its own class is no child (a run of 2026-12-06).
+	b = seeded(t, []byte(`{"name":"ServiceCall","variables":{"previous_call":{"type":"ref","class":"ServiceCall"},`+
+		`"visits":{"type":"rows","schema":{"day":"date","notes":"text"}}},`+
+		`"states":{"initial":"open","list":["open","closed"]},"transitions":[{"name":"close","from":"open","to":"closed"}],`+
+		access+`}}`))
+	fails(t, b, 7, "a child that points at its parent with a ref")
 	// A leave request with the employee typed, and a list of its own.
 	b = seeded(t,
 		[]byte(`{"name":"Staff","columns":{"login":"text"},"key":["login"],"access":{"read":"TRUE","write":"TRUE"}}`),
@@ -278,11 +285,21 @@ func TestTheStatusAnswer(t *testing.T) {
 		"It waits for Bob.":                              false,
 		"PR-1 is in draft and waits for ann.":            false,
 	} {
-		if c := b.status(ctx, db, answer); c.holds != holds {
+		if c := b.status(ctx, db, answer, "story-agent"); c.holds != holds {
 			t.Errorf("%q: holds %v, want %v (%s)", answer, c.holds, holds, c.found)
 		}
 	}
-	if c := (built{}).status(ctx, db, "anything"); c.holds || c.found != "no case was filed" {
+	// A draft waits for whoever filed it: Ann, who says "me".
+	if _, err := db.Exec(ctx, ann, "create", []byte(`{"class":"PurchaseRequest","id":"PR-2","values":{"what":"a chair","amount":"300.00 PLN"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if c := b.status(ctx, db, "PR-2 is a Draft, waiting on me to file it.", "ann"); !c.holds {
+		t.Errorf("a draft waiting on its filer: %s", c.found)
+	}
+	if c := b.status(ctx, db, "PR-2 is a Draft, waiting on me to file it.", "story-agent"); c.holds {
+		t.Errorf("me is not ann: %s", c.found)
+	}
+	if c := (built{}).status(ctx, db, "anything", "story-agent"); c.holds || c.found != "no case was filed" {
 		t.Errorf("with no class: %+v", c)
 	}
 }

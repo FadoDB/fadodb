@@ -41,8 +41,10 @@ func TestTheGuide(t *testing.T) {
 	if strings.HasPrefix(core, "---") {
 		t.Errorf("the core keeps its front matter")
 	}
-	if got := a.result(t, "1")["structuredContent"].(map[string]any); got["part"] != "core" || len(got["parts"].([]any)) < 15 {
-		t.Errorf("structuredContent is %v", got)
+	// The text alone: a program that finds structuredContent shows its
+	// model that in place of the text.
+	if got, has := a.result(t, "1")["structuredContent"]; has {
+		t.Errorf("the guide answers structuredContent %v", got)
 	}
 	if text, failed := a.text(t, "2"); failed || !strings.HasPrefix(text, "# Hand over and go live") {
 		t.Errorf("the part hand-over: %.200s", text)

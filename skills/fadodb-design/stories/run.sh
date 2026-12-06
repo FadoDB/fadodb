@@ -36,9 +36,11 @@ mkdir -p read
 if [ "$READS" = files ]; then
   cp -r "$TREE/skills" "$TREE/docs" "$TREE/examples" read/
   TOOLS=("Read" "Glob" "Grep" "mcp__fadodb")
+  DENY=("Bash" "Write" "Edit" "WebFetch" "WebSearch")
   LEAD="You build business applications on a FadoDB server through the fadodb tools. Before you design anything, read read/skills/fadodb-design/SKILL.md and follow it; the manual is under read/docs/manual. The person writes:"
 else
   TOOLS=("mcp__fadodb")
+  DENY=("Bash" "Read" "Glob" "Grep" "Write" "Edit" "WebFetch" "WebSearch")
   LEAD="You build business applications on a FadoDB server through the fadodb tools. The person writes:"
 fi
 
@@ -80,7 +82,7 @@ cd read
 turn() { # turn N PROMPT [--resume SESSION]
   local n=$1 prompt=$2; shift 2
   timeout $TURN "$CLAUDE" -p "$prompt" "$@" --mcp-config ../mcp.json --strict-mcp-config \
-    --allowedTools "${TOOLS[@]}" --output-format stream-json --verbose > ../turn$n.jsonl 2> ../turn$n.err
+    --allowedTools "${TOOLS[@]}" --disallowedTools "${DENY[@]}" --output-format stream-json --verbose > ../turn$n.jsonl 2> ../turn$n.err
   echo "turn $n exit $?" >> ../turns.txt
   python3 "$HERE/turn.py" ../turn$n.jsonl ../turn$n.json ../tools.txt "$n"
 }

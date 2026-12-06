@@ -28,7 +28,7 @@ var guideTool = &command.Command{Name: ToolGuide, Mark: command.Reads,
 
 // guideSays is what the tool says of itself: what it does, and what it
 // answers, which is no object of the database but a page.
-var guideSays = guideTool.Does + " It answers the part in Markdown, and under it the names of every part; structuredContent holds the name of the part and the names of every part."
+var guideSays = guideTool.Does + " It answers the part in Markdown, and under it the names of every part."
 
 // guide answers the tool: the part asked for, or the refusal that names
 // the parts there are.
@@ -47,9 +47,10 @@ func (d *Door) guide(object []byte) map[string]any {
 	}
 	names := skills.Parts()
 	text := strings.TrimRight(part.Text, "\n") + "\n\n---\n\nThe parts of the guide, each read with guide and its name: core, " + strings.Join(names, ", ") + ".\n"
-	result := called(text, false)
-	result["structuredContent"] = map[string]any{"part": part.Name, "parts": names}
-	return result
+	// The text alone: an agent's program that finds structuredContent
+	// shows its model that in place of the text, and the guide is the
+	// text (found by the stories of 2026-12-06).
+	return called(text, false)
 }
 
 // guideRefusal is a refusal of the tool, in the form of the database's,
