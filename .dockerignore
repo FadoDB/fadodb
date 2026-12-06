@@ -1,7 +1,8 @@
 # The images are built from the Go module, the module with DuckDB, the
-# benchmark harness it uses, the three trees of the tool and the module
-# of the Postgres store, and the licence and notices the images carry,
-# and from nothing else in the folder: no personal file, no database and
+# benchmark harness it uses, the three trees of the tool, the skills the
+# door hands out as its guide, the module of the Postgres store, and the
+# licence and notices the images carry, and from nothing else in the
+# folder: no personal file, no database and
 # no build output reaches the builder.
 *
 !go.mod
@@ -11,6 +12,7 @@
 !cmd
 !fado
 !internal
+!skills
 !postgres
 !LICENSE
 !THIRD_PARTY_NOTICES.md

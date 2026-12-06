@@ -23,6 +23,8 @@ COPY bench bench
 COPY cmd cmd
 COPY fado fado
 COPY internal internal
+# The guide the door hands every agent, carried in the program.
+COPY skills skills
 # The Postgres store, which fadodb links (ADR-0104).
 COPY postgres postgres
 COPY LICENSE THIRD_PARTY_NOTICES.md ./

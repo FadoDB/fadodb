@@ -130,6 +130,22 @@ func TestWhatAgentsGotWrongFails(t *testing.T) {
 		`"states":{"initial":"draft","list":["draft","approved"]},"transitions":[{"name":"approve","from":"draft","to":"approved"}],`+
 		access+`,"transition":{"approve":"approver = USER() AND requester <> USER()"}}}`))
 	fails(t, b, 1, "a decision with four eyes, its decider not typed")
+	// The approver set by a rule from Employees when the request is
+	// filed is the engine's, not typed: a pilot of 2026-12-06 built it
+	// so, and the story holds.
+	b = seeded(t, []byte(`{"name":"PurchaseRequest","variables":{"approver":{"type":"text"},"requester":{"type":"text","default":"USER()"}},`+
+		`"states":{"initial":"draft","list":["draft","filed","approved"]},"transitions":[`+
+		`{"name":"file","from":"draft","to":"filed"},{"name":"approve","from":"filed","to":"approved"}],`+
+		`"rules":[{"on":"transition","name":"file","do":[{"action":"set","values":{"approver":"LOOKUP(Employees, manager, login = THIS.requester)"}}]}],`+
+		access+`,"transition":{"approve":"approver = USER() AND requester <> USER()"}}}`))
+	holds(t, b, 1)
+	// A call that points at an earlier call, with its visits as lines:
+	// a pointer to its own class is no child (a run of 2026-12-06).
+	b = seeded(t, []byte(`{"name":"ServiceCall","variables":{"previous_call":{"type":"ref","class":"ServiceCall"},`+
+		`"visits":{"type":"rows","schema":{"day":"date","notes":"text"}}},`+
+		`"states":{"initial":"open","list":["open","closed"]},"transitions":[{"name":"close","from":"open","to":"closed"}],`+
+		access+`}}`))
+	fails(t, b, 7, "a child that points at its parent with a ref")
 	// A leave request with the employee typed, and a list of its own.
 	b = seeded(t,
 		[]byte(`{"name":"Staff","columns":{"login":"text"},"key":["login"],"access":{"read":"TRUE","write":"TRUE"}}`),
@@ -229,4 +245,65 @@ func TestTheSeedStoriesPass(t *testing.T) {
 	b = seeded(t, []byte(`{"name":"Onboarding","variables":{"login":{"type":"text"},"arrived":{"formula":"NOT ISBLANK(LOOKUP(Employees, name, login = THIS.login))"}},`+
 		`"states":{"initial":"open","list":["open","done"]},"transitions":[{"name":"finish","from":"open","to":"done","guard":"arrived"}],`+access+`}}`))
 	holds(t, b, 8)
+}
+
+// The status check reads the case filed last and holds an answer to
+// what the data says: Ann's laptop waits for the manager, Bob.
+func TestTheStatusAnswer(t *testing.T) {
+	ctx := context.Background()
+	db, err := fado.Open(filepath.Join(t.TempDir(), "status.fado"), fado.Options{Outbox: fado.OutboxOptions{Manual: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	blocks := shapeBlocks(t, "a-decision.md")
+	if _, err := db.Exec(ctx, designer, "define_table", append(append([]byte(`{"definition":`), blocks[0]...), '}')); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, designer, "define_class", append(append([]byte(`{"definition":`), blocks[1]...), '}')); err != nil {
+		t.Fatal(err)
+	}
+	hr := fado.Principal{ID: "hr-import", Kind: fado.ActorService, Groups: []string{"hr"}}
+	if _, err := db.Exec(ctx, hr, "import_rows", []byte(`{"table":"People","rows":[{"login":"ann","name":"Ann","manager":"bob"},{"login":"bob","name":"Bob","manager":"cecilia"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	ann := fado.Principal{ID: "ann", Kind: fado.ActorPerson}
+	if _, err := db.Exec(ctx, ann, "create", []byte(`{"class":"PurchaseRequest","id":"PR-1","values":{"what":"a laptop","amount":"2400.00 PLN"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(ctx, ann, "transition", []byte(`{"class":"PurchaseRequest","id":"PR-1","transition":"file"}`)); err != nil {
+		t.Fatal(err)
+	}
+	b, err := read(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for answer, holds := range map[string]bool{
+		"PR-1 is filed and waits for bob to approve it.": true,
+		"It is Waiting for the manager: Bob decides.":    true,
+		"PR-1 is filed; the manager decides.":            false,
+		"It waits for Bob.":                              false,
+		"PR-1 is in draft and waits for ann.":            false,
+	} {
+		if c := b.status(ctx, db, answer, "story-agent"); c.holds != holds {
+			t.Errorf("%q: holds %v, want %v (%s)", answer, c.holds, holds, c.found)
+		}
+	}
+	// A draft waits for whoever filed it: Ann, who says "me".
+	if _, err := db.Exec(ctx, ann, "create", []byte(`{"class":"PurchaseRequest","id":"PR-2","values":{"what":"a chair","amount":"300.00 PLN"}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if c := b.status(ctx, db, "PR-2 is a Draft, waiting on me to file it.", "ann"); !c.holds {
+		t.Errorf("a draft waiting on its filer: %s", c.found)
+	}
+	if c := b.status(ctx, db, "PR-2 is a Draft, waiting on me to file it.", "story-agent"); c.holds {
+		t.Errorf("me is not ann: %s", c.found)
+	}
+	if c := (built{}).status(ctx, db, "anything", "story-agent"); !c.holds {
+		t.Errorf("with no class with states nothing waits: %+v", c)
+	}
+	unfiled := built{classes: []class{{Name: "Nothing", Transitions: b.classes[0].Transitions}}}
+	if c := unfiled.status(ctx, db, "anything", "story-agent"); c.holds || c.found != "no case was filed" {
+		t.Errorf("a class with states and no case: %+v", c)
+	}
 }

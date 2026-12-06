@@ -8,6 +8,24 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- The guide every agent is given: the door's new tool `guide` answers,
+  to whatever program brings an agent (Claude, ChatGPT, Copilot), how
+  to learn how an organisation works and build the applications that
+  support its processes, as a business process consultant and a
+  software engineer at once. Its core is the designer's skill,
+  rewritten around nine steps, 0 to 8: get to know the organisation,
+  listen, look, draft at once and ask on the draft, confirm the plan
+  part by part, build and prove the three gains (things in one place,
+  things happen by themselves, anybody can ask how a process stands),
+  try it in a sandbox, hand over what only an administrator may do, and
+  watch and improve. The parts, in `skills/fadodb-design/parts/`, and
+  the shapes are read by name, `{"part": "hand-over"}`; the other hats
+  by theirs. The pages are carried in the program by the new package
+  `skills`, so an agent reads the guide of the version it talks to. The
+  door's sign names the guide first, and now asks an agent to draft at
+  once and ask on the draft, and to build once the person has confirmed
+  the plan. The skill's long sections moved, unchanged, into the parts
+  `look`, `class` and `works-today`.
 - Eight stories that test the design skill, in
   `skills/fadodb-design/stories/`: a purchase, a leave, orders made by
   two factories, trade fairs, an expense claim, a contract that ends by

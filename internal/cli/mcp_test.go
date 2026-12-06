@@ -220,8 +220,8 @@ func TestTheChapterOnTheDoor(t *testing.T) {
 	if code != exitDone || said != "" || len(wrote) != 1 {
 		t.Fatalf("the list of the tools: exit %d, %d lines, said %q", code, len(wrote), said)
 	}
-	if n := len(wrote[0]); n < 84_000 || n > 94_000 {
-		t.Errorf("the list of the tools is %d characters, and the chapter says about 89,000", n)
+	if n := len(wrote[0]); n < 90_000 || n > 100_000 {
+		t.Errorf("the list of the tools is %d characters, and the chapter says about 95,000", n)
 	}
 	var list struct {
 		Result struct {
@@ -243,7 +243,8 @@ func TestTheChapterOnTheDoor(t *testing.T) {
 	if err := json.Unmarshal([]byte(wrote[0]), &raw); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Result.Tools) != len(fado.Commands())-len(rowsOf(t, chapter, "no tool")) {
+	// Every command but those that are no tool, and the guide.
+	if len(list.Result.Tools) != len(fado.Commands())-len(rowsOf(t, chapter, "no tool"))+1 {
 		t.Errorf("%d tools for %d commands", len(list.Result.Tools), len(fado.Commands()))
 	}
 	kinds := map[[3]bool][]string{}

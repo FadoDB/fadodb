@@ -224,8 +224,10 @@ func TestEveryCommandIsATool(t *testing.T) {
 			t.Errorf("%s: marks %+v, want %+v", c.Name, tl.Annotations, want)
 		}
 	}
-	if len(tools) != len(command.Commands())-4 {
-		t.Errorf("%d tools for %d commands, four of them withheld", len(tools), len(command.Commands()))
+	// Every command but the four withheld, and the guide, which is no
+	// command.
+	if len(tools) != len(command.Commands())-4+1 || tools[ToolGuide].Name != ToolGuide {
+		t.Errorf("%d tools for %d commands, four of them withheld, and the guide", len(tools), len(command.Commands()))
 	}
 	// The names the door knows by heart are commands still.
 	for _, known := range []string{"subscribe", "create_key", "try_action", "drain", "whoami", "list_classes", "preview", "sql"} {
@@ -283,7 +285,7 @@ func TestTheModernForm(t *testing.T) {
 	if list["resultType"] != "complete" || list["cacheScope"] != "private" || list["ttlMs"] != float64(3_600_000) || list["nextCursor"] != nil {
 		t.Errorf("the list of the tools carries %v", keysOf(list))
 	}
-	if n := len(list["tools"].([]any)); n != len(command.Commands())-4 {
+	if n := len(list["tools"].([]any)); n != len(command.Commands())-4+1 {
 		t.Errorf("%d tools listed", n)
 	}
 
@@ -436,10 +438,10 @@ func TestLookBeforeYouBuild(t *testing.T) {
 		return says
 	}
 
-	// After it, the sign asks the agent to learn how the thing works
-	// before it drafts; no tool says so, since how to behave is the
-	// sign's.
-	const ask = " Then ask the person three to five questions on how the thing works in their business and their country, each with what you would do if they say nothing, and draft from the answers: where its rows come from, typed, imported or sent by another system; who corrects them, and whether they want a screen for it; whether one may be removed once documents name it; a key that never changes, never an e-mail; who may read what is personal; and for a process, who files, who decides, the limits and the deadlines. Draft at once only when the person tells you to."
+	// After it, the sign asks the agent to draft at once and ask on the
+	// draft how the thing works; no tool says so, since how to behave is
+	// the sign's.
+	const ask = " Then draft at once, in the person's words, and ask three to five questions on the draft about how the thing works in their business and their country, each with what you would do if they say nothing: where its rows come from, typed, imported or sent by another system; who corrects them, and whether they want a screen for it; whether one may be removed once documents name it; a key that never changes, never an e-mail; who may read what is personal; and for a process, who files, who decides, the limits and the deadlines. Build once the person has confirmed the plan."
 	all := door(t, acme(), Options{})
 	if !strings.Contains(all.says, sign+ask) {
 		t.Errorf("a door with every tool says of itself: %s", all.says)
@@ -782,6 +784,9 @@ func TestToolsKeptFromAnAgent(t *testing.T) {
 	db := acme()
 	reads := door(t, db, Options{ReadOnly: true})
 	for _, name := range reads.Tools() {
+		if name == ToolGuide {
+			continue
+		}
 		if c, _ := command.Lookup(name); c.Mark != command.Reads {
 			t.Errorf("a door that only reads offers %s", name)
 		}

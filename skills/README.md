@@ -33,7 +33,7 @@ so the right one loads for the task at hand.
 
 | Hat | Skill | What it does | Today |
 |---|---|---|---|
-| Designer | [`fadodb-design/`](fadodb-design/SKILL.md) | drafts a class from a process description, validates it, previews it against live data | written; variables, formulas and the store shipped; statechart shipped; rules and actions shipped; access shipped |
+| Designer | [`fadodb-design/`](fadodb-design/SKILL.md) | learns how the organisation works and builds what it needs, as a business process consultant and a software engineer at once, in steps 0 to 8: the organisation, listen, look, draft and ask on the draft, the plan confirmed, build and prove the three gains, the sandbox, hand over, watch and improve | written; its core is short, and its parts and shapes are read when a step needs them; every agent gets it from the server with the tool `guide` (on main, not yet in a release) |
 | Operator | [`fadodb-operate/`](fadodb-operate/SKILL.md) | creates, sets and transitions documents on behalf of a person or a system, as a principal, with a key and a preview | Go API; the commands through its `Exec`; over HTTP with a key, from `fadodb serve` or from a host program that mounts the door, `fado/httpdoor`; from a shell with `fadodb exec`; as tools of the Model Context Protocol with `fadodb mcp` |
 | Simulator | [`fadodb-simulate/`](fadodb-simulate/SKILL.md) | replays a scenario in a scratch database and keeps the class that worked | scratch files and `At` work; replay is by hand |
 | Analyst | [`fadodb-mine/`](fadodb-mine/SKILL.md) | mines the event log and the views, with the engine's commands and in SQL, and feeds the finding back into the class | filter, read-only SQL and `flow` shipped; `events` as a command and in Go; the spread of the stays in `flow`, `throughput`, `paths`, the documents behind each of their numbers, `lineage`, `row_history`, and reading the file of a database with DuckDB from a program of one's own, shipped with Phase 8 |
@@ -52,12 +52,27 @@ engine's. The skill that builds faces belongs to the tool that builds
 them, and left this folder on the owner's word on 2026-11-27
 (ADR-0060).
 
+## The guide every agent is given
+
+The designer's skill is also the guide the server hands every agent,
+whatever program brings it: the door's tool `guide` answers its core
+with no part, and a part by its name, `{"part": "hand-over"}`, from
+the pages of this folder carried in the program
+([the guide](../docs/manual/the-door-for-agents.md#the-guide)). So an
+agent that has no checkout reads the same text as one that loaded the
+skill, at the version it talks to. The four other hats are parts of it
+too, by their names: `operate`, `simulate`, `mine` and `own-work`.
+
 ## Layout
 
 ```
 skills/
   README.md               this page
+  skills.go               the package that carries these pages in the program, for the tool guide
   fadodb-design/SKILL.md  one folder per hat; SKILL.md is what the runtime loads
+  fadodb-design/parts/    the designer's parts, one for each step that needs more than the core
+  fadodb-design/shapes/   the shape of each thing, each with a story a test plays
+  fadodb-design/stories/  eight stories that score what an agent built with the skill
   fadodb-operate/SKILL.md
   fadodb-simulate/SKILL.md
   fadodb-mine/SKILL.md

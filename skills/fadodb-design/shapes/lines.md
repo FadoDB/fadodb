@@ -1,6 +1,6 @@
 # What a document is made of: lines
 
-Part of [Choose the shape](../SKILL.md#choose-the-shape). A test plays
+Part of [Choose the shape](../parts/shapes.md). A test plays
 this page on every push.
 
 ## When

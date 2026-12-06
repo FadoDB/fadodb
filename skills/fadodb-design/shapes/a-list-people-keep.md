@@ -1,6 +1,6 @@
 # A list people keep: a table in an app
 
-Part of [Choose the shape](../SKILL.md#choose-the-shape). A test plays
+Part of [Choose the shape](../parts/shapes.md). A test plays
 this page on every push.
 
 ## When
@@ -131,4 +131,4 @@ changing and removing.
   type the budget, the approval does.
 - When the rows come from another system, the table is filled by an
   import from it and never edited here
-  ([Look before you build](../SKILL.md#look-before-you-build), step 4).
+  ([Look before you build](../parts/look.md), step 4).

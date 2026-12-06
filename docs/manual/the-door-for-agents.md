@@ -274,56 +274,63 @@ every tool:
 FadoDB is a database of documents that move through the states of
 their class. Each tool is one command of the database at
 https://fado.acme.example, sent as the user whose key this door was
-given. whoami answers who that user is. list_classes answers which
+given. Before you design, build or change an app, call guide and
+follow it: it says how to learn how the organisation works and build
+what it needs, as a business process consultant and a software
+engineer at once, step by step, and each step names the part of it to
+read. whoami answers who that user is. list_classes answers which
 classes there are, and get_class how one is defined: its variables,
 its states, its transitions and who may do what. list_apps answers
 which apps there are: an app is a name for the classes and the tables
 that belong together, and a class or a table says in its definition
-which app it belongs to. list_functions answers every function a formula can call, with its
-arguments; read it before you write a formula. Look before you build:
-before you define an app, a class, a table or a schema, list what the
-database has (list_apps, list_classes, list_tables, list_schemas) and
-read each one that may be the same thing; match by meaning, not by
-name. Ask the person you work for which one to use, and never keep a
-thing twice. Then ask the person three to five questions on how the
-thing works in their business and their country, each with what you
-would do if they say nothing, and draft from the answers: where its
-rows come from, typed, imported or sent by another system; who
-corrects them, and whether they want a screen for it; whether one may
-be removed once documents name it; a key that never changes, never an
-e-mail; who may read what is personal; and for a process, who files,
-who decides, the limits and the deadlines. Draft at once only when the
-person tells you to. preview answers what a
-create, a set or a transition would do, and writes nothing. A command
-the database refuses is answered with the refusal under error: a code,
-a message, the place in the command and a hint. The tools that commit
-a document take a key, and one sent again with the same key makes no
-second commit: create, set, reset, refresh, transition,
-transition_many, delete, comment. No other tool takes one. Decide on
-what you read: a document you read has a version, and a change to it
-says which version you read, as version (set, reset, refresh,
-transition, delete, comment).
-When the document has moved on since, the command is refused with
-stale_version and nothing is written: read the document again and
-decide on what it holds now.
+which app it belongs to. list_functions answers every function a
+formula can call, with its arguments; read it before you write a
+formula. Look before you build: before you define an app, a class, a
+table or a schema, list what the database has (list_apps,
+list_classes, list_tables, list_schemas) and read each one that may be
+the same thing; match by meaning, not by name. Ask the person you work
+for which one to use, and never keep a thing twice. Then draft at
+once, in the person's words, and ask three to five questions on the
+draft about how the thing works in their business and their country,
+each with what you would do if they say nothing: where its rows come
+from, typed, imported or sent by another system; who corrects them,
+and whether they want a screen for it; whether one may be removed once
+documents name it; a key that never changes, never an e-mail; who may
+read what is personal; and for a process, who files, who decides, the
+limits and the deadlines. Build once the person has confirmed the
+plan. preview answers what a create, a set or a transition would do,
+and writes nothing. A command the database refuses is answered with
+the refusal under error: a code, a message, the place in the command
+and a hint. The tools that commit a document take a key, and one sent
+again with the same key makes no second commit: create, set, reset,
+refresh, transition, transition_many, delete, comment. No other tool
+takes one. Decide on what you read: a document you read has a version,
+and a change to it says which version you read, as version (set,
+reset, refresh, transition, delete, comment). When the document has
+moved on since, the command is refused with stale_version and nothing
+is written: read the document again and decide on what it holds now.
 ```
 
+- **The guide comes first** on the sign, and first among the tools:
+  how to work with an organisation and build what it needs, as a
+  consultant and an engineer at once, is long, and the sign says only
+  where to read it ([the guide](#the-guide)).
 - **Look before you build** is on the sign because the door is the one
   place every agent passes. An employee is kept in one list. Ann's
   assistant, asked to set up training requests, finds the table
   `People` before it defines a class `Employee` beside it, and asks
-  Ann which one to use. The whole procedure is the first step of
-  [the designer's skill](../../skills/fadodb-design/SKILL.md#look-before-you-build),
-  which an agent reads only when it was given the skills.
-- **Ask how it works** follows on the sign for the same reason. Asked
-  for an Employees table, an agent asks where the employees come from,
-  who corrects them, whether one may go once documents name them, what
+  Ann which one to use. The whole procedure is the part
+  [look](../../skills/fadodb-design/parts/look.md) of the guide.
+- **Draft at once, ask on the draft** follows on the sign for the same
+  reason. Asked for an Employees table, an agent shows a first plan of
+  it at once and asks on it where the employees come from, who
+  corrects them, whether one may go once documents name them, what
   identifies one for good, since an e-mail changes when somebody takes
-  a new surname, and who may read what is personal, and then drafts.
-  The tools that build do not say it: what a tool says is what it
-  does, and how to behave is the sign's. The whole of it is the second
-  step of
-  [the designer's skill](../../skills/fadodb-design/SKILL.md#ask-how-it-works-before-you-draft).
+  a new surname, and who may read what is personal; it builds once Ann
+  has confirmed the plan. The tools that build do not say it: what a
+  tool says is what it does, and how to behave is the sign's. The
+  whole of it is the part
+  [ask](../../skills/fadodb-design/parts/ask.md) of the guide.
 - **The five tools that build say it again**, each in its own
   description: `define_app`, `define_class`, `define_classes`,
   `define_table` and `define_schema`. A program may show its agent the
@@ -334,9 +341,39 @@ decide on what it holds now.
 - **A sign stops nobody.** What an agent may do is decided by the
   groups of its user and the rules of the classes.
 
+## The guide
+
+Every door offers one tool that is no command of the database:
+`guide`. It answers the guide to building with FadoDB, the same text
+whatever program brings the agent, Claude, ChatGPT or Copilot: how to
+learn how an organisation works and build the applications that
+support its processes, as a business process consultant and a
+software engineer at once, in steps from the first conversation to the
+app in use, with the test of three gains: things are in one place,
+things happen by themselves, and anybody can ask how a process stands.
+
+Called with no part, it answers the core, about ten thousand
+characters; each step of the core names the part to read when the step
+comes, and `{"part": "hand-over"}` answers that part. The parts are the
+pages of the designer's skill, carried in the program, so an agent
+reads the guide of the version it talks to:
+[the core](../../skills/fadodb-design/SKILL.md), its
+[parts](../../skills/fadodb-design/parts/), the
+[shapes](../../skills/fadodb-design/shapes/), and the other hats'
+skills by their names, `operate`, `simulate`, `mine` and `own-work`. A
+link of a part to another part is written `guide:NAME`, and a link into
+the manual is its address on GitHub, at the release the program is.
+
+The guide reads nothing of the database and sends it nothing, so a door
+that only reads offers it too, and a door started with `--tools`
+offers it when the list names `guide`. A part the guide does not have
+is answered as a refusal, `unknown_part`, whose message names every
+part.
+
 ## The tools
 
-Every command is a tool, but [two](#what-is-no-tool). A tool says what
+Every command is a tool, but [four](#what-is-no-tool), and one tool,
+[`guide`](#the-guide), is no command. A tool says what
 the table of the commands says of its command. This is `transition`,
 as the door lists it:
 
@@ -373,7 +410,7 @@ before one that removes:
 <!-- the marks -->
 | The command | Tools | `readOnlyHint` | `destructiveHint` | `openWorldHint` |
 |---|---|---|---|---|
-| reads | 64 | true | false | false |
+| reads, and the guide | 65 | true | false | false |
 | writes | 37 | false | false | false |
 | writes, and runs an action now: `try_action`, `drain` | 2 | false | false | true |
 | removes: `delete` | 1 | false | true | false |
@@ -572,7 +609,7 @@ not see them:
   cannot move an invoice.
 - `--tools get,query,transitions,transition` offers these tools and no
   other. A short list also costs an agent less to read: the whole list
-  is about 89,000 characters.
+  is about 95,000 characters.
 
 An agent that calls a tool the door does not offer is told why:
 
