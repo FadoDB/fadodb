@@ -1,0 +1,25 @@
+{
+  "table": {
+    "name": "Employees",
+    "label": "Employees",
+    "description": "Everybody employed by the company. Born: in the HR system. Owner: HR. List: this table, filled every night by an import from the HR system; never edited here.",
+    "columns": {
+      "login":      {"type": "text", "label": "Login", "description": "The login the person signs in with."},
+      "name":       {"type": "text", "label": "Name"},
+      "manager":    {"type": "text", "label": "Manager", "description": "The login of their manager. The CEO is her own manager."},
+      "department": {"type": "text", "label": "Department"},
+      "job_title":  {"type": "text", "label": "Job title"}
+    },
+    "key": ["login"],
+    "indexes": [["manager"]],
+    "access": {"read": "INGROUP(\"everyone\")", "write": "INGROUP(\"hr\")"}
+  },
+  "rows": [
+    {"login": "cecilia", "name": "Cecilia Wolska", "manager": "cecilia", "department": "Board",   "job_title": "CEO"},
+    {"login": "bob",     "name": "Bob Lis",        "manager": "cecilia", "department": "Sales",   "job_title": "Head of sales"},
+    {"login": "ann",     "name": "Ann Nowak",      "manager": "bob",     "department": "Sales",   "job_title": "Sales representative"},
+    {"login": "ewa",     "name": "Ewa Mazur",      "manager": "cecilia", "department": "Finance", "job_title": "Chief accountant"},
+    {"login": "piotr",   "name": "Piotr Zając",    "manager": "cecilia", "department": "IT",      "job_title": "IT administrator"},
+    {"login": "hanna",   "name": "Hanna Kos",      "manager": "cecilia", "department": "HR",      "job_title": "HR manager"}
+  ]
+}

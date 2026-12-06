@@ -8,6 +8,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Eight stories that test the design skill, in
+  `skills/fadodb-design/stories/`: a purchase, a leave, orders made by
+  two factories, trade fairs, an expense claim, a contract that ends by
+  itself, a service call with visits, and an onboarding, each started
+  in a database that keeps the company's employees. A program, `score`,
+  reads what an agent built and says whether it chose the shape the
+  story needs, and counts the faults found in what agents built before:
+  parties typed as text, decisions without four eyes, states nobody
+  decides on, transitions without a name, descriptions that do not say
+  where a thing is born. `run.sh` gives a story to a Claude Code agent
+  against a fresh server and scores it.
 - The design skill chooses the shape of each thing before it drafts.
   A new part of `skills/fadodb-design`, "Choose the shape", asks in
   order whether a thing is born elsewhere, a part with a life of its
