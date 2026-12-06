@@ -122,3 +122,4 @@ line says so. Copy `0000-template.md` to start.
 | [0115](0115-reaching-the-lines-of-a-document.md) | Reaching the lines of a document: brackets, and QUERY over the lines of many documents | Proposed |
 | [0116](0116-documents-with-a-parent.md) | Documents with a parent: a child holds a reference to its parent, is spawned and moved by it, and moves it | Proposed |
 | [0117](0117-a-table-names-the-document-that-wrote-a-row.md) | A table names the document that wrote a row: two columns the engine fills, and the row's history | Proposed |
+| [0118](0118-telling-people-what-waits-for-them.md) | Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies | Proposed |
