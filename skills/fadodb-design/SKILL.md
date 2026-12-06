@@ -1,6 +1,6 @@
 ---
 name: fadodb-design
-description: Draft, validate and refine a FadoDB document class from a description of a business process. A class is one JSON document with typed variables, Excel-style formulas, a statechart with guards, field rights per state, rules and access as formulas. Use this skill whenever someone wants to model, design, declare or set up a process, workflow, approval flow, form, register, ledger, permit, case or any record that has states in FadoDB, or asks to turn a spreadsheet, a policy, a procedure or a use-case card into a class, even if they never say "class" or "FadoDB". It begins by finding what the organisation already keeps, so that no thing is kept twice, and by asking the person how the thing works in their business before it drafts anything. Also use it to review, explain or repair an existing class definition or a diagnostic the engine returned.
+description: Draft, validate and refine a FadoDB document class from a description of a business process. A class is one JSON document with typed variables, Excel-style formulas, a statechart with guards, field rights per state, rules and access as formulas. Use this skill whenever someone wants to model, design, declare or set up a process, workflow, approval flow, form, register, ledger, permit, case or any record that has states in FadoDB, or asks to turn a spreadsheet, a policy, a procedure or a use-case card into a class, even if they never say "class" or "FadoDB". It begins by finding what the organisation already keeps, so that no thing is kept twice, and by asking the person how the thing works in their business before it drafts anything; then it chooses each thing's shape: a document with states, child documents, lines inside a document, a table a decision writes, or a list people keep in a table. Also use it to review, explain or repair an existing class definition or a diagnostic the engine returned.
 metadata:
   hat: designer
   status: written
@@ -9,7 +9,8 @@ metadata:
 # Design a FadoDB class
 
 **Status: written, 2026-11-14; its first step, look before you build,
-2026-11-15.** This page says how to write a class the
+2026-11-15; choosing the shape of each thing, with a played case for
+each shape, 2026-12-06.** This page says how to write a class the
 engine accepts and a person can read. The syntax is in the manual, and
 this page tells you what to read, in which order to work, and what
 goes wrong most often.
@@ -327,6 +328,55 @@ database has, find no list of people, and ask:
 Then draft, and write the answers into the `description`, as
 [Look before you build](#look-before-you-build) says in its step 5.
 
+## Choose the shape
+
+Before you draw a state, decide what shape each thing of the story
+takes. The shape comes from how the business works, never from the
+data: the same "order line" is a line in one business and a document
+of its own in another. Ask the questions in this order, for each thing
+the story names, and take the first yes. The two about parts come
+before the decision: a part with states of its own is still a part of
+something.
+
+| Ask | If yes, it is | The case on its page |
+|---|---|---|
+| Is it born in another system, and only read here? | a table an import fills, never edited here: [Look before you build](#look-before-you-build), step 4 | employees from the HR system, every night |
+| Is it a part of another thing of the story, with a life of its own: its own states, its own decision, another person or team working it? | [a child: a document that points at its parent](shapes/children.md) | an order's table made in Poznań and its sofa in Łódź, each factory moving its own line |
+| Is it a part of another thing, with no life of its own, decided with the whole? | [lines: a `rows` variable of the document](shapes/lines.md) | the taxi, the hotel and the dinner of one expense claim |
+| Does somebody decide something about it, or does it wait for a date, and must the organisation say afterwards who did what? | [a decision: a document with states](shapes/a-decision.md) | Ann asks for a laptop; her manager Bob approves; Ann cannot approve her own |
+| Is it a trace a decision leaves, counted or looked up later, that nobody decides on again? | [a row a document writes to a table](shapes/a-table-a-document-writes.md) | an approved purchase commits its amount against a cost centre |
+| Do people only keep it up to date, with nobody deciding? | [a list people keep: a table in an app](shapes/a-list-people-keep.md) | the trade fairs of 2027 that sales keeps |
+
+Read the page of the shape you chose before you write it. Each holds a
+whole definition that the engine accepts as it stands, a story of
+named people that a test plays, what makes the shape, and what of it
+is not built yet.
+
+Tell the person the shape you chose for each thing, in one line each
+with the reason in their words ("the order lines are documents of
+their own, because each factory moves its own"), and ask before you
+draft. Then keep the choice and its reason as a decision of the app's
+design ([An app's design](../../docs/manual/design-records.md)), so
+that the next agent reads why and does not ask again.
+
+A shape changes when the business does. Watch for these:
+
+- **A status nobody decides on** (a class whose states people set by
+  hand, with no guard, no rule and no one person who may) is a table
+  with a status column.
+- **A row that starts to need a yes** (a fair's budget approved before
+  the stand is booked) becomes a decision that writes the row.
+- **A line that one person approves and another refuses**, or that
+  goes to its own team, becomes a child.
+- **A child that nobody ever moves by itself** becomes a line.
+- **A trace somebody must later undo or decide on again** becomes a
+  child of the decision that wrote it.
+
+When the story is unclear, ask which of these it is with a case from
+the person's own business ("when one item of a claim is wrong, does the
+manager refuse the claim, or only that item?"). Their answer chooses
+between lines and children better than any rule.
+
 ## The shape of a class
 
 A class is one JSON document with these blocks. This one is small and
@@ -498,14 +548,19 @@ read the diagnostics, fix, preview against live data, define.
    the limits, the refusals and the deadlines:
    [Ask how it works, before you draft](#ask-how-it-works-before-you-draft).
    Draft at once only when the person tells you to.
-3. **Find the shape.** Every process in the catalogue is one of six
-   shapes or two together: the approval chain, the lifecycle register,
-   the ledger and the period, matching and reconciliation, the case with
-   a clock, the schedule of obligations. Name the shape first; the states
-   and the guards follow from it.
+3. **Choose the shape of each thing**, with the person: a decision, a
+   child, lines, a row a decision writes, a list people keep, or a
+   table filled from elsewhere:
+   [Choose the shape](#choose-the-shape). Then, for each decision, name
+   the pattern of its flow. Every process in the catalogue is one of
+   six patterns or two together: the approval chain, the lifecycle
+   register, the ledger and the period, matching and reconciliation,
+   the case with a clock, the schedule of obligations. The states and
+   the guards follow from the pattern.
 4. **List the fields and type each one.** Money is exact, with a scale
    and a currency; a date is a calendar day; a value from a fixed list is
-   an enum; a repeated line is a `rows` variable with a schema. Mark what
+   an enum; a repeated line with no life of its own is a `rows` variable
+   with a schema, and one with a life of its own is a child (step 3). Mark what
    is required and write defaults as formulas. **Give each a `label` and
    a `description`.** The label is what a person reads in place of the
    name; the description is what an agent reads before it fills the
@@ -678,6 +733,10 @@ document and not code.
 
 ## Worked examples
 
+- The five pages under [`shapes/`](shapes/), one for each shape of
+  [Choose the shape](#choose-the-shape): a decision, children, lines,
+  a row a decision writes, a list people keep. Each holds whole
+  definitions and a story of named people that a test plays.
 - [`../../examples/first/invoice.json`](../../examples/first/invoice.json),
   the invoice of the manual's first application: two states with their
   own editors, a guard, and a program that walks it through,

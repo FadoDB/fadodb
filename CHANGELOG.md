@@ -8,6 +8,19 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- The design skill chooses the shape of each thing before it drafts.
+  A new part of `skills/fadodb-design`, "Choose the shape", asks in
+  order whether a thing is born elsewhere, a part with a life of its
+  own (a child document that points at its parent), a part decided
+  with the whole (lines), a decision (a document with states), a trace
+  a decision leaves (a row a rule writes to a table), or a list people
+  keep (a table in an app), and says when one shape becomes another.
+  Each shape has a page under `skills/fadodb-design/shapes/` with whole
+  definitions and a story of named people; a test plays each story,
+  and the manual's tests hold the pages to every class being accepted
+  with no note and every link found. What of a shape is decided and
+  not built (children named by their class, `spawn`, a table filling
+  the writing document by itself, free tables) is marked on its page.
 - An app's design (ADR-0114, accepted). A second class the engine
   brings to every database, `DesignRecord`, in the app `System`: a
   document of it is an app's plan, a decision with its reason, or a
