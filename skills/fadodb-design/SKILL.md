@@ -96,7 +96,7 @@ Name them when you propose a plan, and prove them before you hand over.
    step 2. Part [`watch`](parts/watch.md).
 
 A step may be short. A list of trade fairs needs one question and one
-table; a purchase with four eyes needs a plan. Never skip step 2, the
+table; a purchase two managers approve needs a plan. Never skip step 2, the
 questions of step 3, or the proof of step 5.
 
 ## Choose the shape
@@ -112,9 +112,9 @@ named people a test plays.
 | Is it born in another system, and only read here? | a table an import fills, never edited here | [`look`](parts/look.md), step 4 |
 | Is it a part of another thing, with a life of its own: its own states, its own decision, another team working it? | a child: a document that points at its parent | [`shapes/children`](shapes/children.md) |
 | Is it a part of another thing, with no life of its own, decided with the whole? | lines: a `rows` variable of the document | [`shapes/lines`](shapes/lines.md) |
-| Does somebody decide something about it, or does it wait for a date, and must the organisation say afterwards who did what? | a decision: a document with states | [`shapes/a-decision`](shapes/a-decision.md) |
+| Does it go through steps: somebody decides, it waits for a condition or a date, or the organisation wants to see how long each step takes and who took it? | a process: a document with states | [`shapes/a-decision`](shapes/a-decision.md) |
 | Is it a trace a decision leaves, counted or looked up later, that nobody decides on again? | a row a document writes to a table | [`shapes/a-table-a-document-writes`](shapes/a-table-a-document-writes.md) |
-| Do people only keep it up to date, with nobody deciding? | a list people keep: a table in an app | [`shapes/a-list-people-keep`](shapes/a-list-people-keep.md) |
+| Do people only keep it up to date, with no steps to follow and none to measure? | a list people keep: a table in an app | [`shapes/a-list-people-keep`](shapes/a-list-people-keep.md) |
 
 ## What never bends
 
@@ -124,16 +124,15 @@ named people a test plays.
 - **Every party is a pointer.** A customer, a supplier, an employee,
   another document is a `ref`, or the key of the table that keeps it,
   never a name typed as text.
-- **Every decision has four eyes.** Whoever filed it does not decide
-  it: `CREATEDBY() <> USER()`, or `requester <> USER()`, on the
-  transition that decides.
 - **Every move has a name**, and one that only time takes gets `FALSE`
   under `access.transition`.
 - **Write all four access lines**, `read`, `create`, `update` and
   `delete`; a line left out lets nobody through.
-- **A status nobody decides on is no process.** A class whose states
-  people set by hand, with no guard, no rule and no one who decides,
-  is a table with a status column.
+- **The client's rules are the client's.** Who may take each step,
+  whether the person who filed it may also decide, how many must
+  approve: ask, and write what they say. FadoDB gives the tools, an
+  access line on each step and a document for each approver when
+  several approve at once, and decides none of it.
 - **Record a choice when it is made**, with its reason, as a design
   record of the app: the next agent reads why and asks nobody again.
 - **What is an administrator's, you hand over.** Groups, people, keys,

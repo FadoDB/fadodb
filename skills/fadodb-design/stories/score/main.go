@@ -290,34 +290,6 @@ func (c class) decisions() (all, without []string) {
 	return all, without
 }
 
-// statusOnly says the class has states that nobody decides on: no
-// guard, no rule, no timer and no line that keeps a move to some.
-func (c class) statusOnly() bool {
-	if !c.hasStates() || len(c.Rules) > 0 {
-		return false
-	}
-	for _, t := range c.Transitions {
-		if t.Guard != "" || t.After != "" || t.At != "" {
-			return false
-		}
-		if !open(c.Access.Transition[t.Name]) {
-			return false
-		}
-	}
-	return true
-}
-
-// open says an access line lets anybody through, or is left out, so
-// the move is in the class's own line for everybody who may update.
-func open(line string) bool {
-	squeezed := strings.ToUpper(strings.Join(strings.Fields(line), ""))
-	switch squeezed {
-	case "", "TRUE", `INGROUP("EVERYONE")`, `USERKIND()="PERSON"`:
-		return true
-	}
-	return false
-}
-
 // timed answers the named transitions that fire at a time.
 func (c class) timed() []string {
 	var out []string
@@ -390,12 +362,12 @@ func (b built) expect(story int) []check {
 					typed = true
 				}
 			}
-			found = append(found, fmt.Sprintf("%s: decides %v, without four eyes %v, decider typed %v", c.Name, all, without, typed))
+			found = append(found, fmt.Sprintf("%s: decides %v, not kept from who filed it %v, decider typed %v", c.Name, all, without, typed))
 			if len(without) == 0 && !typed {
 				ok = true
 			}
 		}
-		add("a decision with four eyes, its decider not typed", ok, strings.Join(found, "; "))
+		add("as the client asked, nobody approves their own; the decider not typed", ok, strings.Join(found, "; "))
 	case 2:
 		ok := false
 		var found []string
@@ -498,7 +470,7 @@ func report(w io.Writer, b built, story int) bool {
 		}
 		fmt.Fprintln(w)
 	}
-	var withStates, parties, refs, decisions, without, statusOnly, unnamed, saying, lines int
+	var withStates, parties, refs, unnamed, saying, lines int
 	var partyNames []string
 	for _, c := range b.classes {
 		if c.hasStates() {
@@ -512,16 +484,6 @@ func report(w io.Writer, b built, story int) bool {
 		}
 		if len(c.refsTo(regexp.MustCompile(`.`))) > 0 {
 			refs++
-		}
-		all, w := c.decisions()
-		if len(all) > 0 {
-			decisions++
-		}
-		if len(w) > 0 {
-			without++
-		}
-		if c.statusOnly() {
-			statusOnly++
 		}
 		unnamed += c.unnamed()
 		if says(c.Description) {
@@ -544,8 +506,6 @@ func report(w io.Writer, b built, story int) bool {
 	fmt.Fprintf(w, "| classes with a party typed as text | %d of %d: %s |\n", parties, n, strings.Join(partyNames, ", "))
 	fmt.Fprintf(w, "| classes with a pointer | %d of %d |\n", refs, n)
 	fmt.Fprintf(w, "| classes with lines | %d of %d |\n", lines, n)
-	fmt.Fprintf(w, "| classes with a decision without four eyes | %d of %d with a decision |\n", without, decisions)
-	fmt.Fprintf(w, "| classes whose states nobody decides on | %d of %d |\n", statusOnly, withStates)
 	fmt.Fprintf(w, "| transitions without a name | %d |\n", unnamed)
 	fmt.Fprintf(w, "| descriptions saying Born, Owner, List | %d of %d classes, %d of %d tables |\n", saying, n, tablesSaying, len(b.tables))
 	return passed

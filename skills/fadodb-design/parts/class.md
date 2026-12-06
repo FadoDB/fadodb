@@ -204,8 +204,9 @@ complete; the engine accepts it as it stands, with no note.
    person it works for.
    **Say where a substitute is accepted.** The engine checks every
    "for" against a substitution before a formula runs (ADR-0053), so
-   `ACTINGFOR()` is safe to write. A step the approver or their
-   substitute takes, and never the one who filed the document, is
+   `ACTINGFOR()` is safe to write. When the client wants a step taken
+   by the approver or their substitute, and never by the one who filed
+   the document, the line is
    `(approver = USER() OR approver = ACTINGFOR()) AND CREATEDBY() <> USER()`.
    Compare `ACTINGFOR()` only with a value that is never blank:
    `ACTINGFOR()` is blank for a caller who acts for nobody, and a blank

@@ -9,7 +9,7 @@ so that a "no" to the screens does not reopen the flow.
 | Part | What it says | The gain it serves |
 |---|---|---|
 | **The things, and where each comes from** | each thing with its shape ([`shapes`](shapes.md)); for each, `Born`, `Owner`, `List`; the pointers between them; what is personal and who reads it | one place |
-| **The flow, and who decides** | each process: its states in words, each step with who takes it, the limits, four eyes, what locks once decided, what is refused and why, the deadlines | one place, and the record of who did what |
+| **The flow, and who decides** | each process: its states in words, each step with who takes it, the limits, whether the one who filed may also decide and how many approve, what locks once decided, what is refused and why, the deadlines | one place, and the record of who did what |
 | **What happens by itself** | what follows each decision without a person: the next person asked, a row written, a child made, a reminder, an escalation, another system told, a message from another system taken in ([`automation`](automation.md)) | by itself |
 | **What people will ask** | the status questions, in the person's words, with the answer each gets ("where is ORD-1 and who is it waiting for?"), the lists people work from, the figures on a home page ([`status`](status.md)) | ask how it stands |
 | **The screens** | who sees what, the form of each thing, the lists, the home page, in the organisation's brand ([`screens`](screens.md)) | all three, seen |
