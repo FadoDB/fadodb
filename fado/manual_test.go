@@ -226,7 +226,13 @@ func manualPages(t *testing.T) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return append(pages, skills...)
+	// So are the pages a skill keeps beside it, such as the design
+	// skill's shapes.
+	parts, err := filepath.Glob(filepath.Join("..", "skills", "*", "*", "*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append(append(pages, skills...), parts...)
 }
 
 // className returns the name a class definition gives.
