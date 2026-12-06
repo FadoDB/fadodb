@@ -299,7 +299,11 @@ func TestTheStatusAnswer(t *testing.T) {
 	if c := b.status(ctx, db, "PR-2 is a Draft, waiting on me to file it.", "story-agent"); c.holds {
 		t.Errorf("me is not ann: %s", c.found)
 	}
-	if c := (built{}).status(ctx, db, "anything", "story-agent"); c.holds || c.found != "no case was filed" {
-		t.Errorf("with no class: %+v", c)
+	if c := (built{}).status(ctx, db, "anything", "story-agent"); !c.holds {
+		t.Errorf("with no class with states nothing waits: %+v", c)
+	}
+	unfiled := built{classes: []class{{Name: "Nothing", Transitions: b.classes[0].Transitions}}}
+	if c := unfiled.status(ctx, db, "anything", "story-agent"); c.holds || c.found != "no case was filed" {
+		t.Errorf("a class with states and no case: %+v", c)
 	}
 }

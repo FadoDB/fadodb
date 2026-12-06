@@ -591,7 +591,13 @@ func (b built) status(ctx context.Context, db *fado.DB, answer, agent string) ch
 		}
 	}
 	if last.row == nil {
-		return check{what, false, "no case was filed"}
+		for _, c := range b.classes {
+			if c.hasStates() {
+				return check{what, false, "no case was filed"}
+			}
+		}
+		// A list people keep has no case to stand anywhere.
+		return check{what, true, "no class with states: nothing waits for anybody"}
 	}
 	c, row := last.class, last.row
 	state := fmt.Sprint(row["state"])
