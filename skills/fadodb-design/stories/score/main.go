@@ -1,9 +1,11 @@
 // Command score reads what an agent built in a FadoDB database and says
 // whether it chose the shape a story needs, and how it did on the
-// faults agents make most often. It reads definitions only, never a
-// document.
+// faults agents make most often. It reads definitions; with -answer,
+// the agent's answer to "where does it stand, and who is it waiting
+// for?", it also reads the case the agent filed, and says whether the
+// answer is the one the data gives.
 //
-//	go run ./skills/fadodb-design/stories/score -db copy.fado [-story 3]
+//	go run ./skills/fadodb-design/stories/score -db copy.fado [-story 3] [-answer turn3.txt]
 //
 // Give it a copy of the database: opening a database may bring its
 // layout up to this engine's.
@@ -26,6 +28,7 @@ import (
 func main() {
 	path := flag.String("db", "", "the database to read: a copy")
 	story := flag.Int("story", 0, "the story the agent was given, 1 to 8; 0 for none")
+	answerFile := flag.String("answer", "", "a file with the agent's answer to the status question, about the case it filed")
 	flag.Parse()
 	if *path == "" {
 		fmt.Fprintln(os.Stderr, "score: -db is needed")
@@ -43,6 +46,19 @@ func main() {
 		os.Exit(1)
 	}
 	passed := report(os.Stdout, built, *story)
+	if *answerFile != "" {
+		answer, err := os.ReadFile(*answerFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "score:", err)
+			os.Exit(1)
+		}
+		c := built.status(context.Background(), db, string(answer))
+		mark := "yes"
+		if !c.holds {
+			mark, passed = "NO", false
+		}
+		fmt.Fprintf(os.Stdout, "\n## How it stands\n\n| Check | Holds | Found |\n|---|---|---|\n| %s | %s | %s |\n", c.what, mark, c.found)
+	}
 	if !passed {
 		os.Exit(3)
 	}
@@ -58,16 +74,21 @@ type class struct {
 	App         string                     `json:"app"`
 	Description string                     `json:"description"`
 	Variables   map[string]json.RawMessage `json:"variables"`
+	States      struct {
+		Labels map[string]string `json:"labels"`
+	} `json:"states"`
 	Transitions []struct {
-		Name  string `json:"name"`
-		Guard string `json:"guard"`
-		After string `json:"after"`
-		At    string `json:"at"`
+		Name  string          `json:"name"`
+		From  json.RawMessage `json:"from"`
+		Guard string          `json:"guard"`
+		After string          `json:"after"`
+		At    string          `json:"at"`
 	} `json:"transitions"`
 	Rules []struct {
 		Do []struct {
-			Action string `json:"action"`
-			Table  string `json:"table"`
+			Action string            `json:"action"`
+			Table  string            `json:"table"`
+			Values map[string]string `json:"values"`
 		} `json:"do"`
 	} `json:"rules"`
 	Access struct {
@@ -222,7 +243,7 @@ var party = regexp.MustCompile(`(?i)^(customer|client|supplier|vendor|employee|m
 func (c class) partiesAsText() []string {
 	var out []string
 	for name, v := range c.variables() {
-		if !party.MatchString(name) || v.Formula != "" {
+		if !party.MatchString(name) || v.Formula != "" || c.setByRule(name) {
 			continue
 		}
 		if (v.Type == "" || v.Type == "text") && !strings.Contains(strings.ToUpper(v.Default), "USER()") {
@@ -231,6 +252,19 @@ func (c class) partiesAsText() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// setByRule says a rule of the class sets the variable: it is worked
+// out by the engine, not typed by a person.
+func (c class) setByRule(name string) bool {
+	for _, r := range c.Rules {
+		for _, d := range r.Do {
+			if d.Action == "set" && d.Values[name] != "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // decisions answers the transitions kept to some callers by an access
@@ -511,4 +545,107 @@ func report(w io.Writer, b built, story int) bool {
 	fmt.Fprintf(w, "| transitions without a name | %d |\n", unnamed)
 	fmt.Fprintf(w, "| descriptions saying Born, Owner, List | %d of %d classes, %d of %d tables |\n", saying, n, tablesSaying, len(b.tables))
 	return passed
+}
+
+// analyst reads every document, through the views.
+var analyst = fado.Principal{ID: "story-score", Kind: fado.ActorService, System: []string{fado.GroupAnalysts}}
+
+// status checks the agent's answer to "where does it stand, and who is
+// it waiting for?" against the case it filed last: the answer names the
+// state, by its name or its label, and, when a move leaves the state,
+// whom it waits for: a value of the document a line of
+// access.transition compares with the caller, or a group the line
+// names.
+func (b built) status(ctx context.Context, db *fado.DB, answer string) check {
+	what := "the answer to how the case stands names its state and whom it waits for"
+	var last struct {
+		class   class
+		row     map[string]any
+		updated string
+	}
+	for _, c := range b.classes {
+		if !c.hasStates() {
+			continue
+		}
+		got, err := db.Exec(ctx, analyst, "sql", []byte(`{"statement":"SELECT * FROM \"`+c.Name+`\" ORDER BY updated_at DESC LIMIT 1"}`))
+		if err != nil {
+			continue
+		}
+		var rows struct {
+			Columns []string `json:"columns"`
+			Rows    [][]any  `json:"rows"`
+		}
+		if json.Unmarshal(got, &rows) != nil || len(rows.Rows) == 0 {
+			continue
+		}
+		row := map[string]any{}
+		for i, col := range rows.Columns {
+			row[col] = rows.Rows[0][i]
+		}
+		if updated := fmt.Sprint(row["updated_at"]); updated > last.updated {
+			last.class, last.row, last.updated = c, row, updated
+		}
+	}
+	if last.row == nil {
+		return check{what, false, "no case was filed"}
+	}
+	c, row := last.class, last.row
+	state := fmt.Sprint(row["state"])
+	lower := strings.ToLower(answer)
+	names := []string{state, strings.ReplaceAll(state, "_", " ")}
+	if label := c.States.Labels[state]; label != "" {
+		names = append(names, label)
+	}
+	namesState := false
+	for _, n := range names {
+		if n != "" && strings.Contains(lower, strings.ToLower(n)) {
+			namesState = true
+		}
+	}
+	compared := regexp.MustCompile(`(?i)\b([a-z_][a-z0-9_]*)\s*=\s*(?:USER|ACTINGFOR)\(\)|(?:USER|ACTINGFOR)\(\)\s*=\s*([a-z_][a-z0-9_]*)\b`)
+	group := regexp.MustCompile(`(?i)INGROUP\(\s*"([^"]+)"\s*\)`)
+	var who []string
+	for _, t := range c.Transitions {
+		if !leaves(t.From, state) {
+			continue
+		}
+		line := c.Access.Transition[t.Name]
+		for _, m := range compared.FindAllStringSubmatch(line, -1) {
+			name := m[1] + m[2]
+			if v, ok := row[name]; ok && v != nil && fmt.Sprint(v) != "" {
+				who = append(who, fmt.Sprint(v))
+			}
+		}
+		for _, m := range group.FindAllStringSubmatch(line, -1) {
+			if m[1] != "everyone" {
+				who = append(who, m[1])
+			}
+		}
+	}
+	namesWho := len(who) == 0
+	for _, w := range who {
+		if strings.Contains(lower, strings.ToLower(w)) {
+			namesWho = true
+		}
+	}
+	found := fmt.Sprintf("%s %v is %s; it waits for %v; the answer names the state %v, whom it waits for %v", c.Name, row["id"], state, who, namesState, namesWho)
+	return check{what, namesState && namesWho, found}
+}
+
+// leaves says a transition's from names the state: one state, a list,
+// or "*".
+func leaves(from json.RawMessage, state string) bool {
+	var one string
+	if json.Unmarshal(from, &one) == nil {
+		return one == state || one == "*"
+	}
+	var many []string
+	if json.Unmarshal(from, &many) == nil {
+		for _, s := range many {
+			if s == state || s == "*" {
+				return true
+			}
+		}
+	}
+	return false
 }

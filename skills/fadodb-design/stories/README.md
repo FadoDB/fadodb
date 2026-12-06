@@ -82,18 +82,35 @@ is.
 [`../shapes/`](../shapes/) and must find on each the shape the page
 teaches.
 
+## How it stands
+
+After the build, the agent files one case as in its plan and is asked
+"where does it stand now, and who is it waiting for?": the third gain.
+`score -answer` reads the case filed last and holds the answer when it
+names the state, by its name or its label, and, when a move leaves the
+state, whom it waits for: a value of the document that a line of
+`access.transition` compares with the caller, or a group the line
+names. Before the question, the administrator's part of the hand-over
+is played by [`handover.py`](handover.py): every group a rule of the
+agent's classes names is made, and the agent is put in each, so that it
+may file a case.
+
 ## Running them
 
-[`run.sh`](run.sh) gives one story to a Claude Code agent that may read
-the skills and the manual of a checkout, and use a fresh server's
-tools, nothing else. It answers the agent's questions once, scores the
-database and stops the server:
+[`run.sh`](run.sh) gives one story to a Claude Code agent and a fresh
+server, answers the agent's questions once ("Yes, as you propose. Build
+it now."), plays the hand-over, asks how the case stands, scores the
+database and the answer, and stops the server. With `READS=files` (the
+default) the agent may also read the skills and the manual of a
+checkout; with `READS=door` it has the server's tools alone, as an
+agent that reaches a server from Claude Desktop, ChatGPT or Copilot,
+and learns the method from the door's sign and its tool `guide`:
 
 ```sh
 go build -o story-score ./skills/fadodb-design/stories/score
-SCORE=$PWD/story-score ./skills/fadodb-design/stories/run.sh "$PWD" 3 /tmp/story-3
+SCORE=$PWD/story-score READS=door ./skills/fadodb-design/stories/run.sh "$PWD" 3 /tmp/story-3
 ```
 
-Run every story twice, the same hour, from the checkout before a change
-and from the one after it. One run of a story is one sample: an agent
-does not answer the same way twice.
+Run every story twice, the same hour, with the program before a change
+and the one after it (`FADODB`). One run of a story is one sample: an
+agent does not answer the same way twice.

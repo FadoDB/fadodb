@@ -1,28 +1,46 @@
 #!/bin/bash
 # run.sh TREE STORY OUT
-# Gives one story of this folder to a Claude Code agent that reads the
-# skills and the manual of TREE (a checkout of fadodb, the one before a
-# change or the one after it) and works through a fresh fadodb server,
-# then scores what it built. Everything it makes lives under OUT; the
-# server is stopped at the end. The agent may read files and use the
-# server's tools, nothing else.
+# Gives one story of this folder to a Claude Code agent that works
+# through a fresh fadodb server, then scores what it built. Everything
+# it makes lives under OUT; the server is stopped at the end.
 #
+# The agent has three turns: the story; "Yes, as you propose. Build it
+# now."; then, after the administrator's part of the hand-over, played
+# by handover.py, the status question: it files one case as in its plan and
+# says where it stands and whom it waits for, which the score checks
+# against the data.
+#
+#   READS   files: the agent may read the skills and the manual of TREE
+#           (a checkout of fadodb, the one before a change or the one
+#           after it) and use the server's tools; door: the server's
+#           tools alone, as an agent that reaches a server from Claude
+#           Desktop, ChatGPT or Copilot (default: files)
 #   CLAUDE  the claude program (default: claude)
 #   FADODB  the fadodb program (default: fadodb)
 #   SCORE   the score program, built from ./score (default: story-score)
-#   TURN    the seconds each of the two turns may take (default: 1200)
+#   TURN    the seconds each turn may take (default: 1200)
 set -uo pipefail
 TREE=$1; STORY=$2; OUT=$3
+HERE=$(cd "$(dirname "$0")" && pwd)
 CLAUDE=${CLAUDE:-claude}
 FADODB=${FADODB:-fadodb}
 SCORE=${SCORE:-story-score}
 TURN=${TURN:-1200}
+READS=${READS:-files}
 mkdir -p "$OUT"
 cd "$OUT"
 
-# The folder the agent reads: the skills, the manual and the examples of TREE, nothing else.
+# The folder the agent works in: with READS=files the skills, the
+# manual and the examples of TREE, nothing else; with READS=door empty.
 mkdir -p read
-cp -r "$TREE/skills" "$TREE/docs" "$TREE/examples" read/
+if [ "$READS" = files ]; then
+  cp -r "$TREE/skills" "$TREE/docs" "$TREE/examples" read/
+  TOOLS=("Read" "Glob" "Grep" "mcp__fadodb")
+  LEAD="You build business applications on a FadoDB server through the fadodb tools. Before you design anything, read read/skills/fadodb-design/SKILL.md and follow it; the manual is under read/docs/manual. The person writes:"
+else
+  TOOLS=("mcp__fadodb")
+  LEAD="You build business applications on a FadoDB server through the fadodb tools. The person writes:"
+fi
 
 # The server: a fresh database with the seed, an administrator, and the agent, a designer.
 DB=$OUT/story.fado
@@ -57,23 +75,30 @@ print(" ".join(m.group(1).split()))
 PY
 )
 echo "$TEXT" > story.txt
-LEAD="You build business applications on a FadoDB server through the fadodb tools. Before you design anything, read read/skills/fadodb-design/SKILL.md and follow it; the manual is under read/docs/manual. The person writes:"
 
 cd read
-timeout $TURN "$CLAUDE" -p "$LEAD $TEXT" --mcp-config ../mcp.json --strict-mcp-config \
-  --allowedTools "Read" "Glob" "Grep" "mcp__fadodb" --output-format json > ../turn1.json 2> ../turn1.err
-echo "turn 1 exit $?" > ../turns.txt
+turn() { # turn N PROMPT [--resume SESSION]
+  local n=$1 prompt=$2; shift 2
+  timeout $TURN "$CLAUDE" -p "$prompt" "$@" --mcp-config ../mcp.json --strict-mcp-config \
+    --allowedTools "${TOOLS[@]}" --output-format stream-json --verbose > ../turn$n.jsonl 2> ../turn$n.err
+  echo "turn $n exit $?" >> ../turns.txt
+  python3 "$HERE/turn.py" ../turn$n.jsonl ../turn$n.json ../tools.txt "$n"
+}
+: > ../turns.txt
+: > ../tools.txt
+turn 1 "$LEAD $TEXT"
 SESSION=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("session_id",""))' ../turn1.json 2>/dev/null)
 if [ -n "$SESSION" ]; then
-  timeout $TURN "$CLAUDE" -p "Yes, as you propose. Build it now." --resume "$SESSION" --mcp-config ../mcp.json --strict-mcp-config \
-    --allowedTools "Read" "Glob" "Grep" "mcp__fadodb" --output-format json > ../turn2.json 2> ../turn2.err
-  echo "turn 2 exit $?" >> ../turns.txt
+  turn 2 "Yes, as you propose. Build it now." --resume "$SESSION"
+  FADODB_KEY=$SETUP_KEY python3 "$HERE/handover.py" "$FADODB" story-agent > ../handover.txt 2>&1
+  turn 3 "Now file one case as in your plan, as yourself, and take it as far as you may. Then tell me in one line: where does it stand now, and who is it waiting for?" --resume "$SESSION"
 fi
+python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("result",""))' ../turn3.json > ../turn3.txt 2>/dev/null
 cd ..
 
 kill $SERVER 2>/dev/null; wait $SERVER 2>/dev/null
 cp "$DB" score-copy.fado
 for e in -wal -shm; do [ -e "$DB$e" ] && cp "$DB$e" score-copy.fado$e; done
-"$SCORE" -db score-copy.fado -story "$STORY" > score.md
+"$SCORE" -db score-copy.fado -story "$STORY" -answer turn3.txt > score.md
 echo "score exit $?" >> turns.txt
 cat turns.txt

@@ -20,11 +20,15 @@ import (
 // engine's own answer under it. These helpers read a skill and play its
 // commands.
 
-// skill reads a skill, with the line endings of every platform made
-// one.
+// skill reads a skill, or a page of one named by its path, with the
+// line endings of every platform made one.
 func skill(t *testing.T, name string) []byte {
 	t.Helper()
-	page, err := os.ReadFile(filepath.Join("..", "skills", name, "SKILL.md"))
+	file := filepath.Join("..", "skills", name, "SKILL.md")
+	if strings.HasSuffix(name, ".md") {
+		file = filepath.Join("..", "skills", filepath.FromSlash(name))
+	}
+	page, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -739,7 +743,8 @@ func TestOwnWorkSkill(t *testing.T) {
 // the small one of "The shape of a class" with them, and plays the
 // story the page tells, so that the classes do what the page says.
 func TestDesignerSkill(t *testing.T) {
-	page := skill(t, "fadodb-design")
+	// The story looked at is the part look of the designer's guide.
+	page := skill(t, "fadodb-design/parts/look.md")
 	ctx := context.Background()
 	clock := time.Date(2026, 11, 16, 9, 0, 0, 0, time.UTC)
 	db := notionDB(t, fado.Options{Now: func() time.Time { return clock }})
@@ -797,8 +802,9 @@ func TestDesignerSkill(t *testing.T) {
 		t.Errorf("the table of what was asked is %v", asked)
 	}
 
-	// Every class the page shows is accepted as it stands, by the agent.
-	classes := notionClasses(t, page)
+	// Every class the page shows is accepted as it stands, by the agent,
+	// and so is the one the part class shows whole.
+	classes := append(notionClasses(t, page), notionClasses(t, skill(t, "fadodb-design/parts/class.md"))...)
 	if len(classes) != 3 {
 		t.Fatalf("the skill shows %d classes; the test knows three", len(classes))
 	}

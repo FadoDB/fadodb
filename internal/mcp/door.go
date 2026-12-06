@@ -77,8 +77,7 @@ func reachesOut(name string) bool { return name == "try_action" || name == "drai
 // class, a table or a schema. An agent looks at what is already kept
 // before it calls one, so that nothing is kept twice. The door says so
 // of itself and on each such tool, since it is the one place every
-// agent passes; the whole procedure is the first step of the
-// designer's skill.
+// agent passes; the whole procedure is the part look of the guide.
 func builds(name string) bool {
 	switch name {
 	case "define_app", "define_class", "define_classes", "define_table", "define_schema":
@@ -146,6 +145,9 @@ type Door struct {
 	// server's address show_document gives the page (ADR-0109).
 	page func() ([]byte, error)
 	url  string
+	// version is the version of the program, whose guide the door
+	// answers.
+	version string
 
 	// running are the calls of tools under way that came over HTTP, by
 	// who sent them and the id of their request, each with what stops
@@ -163,6 +165,10 @@ func New(send Send, o Options) (*Door, error) {
 	}
 	only := map[string]bool{}
 	for _, name := range o.Only {
+		if name == ToolGuide {
+			only[name] = true
+			continue
+		}
 		if name == ToolShowDocument {
 			if o.Page == nil {
 				return nil, fmt.Errorf("%s is offered only when the door has a page to show a document on: the server's conversation.html", name)
@@ -202,6 +208,7 @@ func New(send Send, o Options) (*Door, error) {
 		info:     map[string]any{"name": "fadodb", "title": "FadoDB", "version": o.Version},
 		page:     o.Page,
 		url:      o.URL,
+		version:  o.Version,
 	}
 	var offered []*command.Command
 	for _, c := range command.Commands() {
@@ -238,8 +245,24 @@ func New(send Send, o Options) (*Door, error) {
 		d.tools[ToolShowDocument] = true
 		offered = append(offered, showDocument)
 	}
+	// The guide comes first: an agent reads it before it builds. It reads
+	// nothing of the database, so every door offers it.
+	if len(only) == 0 || only[ToolGuide] {
+		d.tools[ToolGuide] = true
+		offered = append([]*command.Command{guideTool}, offered...)
+	}
 	var tools []tool
 	for _, c := range offered {
+		if c.Name == ToolGuide {
+			tools = append(tools, tool{
+				Name:        c.Name,
+				Title:       "Guide",
+				Description: guideSays,
+				InputSchema: c.Schema(),
+				Annotations: hints{ReadOnly: true},
+			})
+			continue
+		}
 		if c.Name == ToolShowDocument {
 			tools = append(tools, tool{
 				Name:        c.Name,
@@ -354,6 +377,9 @@ func says(o Options, tools map[string]bool) string {
 	} else {
 		b.WriteString(", sent as the user whose key this door was given.")
 	}
+	if tools[ToolGuide] {
+		b.WriteString(" Before you design, build or change an app, call guide and follow it: it says how to learn how the organisation works and build what it needs, as a business process consultant and a software engineer at once, step by step, and each step names the part of it to read.")
+	}
 	if tools["whoami"] && o.AtServer {
 		b.WriteString(" whoami answers who that is, and for an agent that acts for a person the groups and system groups it acts with, under acts_with.")
 	} else if tools["whoami"] {
@@ -377,7 +403,7 @@ func says(o Options, tools map[string]bool) string {
 			b.WriteString(" (" + strings.Join(lists, ", ") + ")")
 		}
 		b.WriteString(" and read each one that may be the same thing; match by meaning, not by name. Ask the person you work for which one to use, and never keep a thing twice.")
-		b.WriteString(" Then ask the person three to five questions on how the thing works in their business and their country, each with what you would do if they say nothing, and draft from the answers: where its rows come from, typed, imported or sent by another system; who corrects them, and whether they want a screen for it; whether one may be removed once documents name it; a key that never changes, never an e-mail; who may read what is personal; and for a process, who files, who decides, the limits and the deadlines. Draft at once only when the person tells you to.")
+		b.WriteString(" Then draft at once, in the person's words, and ask three to five questions on the draft about how the thing works in their business and their country, each with what you would do if they say nothing: where its rows come from, typed, imported or sent by another system; who corrects them, and whether they want a screen for it; whether one may be removed once documents name it; a key that never changes, never an e-mail; who may read what is personal; and for a process, who files, who decides, the limits and the deadlines. Build once the person has confirmed the plan.")
 		break
 	}
 	if tools[ToolShowDocument] {
@@ -441,6 +467,9 @@ func keyed(tools map[string]bool) []string {
 func (d *Door) callResult(ctx context.Context, send Send, name string, object []byte) map[string]any {
 	if name == ToolShowDocument && d.page != nil {
 		return d.show(ctx, send, object)
+	}
+	if name == ToolGuide {
+		return d.guide(object)
 	}
 	text, failed := d.call(ctx, send, name, object)
 	return called(text, failed)
