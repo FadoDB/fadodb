@@ -1251,11 +1251,25 @@ func (s *Store) writeClass(ctx context.Context, p *pending, now int64, by Princi
 	// The names the new version needs must be free: every table and view
 	// of a fresh class, the views and the new child tables otherwise.
 	names := c.viewNames()
+	// What the tables hold of a variable the new version adds again
+	// (comesBack): the table of its list is the class's own, and no name
+	// another thing took.
+	var back map[string]cameBack
+	var have map[string]map[string]bool
 	if fresh {
 		names = append(c.tableNames(), names...)
 	} else {
+		var err error
+		if back, have, err = s.comesBack(ctx, w, old, cls); err != nil {
+			return false, err
+		}
+		for name, b := range back {
+			if b.refuse {
+				return false, errf(CodeNotAllowed, "", "the variable %s comes back with another type while %d rows hold a value for it", strings.ToLower(name), b.values)
+			}
+		}
 		for _, ch := range c.children {
-			if _, had := old.childOfName(ch.v.Name); !had {
+			if _, had := old.childOfName(ch.v.Name); !had && !back[strings.ToUpper(ch.v.Name)].table {
 				names = append(names, ch.table)
 			}
 		}
@@ -1289,7 +1303,7 @@ func (s *Store) writeClass(ctx context.Context, p *pending, now int64, by Princi
 		if err := s.measureHeldFiles(ctx, old, c); err != nil {
 			return false, err
 		}
-		for _, ddl := range alterDDL(old, c) {
+		for _, ddl := range alterDDL(old, c, back, have) {
 			if err := s.makes(ctx, w, ddl); err != nil {
 				return false, storageErr("alter the tables of "+old.cls.Name, err)
 			}

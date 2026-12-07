@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -59,8 +61,26 @@ func (s *Store) redefinitionDiagnostics(ctx context.Context, old *class, cls *mo
 		}
 		return n
 	}
+	// What the tables hold of the variables the new version adds. A
+	// storage that cannot say stops the definition: the answer decides
+	// what the definition does to the tables.
+	back, _, err := s.comesBack(ctx, s.db, old, cls)
+	if err != nil {
+		said := err.Error()
+		var e *Error
+		if errors.As(err, &e) {
+			said = e.Message
+		}
+		diags = append(diags, model.Diagnostic{Code: CodeStorage, Path: "/variables", Pos: -1, Message: said})
+	}
 	for _, ch := range model.Diff(old.cls, cls) {
 		switch ch.Kind {
+		case model.ChangeAddVariable:
+			if b := back[strings.ToUpper(ch.Name)]; b.refuse {
+				diags = append(diags, model.Diagnostic{Code: model.CodeNotAllowed, Path: ch.Path + "/type", Pos: -1,
+					Message: fmt.Sprintf("%d current or past rows hold a value for %s from before it was taken away, and it comes back with another type; a variable with values, now or in history, does not change type", b.values, ch.Name),
+					Hint:    "give it the type it had, or add it under another name"})
+			}
 		case model.ChangeRemoveVariable:
 			if n := valuesOf(ch.Name, false); n != 0 {
 				diags = append(diags, model.Diagnostic{Code: model.CodeNotAllowed, Path: ch.Path, Pos: -1,
@@ -92,6 +112,181 @@ func (s *Store) redefinitionDiagnostics(ctx context.Context, old *class, cls *mo
 		}
 	}
 	return diags
+}
+
+// A variable that comes back (ADR-0039, item 6). The columns of a removed
+// variable stay in the tables, holding the history, and so does the table
+// of a removed list. A later version may add a variable of that name
+// again: adding a variable is allowed. What is there is then its own
+// again, by the rules the record has already:
+//
+//   - nothing holds a value for it, now or in the history: what is there
+//     is dropped and made again, as for a change of type with no value;
+//   - rows hold values and it comes back with the type, scale and shape
+//     it had: it takes its columns, or its table, back, with what they
+//     hold, and the history is read under its versions as before;
+//   - rows hold values and it comes back otherwise: that is a change of
+//     type, and is refused as one.
+const (
+	backReuse  = "reuse"
+	backRemake = "remake"
+)
+
+// cameBack is what the tables hold of one variable the new version adds.
+type cameBack struct {
+	// how is backReuse or backRemake.
+	how string
+	// table says that the table of a list it had is there.
+	table bool
+	// refuse says that it comes back with another type while rows hold a
+	// value for it; values is how many rows do, now or in the history.
+	refuse bool
+	values int64
+}
+
+// reader reads rows through the writer's connection or the pool.
+type reader interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// columnsIn lists the columns a table has, in upper case; a table that is
+// not there has none.
+func columnsIn(ctx context.Context, db reader, table string) (map[string]bool, error) {
+	rows, err := db.QueryContext(ctx, "SELECT name FROM pragma_table_info(?)", table)
+	if err != nil {
+		return nil, storageErr("read the columns of "+table, err)
+	}
+	defer rows.Close()
+	has := map[string]bool{}
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, storageErr("read the columns of "+table, err)
+		}
+		has[strings.ToUpper(name)] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, storageErr("read the columns of "+table, err)
+	}
+	return has, nil
+}
+
+// comesBack says, for each variable the new version adds and the tables
+// still hold something of, by its name in upper case, how it finds its
+// place, and which columns the class's two tables have, by table. A
+// variable nothing is there of is not among them. The caller holds cmu.
+func (s *Store) comesBack(ctx context.Context, db reader, old *class, cls *model.Class) (map[string]cameBack, map[string]map[string]bool, error) {
+	var added []*model.Variable
+	for _, ch := range model.Diff(old.cls, cls) {
+		if ch.Kind == model.ChangeAddVariable {
+			if nv := variableOf(cls, ch.Name); nv != nil {
+				added = append(added, nv)
+			}
+		}
+	}
+	if len(added) == 0 {
+		return nil, nil, nil
+	}
+	have := map[string]map[string]bool{}
+	for _, table := range []string{old.table, old.history} {
+		cols, err := columnsIn(ctx, db, table)
+		if err != nil {
+			return nil, nil, err
+		}
+		have[table] = cols
+	}
+	count := func(query string, args ...any) (int64, error) {
+		var n int64
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+			return 0, storageErr("count what a variable that comes back left", err)
+		}
+		return n, nil
+	}
+	out := map[string]cameBack{}
+	for _, nv := range added {
+		key := strings.ToUpper(nv.Name)
+		// The latest earlier version the store keeps that had a variable of
+		// the name: it reads the rows that hold its values.
+		var last *class
+		for _, oc := range s.versions[strings.ToUpper(cls.Name)] {
+			if oc.byName[key] != nil && (last == nil || oc.cls.Version > last.cls.Version) {
+				last = oc
+			}
+		}
+		// The columns that hold its values, and the table of its list.
+		seen := map[string]bool{}
+		var columns []string
+		column := func(name string) {
+			if up := strings.ToUpper(name); have[old.table][up] && !seen[up] {
+				seen[up] = true
+				columns = append(columns, name)
+			}
+		}
+		b := cameBack{}
+		table := ""
+		if last != nil {
+			cv := last.byName[key]
+			for _, li := range cv.leaves {
+				column(last.leaves[li].column)
+			}
+			if cv.child != nil {
+				table = cv.child.table
+			}
+		}
+		// A column of the new version's that is there whoever left it.
+		for _, col := range cls.Columns {
+			if strings.EqualFold(col.Variable, nv.Name) && col.Moment == "" {
+				column(col.Name)
+			}
+		}
+		if table != "" {
+			n, err := count("SELECT count(*) FROM "+s.be.objects()+" WHERE name = ? COLLATE NOCASE", table)
+			if err != nil {
+				return nil, nil, err
+			}
+			b.table = n > 0
+		}
+		moments := false
+		for _, col := range cls.Columns {
+			if strings.EqualFold(col.Variable, nv.Name) && col.Moment != "" && have[old.table][strings.ToUpper(col.Name)] {
+				moments = true
+			}
+		}
+		if len(columns) == 0 && !b.table && !moments {
+			continue
+		}
+		if len(columns) > 0 {
+			var terms []string
+			for _, name := range columns {
+				terms = append(terms, quote(name)+" IS NOT NULL")
+			}
+			for _, t := range []string{old.table, old.history} {
+				n, err := count("SELECT count(*) FROM " + quote(t) + " WHERE " + strings.Join(terms, " OR "))
+				if err != nil {
+					return nil, nil, err
+				}
+				b.values += n
+			}
+		}
+		if b.table {
+			n, err := count("SELECT count(*) FROM " + quote(table))
+			if err != nil {
+				return nil, nil, err
+			}
+			b.values += n
+		}
+		switch {
+		case b.values == 0:
+			b.how = backRemake
+		case last != nil && !model.Retyped(last.byName[key].v, nv):
+			b.how = backReuse
+		default:
+			b.refuse = true
+		}
+		out[key] = b
+	}
+	return out, have, nil
 }
 
 // brokenRules says which rules of other classes a new version of a class,
@@ -270,7 +465,10 @@ func changedPath(path string) string {
 // child table for a new composite, indexes made or dropped, and for a
 // variable that changed type with no value anywhere, its columns dropped
 // and made again. Columns of removed variables stay, holding the history.
-func alterDDL(old, c *class) []string {
+// back and have say what the tables hold of a variable that comes back
+// (comesBack): its columns and its list's table are taken back as they
+// are, or dropped and made again.
+func alterDDL(old, c *class, back map[string]cameBack, have map[string]map[string]bool) []string {
 	var ddl []string
 	oldCols := map[string]model.Column{}
 	for _, col := range old.cls.Columns {
@@ -310,6 +508,17 @@ func alterDDL(old, c *class) []string {
 		}
 		for _, col := range c.cls.Columns {
 			if _, had := oldCols[strings.ToUpper(col.Name)]; !had || retyped[strings.ToUpper(col.Variable)] && col.Moment == "" {
+				// A column an earlier version left (comesBack): the variable
+				// takes it back, or it is dropped and made again.
+				if !had && have[table][strings.ToUpper(col.Name)] {
+					if back[strings.ToUpper(col.Variable)].how == backReuse {
+						continue
+					}
+					if table == old.table {
+						ddl = append(ddl, "DROP INDEX IF EXISTS "+quote(old.table+"_"+col.Name))
+					}
+					ddl = append(ddl, "ALTER TABLE "+quote(table)+" DROP COLUMN "+quote(col.Name))
+				}
 				ddl = append(ddl, "ALTER TABLE "+quote(table)+" ADD COLUMN "+quote(col.Name)+" "+c.be.sqlType(col.Type.Kind))
 			}
 		}
@@ -331,7 +540,14 @@ func alterDDL(old, c *class) []string {
 	for _, ch := range c.children {
 		key := strings.ToUpper(ch.v.Name)
 		if prev, had := oldChildren[key]; !had {
-			ddl = append(ddl, ch.tableDDL())
+			// The table of a list an earlier version left (comesBack).
+			switch b := back[key]; {
+			case b.table && b.how == backReuse:
+			case b.table:
+				ddl = append(ddl, "DROP TABLE "+quote(ch.table), ch.tableDDL())
+			default:
+				ddl = append(ddl, ch.tableDDL())
+			}
 		} else if pictures[key] {
 			had := map[string]bool{}
 			for _, l := range prev.leaves {

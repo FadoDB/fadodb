@@ -367,6 +367,22 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- A variable taken away from a class with documents and added again
+  in a later version was refused with `storage`, "duplicate column
+  name": the column of a removed variable stays in the tables, holding
+  the history, and the engine tried to add it a second time. A list
+  added again was refused with `duplicate`, as a name another thing
+  had taken, which was its own table. Adding a variable is allowed
+  (ADR-0039, item 6), so now it is: with the type, scale and shape it
+  had, the variable takes its column, or its list its table, back, and
+  the earlier versions of documents read as before; with another type
+  it is a change of type, refused with `not_allowed` at
+  `/variables/NAME/type` while a row, now or in the history, holds a
+  value for it, and made anew when none ever did. `validate_class`
+  says the same. The guide "Change a class that already has documents"
+  has the three cases, and now lists the change of type among what a
+  new version may not do.
+
 - An app imported again into a database where one of its tables,
   classes or actions had become a numbered copy (ADR-0108, item 14)
   made one more copy each time: `Destination_2`, then `Destination_3`,
