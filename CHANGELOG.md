@@ -41,16 +41,25 @@ All notable changes to FadoDB are recorded here. The format follows
   the people's page, through the push services of Google, Mozilla,
   Apple and Microsoft, which are the only hosts the server calls
   without being told one; `"notify": {"push": false}` in the settings
-  turns it off. The other five channels are defined and carried out
-  by nothing yet: their actions run, reach nobody and say so. An
+  turns it off. It carries out Send mail once the settings say how,
+  under `notify.mail`: who the mails are `from`, and either
+  `"service": "mailersend"`, with the account's key as the server's
+  secret `mail/key`, or `"smtp": "smtp.acme.example:587"`, a mail
+  server of the client's own, encrypted, signed in to as `user` with
+  the secret `mail/password`. A mail is plain text: the subject, the
+  body, for whom, and the document's link. The other four channels
+  are defined and carried out by nothing yet: their actions run,
+  reach nobody and say so. An
   action that is tried again sends nobody the same message twice. New
   commands, each a person's own: `push_key`, `add_phone`,
   `list_phones`, `remove_phone` and `set_channels`. `create_user` and
   `set_user` take `mobile`, `slack`, `teams` and `google_chat`, which
   `get_user` and `list_users` answer to the person and to an
   administrator only. A Go program gives `Open` the functions of the
-  new package `fado/notify`, and `Options.PushServices`. No new
-  dependency. The chapter is `docs/manual/telling-people.md`.
+  new package `fado/notify`, and `Options.PushServices`; for mail it
+  gives the package `notify.MailerSend`, `notify.SMTP` or a `Mailer`
+  of its own. No new dependency. The chapter is
+  `docs/manual/telling-people.md`.
 - The guide every agent is given: the door's new tool `guide` answers,
   to whatever program brings an agent (Claude, ChatGPT, Copilot), how
   to learn how an organisation works and build the applications that

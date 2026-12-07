@@ -14,7 +14,7 @@ sandbox, on a server and in a program of your own:
 | Action | Label | Where it goes | Carried out by `fadodb serve` |
 |---|---|---|---|
 | `notify.push` | Send to the phone | every phone the person added | **yes** |
-| `notify.mail` | Send mail | the person's e-mail | not yet |
+| `notify.mail` | Send mail | the person's e-mail | **yes**, once [its settings say how](#mail) |
 | `notify.sms` | Send SMS | the person's mobile number | not yet |
 | `notify.slack` | Send Slack | a direct message in the company's Slack | not yet |
 | `notify.teams` | Send Teams | a direct message in the company's Teams | not yet |
@@ -146,7 +146,23 @@ required.
 The message carries the document's link, which the server works out
 from its address and its folder of pages (see
 [where a document opens](serving-a-database.md)). The designer does
-not write it. On a phone it is where a tap leads.
+not write it. On a phone it is where a tap leads; in a mail it is the
+last line.
+
+A mail is plain text: the subject, on one line whatever the values
+hold, then the body, then for whom the person is told when they act
+for somebody, then the link. A mail whose `body` is left out is its
+subject and the link:
+
+```
+Subject: Expense of carol
+
+carol asks you to approve 120.00: a train ticket
+
+Also for Ann Nowak.
+
+https://fado.acme.example/people.html#/Expenses/Expense/01JE…
+```
 
 ## What comes back
 
@@ -171,11 +187,19 @@ The reasons:
 | `no phone`, `no address` | the person has nothing the channel reaches |
 | `no such user` | the rule named an id the database does not know |
 | `not a person` | the id is an agent's or a service's |
+| `the mail server refused the address: 550 …`, `MailerSend sends nothing to this address: hard_bounced` | the service that carries the mail refuses it for this person |
 | `turned push off, and is reached no other way` | see [a person's channels](#a-persons-channels) |
 | `everybody: Send SMS is not set up on this server` | the server does not carry the channel out |
 
 One person's missing address is that person's miss. The others are
 told, and the action ran.
+
+A channel that cannot send for anybody is another matter: a key the
+mail service does not take, a password the mail server refuses, a
+sender it does not know. Then nobody is named as missed. The action
+fails with what the service said, waits in
+[the outbox](the-outbox-and-the-worker.md) and is tried again, as an
+action whose secret is not there waits.
 
 ## Tried again
 
@@ -282,6 +306,59 @@ reaches its phones.
 Apple sends a message only to a page the person added to the home
 screen of an iPhone or an iPad, from iOS 16.4.
 
+### Mail
+
+The server sends no mail until its settings say who the mails are
+from and which way they go out. There are two ways, and a server takes
+one.
+
+**Through a sending service.** MailerSend is the one the server
+knows. The address the mails are from is of a domain the MailerSend
+account has verified:
+
+<!-- mail through the service -->
+```jsonc
+{"notify": {"mail": {"from": "FadoDB at Acme <fado@acme.example>",
+                     "service": "mailersend"}}}
+```
+
+The account's key is a secret of the server, kept as a connection's
+is and never in the settings: the file `mail/key` of the directory
+given with `--secrets-dir`, or the variable `FADODB_SECRET_MAIL__KEY`.
+`api.mailersend.com` is then one more host the server calls.
+
+**Through a mail server of your own**, by SMTP:
+
+<!-- mail through a mail server -->
+```jsonc
+{"notify": {"mail": {"from": "FadoDB at Acme <fado@acme.example>",
+                     "smtp": "smtp.acme.example:587",
+                     "user": "fado"}}}
+```
+
+- With `user`, the server signs in, by PLAIN or LOGIN. The password is
+  the secret `mail/password`, or `FADODB_SECRET_MAIL__PASSWORD`.
+  Without `user` it does not sign in, as a relay inside a network
+  expects.
+- The connection is encrypted. On port 465 it is from its first byte;
+  on any other port the server starts encryption with STARTTLS before
+  it says anything else, and a mail server that does not offer it is
+  not used. The mail server's certificate must be one the machine
+  trusts. The one exception is a mail server on the machine itself,
+  such as `127.0.0.1:25`, which is spoken to as it is.
+
+Either way:
+
+- A secret is read at each mail, so a new key is taken without a
+  restart. While it is not there the server says so when it starts,
+  and the mails wait in the outbox.
+- No connection and no sign-on of the settings may be named `mail`:
+  one name finds one secret.
+- A mail goes to one person, with their name. Nobody reads who else
+  was told.
+- A value of a document never becomes a line of the mail's head: a
+  line break in a subject or a name is a space.
+
 ## Escalation
 
 There is no setting for "if nobody acts". A designer draws a timed
@@ -296,3 +373,9 @@ of the package `fado/notify`, as `fadodb serve` does, or functions of
 its own under the same six names (see
 [a Go function](../actions.md#a-go-function)). A database opened with
 none lets the six run, reach nobody and say so.
+
+For mail the program gives the package `notify.MailerSend`,
+`notify.SMTP`, or a `Mailer` of its own, which is one function: it
+sends one mail to one person, and its error says whether to ask
+again, whether the mail is refused for this person alone, or whether
+no mail can go out at all.

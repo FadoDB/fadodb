@@ -143,6 +143,10 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `timezone` | the time zone of the database, by which the schedules of its classes go, as `"Europe/Warsaw"`; the database keeps it ([Following the clock](triggered-variables.md#following-the-clock)) | the database keeps the one it has, UTC when it was never given one |
 | `notify.push` | `false` turns Send to the phone off: the server sends nothing to the push services, and its pages offer no phone ([Telling people](telling-people.md#the-server)) | the server sends to the phones people add |
 | `notify.push_services` | the push services a phone may name, each written as a host of `outbound.hosts` is, in place of the usual four | Google's, Mozilla's, Apple's and Microsoft's |
+| `notify.mail.from` | who the mails of Send mail are from: an address, or a name and the address in angle brackets, `"FadoDB at Acme <fado@acme.example>"` ([Telling people](telling-people.md#mail)) | the server sends no mail |
+| `notify.mail.service` | the sending service the mails go through, `"mailersend"`; its key is the server's secret `key` of `mail` | none: give this or `notify.mail.smtp` |
+| `notify.mail.smtp` | a mail server of your own the mails go through, with its port, `"smtp.acme.example:587"` | none |
+| `notify.mail.user` | who the server signs in to that mail server as; the password is the server's secret `password` of `mail` | it does not sign in |
 
 - **The settings are the operator's.** Where the server listens, what
   it may call and how much it takes on are decided by whoever runs the
