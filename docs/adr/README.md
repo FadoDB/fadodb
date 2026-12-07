@@ -69,7 +69,7 @@ line says so. Copy `0000-template.md` to start.
 | [0061](0061-apache-license.md) | License: Apache 2.0 | Accepted |
 | [0062](0062-commands-from-a-terminal.md) | Commands from a terminal: `fadodb exec` | Accepted |
 | [0063](0063-the-flow-of-a-class.md) | The flow of a class in one call | Accepted, amended by 0099 |
-| [0064](0064-the-door-for-agents.md) | The door for agents: `fadodb mcp`, each command a tool | Accepted, amended by 0071, 0109 |
+| [0064](0064-the-door-for-agents.md) | The door for agents: `fadodb mcp`, each command a tool | Accepted, amended by 0071, 0109, 0119 |
 | [0065](0065-a-way-in-for-messages-from-outside.md) | A way in for messages from outside: an inlet, a definition the server runs | Accepted, amended by 0085 |
 | [0066](0066-what-the-servers-budget-is-measured-beside.md) | What the server's budget is measured beside: the Go API called by a request | Accepted |
 | [0067](0067-the-log-of-reads.md) | The log of reads: what a content administrator sees past a rule, and every SQL statement | Accepted, amended by 0099 |
@@ -113,7 +113,7 @@ line says so. Copy `0000-template.md` to start.
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Proposed |
 | [0107](0107-an-action-sends-a-file.md) | An action sends a file the document holds: a parameter of the type file, its bytes as base64 in the body | Proposed |
 | [0108](0108-an-app-exported-and-imported.md) | An app exported from one database and imported into another, with or without its documents | Proposed |
-| [0109](0109-a-document-shown-in-the-conversation.md) | A document shown in the conversation: the door offers one page, and the tool show_document | Proposed |
+| [0109](0109-a-document-shown-in-the-conversation.md) | A document shown in the conversation: the door offers one page, and the tool show_document | Proposed, amended by 0119 |
 | [0110](0110-a-sandbox-made-from-a-database.md) | A sandbox made from a database: its apps by their packages, its groups, no document, and the database knows it is a sandbox | Proposed |
 | [0111](0111-a-document-carries-its-link.md) | A document carries its link: where it opens, from the server's url and its folder of pages | Proposed |
 | [0112](0112-free-tables.md) | Free tables: people make tables in an app, and the app says who may | Proposed |
@@ -123,3 +123,4 @@ line says so. Copy `0000-template.md` to start.
 | [0116](0116-documents-with-a-parent.md) | Documents with a parent: a child holds a reference to its parent, is spawned and moved by it, and moves it | Proposed |
 | [0117](0117-a-table-names-the-document-that-wrote-a-row.md) | A table names the document that wrote a row: two columns the engine fills, and the row's history | Proposed |
 | [0118](0118-telling-people-what-waits-for-them.md) | Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies | Proposed |
+| [0119](0119-a-flow-shown-in-the-conversation.md) | A flow shown in the conversation: the tool show_flow draws a class, stored or a draft, on the door's one page | Proposed |

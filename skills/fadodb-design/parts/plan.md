@@ -44,3 +44,11 @@ Show one part, ask "does this hold?", and take the answer as it comes:
 a yes, a correction, or "I don't know, ask Ewa". Write what changed
 into the plan, and go to the next part. When every part holds, the
 person confirms the plan record, and you build from it.
+
+For "The flow, and who decides", show the flow before you ask. Where
+the door offers `show_flow` and the person's program shows pages, give
+it the definition you propose: the person sees the states, the steps
+and who takes each as a chart, in the conversation, and nothing is
+stored. Show it again after each change, so that the yes is to a
+process the person has seen. Where there is no page, say the flow in
+words: the states in order, and each step with who takes it.

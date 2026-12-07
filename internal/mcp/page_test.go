@@ -111,7 +111,7 @@ func TestThePageIsRead(t *testing.T) {
 		`{"jsonrpc":"2.0","id":4,"method":"resources/templates/list","params":{`+modern+`}}`,
 	)
 	listed := a.result(t, "1")
-	if got := mustJSON(listed["resources"]); got != `[{"description":"The server's page that draws one document of the database, in its face, with the buttons the person may press","mimeType":"text/html;profile=mcp-app","name":"document","title":"A document","uri":"ui://fadodb/document"}]` ||
+	if got := mustJSON(listed["resources"]); got != `[{"description":"The server's page that draws one document of the database, in its face, with the buttons the person may press, or the flow of a class as a chart","mimeType":"text/html;profile=mcp-app","name":"document","title":"A document, or the flow of a class","uri":"ui://fadodb/document"}]` ||
 		listed["cacheScope"] != "public" || listed["ttlMs"] != float64(300000) || listed["resultType"] != "complete" {
 		t.Errorf("resources/list: %v", listed)
 	}

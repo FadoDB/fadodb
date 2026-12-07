@@ -8,6 +8,28 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A flow shown in the conversation (ADR-0119, proposed): the door's
+  part. Where the door at a server offers `show_document`, it offers
+  one tool more, `show_flow`, on the same page,
+  `ui://fadodb/document`. With `{"class": NAME}` it shows a class the
+  database holds: its text is what `get_class` answers, and
+  `structuredContent` gives the page the class and its flow, the
+  documents the caller may read in each state now and the moves along
+  each transition, as the command `flow` answers them. With
+  `{"definition": {...}}` it shows a class that is not stored: its
+  text is what `validate_class` answers, the page is given the
+  definition and the findings, and nothing is stored. So an agent
+  shows a person the process it proposes before anything is defined,
+  where they are talking, and the person confirms it by eye; the
+  guide's part `plan` now says to. One of the two members is given;
+  neither, both and a member it does not take are refused with
+  `bad_json`. A class with no states is shown with no `flow`. The
+  page's entry in `resources/list` now says that it draws a document
+  or the flow of a class. The chart is the page's work: until a
+  server's `conversation.html` draws flows, the tool answers its text
+  and the page says it has nothing to show. No new command, no new
+  dependency. The chapter is
+  `docs/manual/the-door-for-agents.md#a-flow-shown-in-the-conversation`.
 - Telling people what waits for them (ADR-0118, proposed). Six actions
   the engine brings to every database, for a rule on entering a state:
   `notify.push`, `notify.mail`, `notify.sms`, `notify.slack`,
