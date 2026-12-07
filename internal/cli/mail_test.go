@@ -287,7 +287,8 @@ func TestTheChapterShowsTheSettingsOfTheMail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	chapter := string(raw)
+	// On Windows the file is checked out with the line ends of Windows.
+	chapter := strings.ReplaceAll(string(raw), "\r\n", "\n")
 	s, err := parseSettings([]byte(fenceAfter(t, chapter, "<!-- mail through the service -->")))
 	if err != nil || s.mail == nil || s.mail.service != mailService || s.mail.from.Email != "fado@acme.example" {
 		t.Errorf("the chapter's settings for the sending service: %+v, %v", s, err)
