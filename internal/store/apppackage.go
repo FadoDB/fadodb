@@ -577,6 +577,10 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 			}
 		}
 	}
+	// Every version it defined says the package it came in (ADR-0120).
+	if err := recordImported(ctx, s.writer, tx, pkg, packageHash(raw)); err != nil {
+		return undo(err)
+	}
 	if o.data {
 		if err := s.importData(ctx, pkg, plan, o, tx, packageHash(raw)); err != nil {
 			return undo(err)
@@ -615,6 +619,24 @@ type inOne struct {
 	// version, as the store will hold them: an import with data writes
 	// their documents.
 	classes map[string]*class
+	// defined are the versions the transaction wrote into the log of
+	// definitions: an import says of each the package it came in
+	// (ADR-0120).
+	defined []definedIn
+}
+
+// definedIn names a line of the log of definitions a transaction wrote.
+type definedIn struct {
+	what, name string
+	version    int
+}
+
+// wrote keeps a version the transaction defined; a definition outside
+// one keeps nothing.
+func (tx *inOne) wrote(what, name string, version int) {
+	if tx != nil {
+		tx.defined = append(tx.defined, definedIn{what, name, version})
+	}
 }
 
 // envIn is the store's env with what tx wrote laid over it; the store's

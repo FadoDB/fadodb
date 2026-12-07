@@ -510,6 +510,7 @@ func (s *Store) defineActionIn(ctx context.Context, data []byte, by Principal, t
 	if derr != nil {
 		return rollback(derr)
 	}
+	tx.wrote(DefinitionAction, spec.Name, version)
 	a := &action{spec: spec, json: compact, defined: defined}
 	if tx != nil {
 		tx.actions[strings.ToUpper(spec.Name)] = spec

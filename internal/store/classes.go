@@ -1176,6 +1176,7 @@ func (s *Store) defineClassesIn(ctx context.Context, datas [][]byte, set bool, b
 		if fresh[i], err = s.writeClass(ctx, p, now, by); err != nil {
 			return rollback(err)
 		}
+		tx.wrote(DefinitionClass, p.c.cls.Name, p.version)
 		// A schedule of the class gets the row that waits for its next
 		// moment, unless one waits already (ADR-0093).
 		if err := s.scheduleRows(ctx, []*class{p.c}, time.Unix(now, 0)); err != nil {

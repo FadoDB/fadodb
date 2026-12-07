@@ -886,7 +886,8 @@ key order, to the function the Go VM adds with.
   database administrators read that log (ADR-0067). Every version of a class, a schema, a table and an action
   records who defined it, what they were, for whom they acted and
   when, and `Definitions` lists them: what a designer changes is in
-  sight. For whom a caller acts is checked (ADR-0053): the engine
+  sight. A version an import made says the package it came in beside
+  that (ADR-0120). For whom a caller acts is checked (ADR-0053): the engine
   brings a class, `Substitution`, to every database, and a caller that
   names somebody is let through only while a document of it says so,
   for the class the call names and at the moment it asks at; the check

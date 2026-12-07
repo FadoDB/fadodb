@@ -89,6 +89,7 @@ func (s *Store) defineAppIn(ctx context.Context, data []byte, by Principal, tx *
 	if _, err := recordDefinition(ctx, s.writer, DefinitionApp, def.Name, version, by, now); err != nil {
 		return nil, err
 	}
+	tx.wrote(DefinitionApp, def.Name, version)
 	made := &app{App: App{Name: def.Name, Version: version, Def: def}, json: compact}
 	adopt := func(context.Context) error {
 		if _, ok := s.apps[key]; !ok {

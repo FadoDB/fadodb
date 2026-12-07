@@ -8,6 +8,27 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A version says the import that made it (ADR-0120, proposed; item 19
+  of ADR-0108 for the definitions). An import defines each thing as
+  any caller does, so the log of definitions said who defined a
+  version, the caller who imported, and when, and nothing said that it
+  came in a package. Now every version an import makes, of the app, a
+  table, an action or a class, new, a new version or a numbered copy,
+  keeps the package it came in: `definitions` answers it on that
+  version under `imported`, as `{"package": HASH, "made": {"at": …,
+  "by": …}}`, the hash being the one the event `imported` of a
+  document names and `made` what the package says of when and by whom
+  it was made; `get_app`, `get_table`, `get_class` and `get_action`
+  answer the same for the version they read, beside `defined`. In Go,
+  `Definition.Imported` and `StoredDefinition.Imported`, of the new
+  type `Imported`. Every caller reads it, as who defined a version. A
+  version somebody defined has none, and neither has a thing an import
+  left unchanged or found there. It is kept in a table of the engine's
+  own, `fado_imported`, made when a database is opened: the engine
+  schema stays 17, and what was imported before says nothing, as
+  before. A refused import writes none of it. A new database is 8 KB
+  larger for the table, 572 KB; the manual said "about 520 KB" of one
+  that had grown to 564, and now says "about 570 KB".
 - A flow shown in the conversation (ADR-0119, proposed): the door's
   part. Where the door at a server offers `show_document`, it offers
   one tool more, `show_flow`, on the same page,

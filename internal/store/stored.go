@@ -28,10 +28,13 @@ import (
 // defined now point at it (ADR-0076, item 12): worked out from the
 // current definitions, and written by nobody.
 type StoredDefinition struct {
-	Name        string            `json:"name"`
-	Version     int               `json:"version,omitempty"`
-	Predefined  bool              `json:"predefined,omitempty"`
-	Defined     *Defined          `json:"defined,omitempty"`
+	Name       string   `json:"name"`
+	Version    int      `json:"version,omitempty"`
+	Predefined bool     `json:"predefined,omitempty"`
+	Defined    *Defined `json:"defined,omitempty"`
+	// Imported says the import that made this version (ADR-0120): left
+	// out for a version somebody defined.
+	Imported    *Imported         `json:"imported,omitempty"`
 	Notes       model.Diagnostics `json:"notes,omitempty"`
 	PointedAtBy []Pointer         `json:"pointed_at_by,omitempty"`
 	// Design is, for an app, a class or a table, how many design records
@@ -89,9 +92,10 @@ func (s *Store) Definition(ctx context.Context, what, name string, version int) 
 		return out, nil
 	}
 	var d Defined
-	var by, kind, acts sql.NullString
-	err := s.db.QueryRowContext(ctx, "SELECT defined_at, defined_by, defined_kind, defined_for FROM definitions WHERE what = ? AND name = ? AND version = ?",
-		what, out.Name, out.Version).Scan(&d.At, &by, &kind, &acts)
+	var by, kind, acts, pkg, madeAt, madeBy sql.NullString
+	err := s.db.QueryRowContext(ctx, "SELECT d.defined_at, d.defined_by, d.defined_kind, d.defined_for, i.package, i.made_at, i.made_by FROM definitions d"+
+		" LEFT JOIN fado_imported i ON i.what = d.what AND i.name = d.name AND i.version = d.version WHERE d.what = ? AND d.name = ? AND d.version = ?",
+		what, out.Name, out.Version).Scan(&d.At, &by, &kind, &acts, &pkg, &madeAt, &madeBy)
 	switch {
 	case err == sql.ErrNoRows:
 		// A version stored before the record of who defined was kept.
@@ -100,6 +104,7 @@ func (s *Store) Definition(ctx context.Context, what, name string, version int) 
 	default:
 		d.By, d.Kind, d.For = by.String, kind.String, acts.String
 		out.Defined = &d
+		out.Imported = importedOf(pkg, madeAt, madeBy)
 	}
 	return out, nil
 }
