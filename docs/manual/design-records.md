@@ -74,11 +74,11 @@ and `get_class` reads it back with `defined.by` `fadodb`:
   "access": {
     "read":   "INGROUP(\"designers\")",
     "create": "INGROUP(\"designers\")",
-    "update": "INGROUP(\"designers\") AND STATE() = \"proposed\"",
+    "update": "INGROUP(\"designers\") AND STATE() = \"proposed\" AND (USERKIND() = \"person\" OR (CREATEDBY() = USER() AND ISBLANK(confirmed_by)))",
     "delete": "FALSE",
     "transition": {
       "confirm":  "INGROUP(\"designers\") AND USERKIND() = \"person\"",
-      "revise":   "INGROUP(\"designers\")",
+      "revise":   "INGROUP(\"designers\") AND USERKIND() = \"person\"",
       "review":   "FALSE",
       "withdraw": "INGROUP(\"designers\") AND USERKIND() = \"person\""
     }
@@ -93,11 +93,16 @@ and `get_class` reads it back with `defined.by` `fadodb`:
   people, the things it keeps, its processes and what it leaves out.
   A `decision` is a choice, with its `reason`. A `note` is what the
   next one should know.
-- **Designers read, propose and revise; a person confirms.** A
-  designer, and an agent with a designer's groups among its own,
-  creates a record and changes it while it is proposed. Only a person
-  confirms or withdraws one: an agent proposes, a person decides.
-  Nobody deletes a record.
+- **Designers read and propose; a person changes, confirms and
+  decides.** A designer, and an agent with a designer's groups among
+  its own, creates a record, and changes the words of a record it
+  wrote itself while nobody has ever confirmed it (`CREATEDBY() =
+  USER()` and `confirmed_by` blank). Every other change of the words,
+  and revise, confirm and withdraw, are a person's: an agent proposes,
+  a person decides. An agent that would change the words of any other
+  record suggests the change, as a comment on the words, and a person
+  accepts it or rejects it ([Comments](comments.md#suggestions),
+  ADR-0121). Nobody deletes a record.
 - **A confirmed record is not changed.** `revise` takes it back to
   proposed; it is changed there, and confirmed again. Its history
   keeps every version, who wrote it and who confirmed it.
@@ -164,10 +169,12 @@ Ann files requests and is no designer.
 | 9 | Olga | defines version 2, which gives Olga `approve` too | the decision: to_review, class:PurchaseRequest/transitions/approve: version 2 |
 | 10 | Ann | reads the decision | refused, unknown_document |
 | 11 | Dan | revises the decision | proposed, and nothing under changes |
-| 12 | Dan's Claude | changes its text | allowed |
-| 13 | Dan | confirms it | confirmed, by dan |
-| 14 | Dan | deletes it | refused, forbidden at /access/delete |
-| 15 | Dan's Claude | asks `get_app` of Purchases | design: proposed 0, confirmed 2, to_review 0 |
+| 12 | Dan's Claude | changes its text | refused, forbidden at /access/update |
+| 13 | Dan's Claude | suggests "Bob approves it, or Olga when Bob is away" for "Bob approves it" | a suggestion |
+| 14 | Dan | accepts the suggestion | allowed, version 5 |
+| 15 | Dan | confirms it | confirmed, by dan |
+| 16 | Dan | deletes it | refused, forbidden at /access/delete |
+| 17 | Dan's Claude | asks `get_app` of Purchases | design: proposed 0, confirmed 2, to_review 0 |
 
 The record of step 2, as `get` answers it after step 4:
 

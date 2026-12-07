@@ -183,11 +183,11 @@ const designRecordJSON = `{
   "access": {
     "read":   "INGROUP(\"designers\")",
     "create": "INGROUP(\"designers\")",
-    "update": "INGROUP(\"designers\") AND STATE() = \"proposed\"",
+    "update": "INGROUP(\"designers\") AND STATE() = \"proposed\" AND (USERKIND() = \"person\" OR (CREATEDBY() = USER() AND ISBLANK(confirmed_by)))",
     "delete": "FALSE",
     "transition": {
       "confirm":  "INGROUP(\"designers\") AND USERKIND() = \"person\"",
-      "revise":   "INGROUP(\"designers\")",
+      "revise":   "INGROUP(\"designers\") AND USERKIND() = \"person\"",
       "review":   "FALSE",
       "withdraw": "INGROUP(\"designers\") AND USERKIND() = \"person\""
     }

@@ -103,6 +103,12 @@ type command struct {
 	// document's state, and writes nothing when no value comes out
 	// different.
 	follow string
+	// then is work that belongs to the commit and is not the document's:
+	// it runs in the commit's transaction once the command has run, and
+	// a refusal from it takes the commit back. An accept writes the line
+	// of its suggestion's thread with it (ADR-0121). Nil for every other
+	// command.
+	then func(ctx context.Context, res *result, now time.Time) error
 	// takenBack marks a commit that is made and then taken back, one of
 	// the moves of a preview of many (ADR-0048): no event of it stays,
 	// so what its answer shows past a rule goes to the log of reads as a
@@ -299,6 +305,9 @@ func (s *Store) commit(ctx context.Context, cmd command) (*result, error) {
 		return nil, storageErr("begin", err)
 	}
 	res, err := s.run(ctx, cmd, now)
+	if err == nil && cmd.then != nil && !cmd.preview && !res.noop {
+		err = cmd.then(ctx, res, now)
+	}
 	if err != nil || cmd.preview || res.noop {
 		if _, rerr := s.writer.ExecContext(ctx, "ROLLBACK"); rerr != nil && err == nil {
 			return nil, storageErr("rollback", rerr)

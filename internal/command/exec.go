@@ -578,9 +578,32 @@ func runEvents(c *call) error {
 	return c.answer("events", list(events), err)
 }
 
-// runComment writes a comment on a document (ADR-0098).
+// runComment writes a comment on a document (ADR-0098), on words of it,
+// a suggestion or an answer in a thread (ADR-0121).
 func runComment(c *call) error {
-	made, err := c.s.Comment(c.ctx, c.text("class"), c.text("id"), c.text("text"), c.opts...)
+	ask := store.CommentAsk{Variable: c.text("variable"), Words: c.text("words"), ReplyTo: c.text("reply_to")}
+	if c.given("replace_with") != nil {
+		with := c.text("replace_with")
+		ask.ReplaceWith = &with
+	}
+	made, err := c.s.CommentWith(c.ctx, c.text("class"), c.text("id"), c.text("text"), ask, c.opts...)
+	return c.answer("comment", made, err)
+}
+
+// runResolve resolves a thread (ADR-0121).
+func runResolve(c *call) error {
+	made, err := c.s.Resolve(c.ctx, c.text("class"), c.text("id"), c.text("thread"), c.text("text"), c.opts...)
+	return c.answer("comment", made, err)
+}
+
+// runAccept accepts a suggestion (ADR-0121).
+func runAccept(c *call) error {
+	return c.document(c.s.Accept(c.ctx, c.text("class"), c.text("id"), c.text("suggestion"), c.text("transition"), c.opts...))
+}
+
+// runReject rejects a suggestion (ADR-0121).
+func runReject(c *call) error {
+	made, err := c.s.Reject(c.ctx, c.text("class"), c.text("id"), c.text("suggestion"), c.text("text"), c.opts...)
 	return c.answer("comment", made, err)
 }
 

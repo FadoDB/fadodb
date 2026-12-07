@@ -168,8 +168,23 @@ func TestAnAppsDesign(t *testing.T) {
 	story.step(11, move(drDan, decision.ID, fado.DesignRevise))
 	_, err = db.Set(ctx, fado.DesignRecordClass, decision.ID, fado.Values{"text": "Bob approves; Olga when Bob is away. Nobody approves their own request."}, fado.As(drClaude))
 	story.step(12, told(err))
-	story.step(13, move(drDan, decision.ID, fado.DesignConfirm))
-	story.step(14, told(db.Delete(ctx, fado.DesignRecordClass, decision.ID, fado.As(drDan))))
+	with := "Bob approves it, or Olga when Bob is away"
+	sug, err := db.CommentWith(ctx, fado.DesignRecordClass, decision.ID, "", fado.CommentAsk{Variable: "text", Words: "Bob approves it", ReplaceWith: &with}, fado.As(drClaude))
+	if err != nil {
+		story.step(13, told(err))
+	} else {
+		story.step(13, "a "+sug.Kind)
+	}
+	if sug != nil {
+		accepted, err := db.Accept(ctx, fado.DesignRecordClass, decision.ID, sug.ID, "", fado.As(drDan))
+		if err != nil {
+			story.step(14, told(err))
+		} else {
+			story.step(14, fmt.Sprintf("allowed, version %d", accepted.Version))
+		}
+	}
+	story.step(15, move(drDan, decision.ID, fado.DesignConfirm))
+	story.step(16, told(db.Delete(ctx, fado.DesignRecordClass, decision.ID, fado.As(drDan))))
 	asked, err := db.Exec(ctx, drClaude, "get_app", []byte(`{"name": "Purchases"}`))
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +198,7 @@ func TestAnAppsDesign(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := app.App.Design
-	story.step(15, fmt.Sprintf("design: proposed %d, confirmed %d, to_review %d", d["proposed"], d["confirmed"], d["to_review"]))
+	story.step(17, fmt.Sprintf("design: proposed %d, confirmed %d, to_review %d", d["proposed"], d["confirmed"], d["to_review"]))
 	story.done()
 	if asked, _ := db.Exec(ctx, drAnn, "get_app", []byte(`{"name": "Purchases"}`)); strings.Contains(string(asked), `"design"`) {
 		t.Errorf("Ann is told the records: %s", asked)
