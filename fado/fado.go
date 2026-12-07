@@ -651,6 +651,13 @@ func (db *DB) MaxBlob() int64 { return db.s.MaxBlob() }
 // and the links say nothing of such a class.
 func (db *DB) DocumentLink(class string) func(id string) string { return db.s.DocumentLink(class) }
 
+// DocumentWithin answers what makes the address of a document of the
+// class within the program's own pages, from its id; nil when its
+// documents have none (Options.Links.Within). A message to a phone
+// carries it when the document has no link (ADR-0118, item 8): the
+// device makes it whole from where it stands. No answer gives it.
+func (db *DB) DocumentWithin(class string) func(id string) string { return db.s.DocumentWithin(class) }
+
 // SandboxOf is the database this one is a sandbox of, as it was named
 // when it was made with Options.SandboxOf; "" for a database that is no
 // sandbox (ADR-0110).

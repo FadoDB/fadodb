@@ -404,6 +404,14 @@ Each of these is mine, written so that it can be refused.
   which an operator then makes and keeps for each server.
 - Item 6: a mobile number and the three ids are read by the person
   and an administrator only, and `SystemUsers` does not hold them.
+- Items 5 and 8, as built on 2026-12-07: a server that was not told
+  its address (no `url`) sends a phone the document's address within
+  its pages, and the phone makes it whole from the page it was added
+  on, so a tap opens the document. Before, such a message carried no
+  address and the tap opened the first page. Answers and mails of
+  such a server still have no link (ADR-0111, item 6, stands). The
+  other way: a phone's message opens the document only on a server
+  that was told its address.
 
 ## Consequences
 
@@ -441,6 +449,11 @@ Each of these is mine, written so that it can be refused.
   sent a message through Google's push service, on a copy of a test
   database. No mail has gone through MailerSend's own servers yet:
   that needs an account's key.
+- Built on 2026-12-07, after the owner asked whether a press on a
+  message opens the document (his test server has no `url`, so its
+  messages carried no address): a message to a phone carries the
+  document's address within the pages when the server has no `url`
+  (`Links.Within`, `DocumentWithin`).
 - Not built: Send SMS, Send Slack, Send Teams and Send Google Chat;
   finding a person in a workspace by their e-mail; the count of SMS
   for a bill.

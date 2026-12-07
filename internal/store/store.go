@@ -271,6 +271,9 @@ type Store struct {
 	// links are the forms of the addresses documents open at, nil when
 	// the program gave none (ADR-0111).
 	links *links
+	// within are the same addresses within the program's own pages, which
+	// a message to a phone carries when links has none (ADR-0118, item 8).
+	within *links
 	// pushServices are the push services a phone may name (ADR-0118).
 	pushServices []pushService
 
@@ -510,6 +513,10 @@ func Open(path string, o Options) (*Store, error) {
 	if e != nil {
 		return nil, e
 	}
+	documentsWithin, e := readWithin(o.Links)
+	if e != nil {
+		return nil, e
+	}
 	var held *hold
 	if backendOf(addressOf(path)).postgres {
 		// A database on Postgres is held by a lock of Postgres, on the
@@ -534,6 +541,7 @@ func Open(path string, o Options) (*Store, error) {
 	}
 	s.held = held
 	s.links = documentLinks
+	s.within = documentsWithin
 	return s, nil
 }
 

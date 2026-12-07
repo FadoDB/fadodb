@@ -162,6 +162,11 @@ type message struct {
 	also string
 	// link opens the document; "" when the server has no address.
 	link string
+	// within is the document's address within the server's own pages,
+	// when the server has no address: a phone alone is sent it, since
+	// the device got its subscription from one of those pages and makes
+	// the address whole from where it stands. A mail cannot.
+	within string
 	// tag names the document, so that a phone shows one message for it.
 	tag string
 }
@@ -241,6 +246,8 @@ func (n *Notifier) tell(ctx context.Context, channel string, call *fado.ActionCa
 		m.tag = ev.Class + ":" + ev.DocID
 		if link := db.DocumentLink(ev.Class); link != nil {
 			m.link = link(ev.DocID)
+		} else if within := db.DocumentWithin(ev.Class); within != nil {
+			m.within = within(ev.DocID)
 		}
 	}
 
@@ -449,7 +456,11 @@ func (p pushes) send(ctx context.Context, db *fado.DB, r *fado.Reach, m message)
 	}
 	// What the people's page on the phone shows: a title, a text, and
 	// where a tap leads.
-	payload, err := json.Marshal(map[string]string{"title": cut(m.title, 200), "body": cut(m.said(), 1500), "url": m.link, "tag": cut(m.tag, 200)})
+	opens := m.link
+	if opens == "" {
+		opens = m.within
+	}
+	payload, err := json.Marshal(map[string]string{"title": cut(m.title, 200), "body": cut(m.said(), 1500), "url": opens, "tag": cut(m.tag, 200)})
 	if err != nil {
 		return nil, err
 	}
