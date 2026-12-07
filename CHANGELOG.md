@@ -121,8 +121,9 @@ All notable changes to FadoDB are recorded here. The format follows
   definitions and a story of named people; a test plays each story,
   and the manual's tests hold the pages to every class being accepted
   with no note and every link found. What of a shape is decided and
-  not built (children named by their class, `spawn`, a table filling
-  the writing document by itself, free tables) is marked on its page.
+  not built (a pointer to a document of any class, one move for all
+  the documents that name a document, a table filling the writing
+  document by itself, free tables) is marked on its page.
 - An app's design (ADR-0114, accepted). A second class the engine
   brings to every database, `DesignRecord`, in the app `System`: a
   document of it is an app's plan, a decision with its reason, or a

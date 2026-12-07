@@ -131,17 +131,24 @@ Kasia is in `sales`, Piotr in `factory_poznan`, Marta in
 
 ## Not built yet
 
-Decided by the owner on 2026-12-05 (records 0115 to 0117, proposed),
-not built. Do not write them; the engine refuses each:
+Decided by the owner on 2026-12-05 and 2026-12-07 (records 0115 to
+0117, proposed), not built. Do not write them; the engine refuses
+each:
 
-- the class naming its parent, `"parent": "Order"`;
-- `spawn`, the parent's action that makes its children;
-- one move for all children, or for some, `transition` with
-  `"children"`;
-- the parent's guard asking its children directly, as
-  `ALL(OrderLine, state = "shipped")`;
-- children moving the parent, by a named automatic transition checked
-  after each child's commit.
+- a pointer that names no class, or a list of classes,
+  `"class": ["Order", "Visit"]`, so that documents of one class may
+  belong to documents of several;
+- many documents in one pointer variable that names their class,
+  `"type": "array<ref>", "class": "Order"`;
+- one move for all the children, or for some: `transition` with
+  `"where"` in place of one id;
+- the parent's guard looking at its children directly, as
+  `LOOKUP(OrderLine, COUNT(id), order = REF() AND state <> "shipped") = 0`;
+- children moving the parent, by a named transition marked
+  `"automatic": true` and checked after each child's commit.
+
+A class never names a parent class: the pointer variable is the whole
+relation, and its name says what the other document is to this one.
 
 Until they are built: sales makes the children with `create`, the
 parent reads them through a kept list as above, and the parent moves

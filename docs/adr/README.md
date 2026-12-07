@@ -120,7 +120,7 @@ line says so. Copy `0000-template.md` to start.
 | [0113](0113-pictures.md) | Pictures: the schema `Image`, measured and made small by the server | Proposed |
 | [0114](0114-an-app-keeps-its-design.md) | An app keeps its design: the plan, the decisions and the notes, as documents the engine brings | Accepted |
 | [0115](0115-reaching-the-lines-of-a-document.md) | Reaching the lines of a document: brackets, and QUERY over the lines of many documents | Proposed |
-| [0116](0116-documents-with-a-parent.md) | Documents with a parent: a child holds a reference to its parent, is spawned and moved by it, and moves it | Proposed |
+| [0116](0116-relations-with-a-role.md) | Relations with a role: a document names another document by class and id in a pointer variable, and the document named reads, moves and is moved by those that name it | Proposed |
 | [0117](0117-a-table-names-the-document-that-wrote-a-row.md) | A table names the document that wrote a row: two columns the engine fills, and the row's history | Proposed |
 | [0118](0118-telling-people-what-waits-for-them.md) | Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies | Proposed |
 | [0119](0119-a-flow-shown-in-the-conversation.md) | A flow shown in the conversation: the tool show_flow draws a class, stored or a draft, on the door's one page | Proposed |

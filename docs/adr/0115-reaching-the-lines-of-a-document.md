@@ -145,7 +145,7 @@ sees the lines of one bill only.
   three evaluators in step.
 - A query over lines may read many documents. With no index inside
   the lines, a large class pays for it, which item 12 measures.
-- ADR-0116 (documents with a parent) uses the same words: a class's
-  name in a child's formula is the pointer to its parent, and
-  `Order.customer` a variable of it.
+- ADR-0116 (relations with a role) does not use these words: there a
+  document names another by a pointer variable, and a class's name is
+  the pointer to a document only for the lines of this record.
 - Nothing here is built.
