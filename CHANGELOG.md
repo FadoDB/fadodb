@@ -367,6 +367,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- A message to a phone or a desktop opened the first page, not the
+  document, on a server that was not told its address: without the
+  setting `url` the server works out no link (ADR-0111), and the
+  message carried none. Now the server sends a phone the document's
+  address within its folder of pages, as
+  `people.html#/Expenses/Expense/01M8…`, and the phone makes it whole
+  from the page it was added on, so a tap opens the document (ADR-0118,
+  items 5 and 8). Answers and mails of such a server have no link, as
+  before, and the server says so at its start. With `url` nothing
+  changes. In Go, `DocumentLinks` gains `Within` and `WithinNoApp`,
+  and `DB.DocumentWithin` answers a class's.
 - A variable taken away from a class with documents and added again
   in a later version was refused with `storage`, "duplicate column
   name": the column of a removed variable stays in the tables, holding

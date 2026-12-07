@@ -539,7 +539,11 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		case opened.Links.Document != "":
 			fmt.Fprintf(stderr, "%s: every answer that holds a document gives its link, as %s\n", name, opened.Links.Document)
 		case linked:
-			fmt.Fprintf(stderr, "%s: the folder of pages says where a document opens, in %s, and the settings give no url: no answer gives a link\n", name, linksFileName)
+			phones := ""
+			if !told.noPush {
+				phones = "; a message to a phone opens the document all the same, from the page the phone was added on"
+			}
+			fmt.Fprintf(stderr, "%s: the folder of pages says where a document opens, in %s, and the settings give no url: no answer gives a link%s\n", name, linksFileName, phones)
 		}
 	}
 	fmt.Fprintf(stderr, "%s: %s\n", name, told.mayCall())
@@ -847,8 +851,10 @@ const linksFileName = "links.json"
 
 // documentLinks reads where a document opens from the folder of pages, at
 // the start: none without a folder or without the file; with the file
-// and without the server's address, none, and linked says that the
-// folder gave some. A file that does not read stops the server.
+// and without the server's address, no whole address, only the address
+// within the pages, which a message to a phone carries (ADR-0118, item
+// 8), and linked says that the folder gave some. A file that does not
+// read stops the server.
 func documentLinks(dir, at string) (links fado.DocumentLinks, linked bool, err error) {
 	if dir == "" {
 		return links, false, nil
@@ -878,16 +884,19 @@ func documentLinks(dir, at string) (links fado.DocumentLinks, linked bool, err e
 			return links, false, fmt.Errorf("the folder of pages: %s gives the whole address %s; it gives an address within the server, which the url of the settings makes whole", path, form)
 		}
 	}
-	if at == "" {
-		return links, true, nil
-	}
-	whole := func(form string) string {
-		if form == "" {
-			return ""
+	// Within the pages the address is the file's own, which a device that
+	// got its subscription from one of them makes whole (ADR-0118, item
+	// 8): a message to a phone opens the document with no url too.
+	links = fado.DocumentLinks{Within: strings.TrimPrefix(file.Document, "/"), WithinNoApp: strings.TrimPrefix(file.NoApp, "/")}
+	if at != "" {
+		whole := func(form string) string {
+			if form == "" {
+				return ""
+			}
+			return strings.TrimSuffix(at, "/") + "/" + strings.TrimPrefix(form, "/")
 		}
-		return strings.TrimSuffix(at, "/") + "/" + strings.TrimPrefix(form, "/")
+		links.Document, links.NoApp = whole(file.Document), whole(file.NoApp)
 	}
-	links = fado.DocumentLinks{Document: whole(file.Document), NoApp: whole(file.NoApp)}
 	if err := fado.CheckLinks(links); err != nil {
 		return fado.DocumentLinks{}, false, fmt.Errorf("the folder of pages: %s: %v", path, err)
 	}

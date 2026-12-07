@@ -149,6 +149,13 @@ from its address and its folder of pages (see
 not write it. On a phone it is where a tap leads; in a mail it is the
 last line.
 
+A server that was not told its address, the setting `url`, gives no
+link. Its message to a phone still opens the document: the server
+sends the document's address within its pages, as
+`people.html#/Expenses/Expense/01M8…`, and the phone makes it whole
+from the page it was added on. A mail has no such place to stand, and
+goes out without a link.
+
 A mail is plain text: the subject, on one line whatever the values
 hold, then the body, then for whom the person is told when they act
 for somebody, then the link. A mail whose `body` is left out is its
