@@ -92,6 +92,8 @@ What a call is answered with when the engine does not carry it out: a create, a 
 | `unknown_grant` | The database has no grant of that id that stands, or it is another person's and the caller is no administrator; or the request of a client that waits for the person ended (ADR-0071, item 6). |
 | `unknown_invitation` | The database has no invitation for that person that holds: none was made, or it was used, ended or withdrawn (ADR-0088, item 2). |
 | `unknown_passkey` | The database has no passkey of that id that opens anything, or it is another user's and the caller is no administrator (ADR-0088, item 6). |
+| `unknown_comment` | The document has no comment of that id that the call may name: a reply, a resolve, an accept or a reject names the first comment of a thread on the same document (ADR-0121). |
+| `words_gone` | The words a suggestion would replace no longer stand once in the document: the text changed since it was written, and it can only be rejected (ADR-0121). |
 
 ## Findings in a definition
 

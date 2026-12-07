@@ -78,6 +78,10 @@ type (
 	// Comment is one comment on a document, kept by the engine beside it
 	// (ADR-0098).
 	Comment = store.Comment
+	// CommentAsk is what a comment says beyond its words (ADR-0121): the
+	// words of a text variable it is on, the thread it answers, and the
+	// words a suggestion would put in.
+	CommentAsk = store.CommentAsk
 	// Preview is what a commit would do (ADR-0025): the document, the
 	// errors per variable, the states visited, the transitions open and
 	// the rules the command would run.
@@ -397,6 +401,16 @@ const (
 	ActorPerson  = store.ActorPerson
 	ActorAgent   = store.ActorAgent
 	ActorService = store.ActorService
+)
+
+// What a comment is beyond its words, its Kind (ADR-0121). A comment
+// that opens a thread, on the document or on words of it, has none.
+const (
+	CommentSuggestion = store.CommentSuggestion
+	CommentReply      = store.CommentReply
+	CommentResolve    = store.CommentResolve
+	CommentAccepted   = store.CommentAccepted
+	CommentRejected   = store.CommentRejected
 )
 
 // The kinds of fault CheckLog finds (ADR-0103): an event whose seal does
@@ -1249,6 +1263,35 @@ func (db *DB) Events(ctx context.Context, class, id string, opts ...Option) ([]*
 // document; its event, commented, is written with it.
 func (db *DB) Comment(ctx context.Context, class, id, text string, opts ...Option) (*Comment, error) {
 	return db.s.Comment(ctx, class, id, text, opts...)
+}
+
+// CommentWith writes a comment that says more than its words
+// (ADR-0121): on words of a text variable, a suggestion of other words
+// for them, or a reply in a thread. Who may is who may comment.
+func (db *DB) CommentWith(ctx context.Context, class, id, text string, ask CommentAsk, opts ...Option) (*Comment, error) {
+	return db.s.CommentWith(ctx, class, id, text, ask, opts...)
+}
+
+// Accept puts a suggestion's words in place of the words it is on, in
+// one commit, as the caller: a set, or the transition named with those
+// words as its values (ADR-0121). The class's rules and rights decide,
+// as for any set or transition. Words that no longer stand once are
+// refused with words_gone.
+func (db *DB) Accept(ctx context.Context, class, id, suggestion, transition string, opts ...Option) (*Document, error) {
+	return db.s.Accept(ctx, class, id, suggestion, transition, opts...)
+}
+
+// Resolve closes a thread of comments, with words or none (ADR-0121).
+// A later reply opens it again. Who may is who may comment.
+func (db *DB) Resolve(ctx context.Context, class, id, thread, text string, opts ...Option) (*Comment, error) {
+	return db.s.Resolve(ctx, class, id, thread, text, opts...)
+}
+
+// Reject says no to a suggestion, with words or none (ADR-0121).
+// Whoever may comment on the document may reject; its author so takes
+// it back.
+func (db *DB) Reject(ctx context.Context, class, id, suggestion, text string, opts ...Option) (*Comment, error) {
+	return db.s.Reject(ctx, class, id, suggestion, text, opts...)
 }
 
 // Comments reads the comments on a document, oldest first; none for a

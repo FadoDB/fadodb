@@ -9,7 +9,7 @@
             }
           }
         },
-        "description": "The command was not carried out. The body holds the refusal under `error`, with its code; a caller reads the code, and the status is worked out from it:\n\n| Status | Codes |\n|---|---|\n| 400 | `bad_json` |\n| 401 | `sign_in_refused`, `unauthenticated` |\n| 403 | `forbidden`, `reason_required` |\n| 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_command` |\n| 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false` |\n| 413 | `blob_too_large`, `too_large` |\n| 429 | `too_many_attempts` |\n| 499 | `caller_left` |\n| 500 | `storage`, `internal` |\n| 503 | `closed`, `busy` |\n| 504 | `timeout` |\n| 422 | every other refusal |\n"
+        "description": "The command was not carried out. The body holds the refusal under `error`, with its code; a caller reads the code, and the status is worked out from it:\n\n| Status | Codes |\n|---|---|\n| 400 | `bad_json` |\n| 401 | `sign_in_refused`, `unauthenticated` |\n| 403 | `forbidden`, `reason_required` |\n| 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |\n| 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `words_gone` |\n| 413 | `blob_too_large`, `too_large` |\n| 429 | `too_many_attempts` |\n| 499 | `caller_left` |\n| 500 | `storage`, `internal` |\n| 503 | `closed`, `busy` |\n| 504 | `timeout` |\n| 422 | every other refusal |\n"
       }
     },
     "schemas": {
@@ -101,6 +101,91 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/v1/accept": {
+      "post": {
+        "description": "It writes. In Go it is the call `Accept`.",
+        "operationId": "accept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "business_date": {
+                    "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
+                    "type": "string"
+                  },
+                  "class": {
+                    "description": "the name of the class",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "the id of the document",
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
+                    "type": "string"
+                  },
+                  "suggestion": {
+                    "description": "the id of the suggestion, as comments answers it",
+                    "type": "string"
+                  },
+                  "transition": {
+                    "description": "a transition to take with the words as its values, as transition takes values; a set when left out",
+                    "type": "string"
+                  },
+                  "version": {
+                    "description": "the version of the document its sender read before deciding; when the document is at another, the command is refused with stale_version and nothing is written",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "class",
+                  "id",
+                  "suggestion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "document": {
+                      "description": "the document after the commit"
+                    }
+                  },
+                  "required": [
+                    "document"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Accepts a suggestion: puts its words in place of the words it is on, in one commit, as the caller, through the class's rules and rights, and writes accepted in its thread.",
+        "tags": [
+          "Documents"
+        ],
+        "x-fado-call": "Accept",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/add_client": {
       "post": {
         "description": "It writes. In Go it is the call `AddClient`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -611,19 +696,34 @@
                     "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
                     "type": "string"
                   },
+                  "replace_with": {
+                    "description": "makes the comment on words a suggestion: the words it would put in their place, empty to take them out",
+                    "type": "string"
+                  },
+                  "reply_to": {
+                    "description": "makes the comment a reply in the thread of that first comment; a reply opens a resolved thread again",
+                    "type": "string"
+                  },
                   "text": {
-                    "description": "the words: plain text, line breaks kept, at most the database's limit for a text",
+                    "description": "the words: plain text, line breaks kept, at most the database's limit for a text; needed but for a suggestion and a resolve",
+                    "type": "string"
+                  },
+                  "variable": {
+                    "description": "with words: the text variable the comment is on",
                     "type": "string"
                   },
                   "version": {
                     "description": "the version of the document its sender read before deciding; when the document is at another, the command is refused with stale_version and nothing is written",
                     "type": "integer"
+                  },
+                  "words": {
+                    "description": "with variable: the words of it the comment is on, which must stand there once",
+                    "type": "string"
                   }
                 },
                 "required": [
                   "class",
-                  "id",
-                  "text"
+                  "id"
                 ],
                 "type": "object"
               }
@@ -638,7 +738,7 @@
                 "schema": {
                   "properties": {
                     "comment": {
-                      "description": "the comment as the engine keeps it: its id, the words, who wrote them, what they are and for whom they acted, the version of the document, the business day and the moment"
+                      "description": "the comment as the engine keeps it: its id, the words, who wrote them, what they are and for whom they acted, the version of the document, the business day and the moment, and what it is beyond its words"
                     }
                   },
                   "required": [
@@ -654,7 +754,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Writes a comment on a document: words the engine keeps beside it, with who wrote them and when. It makes no version of the document.",
+        "summary": "Writes a comment on a document: words the engine keeps beside it, with who wrote them and when. It may be on words of a text variable, suggest other words for them, or answer a thread. It makes no version of the document.",
         "tags": [
           "Documents"
         ],
@@ -713,7 +813,7 @@
                 "schema": {
                   "properties": {
                     "comments": {
-                      "description": "the comments, oldest first; none for a document the caller may not see"
+                      "description": "the comments, oldest first; none for a document the caller may not see. The first comment of a thread says whether it is open, a comment on words whether they stand once in the document now"
                     }
                   },
                   "required": [
@@ -5734,6 +5834,91 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/reject": {
+      "post": {
+        "description": "It writes. In Go it is the call `Reject`.",
+        "operationId": "reject",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "business_date": {
+                    "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
+                    "type": "string"
+                  },
+                  "class": {
+                    "description": "the name of the class",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "the id of the document",
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
+                    "type": "string"
+                  },
+                  "suggestion": {
+                    "description": "the id of the suggestion, as comments answers it",
+                    "type": "string"
+                  },
+                  "text": {
+                    "description": "why, in words; may be left out",
+                    "type": "string"
+                  },
+                  "version": {
+                    "description": "the version of the document its sender read before deciding; when the document is at another, the command is refused with stale_version and nothing is written",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "class",
+                  "id",
+                  "suggestion"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "comment": {
+                      "description": "the line rejected, as comments answers it"
+                    }
+                  },
+                  "required": [
+                    "comment"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Rejects a suggestion: writes rejected in its thread, with words or none. The document does not change.",
+        "tags": [
+          "Documents"
+        ],
+        "x-fado-call": "Reject",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/remove_client": {
       "post": {
         "description": "It writes. In Go it is the call `RemoveClient`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -6194,6 +6379,91 @@
           "Documents"
         ],
         "x-fado-call": "Reset",
+        "x-fado-mark": "writes"
+      }
+    },
+    "/v1/resolve": {
+      "post": {
+        "description": "It writes. In Go it is the call `Resolve`.",
+        "operationId": "resolve",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "business_date": {
+                    "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
+                    "type": "string"
+                  },
+                  "class": {
+                    "description": "the name of the class",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "the id of the document",
+                    "type": "string"
+                  },
+                  "key": {
+                    "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
+                    "type": "string"
+                  },
+                  "text": {
+                    "description": "words, may be left out",
+                    "type": "string"
+                  },
+                  "thread": {
+                    "description": "the id of the thread's first comment",
+                    "type": "string"
+                  },
+                  "version": {
+                    "description": "the version of the document its sender read before deciding; when the document is at another, the command is refused with stale_version and nothing is written",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "class",
+                  "id",
+                  "thread"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "comment": {
+                      "description": "the line resolve, as comments answers it"
+                    }
+                  },
+                  "required": [
+                    "comment"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Resolves a thread of comments: writes resolve in it, with words or none. A later reply opens it again; a suggestion is accepted or rejected instead.",
+        "tags": [
+          "Documents"
+        ],
+        "x-fado-call": "Resolve",
         "x-fado-mark": "writes"
       }
     },

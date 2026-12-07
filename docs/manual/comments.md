@@ -9,9 +9,16 @@ the document: no rule runs, no formula is worked out, and the values,
 the state and the version stay as they are. Each comment is an event,
 so the log and the stream of changes hold it with who and when.
 
+A comment may also be on chosen words of a text, answer another in a
+thread, close a thread, or **suggest** other words for the ones it is
+on, which a person then accepts or rejects: see [On words, threads and
+suggestions](#on-words-threads-and-suggestions).
+
 This chapter is the reference for comments. A test plays what stands
 here on each push. The design is
-[ADR-0098](../adr/0098-comments-on-a-document.md).
+[ADR-0098](../adr/0098-comments-on-a-document.md), and for words,
+threads and suggestions
+[ADR-0121](../adr/0121-comments-on-words-and-suggestions.md).
 
 ## The class
 
@@ -161,12 +168,132 @@ The answer of `comment`, and each element of `comments`:
 | sends a key another command used | `key_reused` | |
 | comments at another moment than now, with `at` | `not_allowed` | |
 
+## On words, threads and suggestions
+
+A comment may be on **words** of a text variable: the variable and the
+words, as they stand in the version it is written on. They must stand
+there once; quote more of the words around them when they stand more
+than once. A comment on words, like one on the whole document, opens a
+**thread**. A **reply** names the thread's first comment in
+`reply_to`. `resolve` closes a thread; a later reply opens it again.
+
+A **suggestion** is a comment on words with `replace_with`: the words
+it would put in their place, empty to take them out. Its words may be
+left out: the replacement says it. A suggestion is decided once:
+`accept` puts its words in, `reject` says no. A suggestion is not
+resolved.
+
+**Accept is a commit, as the caller.** It puts the new words in place
+of the old, in the variable as it stands, as a `set` of that variable
+would: the class's update rule and the rights of the variable decide.
+Named with a `transition`, it takes that transition with the words as
+its values, in the same one commit, as `transition` takes values: so a
+record that must first go back to be changed is changed as it goes
+back. The thread gets a line `accepted`, with the version the commit
+made, and the event of the commit names the suggestion as its cause,
+so its writer stands in the history of the words.
+
+**Words that moved.** When the words a suggestion is on no longer
+stand once in the variable, someone changed the text since; the
+suggestion is refused with `words_gone`, and can only be rejected. A
+comment whose words are gone stays in its thread, and `comments` says
+so.
+
+The trip again. Ola wrote it; Anna reads it as an approver; the reader
+is Ola's agent.
+
+<!-- on words -->
+| Step | Who | Does | Answer |
+|---|---|---|---|
+| 1 | Anna | comments "Which airport?" on the words "the airport" of `what` | allowed, on version 1 |
+| 2 | Ola | replies "Chopin." | allowed, a reply |
+| 3 | Anna | resolves the thread | allowed, a resolve |
+| 4 | the reader, for Ola | suggests "Chopin airport" for the words "the airport" | allowed, a suggestion |
+| 5 | Anna | accepts it | refused, forbidden at /access/update |
+| 6 | Ola | accepts it | allowed, version 2: Taxi to Chopin airport |
+| 7 | Anna | suggests "Train" for the words "Taxi" | allowed, a suggestion |
+| 8 | Ola | changes `what` to "Bus to Chopin airport" | allowed, version 3 |
+| 9 | Ola | accepts Anna's suggestion | refused, words_gone |
+| 10 | Anna | rejects her own suggestion | allowed, a rejected |
+| 11 | Ola | reads the comments | 7 comments, 3 threads, none open, the words of none found |
+
+- **Who may.** Whoever may comment may comment on words, suggest,
+  reply, resolve and reject; a writer who rejects their own suggestion
+  takes it back (step 10). Accepting changes the document, and so is
+  the class's to allow (step 5).
+- **An agent suggests as anybody does** (step 4), and a person who may
+  change the document accepts it. A class that keeps the words for
+  people says so in its update rule, with `USERKIND() = "person"`, as
+  the class of an app's design does ([An app's design](design-records.md)).
+
+The suggestion of step 4, as `comments` reads it after step 11:
+
+<!-- a suggestion -->
+```jsonc
+{
+  "comment_id": "01M8D2B1Q4",
+  "class": "Trip",
+  "doc_id": "01M8D2A6R0",
+  "text": "",
+  "actor_id": "reader",
+  "actor_kind": "agent",
+  "actor_for": "ola",
+  "version": 1,
+  "business_date": "2026-11-26",
+  "ts": 1795725296,
+  "kind": "suggestion",
+  "variable": "what",
+  "words": "the airport",
+  "words_found": false,
+  "replace_with": "Chopin airport",
+  "open": false
+}
+```
+
+<!-- the members of a comment on words -->
+| Member | What it is |
+|---|---|
+| `kind` | `suggestion`, `reply`, `resolve`, `accepted` or `rejected`; left out for a comment that opens a thread |
+| `reply_to` | for an answer: the first comment of its thread |
+| `variable`, `words` | the words of a text variable the comment is on, as they stood in `version` |
+| `words_found` | read by `comments`: whether the words stand once in the document now, as the caller sees it |
+| `replace_with` | a suggestion's: the words it would put in their place |
+| `made_version` | an `accepted`'s: the version of the document the accept made |
+| `open` | read by `comments`, on the first comment of a thread: a suggestion not yet decided, or a thread whose last answer is no resolve |
+
+The commands, and their calls in Go:
+
+<!-- the commands -->
+| Command | Go | Takes |
+|---|---|---|
+| `comment` | `Comment`; `CommentWith` with what it takes beyond the words | `variable` and `words`; `replace_with`; `reply_to` |
+| `resolve` | `Resolve` | `thread`, and words or none |
+| `accept` | `Accept` | `suggestion`, and a `transition` or none |
+| `reject` | `Reject` | `suggestion`, and words or none |
+
+Each takes a `key`, so a retry writes once, and the `version` its
+sender read.
+
+<!-- what is refused on words -->
+| The caller | Code | The refusal names |
+|---|---|---|
+| gives words and no variable | `bad_value` | `/variable` |
+| names a variable the class does not have | `unknown_variable` | `/variable` |
+| names a variable that holds no text | `bad_value` | `/variable` |
+| gives words that do not stand once in the variable | `bad_value` | `/words` |
+| suggests the words a suggestion takes out | `bad_value` | `/replace_with` |
+| replies to a comment the document does not have | `unknown_comment` | `/reply_to` |
+| replies to an answer, not to the first comment of a thread | `bad_value` | `/reply_to` |
+| resolves a suggestion | `bad_value` | `/thread` |
+| accepts a comment that is no suggestion | `bad_value` | `/suggestion` |
+| accepts a suggestion whose words no longer stand once | `words_gone` | |
+| accepts or rejects a suggestion that was decided | `not_allowed` | |
+
 ## Not here yet
 
 - Who may comment, narrower than who may read: a rule of the class for
   it.
-- Replies to a comment, mentions of a person, files on a comment,
-  reactions.
+- Mentions of a person, files on a comment, reactions.
 - A rule or an action that runs on a comment, and a formula that reads
   comments.
 - The words of comments in a SQL view and in the copy for analysts;

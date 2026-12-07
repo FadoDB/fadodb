@@ -8,6 +8,36 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Comments on words, threads and suggestions (ADR-0121, proposed;
+  amends ADR-0098 and ADR-0114). `comment` takes `variable` and
+  `words`, a comment on words of a text variable that must stand there
+  once; `reply_to`, a reply in the thread of that first comment; and
+  `replace_with`, which makes a comment on words a suggestion of other
+  words. Three commands join the table: `resolve` closes a thread (a
+  later reply opens it again), `accept` puts a suggestion's words in
+  place of the old ones in one commit as the caller, a `set` or, with
+  `transition`, that transition with the words as its values, through
+  the class's rules and rights, and writes `accepted` with the version
+  made in its thread, the commit's event naming the suggestion as its
+  cause; `reject` says no. A suggestion is decided once (`not_allowed`
+  after), and one whose words no longer stand once is refused with the
+  new code `words_gone` (409); a thread the document does not have is
+  `unknown_comment` (404). `comments` answers `open` on the first
+  comment of each thread and `words_found` on each comment on words.
+  In Go, `CommentWith`, `Resolve`, `Accept` and `Reject`, the type
+  `CommentAsk` and the constants `Comment*` of the kinds. What a
+  comment is beyond its words is kept in a table of the engine's own,
+  `fado_comment_marks`, made when a database is opened: the engine
+  schema stays 17, and every comment written before is a comment on the
+  whole document, as it was. A new database is 12 KB larger for the
+  table and its index, 584 KB.
+- The class `DesignRecord` gains `AND USERKIND() = "person"` on its
+  update line and on its line for `revise` (ADR-0121, item 11): only a
+  person changes the words of a design record; an agent proposes a
+  record, comments on it and suggests changes, which a person accepts.
+  A database made before gets the next version of the class when it is
+  opened.
+
 - A version says the import that made it (ADR-0120, proposed; item 19
   of ADR-0108 for the definitions). An import defines each thing as
   any caller does, so the log of definitions said who defined a

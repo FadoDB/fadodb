@@ -125,3 +125,4 @@ line says so. Copy `0000-template.md` to start.
 | [0118](0118-telling-people-what-waits-for-them.md) | Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies | Proposed |
 | [0119](0119-a-flow-shown-in-the-conversation.md) | A flow shown in the conversation: the tool show_flow draws a class, stored or a draft, on the door's one page | Proposed |
 | [0120](0120-a-version-says-the-import-that-made-it.md) | A version says the import that made it: the package it came in, beside who defined it and when | Proposed |
+| [0121](0121-comments-on-words-and-suggestions.md) | Comments on words, threads and suggestions: a comment on chosen words, replies and resolve, and a suggestion accepted or rejected in one commit | Proposed |

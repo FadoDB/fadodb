@@ -50,6 +50,7 @@ that teaches it:
 | ADR-0096 | how many documents were made and finished in each period | [`guides/see-where-documents-wait.md`](../../docs/manual/guides/see-where-documents-wait.md) |
 | ADR-0097 | the paths documents took | [`guides/see-where-documents-wait.md`](../../docs/manual/guides/see-where-documents-wait.md) |
 | ADR-0098 | comments on a document | [`comments.md`](../../docs/manual/comments.md) |
+| ADR-0121 | comments on words, threads and suggestions | [`comments.md`](../../docs/manual/comments.md#on-words-threads-and-suggestions) |
 | ADR-0099 | where a value comes from, and the documents behind a number | [`guides/where-a-value-comes-from.md`](../../docs/manual/guides/where-a-value-comes-from.md), [`tables.md`](../../docs/manual/tables.md#the-history-of-the-rows) |
 | ADR-0105 | a reader's own condition on a list: the command `live` takes a `where` | [`lists.md`](../../docs/manual/lists.md#a-condition-of-the-readers-own) |
 

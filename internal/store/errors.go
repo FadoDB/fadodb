@@ -270,6 +270,14 @@ const (
 	// opens anything, or it is another user's and the caller is no
 	// administrator (ADR-0088, item 6).
 	CodeUnknownPasskey = "unknown_passkey"
+	// CodeUnknownComment: the document has no comment of that id that the
+	// call may name: a reply, a resolve, an accept or a reject names the
+	// first comment of a thread on the same document (ADR-0121).
+	CodeUnknownComment = "unknown_comment"
+	// CodeWordsGone: the words a suggestion would replace no longer stand
+	// once in the document: the text changed since it was written, and it
+	// can only be rejected (ADR-0121).
+	CodeWordsGone = "words_gone"
 )
 
 func errf(code, variable, format string, args ...any) *Error {

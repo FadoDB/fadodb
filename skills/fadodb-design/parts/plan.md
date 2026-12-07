@@ -32,7 +32,11 @@ document.
   (`class:Order/transitions/approve`, `table:Suppliers`).
 - **What the next one should know is a `note`.**
 
-You propose a record; only a person confirms it, never an agent. When a
+You propose a record; only a person confirms it, never an agent. Once
+it is written, you do not change its words yourself: you suggest the
+change, a `comment` on the words with `variable`, `words` and
+`replace_with`, and the person accepts it (`accept`) or rejects it
+where they read the record (ADR-0121, proposed). When a
 thing a confirmed record is about changes, the engine sends the record
 to review, and the person confirms it again or revises it. `get_app`,
 `get_class` and `get_table` answer how many records each has under
@@ -41,8 +45,9 @@ to review, and the person confirms it again or revises it. `get_app`,
 ## Confirming
 
 Show one part, ask "does this hold?", and take the answer as it comes:
-a yes, a correction, or "I don't know, ask Ewa". Write what changed
-into the plan, and go to the next part. When every part holds, the
+a yes, a correction, or "I don't know, ask Ewa". Suggest what changed
+in the plan, as a suggestion on its words, and go to the next part;
+the person accepts your suggestions before they confirm. When every part holds, the
 person confirms the plan record, and you build from it.
 
 For "The flow, and who decides", show the flow before you ask. Where

@@ -192,7 +192,12 @@ func TestTheCaseOfADR0114(t *testing.T) {
 	if got.State != model.DesignProposed || len(texts(got.Values["changes"])) != 0 {
 		t.Fatalf("revised: %s %v", got.State, got.Values["changes"])
 	}
-	if _, err := s.Set(ctx, model.DesignRecordClass, decision.ID, Values{"text": "Bob approves; Olga when Bob is away."}, As(desClaude)); err != nil {
+	// Claude no longer changes the words of a record: it suggests, and
+	// Dan accepts (ADR-0121).
+	if _, err := s.Set(ctx, model.DesignRecordClass, decision.ID, Values{"text": "Bob approves; Olga when Bob is away."}, As(desClaude)); err == nil {
+		t.Fatal("an agent changed the words of a record")
+	}
+	if _, err := s.Set(ctx, model.DesignRecordClass, decision.ID, Values{"text": "Bob approves; Olga when Bob is away."}, As(desDan)); err != nil {
 		t.Fatal(err)
 	}
 	got = desMove(t, s, desDan, decision.ID, model.DesignConfirm)

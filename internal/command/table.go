@@ -300,13 +300,35 @@ var commands = []*Command{
 		Answer: answer("events", "the events"), takes: asReader, run: runEvents},
 	// Comments on a document (ADR-0098): kept by the engine beside it, read under its rules, never a version of it.
 	// A comment takes no reason: a content administrator comments only where the rules let them.
-	{Group: Documents, Name: "comment", Mark: Writes, Call: "Comment", Does: "Writes a comment on a document: words the engine keeps beside it, with who wrote them and when. It makes no version of the document.",
-		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), req("text", Text, "the words: plain text, line breaks kept, at most the database's limit for a text")},
-		Answer: answer("comment", "the comment as the engine keeps it: its id, the words, who wrote them, what they are and for whom they acted, the version of the document, the business day and the moment"),
+	// ADR-0121: a comment may be on words of a text variable, a suggestion of other words for them, or an answer in a
+	// thread; accept and reject decide a suggestion.
+	{Group: Documents, Name: "comment", Mark: Writes, Call: "Comment", Does: "Writes a comment on a document: words the engine keeps beside it, with who wrote them and when. It may be on words of a text variable, suggest other words for them, or answer a thread. It makes no version of the document.",
+		Fields: []Field{req("class", Text, theClass), req("id", Text, theID),
+			opt("text", Text, "the words: plain text, line breaks kept, at most the database's limit for a text; needed but for a suggestion and a resolve"),
+			opt("variable", Text, "with words: the text variable the comment is on"),
+			opt("words", Text, "with variable: the words of it the comment is on, which must stand there once"),
+			opt("replace_with", Text, "makes the comment on words a suggestion: the words it would put in their place, empty to take them out"),
+			opt("reply_to", Text, "makes the comment a reply in the thread of that first comment; a reply opens a resolved thread again")},
+		Answer: answer("comment", "the comment as the engine keeps it: its id, the words, who wrote them, what they are and for whom they acted, the version of the document, the business day and the moment, and what it is beyond its words"),
 		takes:  takesKey | takesBusinessDate | takesFor | refusesAt | takesVersion, run: runComment},
+	{Group: Documents, Name: "resolve", Mark: Writes, Call: "Resolve", Does: "Resolves a thread of comments: writes resolve in it, with words or none. A later reply opens it again; a suggestion is accepted or rejected instead.",
+		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), req("thread", Text, "the id of the thread's first comment"),
+			opt("text", Text, "words, may be left out")},
+		Answer: answer("comment", "the line resolve, as comments answers it"),
+		takes:  takesKey | takesBusinessDate | takesFor | refusesAt | takesVersion, run: runResolve},
+	{Group: Documents, Name: "accept", Mark: Writes, Call: "Accept", Does: "Accepts a suggestion: puts its words in place of the words it is on, in one commit, as the caller, through the class's rules and rights, and writes accepted in its thread.",
+		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), req("suggestion", Text, "the id of the suggestion, as comments answers it"),
+			opt("transition", Text, "a transition to take with the words as its values, as transition takes values; a set when left out")},
+		Answer: answer("document", "the document after the commit"),
+		takes:  takesKey | takesBusinessDate | takesFor | refusesAt | takesVersion, run: runAccept},
+	{Group: Documents, Name: "reject", Mark: Writes, Call: "Reject", Does: "Rejects a suggestion: writes rejected in its thread, with words or none. The document does not change.",
+		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), req("suggestion", Text, "the id of the suggestion, as comments answers it"),
+			opt("text", Text, "why, in words; may be left out")},
+		Answer: answer("comment", "the line rejected, as comments answers it"),
+		takes:  takesKey | takesBusinessDate | takesFor | refusesAt | takesVersion, run: runReject},
 	{Group: Documents, Name: "comments", Mark: Reads, Call: "Comments", Does: "Reads the comments on a document, oldest first.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID)},
-		Answer: answer("comments", "the comments, oldest first; none for a document the caller may not see"), takes: asReader, run: runComments},
+		Answer: answer("comments", "the comments, oldest first; none for a document the caller may not see. The first comment of a thread says whether it is open, a comment on words whether they stand once in the document now"), takes: asReader, run: runComments},
 	{Group: Documents, Name: "subscribe", Mark: Reads, Call: "Subscribe", Stream: true,
 		Does: "Opens the stream of changes: the caller is told of every event it may read of, in the order of the commits, as each is written.",
 		Fields: []Field{opt("classes", Texts, "the classes to hear of; every class when left out"),
@@ -678,6 +700,7 @@ var commands = []*Command{
 // NotCommands are the methods of fado.DB that are not commands, each
 // with why (ADR-0055, item 2).
 var NotCommands = map[string]string{
+	"CommentWith":         "it is the call of comment with all the command takes, the words, the thread and the suggestion (ADR-0121); Comment is the call of a comment on the whole document",
 	"DesignCounts":        "the counts are the member design of get_app, get_class and get_table (ADR-0114, item 10)",
 	"ExportApp":           "the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108)",
 	"Close":               "closing a database is for the program that opened it",
