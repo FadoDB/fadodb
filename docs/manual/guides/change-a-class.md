@@ -89,7 +89,24 @@ documents are in the way.
 | Not allowed | The engine says |
 |---|---|
 | removing a variable that documents hold a value for | `not_allowed`, with the variable and how many documents hold a value for it |
+| changing the type of a variable that a document holds a value for, or once held one | `not_allowed`, with the variable and how many rows, now or in the history, hold a value for it |
 
-Blank the values first, or keep the variable.
+Blank the values first, or keep the variable. For another type, add a
+variable of the new type beside the old one.
+
+## A variable taken away and added again
+
+A variable that no document holds a value for may be taken away. What
+documents held for it before stays in the database: an earlier version
+of a document is read as it was written. A later version of the class
+may add a variable of that name again.
+
+| It comes back | What happens |
+|---|---|
+| with the type it had | it is that variable again. Documents have it blank until somebody sets it, and their earlier versions read as before |
+| with another type, and no document ever held a value for it | it starts anew, with the new type |
+| with another type, and a document once held a value for it | `not_allowed`: it is a change of type, with how many rows hold a value for it. Give it the type it had, or add it under another name |
+
+A list does the same with its lines.
 
 See also: [The class definition](../class.md#checking-a-class).

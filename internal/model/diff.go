@@ -48,6 +48,13 @@ type Change struct {
 	Path string
 }
 
+// Retyped says whether a variable has another type, scale or shape in
+// its new definition than in its old one: what a redefinition treats as
+// a change of type (ADR-0039, item 6).
+func Retyped(ov, nv *Variable) bool {
+	return ov.Computed != nv.Computed || !ov.Type.Equal(nv.Type) || ov.RefClass != nv.RefClass && (ov.RefClass == "" || nv.RefClass == "")
+}
+
 // Diff lists what a new version of a class changes against the old one,
 // variables first in the new definition's order, then states, then the
 // rest. Two identical definitions give no change.
@@ -68,7 +75,7 @@ func Diff(old, new *Class) []Change {
 			continue
 		}
 		switch {
-		case ov.Computed != nv.Computed || !ov.Type.Equal(nv.Type) || ov.RefClass != nv.RefClass && (ov.RefClass == "" || nv.RefClass == ""):
+		case Retyped(ov, nv):
 			out = append(out, Change{Kind: ChangeRetypeVariable, Name: nv.Name, Path: path + "/type"})
 		case ov.Def.Formula != nv.Def.Formula || ov.Def.Default != nv.Def.Default || ov.Mode != nv.Mode || !reflect.DeepEqual(ov.Def.On, nv.Def.On):
 			out = append(out, Change{Kind: ChangeFormula, Name: nv.Name, Path: path})
