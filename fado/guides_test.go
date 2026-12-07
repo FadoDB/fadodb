@@ -934,6 +934,58 @@ func TestGuide_ChangeAClass(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "not_allowed") || !strings.Contains(err.Error(), "hold a value for urgent") {
 		t.Errorf("removing a variable with values: %v", err)
 	}
+	// Nor does a variable with values change type.
+	_, err = db.DefineClass(ctx, bytes.Replace(classes[1], []byte(`"subject":  {"type": "text", "required": true}`), []byte(`"subject":  {"type": "number", "required": true}`), 1), setup)
+	if err == nil || !strings.Contains(err.Error(), "not_allowed") || !strings.Contains(err.Error(), "does not change type") {
+		t.Errorf("changing the type of a variable with values: %v", err)
+	}
+
+	// A variable taken away and added again. A note joins the class, A
+	// gets one and loses it, and the note is taken away: version 4.
+	noted := func(note string) []byte {
+		return bytes.Replace(classes[1], []byte(`"subject":  {"type": "text", "required": true},`), []byte(`"subject":  {"type": "text", "required": true}, `+note), 1)
+	}
+	version := func(step string, def []byte, want int) {
+		t.Helper()
+		cls, err := db.DefineClass(ctx, def, setup)
+		if err != nil {
+			t.Fatalf("%s: %v; the guide says it is allowed", step, err)
+		}
+		if cls.Version != want {
+			t.Fatalf("%s: version %d, want %d", step, cls.Version, want)
+		}
+	}
+	version("a note joins the class", noted(`"note": {"type": "text"},`), 3)
+	for _, note := range []any{"call back", nil} {
+		if _, err := db.Set(ctx, "Ticket", a, fado.Values{"note": note}, ann); err != nil {
+			t.Fatal(err)
+		}
+	}
+	version("the note is taken away", classes[1], 4)
+	// With another type over what A once held, it is a change of type.
+	_, err = db.DefineClass(ctx, noted(`"note": {"type": "number"},`), setup)
+	if err == nil || !strings.Contains(err.Error(), "not_allowed") || !strings.Contains(err.Error(), "comes back with another type") {
+		t.Errorf("the note comes back a number: %v", err)
+	}
+	// With the type it had it is that variable again: blank on A, and
+	// A's earlier version reads as it was written.
+	version("the note comes back", noted(`"note": {"type": "text"},`), 5)
+	doc, err := db.Set(ctx, "Ticket", a, fado.Values{"subject": "A, once more"}, ann)
+	if err != nil || doc.ClassVersion != 5 || doc.Values["note"] != nil {
+		t.Errorf("A under the version with the note again: %v %+v", err, doc)
+	}
+	past, err := db.History(ctx, "Ticket", a, ann)
+	held := false
+	for _, row := range past {
+		held = held || row.Values["note"] == "call back"
+	}
+	if err != nil || !held {
+		t.Errorf("no earlier version of A reads its note: %v", err)
+	}
+	// A variable no document ever held a value for comes back with any type.
+	version("a flag joins the class", noted(`"note": {"type": "text"}, "flag": {"type": "bool"},`), 6)
+	version("the flag is taken away", noted(`"note": {"type": "text"},`), 7)
+	version("the flag comes back a text", noted(`"note": {"type": "text"}, "flag": {"type": "text"},`), 8)
 }
 
 func TestGuide_ActOutside(t *testing.T) {
