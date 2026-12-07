@@ -2308,6 +2308,7 @@ A few calls of the Go package have no command.
 | `Deny` | it belongs to the server's page /auth/allow, which asks the person |
 | `DesignCounts` | the counts are the member design of get_app, get_class and get_table (ADR-0114, item 10) |
 | `DocumentLink` | the link of a document is in every answer of a command that holds one; a Go program asks it for the documents it answers itself |
+| `DocumentWithin` | the address of a document within the program's own pages is carried by a message to a phone alone, when the program gave no whole address; no answer gives it |
 | `EnterByPhone` | it signs in the browser that showed the code, at /auth/phone/enter, with the secret of its cookie |
 | `Exchange` | a code and a pass never travel in a command: the server's address /auth/token takes them |
 | `Exec` | it is the door the commands come through |

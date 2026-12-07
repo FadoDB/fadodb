@@ -529,3 +529,91 @@ func TestPhonesAndChannelsAreThePersonsOwn(t *testing.T) {
 		t.Errorf("the changes of Ann are %q, %v", got, err)
 	}
 }
+
+// A server that was not told its own address still says where a
+// document opens within its pages (ADR-0118, item 8, with ADR-0111). A
+// message to a phone then carries that address: the device got its
+// subscription from one of those pages, and makes the address whole
+// from where it stands, so a tap opens the document. A mail has no place
+// to stand, and carries no link, as before.
+func TestAPhoneOpensTheDocumentOfAServerWithNoAddress(t *testing.T) {
+	ctx := context.Background()
+	clock := time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
+	now := func() time.Time { return clock }
+	svc := newService(t, now)
+	sender, err := outbound.Allow(outbound.Options{Hosts: []string{svc.host()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	olga := fado.As(fado.Principal{ID: "olga", Kind: fado.ActorPerson, System: []string{fado.GroupAdministrators, fado.GroupDesigners}})
+	as := func(id string) fado.Option { return fado.As(fado.Principal{ID: id, Kind: fado.ActorPerson}) }
+	// told opens a database with the links given, files an expense of
+	// Carol's, and answers what Ann's phone and her mail were sent.
+	told := func(name string, links fado.DocumentLinks) (shown, string, string) {
+		t.Helper()
+		post := &postbox{}
+		tells := New(Options{Push: sender, Mail: post, Now: now})
+		db, err := fado.Open(filepath.Join(t.TempDir(), name+".fado"), fado.Options{Users: true, Actions: tells.Actions(), PushServices: []string{svc.host()}, Now: now,
+			Outbox: fado.OutboxOptions{Manual: true}, Links: links})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		tells.Serve(db)
+		for _, u := range []fado.User{
+			{ID: "olga", Kind: fado.ActorPerson, System: []string{fado.GroupAdministrators, fado.GroupDesigners}},
+			{ID: "carol", Kind: fado.ActorPerson, Name: "Carol Field"},
+			{ID: "ann", Kind: fado.ActorPerson, Name: "Ann Nowak", Groups: []string{"approvers"}, Email: "ann@acme.example"},
+		} {
+			if _, err := db.CreateUser(ctx, u, olga); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := db.DefineClass(ctx, []byte(expense), olga); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.AddPhone(ctx, svc.phone(name), "Ann's phone", as("ann")); err != nil {
+			t.Fatal(err)
+		}
+		doc, err := db.Create(ctx, "Expense", fado.Values{"amount": 120, "what": "FV/2026 a ticket"}, as("carol"), fado.WithID("FV/2026/12 7"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Transition(ctx, "Expense", doc.ID, "file", nil, as("carol")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Drain(ctx, olga); err != nil {
+			t.Fatal(err)
+		}
+		svc.mu.Lock()
+		got := svc.got[name]
+		delete(svc.got, name)
+		svc.mu.Unlock()
+		if len(got) != 1 {
+			t.Fatalf("%s: Ann's phone was sent %d messages: %+v", name, len(got), got)
+		}
+		return got[0], post.read(), doc.ID
+	}
+
+	// The pages alone: the phone is sent the address within them, the id
+	// escaped as a part of a path is, and the mail no link.
+	phone, mail, id := told("within", fado.DocumentLinks{Within: "people.html#/{class}/{id}"})
+	if phone.URL != "people.html#/Expense/FV%2F2026%2F12%207" || phone.Tag != "Expense:"+id {
+		t.Errorf("a server with no address sent the phone the address %q under %q", phone.URL, phone.Tag)
+	}
+	if mail != "ann@acme.example (Ann Nowak): Expense of carol | FV/2026 a ticket" {
+		t.Errorf("a server with no address sent the mail %q", mail)
+	}
+	// The server's address known, the link is whole on both, as before.
+	phone, mail, _ = told("whole", fado.DocumentLinks{Document: "https://fado.acme.example/people.html#/{class}/{id}", Within: "people.html#/{class}/{id}"})
+	if phone.URL != "https://fado.acme.example/people.html#/Expense/FV%2F2026%2F12%207" {
+		t.Errorf("a server with its address sent the phone the address %q", phone.URL)
+	}
+	if !strings.HasSuffix(mail, " / https://fado.acme.example/people.html#/Expense/FV%2F2026%2F12%207") {
+		t.Errorf("a server with its address sent the mail %q", mail)
+	}
+	// Neither given, the phone is sent no address, and the page opens.
+	if phone, _, _ = told("none", fado.DocumentLinks{}); phone.URL != "" {
+		t.Errorf("a server that says nowhere a document opens sent the phone the address %q", phone.URL)
+	}
+}

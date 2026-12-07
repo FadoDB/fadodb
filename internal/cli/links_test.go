@@ -135,8 +135,29 @@ func TestTheChapterOnWhereADocumentOpens(t *testing.T) {
 	if link, ok := documentOf("http://"+addr, "Order", "ORD-24001")["link"]; ok {
 		t.Errorf("a server without url gave the link %v", link)
 	}
-	if !strings.Contains(said.String(), "the settings give no url: no answer gives a link") {
-		t.Errorf("a server without url does not say it gives no link:\n%s", said)
+	if !strings.Contains(said.String(), "the settings give no url: no answer gives a link; a message to a phone opens the document all the same, from the page the phone was added on") {
+		t.Errorf("a server without url does not say it gives no link, and that a phone opens the document all the same:\n%s", said)
+	}
+	stop()
+	// What the server then gives the database: no whole address, and the
+	// address within the pages, which a message to a phone carries
+	// (ADR-0118, item 8). With the url, both.
+	if links, linked, err := documentLinks(withLinks, ""); err != nil || !linked || links.Document != "" || links.NoApp != "" ||
+		links.Within != "people.html#/{app}/{class}/{id}" || links.WithinNoApp != "people.html#/{class}/{id}" {
+		t.Errorf("without url the folder gives %+v, %v, %v", links, linked, err)
+	}
+	if links, _, err := documentLinks(withLinks, "https://amber-ballad-27.fadodb.app/"); err != nil || links.Document != "https://amber-ballad-27.fadodb.app/people.html#/{app}/{class}/{id}" ||
+		links.Within != "people.html#/{app}/{class}/{id}" || links.WithinNoApp != "people.html#/{class}/{id}" {
+		t.Errorf("with url the folder gives %+v, %v", links, err)
+	}
+	// A server whose phones are off says nothing of phones.
+	quiet := filepath.Join(t.TempDir(), "quiet.json")
+	if err := os.WriteFile(quiet, []byte(`{"notify": {"push": false}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, said, stop = serving(t, "--listen", "127.0.0.1:0", "--pages", withLinks, "--settings", quiet, path)
+	if text := said.String(); !strings.Contains(text, "the settings give no url: no answer gives a link\n") || strings.Contains(text, "a message to a phone") {
+		t.Errorf("a server without url whose phones are off says:\n%s", text)
 	}
 	stop()
 	addr, _, stop = serving(t, "--listen", "127.0.0.1:0", "--pages", folder("bare", ""), "--settings", settings, path)

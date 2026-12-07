@@ -560,6 +560,11 @@ Ann asks her Claude for a link to order ORD-24001. Claude reads it with
 - **Without the setting `url`, or without the file, no answer gives a
   link**, and nothing else changes. The server says at its start which
   it is.
+- **A message to a phone opens the document without `url` too.** With
+  the file alone, the server sends a phone the address within its
+  pages, `people.html#/Sales/Order/ORD-24001`, and the phone makes it
+  whole from the page it was added on
+  ([Telling people](telling-people.md)). A mail then has no link.
 - **The file is read when the server starts.** A file that does not
   read, a member it does not know, a hole other than the three, an
   address that names no `{id}`, or a whole address in place of one
@@ -568,7 +573,10 @@ Ann asks her Claude for a link to order ORD-24001. Claude reads it with
   each document the answer holds.
 
 In Go, the program gives the addresses, whole, in the option `Links` of
-`Open`, and asks a class's with `DocumentLink`.
+`Open`, and asks a class's with `DocumentLink`. A program that hands out
+pages gives the same addresses within them too, `Links.Within` and
+`Links.WithinNoApp`, which a message to a phone carries when the whole
+address is not given; `DocumentWithin` answers a class's.
 
 ## A server with the analytical engine
 

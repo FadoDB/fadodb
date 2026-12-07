@@ -24,6 +24,15 @@ type DocumentLinks struct {
 	// app. Left out, a class of no app takes Document when Document names
 	// no {app}, and its documents have no link when it does.
 	NoApp string
+	// Within is the address of a document within the program's own pages,
+	// as people.html#/{app}/{class}/{id}: no scheme, no host and no slash
+	// in front. No answer gives it. A message to a phone carries it when
+	// the program gave no Document (ADR-0118, item 8): the device got its
+	// subscription from one of those pages, and makes the address whole
+	// from where it stands.
+	Within string
+	// WithinNoApp is to Within what NoApp is to Document.
+	WithinNoApp string
 }
 
 // linkForm is an address with its holes: the text before each hole, the
@@ -42,11 +51,15 @@ const (
 
 // readLink reads the form of an address, and refuses one that is no
 // absolute http or https address, one with a hole of another name, and
-// one that does not name the document.
-func readLink(what, form string) (*linkForm, *Error) {
+// one that does not name the document. An address within the pages is
+// refused when it is a whole address, or begins at the server's root.
+func readLink(what, form string, within bool) (*linkForm, *Error) {
 	bad := func(why string) *Error {
-		return hintf(CodeBadValue, "", "the address of "+what+" "+strings.TrimSpace(why)+": "+form,
-			"write the address a document opens at, as https://acme.fadodb.app/people.html#/{app}/{class}/{id}")
+		hint := "write the address a document opens at, as https://acme.fadodb.app/people.html#/{app}/{class}/{id}"
+		if within {
+			hint = "write the address within the pages, as people.html#/{app}/{class}/{id}"
+		}
+		return hintf(CodeBadValue, "", "the address of "+what+" "+strings.TrimSpace(why)+": "+form, hint)
 	}
 	f := &linkForm{}
 	rest := form
@@ -74,6 +87,12 @@ func readLink(what, form string) (*linkForm, *Error) {
 		return nil, bad("does not name the document by {id}")
 	}
 	u, err := url.Parse(f.fill("a", "a", "a"))
+	if within {
+		if err != nil || u.Scheme != "" || u.Host != "" || strings.HasPrefix(form, "/") || strings.TrimSpace(f.texts[0]) != f.texts[0] {
+			return nil, bad("is no address within the pages")
+		}
+		return f, nil
+	}
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		return nil, bad("is no absolute http or https address")
 	}
@@ -115,23 +134,39 @@ type links struct {
 
 // readLinks reads the forms of Options.Links; nil when there are none.
 func readLinks(l DocumentLinks) (*links, *Error) {
-	if l.Document == "" {
-		if l.NoApp != "" {
-			return nil, hintf(CodeBadValue, "", "the address of a document of a class of no app is given without the address of a document", "give the address of a document first")
+	return readPair(l.Document, l.NoApp, false)
+}
+
+// readWithin reads the forms of Options.Links within the pages; nil when
+// there are none.
+func readWithin(l DocumentLinks) (*links, *Error) {
+	return readPair(l.Within, l.WithinNoApp, true)
+}
+
+// readPair reads the address of a document and that of a document of a
+// class of no app, whole or within the pages.
+func readPair(document, noApp string, within bool) (*links, *Error) {
+	what, whatNoApp := "a document", "a document of a class of no app"
+	if within {
+		what, whatNoApp = "a document within the pages", "a document of a class of no app within the pages"
+	}
+	if document == "" {
+		if noApp != "" {
+			return nil, hintf(CodeBadValue, "", "the address of "+whatNoApp+" is given without the address of "+what, "give the address of "+what+" first")
 		}
 		return nil, nil
 	}
 	out := &links{}
 	var e *Error
-	if out.document, e = readLink("a document", l.Document); e != nil {
+	if out.document, e = readLink(what, document, within); e != nil {
 		return nil, e
 	}
-	if l.NoApp != "" {
-		if out.noApp, e = readLink("a document of a class of no app", l.NoApp); e != nil {
+	if noApp != "" {
+		if out.noApp, e = readLink(whatNoApp, noApp, within); e != nil {
 			return nil, e
 		}
 		if out.noApp.has(holeApp) {
-			return nil, hintf(CodeBadValue, "", "the address of a document of a class of no app names {app}: "+l.NoApp, "leave {app} out of it")
+			return nil, hintf(CodeBadValue, "", "the address of "+whatNoApp+" names {app}: "+noApp, "leave {app} out of it")
 		}
 	} else if !out.document.has(holeApp) {
 		out.noApp = out.document
@@ -145,6 +180,9 @@ func CheckLinks(l DocumentLinks) error {
 	if _, e := readLinks(l); e != nil {
 		return e
 	}
+	if _, e := readWithin(l); e != nil {
+		return e
+	}
 	return nil
 }
 
@@ -154,7 +192,23 @@ func CheckLinks(l DocumentLinks) error {
 // links say nothing of such a class. The app and the class are filled in
 // once, here; each id after.
 func (s *Store) DocumentLink(class string) func(id string) string {
-	if s.links == nil {
+	return s.linkOf(s.links, class)
+}
+
+// DocumentWithin answers what makes the address of a document of the
+// class within the program's own pages, nil when its documents have
+// none: the program gave no Options.Links.Within, the class is not
+// there, or it belongs to no app and the links say nothing of such a
+// class. A message to a phone carries it (ADR-0118, item 8); no answer
+// does.
+func (s *Store) DocumentWithin(class string) func(id string) string {
+	return s.linkOf(s.within, class)
+}
+
+// linkOf fills the app and the class into the form of the class, once;
+// each id after.
+func (s *Store) linkOf(l *links, class string) func(id string) string {
+	if l == nil {
 		return nil
 	}
 	s.cmu.RLock()
@@ -163,9 +217,9 @@ func (s *Store) DocumentLink(class string) func(id string) string {
 	if c == nil {
 		return nil
 	}
-	app, form := c.cls.App, s.links.document
+	app, form := c.cls.App, l.document
 	if app == "" {
-		form = s.links.noApp
+		form = l.noApp
 	}
 	if form == nil {
 		return nil
