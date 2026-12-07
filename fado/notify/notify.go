@@ -17,8 +17,9 @@
 // A channel is carried out only when the program set it up: Actions
 // holds no function for the others, and the engine then lets their
 // actions run, reach nobody and say that the channel is not set up on
-// this server. Today the package sends to phones; the other five
-// channels are named here and sent by nothing yet.
+// this server. Today the package sends to phones and sends mail, through
+// the sending service MailerSend or a mail server of the client's own;
+// the other four channels are named here and sent by nothing yet.
 package notify
 
 import (
@@ -68,6 +69,9 @@ type Options struct {
 	// this server, as the standard asks: the address people reach the
 	// server at, or a mailto: address.
 	Contact string
+	// Mail sends the mails: MailerSend or SMTP of this package, or a
+	// Mailer of the program's own. Nil, no mail is sent.
+	Mail Mailer
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
 }
@@ -77,8 +81,9 @@ type channel interface {
 	// has reports whether the person can be reached this way.
 	has(r *fado.Reach) bool
 	// send sends the message to the person. It answers the phones that
-	// took it, for a push; errLater when asking again may help; and any
-	// other error for a refusal, whose words say why.
+	// took it, for a push; errLater when asking again may help; a
+	// *broken when the channel sends nothing for anybody; and any other
+	// error for a refusal of this person, whose words say why.
 	send(ctx context.Context, db *fado.DB, r *fado.Reach, m message) ([]string, error)
 }
 
@@ -102,6 +107,9 @@ func New(o Options) *Notifier {
 	n := &Notifier{opts: o, chans: map[string]channel{}}
 	if o.Push != nil {
 		n.chans[Push] = pushes{n}
+	}
+	if o.Mail != nil {
+		n.chans[Mail] = mails{n}
 	}
 	return n
 }
@@ -149,6 +157,9 @@ type message struct {
 	// title is the title of a push and the subject of a mail; text the
 	// message, or the body of a mail.
 	title, text string
+	// also says for whom the receiver is told, when they act for
+	// somebody (item 7); "" for one who is told for themselves alone.
+	also string
 	// link opens the document; "" when the server has no address.
 	link string
 	// tag names the document, so that a phone shows one message for it.
@@ -303,6 +314,7 @@ func (n *Notifier) tell(ctx context.Context, channel string, call *fado.ActionCa
 	}
 
 	later := false
+	var down *broken
 	for _, r := range list {
 		reach := people[r.id]
 		if reach == nil {
@@ -362,6 +374,10 @@ func (n *Notifier) tell(ctx context.Context, channel string, call *fado.ActionCa
 			reached[u.ID] = true
 		case errors.Is(err, errLater):
 			later = true
+		case errors.As(err, &down):
+			// The channel sends nothing for anybody: the action fails,
+			// and is tried again once the server is put right.
+			return nil, down.err
 		default:
 			miss(u.ID, err.Error())
 		}
@@ -399,16 +415,23 @@ func withFor(m message, r *receiver) message {
 		return m
 	}
 	who := strings.Join(r.acts, ", ")
-	line := "For " + who + "."
+	m.also = "For " + who + "."
 	if r.named {
-		line = "Also for " + who + "."
-	}
-	if m.text == "" {
-		m.text = line
-	} else {
-		m.text += "\n" + line
+		m.also = "Also for " + who + "."
 	}
 	return m
+}
+
+// said is the text of a message with for whom it is, on the line under
+// it: what a phone shows.
+func (m message) said() string {
+	switch {
+	case m.also == "":
+		return m.text
+	case m.text == "":
+		return m.also
+	}
+	return m.text + "\n" + m.also
 }
 
 // pushes is the channel of the phones.
@@ -426,7 +449,7 @@ func (p pushes) send(ctx context.Context, db *fado.DB, r *fado.Reach, m message)
 	}
 	// What the people's page on the phone shows: a title, a text, and
 	// where a tap leads.
-	payload, err := json.Marshal(map[string]string{"title": cut(m.title, 200), "body": cut(m.text, 1500), "url": m.link, "tag": cut(m.tag, 200)})
+	payload, err := json.Marshal(map[string]string{"title": cut(m.title, 200), "body": cut(m.said(), 1500), "url": m.link, "tag": cut(m.tag, 200)})
 	if err != nil {
 		return nil, err
 	}

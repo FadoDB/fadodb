@@ -129,7 +129,12 @@ list the hosts they may call:
     },
     "timezone": "Europe/Warsaw",
     "notify": {
-      "push": true
+      "push": true,
+      "push_services": ["fcm.googleapis.com", ".push.apple.com"],
+      "mail": {
+        "from": "FadoDB at Acme <fado@acme.example>",
+        "service": "mailersend"
+      }
     }
   }
 
@@ -187,9 +192,17 @@ The server tells people what waits for them. A rule's Send to the phone
 reaches the phones people added on the people's page, through the push
 services of their makers: Google's, Mozilla's, Apple's and Microsoft's,
 the only hosts the server calls without being told a host. "notify":
-{"push": false} turns it off, and the pages then offer no phone. Send
-mail, Send SMS, Send Slack, Send Teams and Send Google Chat are not set
-up on any server yet: their actions run, reach nobody and say so.
+{"push": false} turns it off, and the pages then offer no phone;
+"push_services" names other push services in place of the four.
+
+Send mail goes out once "notify" has "mail": who the mails are "from",
+and one way out. "service": "mailersend" sends through the sending
+service MailerSend, with the key of your account as the secret key of
+mail (FADODB_SECRET_MAIL__KEY). "smtp": "smtp.acme.example:587" sends
+through a mail server of your own, encrypted, and with "user" it signs
+in with the secret password of mail. Send SMS, Send Slack, Send Teams
+and Send Google Chat are not set up on any server yet: their actions
+run, reach nobody and say so.
 
 The server runs no Go function of yours: an action is the engine's own,
 one of the six that tell people, or a request the server sends.
@@ -209,6 +222,30 @@ const (
 	tellsPhones = "it sends to the phones people add, through the push services of their makers; mail, SMS, Slack, Teams and Google Chat are not set up"
 	tellsNobody = "it tells people nothing: the settings turn Send to the phone off, and no other channel is set up"
 )
+
+// tellsLine is that line for a server: what it sends, how, and which
+// channels are not set up.
+func tellsLine(phones bool, m *mailSetting) string {
+	switch {
+	case m == nil && phones:
+		return tellsPhones
+	case m == nil:
+		return tellsNobody
+	}
+	how := "through MailerSend"
+	if m.service == "" {
+		how = "through the mail server " + m.smtp
+	}
+	line := "it sends mail " + how + ", from " + m.from.Email
+	if phones {
+		line = "it sends to the phones people add, through the push services of their makers, and mail " + how + ", from " + m.from.Email
+	}
+	line += "; SMS, Slack, Teams and Google Chat are not set up"
+	if !phones {
+		line += ", and the settings turn Send to the phone off"
+	}
+	return line
+}
 
 // stopWithin is how long the commands that run are given to end when
 // the server is told to stop (ADR-0059, item 10).
@@ -313,6 +350,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// settings turn it off. These are the server's own functions, the
 	// only ones it runs.
 	var tells *notify.Notifier
+	var sends notify.Options
 	if !told.noPush {
 		services := told.pushServices
 		if services == nil {
@@ -323,12 +361,35 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 			fmt.Fprintf(stderr, "%s: the settings %s: notify.push_services: %v\n", name, *settingsFile, err)
 			return 2
 		}
-		contact := ""
 		if strings.HasPrefix(told.url, "https://") {
-			contact = told.url
+			sends.Contact = told.url
 		}
-		tells = notify.New(notify.Options{Push: pushes, Contact: contact})
-		opened.Actions, opened.PushServices = tells.Actions(), services
+		sends.Push, opened.PushServices = pushes, services
+	}
+	// Send mail goes out the way the settings say (item 12): through the
+	// sending service, which is the one more host the server then calls,
+	// or through a mail server of the client's own. Its secret is found
+	// at each mail, as a connection's is.
+	if m := told.mail; m != nil {
+		found := func(ctx context.Context) (string, error) { return kept.find(ctx, mailSecrets, m.secret()) }
+		if m.service != "" {
+			service, err := outbound.Allow(outbound.Options{Hosts: []string{notify.MailerSendHost}, Timeout: told.requestTime})
+			if err != nil {
+				fmt.Fprintf(stderr, "%s: the settings %s: notify.mail: %v\n", name, *settingsFile, err)
+				return 2
+			}
+			sends.Mail = notify.MailerSend(service, found, m.from)
+		} else {
+			o := notify.SMTPOptions{Addr: m.smtp, User: m.user, From: m.from, Timeout: told.requestTime}
+			if m.user != "" {
+				o.Password = found
+			}
+			sends.Mail = notify.SMTP(o)
+		}
+	}
+	if sends.Push != nil || sends.Mail != nil {
+		tells = notify.New(sends)
+		opened.Actions = tells.Actions()
 	}
 	// The analytical engine of the program (ADR-0089): a server built
 	// with it keeps a copy of its documents for the questions that read
@@ -431,10 +492,11 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	if of := db.SandboxOf(); of != "" {
 		fmt.Fprintf(stderr, "%s: it is a sandbox of %s, and whoami says so to every caller\n", name, of)
 	}
-	if tells != nil {
-		fmt.Fprintf(stderr, "%s: %s\n", name, tellsPhones)
-	} else {
-		fmt.Fprintf(stderr, "%s: %s\n", name, tellsNobody)
+	fmt.Fprintf(stderr, "%s: %s\n", name, tellsLine(!told.noPush, told.mail))
+	if m := told.mail; m != nil && m.secret() != "" {
+		if _, err := kept.find(ctx, mailSecrets, m.secret()); err != nil {
+			fmt.Fprintf(stderr, "%s: Send mail reads the secret %s of %s, and %v: no mail is sent until the secret is there\n", name, m.secret(), mailSecrets, err)
+		}
 	}
 	if opened.Analytics != nil {
 		if st := db.CopyState(); st.Kept {

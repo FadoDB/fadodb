@@ -122,26 +122,35 @@ func (s *service) read(name string) string {
 	return strings.Join(out, " ;; ")
 }
 
-// mails stands for a second channel, so that the rules between two
-// channels are held before the server sends on a second one.
-type mails struct {
+// postbox stands for a mail service: it keeps what it was given to
+// send, each mail as one line.
+type postbox struct {
 	mu   sync.Mutex
 	sent []string
+	// fails is what the service answers in place of taking a mail.
+	fails error
 }
 
-func (m *mails) has(r *fado.Reach) bool { return r.User.Email != "" }
-func (m *mails) send(ctx context.Context, db *fado.DB, r *fado.Reach, msg message) ([]string, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.sent = append(m.sent, r.User.Email+": "+msg.title+" | "+strings.ReplaceAll(msg.text, "\n", " / "))
-	return nil, nil
+func (p *postbox) Send(ctx context.Context, m *Letter) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.fails != nil {
+		return p.fails
+	}
+	p.sent = append(p.sent, m.To+" ("+m.ToName+"): "+m.Subject+" | "+strings.ReplaceAll(m.Text, "\n", " / "))
+	return nil
 }
-func (m *mails) read() string {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	sort.Strings(m.sent)
-	out := strings.Join(m.sent, " ;; ")
-	m.sent = nil
+func (p *postbox) answers(err error) {
+	p.mu.Lock()
+	p.fails = err
+	p.mu.Unlock()
+}
+func (p *postbox) read() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	sort.Strings(p.sent)
+	out := strings.Join(p.sent, " ;; ")
+	p.sent = nil
 	return out
 }
 
@@ -194,13 +203,12 @@ func TestTellsPeopleWhatWaitsForThem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	post := &mails{}
+	post := &postbox{}
 	path := filepath.Join(t.TempDir(), "tell.fado")
 	var tells *Notifier
 	open := func() *fado.DB {
 		t.Helper()
-		tells = New(Options{Push: sender, Now: now})
-		tells.chans[Mail] = post
+		tells = New(Options{Push: sender, Mail: post, Now: now})
 		db, err := fado.Open(path, fado.Options{Users: true, Actions: tells.Actions(), PushServices: []string{svc.host()}, Now: now,
 			Outbox: fado.OutboxOptions{Manual: true}, Links: fado.DocumentLinks{Document: "https://fado.acme.example/people.html#/{class}/{id}"}})
 		if err != nil {
@@ -310,7 +318,7 @@ func TestTellsPeopleWhatWaitsForThem(t *testing.T) {
 	// The mail of the same rule: Ann gets hers; Bob has no e-mail and
 	// no other way than the phone, where the rule told him already; so
 	// has Jan, who turned mail off.
-	if got, want := post.read(), "ann@acme.example: Expense of carol | a train ticket"; got != want {
+	if got, want := post.read(), "ann@acme.example (Ann Nowak): Expense of carol | a train ticket /  / https://fado.acme.example/people.html#/Expense/"+doc.ID; got != want {
 		t.Errorf("the mails are %q, want %q", got, want)
 	}
 	// A channel nobody set up on this server: the action ran, and says so.
@@ -382,7 +390,7 @@ func TestTellsPeopleWhatWaitsForThem(t *testing.T) {
 	if got := svc.read("ann"); got != "Escalated | a taxi" {
 		t.Errorf("Ann's phone shows %q", got)
 	}
-	if got := post.read(); got != "carol@acme.example: Escalated | a taxi" {
+	if got := post.read(); got != "carol@acme.example (Carol Field): Escalated | a taxi /  / https://fado.acme.example/people.html#/Expense/"+second.ID {
 		t.Errorf("Carol's mail is %q", got)
 	}
 	if list, err := db.Phones(ctx, "bob", olga); err != nil || len(list) != 0 {
