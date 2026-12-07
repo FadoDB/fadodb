@@ -54,27 +54,30 @@ func TestCommentsOnWordsAcrossAReopening(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
+	// On SQLite the file loses the table, as an engine before left it; a
+	// store on Postgres is opened again as it is.
+	older := testPath == nil
+	if older {
+		raw, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := raw.Exec("DROP TABLE fado_comment_marks"); err != nil {
+			t.Fatal(err)
+		}
+		raw.Close()
 	}
-	if _, err := raw.Exec("DELETE FROM fado_comment_marks"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := raw.Exec("DROP TABLE fado_comment_marks"); err != nil {
-		t.Fatal(err)
-	}
-	raw.Close()
 
 	s, err = Open(path, Options{Now: now.Now, Outbox: OutboxOptions{Manual: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	// The comment of the engine before is a comment on the whole memo.
+	// The comment of the engine before is a comment on the whole memo; on
+	// a store that kept the table it is still on its words.
 	list, err := s.Comments(ctx, "Remark", memo.ID, As(memoAnn))
-	if err != nil || len(list) != 1 || list[0].ID != on.ID || list[0].Words != "" || list[0].Open == nil || !*list[0].Open {
-		t.Fatalf("the comments after the table was made: %v %s", err, dump(list))
+	if err != nil || len(list) != 1 || list[0].ID != on.ID || older != (list[0].Words == "") || list[0].Open == nil || !*list[0].Open {
+		t.Fatalf("the comments after the reopening: %v %s", err, dump(list))
 	}
 	with := "One night"
 	sug, err := s.CommentWith(ctx, "Remark", memo.ID, "", CommentAsk{Variable: "what", Words: "Two nights", ReplaceWith: &with}, As(memoAgent))
