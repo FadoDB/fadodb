@@ -431,6 +431,20 @@ func TestAClassAndAnActionFindTheirCopiesAgain(t *testing.T) {
 	if theirs, _ := acme.Class("TravelRequest"); theirs.App != "Logistics" || theirs.Version != 1 {
 		t.Errorf("the other app's class: %+v", theirs)
 	}
+	// The copies say the import that made them, and the other app's
+	// things of the same names say nothing (ADR-0120).
+	for name, in := range map[string]string{"audit.note_2": packageHash(pkg), "audit.note": ""} {
+		def, err := acme.Definition(ctx, DefinitionAction, name, 0)
+		if err != nil || (def.Imported == nil) != (in == "") || (def.Imported != nil && def.Imported.Package != in) {
+			t.Errorf("the action %s says its import: %+v %v", name, def, err)
+		}
+	}
+	if got, want := cameIn(t, acme, DefinitionClass, "TravelRequest_2", olgaDesigns), "1:"+packageHash(pkg)[:8]; got != want {
+		t.Errorf("the copy of the class came in %q, wanted %q", got, want)
+	}
+	if got := cameIn(t, acme, DefinitionClass, "TravelRequest", olgaDesigns); got != "1:-" {
+		t.Errorf("the other app's class came in %q", got)
+	}
 }
 
 // With data, the documents of a class imported again go into its copy, and

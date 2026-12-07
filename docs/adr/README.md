@@ -57,10 +57,10 @@ line says so. Copy `0000-template.md` to start.
 | [0049](0049-who-may-see-create-change-and-delete-a-document.md) | Who may see, create, change and delete a document | Accepted, amended by 0052 |
 | [0050](0050-person-agent-or-service-and-for-whom.md) | Person, agent or service, and for whom it acts | Accepted, amended by 0053 |
 | [0051](0051-who-may-define-operate-and-query.md) | Who may define, operate and query, and the rules of a table | Accepted, amended by 0052, 0067, 0083 |
-| [0052](0052-system-groups-and-the-content-administrator.md) | System groups: who runs the database, who designs, who reads everything and who may act on any document | Accepted, amended by 0057, 0059, 0067, 0083 |
+| [0052](0052-system-groups-and-the-content-administrator.md) | System groups: who runs the database, who designs, who reads everything and who may act on any document | Accepted, amended by 0057, 0059, 0067, 0083, 0120 |
 | [0053](0053-acting-for-somebody.md) | Acting for somebody: a recorded substitution for people and assistants | Accepted, amended by 0071 |
 | [0054](0054-the-screen-on-a-layout-component.md) | The screen on a layout component: `mobile` and `desktop` | Withdrawn by 0069 |
-| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099, 0105, 0106, 0108 |
+| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099, 0105, 0106, 0108, 0120 |
 | [0056](0056-one-database-for-each-customer.md) | One database for each customer, and a server that serves one database | Accepted |
 | [0057](0057-users-groups-and-keys.md) | Who is calling: users, groups and keys, kept in the database | Accepted, amended by 0071, 0086, 0088, 0106 |
 | [0058](0058-the-stream-of-changes.md) | The stream of changes: the log read forward, over plain HTTP | Accepted, amended by 0067, 0064 |
@@ -112,7 +112,7 @@ line says so. Copy `0000-template.md` to start.
 | [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Proposed |
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Proposed |
 | [0107](0107-an-action-sends-a-file.md) | An action sends a file the document holds: a parameter of the type file, its bytes as base64 in the body | Proposed |
-| [0108](0108-an-app-exported-and-imported.md) | An app exported from one database and imported into another, with or without its documents | Proposed |
+| [0108](0108-an-app-exported-and-imported.md) | An app exported from one database and imported into another, with or without its documents | Proposed, amended by 0120 |
 | [0109](0109-a-document-shown-in-the-conversation.md) | A document shown in the conversation: the door offers one page, and the tool show_document | Proposed, amended by 0119 |
 | [0110](0110-a-sandbox-made-from-a-database.md) | A sandbox made from a database: its apps by their packages, its groups, no document, and the database knows it is a sandbox | Proposed |
 | [0111](0111-a-document-carries-its-link.md) | A document carries its link: where it opens, from the server's url and its folder of pages | Proposed |
@@ -124,3 +124,4 @@ line says so. Copy `0000-template.md` to start.
 | [0117](0117-a-table-names-the-document-that-wrote-a-row.md) | A table names the document that wrote a row: two columns the engine fills, and the row's history | Proposed |
 | [0118](0118-telling-people-what-waits-for-them.md) | Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies | Proposed |
 | [0119](0119-a-flow-shown-in-the-conversation.md) | A flow shown in the conversation: the tool show_flow draws a class, stored or a draft, on the door's one page | Proposed |
+| [0120](0120-a-version-says-the-import-that-made-it.md) | A version says the import that made it: the package it came in, beside who defined it and when | Proposed |

@@ -950,7 +950,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a

@@ -191,6 +191,11 @@ type (
 	// listing Definitions answers.
 	Defined    = store.Defined
 	Definition = store.Definition
+	// Imported says the import that made a version (ADR-0120): the
+	// package by its hash, and when and by whom the package says it was
+	// made. A Definition and a StoredDefinition hold it under Imported,
+	// nil for a version somebody defined.
+	Imported = store.Imported
 	// StoredDefinition is one version of a class, a schema, a table or an
 	// action as Definition reads it back: the JSON as it was given, with
 	// its version, who defined it and a class's notes beside it.
@@ -774,7 +779,8 @@ func (db *DB) Schema(name string) (*Schema, bool) { return db.s.Schema(name) }
 
 // Definition reads one class, schema, table or action back as it was
 // given: the JSON a designer wrote, with the version the database gave
-// it, who defined that version and, for a class, its notes. what is
+// it, who defined that version, the import that made it when one did
+// (ADR-0120) and, for a class, its notes. what is
 // DefinitionClass, DefinitionSchema, DefinitionTable or DefinitionAction,
 // and version 0 the current one; the database keeps every version of a
 // class and of an action. Class, Table, Schema and Action answer the
@@ -806,7 +812,9 @@ const (
 // oldest first, each with who defined it, what they were, for whom they
 // acted and when (ADR-0052). It is open to every caller, as reading a
 // definition is: what a designer changed is in sight. Class, Table and
-// Action answer the same of the current version, under Defined. The
+// Action answer the same of the current version, under Defined. A
+// version an import made says the package it came in, under Imported
+// (ADR-0120), to every caller too. The
 // version a table or words had when they were removed says who removed
 // them and when, under Removed (ADR-0083), to a caller in the system
 // group administrators or designers who is no agent, and to an agent

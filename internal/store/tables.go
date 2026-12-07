@@ -654,6 +654,7 @@ func (s *Store) defineTableIn(ctx context.Context, data []byte, o options, apps 
 	if derr != nil {
 		return rollback(derr)
 	}
+	tx.wrote(DefinitionTable, def.Name, version)
 	def.Defined = defined
 	// The design records about it go to review in the same commit
 	// (ADR-0114, item 11).

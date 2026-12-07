@@ -45,6 +45,53 @@ type Definition struct {
 	// nil for every other version, and for a caller who is not answered
 	// who removed a thing (Store.Definitions says who is).
 	Removed *Defined `json:"removed,omitempty"`
+	// Imported says the import that made this version (ADR-0120): nil
+	// for a version somebody defined.
+	Imported *Imported `json:"imported,omitempty"`
+}
+
+// Imported says the import that made a version (ADR-0120): the package
+// by its hash, as the event of an imported document names it, and when
+// and by whom the package says it was made. Who imported it and when is
+// who defined the version and when.
+type Imported struct {
+	Package string      `json:"package"`
+	Made    PackageMade `json:"made"`
+}
+
+// importedDDL makes the table that keeps, beside the log of definitions,
+// the import that made a version (ADR-0120, item 4): a line for each
+// such version, under the three parts that name a line of the log. It is
+// a table of its own so that the log keeps its shape and the engine its
+// schema.
+var importedDDL = []string{
+	`CREATE TABLE IF NOT EXISTS fado_imported (what TEXT NOT NULL, name TEXT NOT NULL COLLATE NOCASE, version INTEGER NOT NULL, package TEXT NOT NULL,
+		made_at TEXT, made_by TEXT, PRIMARY KEY (what, name, version))`,
+}
+
+// importedSQL writes the line of a version an import made.
+const importedSQL = "INSERT INTO fado_imported (what, name, version, package, made_at, made_by) VALUES (?, ?, ?, ?, ?, ?)" +
+	" ON CONFLICT (what, name, version) DO UPDATE SET package = excluded.package, made_at = excluded.made_at, made_by = excluded.made_by"
+
+// recordImported writes, for every version the import's transaction
+// defined, the package it came in (ADR-0120, item 1), with the
+// statements that defined them.
+func recordImported(ctx context.Context, w execer, tx *inOne, pkg *AppPackage, hash string) error {
+	for _, d := range tx.defined {
+		if _, err := w.ExecContext(ctx, importedSQL, d.what, d.name, d.version, hash, nullText(pkg.Made.At), nullText(pkg.Made.By)); err != nil {
+			return storageErr("record the import that made the "+d.what, err)
+		}
+	}
+	return nil
+}
+
+// importedOf reads the import that made a version, nil when somebody
+// defined it.
+func importedOf(pkg, at, by sql.NullString) *Imported {
+	if !pkg.Valid {
+		return nil
+	}
+	return &Imported{Package: pkg.String, Made: PackageMade{At: at.String, By: by.String}}
 }
 
 type execer interface {
@@ -82,8 +129,9 @@ func recordRemoval(ctx context.Context, w execer, what, name string, version int
 }
 
 // Definitions lists the versions of one class, schema, table or action,
-// oldest first, each with who defined it and when. It is open to every
-// caller, as reading a definition is (ADR-0051, item 4). A name nothing
+// oldest first, each with who defined it and when, and the import that
+// made it when one did (ADR-0120). It is open to every caller, as
+// reading a definition is (ADR-0051, item 4). A name nothing
 // was defined under answers an empty list. The version a table or words
 // had when they were removed also says who removed them and when, to a
 // caller seesRemovals lets see it (ADR-0083); every other caller gets the
@@ -95,8 +143,9 @@ func (s *Store) Definitions(ctx context.Context, what, name string, opts ...Opti
 		return nil, noSuchDefinition(what)
 	}
 	removals := s.seesRemovals(ctx, opts)
-	rows, err := s.db.QueryContext(ctx, "SELECT d.name, d.version, d.defined_at, d.defined_by, d.defined_kind, d.defined_for, r.defined_at, r.defined_by, r.defined_kind, r.defined_for"+
-		" FROM definitions d LEFT JOIN definitions r ON r.what = ? AND r.name = d.name AND r.version = d.version WHERE d.what = ? AND d.name = ? ORDER BY d.version",
+	rows, err := s.db.QueryContext(ctx, "SELECT d.name, d.version, d.defined_at, d.defined_by, d.defined_kind, d.defined_for, r.defined_at, r.defined_by, r.defined_kind, r.defined_for, i.package, i.made_at, i.made_by"+
+		" FROM definitions d LEFT JOIN definitions r ON r.what = ? AND r.name = d.name AND r.version = d.version"+
+		" LEFT JOIN fado_imported i ON i.what = d.what AND i.name = d.name AND i.version = d.version WHERE d.what = ? AND d.name = ? ORDER BY d.version",
 		what+removedSuffix, what, name)
 	if err != nil {
 		return nil, storageErr("read who defined", err)
@@ -105,12 +154,13 @@ func (s *Store) Definitions(ctx context.Context, what, name string, opts ...Opti
 	out := []Definition{}
 	for rows.Next() {
 		d := Definition{What: what}
-		var by, kind, acts, rby, rkind, racts sql.NullString
+		var by, kind, acts, rby, rkind, racts, pkg, madeAt, madeBy sql.NullString
 		var rat sql.NullInt64
-		if err := rows.Scan(&d.Name, &d.Version, &d.At, &by, &kind, &acts, &rat, &rby, &rkind, &racts); err != nil {
+		if err := rows.Scan(&d.Name, &d.Version, &d.At, &by, &kind, &acts, &rat, &rby, &rkind, &racts, &pkg, &madeAt, &madeBy); err != nil {
 			return nil, storageErr("read who defined", err)
 		}
 		d.By, d.Kind, d.For = by.String, kind.String, acts.String
+		d.Imported = importedOf(pkg, madeAt, madeBy)
 		if removals && rat.Valid {
 			d.Removed = &Defined{By: rby.String, Kind: rkind.String, For: racts.String, At: rat.Int64}
 		}

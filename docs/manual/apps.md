@@ -111,7 +111,7 @@ the expenses, so Dan puts them into Expenses:
 | `list_classes` with `"app": "Expenses"` | the names of the classes that belong to the app; an empty list for an app that has none yet |
 | `list_tables` with `"app": "Expenses"` | the names of the tables that belong to the app, in the same way |
 | `get_class`, `get_bundle`, `get_table` | the class or the table with its `app`, as it was defined |
-| `definitions` with `"what": "app"` | every version of an app, with who defined it and when |
+| `definitions` with `"what": "app"` | every version of an app, with who defined it and when, and the package a version came in when [an import made it](#which-versions-an-import-made) |
 
 They are open to everybody, as reading any definition is. A name that
 is no app is refused with `unknown_app`, and the hint names the apps
@@ -229,6 +229,46 @@ group travellers: there
 Where two copies are the app's, `Destination_2` and `Destination_3`,
 the import takes the lowest number. An action's copy is the app's when
 only the app's classes call it.
+
+### Which versions an import made
+
+**Status on 2026-12-07.** On main, not yet in a release:
+[ADR-0120](../adr/0120-a-version-says-the-import-that-made-it.md),
+which is proposed.
+
+Every version an import makes says so. Who defined it is the caller who
+imported, at the import, as for any definition; beside that,
+`definitions` answers the package the version came in, under
+`imported`. Olga imported the package on 5 December 2026 at 14:02 UTC,
+and sends `definitions`
+
+<!-- the versions of TravelRequest -->
+```jsonc
+{"what": "class", "name": "TravelRequest"}
+```
+
+and is answered:
+
+<!-- which import made TravelRequest -->
+```jsonc
+{"versions": [{"what": "class", "name": "TravelRequest", "version": 1, "by": "olga", "kind": "person", "at": 1796479320,
+               "imported": {"package": "9f2c…", "made": {"at": "2026-12-04T15:10:00Z", "by": "olga"}}}]}
+```
+
+- **`package`** is the hash of the package, whole: the one the event
+  `imported` of a document names, and the one `POST /v1/blobs` answered
+  when the package was put on the server.
+- **`made`** is what the package says of itself: when it was made, and
+  by whom, an id of the database it came from. The engine does not
+  check it.
+- **`get_app`, `get_table`, `get_class` and `get_action`** answer the
+  same `imported` for the version they read, beside `defined`.
+- **A version somebody defined has no `imported`**, and neither has a
+  thing the import left unchanged or found there: it wrote no version
+  of them. A numbered copy has it, as the thing the import made.
+- **Every caller reads it**, as who defined a version.
+- **What was imported before this was built says nothing**: it reads
+  as defined by the caller who imported.
 
 ### What refuses an import
 
