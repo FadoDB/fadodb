@@ -1535,6 +1535,11 @@ database this way, and a Go program does with `Options.Users`.
 | [`withdraw_invitation`](#withdraw_invitation) | Ends the invitation of a person that still holds: its link lets nobody in. It is a database administrator's. | writes |
 | [`list_passkeys`](#list_passkeys) | Lists the passkeys of a user, never a key. A database administrator may ask of any user, and a user of itself. | reads |
 | [`remove_passkey`](#remove_passkey) | Removes a passkey: it opens nothing more, and the sessions it began end. A database administrator removes any, for a lost phone; a user its own, but not its last unless it signs in with the company's sign-on too. | writes |
+| [`add_phone`](#add_phone) | Keeps a phone of the caller, so that Send to the phone reaches it: what the phone's browser gave the people's page when the person allowed messages. It is a person's own. The same phone added again is the same phone. | writes |
+| [`push_key`](#push_key) | Answers the public key a phone's browser is given when a person allows messages, so that the phone takes messages from this server alone. Every user may ask. A server that sends nothing to phones answers not_supported. | reads |
+| [`list_phones`](#list_phones) | Lists the phones of a user, never what a message is sent to them with. A database administrator may ask of any user, and a user of itself. | reads |
+| [`remove_phone`](#remove_phone) | Forgets a phone: nothing is sent to it any more. A person removes their own, and a database administrator anybody's. | writes |
+| [`set_channels`](#set_channels) | Says which channels the caller turned off for themselves, the whole list each time: a message on one of them goes to the first channel they keep on. It is a person's own, and one way to reach them always stays. | writes |
 | [`list_sessions`](#list_sessions) | Lists the sessions of a user that still hold, never a secret. A database administrator may ask of any user, and a user of itself. | reads |
 | [`end_session`](#end_session) | Ends a session: the next request with it is refused. A database administrator may end any, and a user its own. | writes |
 | [`clear_second_step`](#clear_second_step) | Takes away the second step of a user, for a person who lost the phone and its codes; it is set up again at the next sign-in when the user's system groups require one. A database administrator clears anybody's, and a user its own when its groups do not require one. | writes |
@@ -1556,6 +1561,10 @@ Makes a user: a person, an agent or a service the database knows by its id. It i
 | `kind` | text | needed | person, agent or service |
 | `name` | text |  | how a screen shows the user |
 | `email` | text |  | a person's company e-mail, by which a first sign-in with the company's sign-on finds them |
+| `mobile` | text |  | a person's mobile number with its country, such as +48601200300, where Send SMS reaches them |
+| `slack` | text |  | the person's id in the company's Slack; left out, they are found there by their e-mail |
+| `teams` | text |  | the person's id in the company's Teams; left out, they are found there by their e-mail |
+| `google_chat` | text |  | the person's id in the company's Google Chat; left out, they are found there by their e-mail |
 | `groups` | list of texts |  | the groups of the user, which INGROUP answers |
 | `system_groups` | list of texts |  | the system groups of the user: administrators, designers, content-administrators, analysts |
 
@@ -1576,6 +1585,10 @@ Changes a user: the members given, and no other. It is a database administrator'
 | `id` | text | needed | the id of the user |
 | `name` | text |  | how a screen shows the user |
 | `email` | text |  | a person's company e-mail, in place of the one they have; empty takes it away |
+| `mobile` | text |  | a person's mobile number with its country, in place of the one they have; empty takes it away |
+| `slack` | text |  | the person's id in the company's Slack, in place of the one they have; empty takes it away |
+| `teams` | text |  | the person's id in the company's Teams, in place of the one they have; empty takes it away |
+| `google_chat` | text |  | the person's id in the company's Google Chat, in place of the one they have; empty takes it away |
 | `groups` | list of texts |  | the groups of the user, in place of the ones it has |
 | `system_groups` | list of texts |  | the system groups of the user, in place of the ones it has |
 | `disabled` | true or false |  | true stops every key of the user at the next command; false lets them through again |
@@ -1863,6 +1876,79 @@ And, of the members that mean the same everywhere: `for`.
 
 It answers `{}`.
 
+### add_phone
+
+Keeps a phone of the caller, so that Send to the phone reaches it: what the phone's browser gave the people's page when the person allowed messages. It is a person's own. The same phone added again is the same phone. It writes; in Go it is the call `AddPhone`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `subscription` | definition | needed | the subscription as the browser writes it: its endpoint, an address of a push service, and under keys its p256dh and auth |
+| `label` | text |  | which phone it is, such as "Ann's iPhone" |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `phone` | the phone: its id, its user, its label, the push service it named, when it was added and when a message last went out to it |
+
+### push_key
+
+Answers the public key a phone's browser is given when a person allows messages, so that the phone takes messages from this server alone. Every user may ask. A server that sends nothing to phones answers not_supported. It reads; in Go it is the call `PushKey`.
+
+It takes nothing of its own; of the members that mean the same everywhere, `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `key` | the public key of the server's pushes, 65 bytes in the URL alphabet of base64 |
+
+### list_phones
+
+Lists the phones of a user, never what a message is sent to them with. A database administrator may ask of any user, and a user of itself. It reads; in Go it is the call `Phones`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `user` | text |  | the id of the user; left out, the caller |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `phones` | the phones, oldest first: their id, their user, their label, the push service they named, when they were added and when a message last went out to them |
+
+### remove_phone
+
+Forgets a phone: nothing is sent to it any more. A person removes their own, and a database administrator anybody's. It writes; in Go it is the call `RemovePhone`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `phone` | text | needed | the id of the phone, as list_phones shows it |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers `{}`.
+
+### set_channels
+
+Says which channels the caller turned off for themselves, the whole list each time: a message on one of them goes to the first channel they keep on. It is a person's own, and one way to reach them always stays. It writes; in Go it is the call `SetChannels`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `quiet` | list of texts | needed | the channels turned off, of push, teams, slack, chat, mail and sms; an empty list turns every channel on again |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `user` | the user: its id, its kind, its name, its groups, its system groups and whether it is disabled, after the change |
+
 ### list_sessions
 
 Lists the sessions of a user that still hold, never a secret. A database administrator may ask of any user, and a user of itself. It reads; in Go it is the call `Sessions`.
@@ -2138,6 +2224,7 @@ A few calls of the Go package have no command.
 | Call | Why |
 |---|---|
 | `AccountPhoneCode` | it is the code the server's page /auth/account shows, for a phone's camera |
+| `ActingFor` | it is for the program that tells people; a caller reads the substitutions it may read with query |
 | `Action` | it answers one entry of the catalogue that list_actions answers whole |
 | `AddPasskey` | a passkey is made by the person's device, on the server's page /auth/account; remove_passkey removes one |
 | `AddPasskeyQuestion` | it is the question the server's page /auth/account gives the browser, to make another passkey |
@@ -2163,6 +2250,7 @@ A few calls of the Go package have no command.
 | `FeedCopy` | the copy in the analytical engine is fed by the database itself, and by the program that opened it when it will not wait; a caller of the server never sees the copy |
 | `FinishSignIn` | it belongs to a sign-in under way on the server's page /auth/signin |
 | `FlowDocuments` | it is flow with documents given, for a Go program: the command takes the number to open in the same call |
+| `ForgetPhone` | it is for the program that tells people, when a push service answers that a phone is gone; remove_phone removes one for a caller |
 | `HasSecondStep` | the server's page /auth/account shows it to the person |
 | `ImageOf` | the measure of a picture is answered by the put of its bytes, which travel beside the commands, with the server (ADR-0113) |
 | `Inlet` | it answers one entry of the list that list_inlets answers whole |
@@ -2172,9 +2260,11 @@ A few calls of the Go package have no command.
 | `Invited` | it belongs to the server's page /auth/invite, which an invitation opens |
 | `KnownClient` | it answers a client to the server's page /auth/authorize; list_clients lists them |
 | `LivePage` | it is live with the page of a list given, for a Go program: the command takes the page in the same call |
+| `MarkTold` | it is for the program that tells people: it writes that a person was reached |
 | `MaxBlob` | the largest file is the database's, set by the program that makes it or raises it, with the option of that name, and read by it |
 | `MaxQuestion` | the limit is set by the program that opens the database, with the option of that name, and read by it |
 | `MaxText` | the text limit is the database's, set by the program that makes it, with the option of that name, and read by it |
+| `MembersOf` | it is for the program that tells people; list_users with a group answers a caller |
 | `OpenBlob` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `OpenFile` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `OutboxCounts` | it counts what of the queue is still to do, for whoever watches a server, which answers it at GET /v1/metrics; outbox lists the actions themselves |
@@ -2186,7 +2276,9 @@ A few calls of the Go package have no command.
 | `PhoneQuestion` | it is the question the server's page /auth/phone gives the phone's browser, to make a passkey |
 | `PhoneSignInQuestion` | it is the question the server's page /auth/phone gives a phone that holds a passkey already, to use it |
 | `Ping` | it asks whether the database answers; a server answers it at GET /v1/health, for anybody |
+| `PushSigningKey` | the key the pushes are signed with never travels in a command |
 | `PutBlob` | the bytes of a file are not JSON: they travel beside the commands, with the server |
+| `ReachOf` | it answers where a person is reached, their phones with what a message is sent to them with: it is for the program that sends; get_user and list_phones answer a caller |
 | `Receive` | it takes a message from outside, which proves itself and carries no key of a user: a server answers it at POST /v1/in/<inlet> |
 | `Renew` | a pass never travels in a command: the server's address /auth/token takes it |
 | `Revoke` | a pass never travels in a command: the server's address /auth/revoke takes it; end_grant ends a grant by its id |
@@ -2205,6 +2297,7 @@ A few calls of the Go package have no command.
 | `TablesOf` | it is list_tables with its app given, for a Go program |
 | `ThroughputDocuments` | it is throughput with documents given, for a Go program: the command takes the number to open in the same call |
 | `TimeZone` | the time zone of the database is set by the program that opens it, with the option of that name, and read by it |
+| `Told` | it is for the program that tells people, so that an action tried again sends nobody the same message twice |
 | `UseInvitation` | it takes the browser's answer on the server's page /auth/invite, and gives a session |
 | `UsePasswordLink` | a password never travels in a command: the server's page /auth/password takes it |
 | `UsePhoneLink` | it takes the phone's answer on the server's page /auth/phone, and gives a session |

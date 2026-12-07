@@ -410,8 +410,8 @@ before one that removes:
 <!-- the marks -->
 | The command | Tools | `readOnlyHint` | `destructiveHint` | `openWorldHint` |
 |---|---|---|---|---|
-| reads, and the guide | 65 | true | false | false |
-| writes | 37 | false | false | false |
+| reads, and the guide | 67 | true | false | false |
+| writes | 40 | false | false | false |
 | writes, and runs an action now: `try_action`, `drain` | 2 | false | false | true |
 | removes: `delete` | 1 | false | true | false |
 

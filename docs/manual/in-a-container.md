@@ -97,16 +97,23 @@ The server says where it serves, as on a machine. Tomek reads it with
 <!-- what the server says -->
 ```
 fadodb serve: serving acme.fado at http://[::]:8080
+fadodb serve: it sends to the phones people add, through the push services of their makers; mail, SMS, Slack, Teams and Google Chat are not set up
 fadodb serve: it keeps a copy of the documents for the questions that read everything, beside the database
 fadodb serve: nobody signs in on a page: give the settings the address people reach the server at, url
 fadodb serve: its actions may call no host; the settings list the hosts they may call (--settings)
 ```
 
-The second line is the analytical engine's: the copy is the file
+The second line is about [telling people](telling-people.md) what
+waits for them: a rule's Send to the phone goes out through the push
+services of the phones' makers, the only hosts the server calls
+without being told one, and `"notify": {"push": false}` in the
+settings turns it off.
+
+The third line is the analytical engine's: the copy is the file
 `acme.fado.duckdb`, in the volume beside the database. The server
 makes it again when it is lost, so it needs no backup.
 
-The third line is about people. A server that listens beyond its
+The fourth line is about people. A server that listens beyond its
 machine, as one in a container does, shows its pages for
 [signing in](signing-in.md) only at the address its settings give,
 `url`: `"url": "http://127.0.0.1:8080"` here, the address Tomek's

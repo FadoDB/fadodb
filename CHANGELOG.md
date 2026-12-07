@@ -8,6 +8,27 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Telling people what waits for them (ADR-0118, proposed). Six actions
+  the engine brings to every database, for a rule on entering a state:
+  `notify.push`, `notify.mail`, `notify.sms`, `notify.slack`,
+  `notify.teams` and `notify.chat`. Each takes `users` and `groups`,
+  lists of formulas, and what to say; finds every person named, the
+  members of every group and whoever acts for them at that moment;
+  and returns `sent` and `missed`. `fadodb serve` carries out Send to
+  the phone, by the Web Push standard, to the phones people add on
+  the people's page, through the push services of Google, Mozilla,
+  Apple and Microsoft, which are the only hosts the server calls
+  without being told one; `"notify": {"push": false}` in the settings
+  turns it off. The other five channels are defined and carried out
+  by nothing yet: their actions run, reach nobody and say so. An
+  action that is tried again sends nobody the same message twice. New
+  commands, each a person's own: `push_key`, `add_phone`,
+  `list_phones`, `remove_phone` and `set_channels`. `create_user` and
+  `set_user` take `mobile`, `slack`, `teams` and `google_chat`, which
+  `get_user` and `list_users` answer to the person and to an
+  administrator only. A Go program gives `Open` the functions of the
+  new package `fado/notify`, and `Options.PushServices`. No new
+  dependency. The chapter is `docs/manual/telling-people.md`.
 - The guide every agent is given: the door's new tool `guide` answers,
   to whatever program brings an agent (Claude, ChatGPT, Copilot), how
   to learn how an organisation works and build the applications that

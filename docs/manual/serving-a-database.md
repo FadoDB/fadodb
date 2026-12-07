@@ -141,6 +141,8 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `analytics.threads` | how many threads the analytical engine uses | one for each core |
 | `analytics.folder` | for a database on Postgres: the folder its copy is kept in, since nothing stands beside such a database | none: a database on Postgres then has no copy, and every question is answered by the store |
 | `timezone` | the time zone of the database, by which the schedules of its classes go, as `"Europe/Warsaw"`; the database keeps it ([Following the clock](triggered-variables.md#following-the-clock)) | the database keeps the one it has, UTC when it was never given one |
+| `notify.push` | `false` turns Send to the phone off: the server sends nothing to the push services, and its pages offer no phone ([Telling people](telling-people.md#the-server)) | the server sends to the phones people add |
+| `notify.push_services` | the push services a phone may name, each written as a host of `outbound.hosts` is, in place of the usual four | Google's, Mozilla's, Apple's and Microsoft's |
 
 - **The settings are the operator's.** Where the server listens, what
   it may call and how much it takes on are decided by whoever runs the
@@ -305,7 +307,9 @@ a definition or on the command line. The server finds the secret
 
 An action is the engine's own, a request the server sends, or a Go
 function of a program. `fadodb serve` is a finished program and runs
-no Go function.
+no Go function of yours. The six actions that
+[tell people](telling-people.md) are the engine's by their definitions,
+and the server carries out the ones it is set up for itself.
 
 - **A definition with no request is refused when it is defined**, with
   `not_registered`: it is the contract of a Go function, and the server
@@ -490,11 +494,13 @@ Every file is sent with one header, which is not yours to change:
 
 <!-- the header of a page -->
 ```
-Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'
 ```
 
-A page loads script, style, pictures and fonts from the server alone,
-calls the server alone, and is shown inside no other page. No script is
+A page loads script, style, pictures, fonts and its manifest from the
+server alone, calls the server alone, and is shown inside no other
+page. The manifest is what lets a phone add a page to its home screen,
+and take the messages the server [sends to it](telling-people.md#a-persons-phones). No script is
 written in a page: each is a file of the folder. A face that needs
 something from another site, a map or a font, answers at an address of
 its own, which the server [does not answer yet](#not-here-yet).
@@ -653,6 +659,7 @@ To standard error, before the first request:
 <!-- what it says when it starts -->
 ```
 fadodb serve: serving acme.fado at http://127.0.0.1:8080
+fadodb serve: it sends to the phones people add, through the push services of their makers; mail, SMS, Slack, Teams and Google Chat are not set up
 fadodb serve: people sign in at http://127.0.0.1:8080/auth/signin
 fadodb serve: agents connect at http://127.0.0.1:8080/mcp
 fadodb serve: its actions may call over the connection books, books.acme.internal:8443

@@ -1331,7 +1331,8 @@ func runCreateUser(c *call) error {
 	if e != nil {
 		return e
 	}
-	u, err := c.s.CreateUser(c.ctx, store.User{ID: c.text("id"), Kind: c.text("kind"), Name: c.text("name"), Email: c.text("email"), Groups: groups, System: system}, c.opts...)
+	u, err := c.s.CreateUser(c.ctx, store.User{ID: c.text("id"), Kind: c.text("kind"), Name: c.text("name"), Email: c.text("email"), Groups: groups, System: system,
+		Mobile: c.text("mobile"), Slack: c.text("slack"), Teams: c.text("teams"), GoogleChat: c.text("google_chat")}, c.opts...)
 	return c.answer("user", u, err)
 }
 
@@ -1364,6 +1365,12 @@ func runSetUser(c *call) error {
 	if c.given("disabled") != nil {
 		disabled := c.flag("disabled")
 		edit.Disabled = &disabled
+	}
+	for name, into := range map[string]**string{"mobile": &edit.Mobile, "slack": &edit.Slack, "teams": &edit.Teams, "google_chat": &edit.GoogleChat} {
+		if c.given(name) != nil {
+			text := c.text(name)
+			*into = &text
+		}
 	}
 	u, err := c.s.SetUser(c.ctx, c.text("id"), edit, c.opts...)
 	return c.answer("user", u, err)
@@ -1464,6 +1471,48 @@ func runListPasskeys(c *call) error {
 
 func runRemovePasskey(c *call) error {
 	return c.empty(c.s.RemovePasskey(c.ctx, c.text("passkey"), c.opts...))
+}
+
+// A subscription is taken as the browser writes it, with its keys under
+// keys; what else it holds, such as when it ends, is not kept.
+func runAddPhone(c *call) error {
+	var sub struct {
+		Endpoint string `json:"endpoint"`
+		Keys     struct {
+			P256dh string `json:"p256dh"`
+			Auth   string `json:"auth"`
+		} `json:"keys"`
+	}
+	if err := json.Unmarshal(c.given("subscription"), &sub); err != nil {
+		e := &store.Error{Code: store.CodeBadValue, Path: "/subscription", Message: "the subscription does not read: " + err.Error(),
+			Hint: `send what the phone's browser gave: {"endpoint": "https://…", "keys": {"p256dh": "…", "auth": "…"}}`}
+		return e
+	}
+	phone, err := c.s.AddPhone(c.ctx, store.PhoneSubscription{Endpoint: sub.Endpoint, P256dh: sub.Keys.P256dh, Auth: sub.Keys.Auth}, c.text("label"), c.opts...)
+	return c.answer("phone", phone, err)
+}
+
+func runPushKey(c *call) error {
+	key, err := c.s.PushKey(c.ctx, c.opts...)
+	return c.answer("key", key, err)
+}
+
+func runListPhones(c *call) error {
+	phones, err := c.s.Phones(c.ctx, c.text("user"), c.opts...)
+	return c.answer("phones", list(phones), err)
+}
+
+func runRemovePhone(c *call) error {
+	return c.empty(c.s.RemovePhone(c.ctx, c.text("phone"), c.opts...))
+}
+
+func runSetChannels(c *call) error {
+	quiet, e := c.texts("quiet")
+	if e != nil {
+		return e
+	}
+	u, err := c.s.SetChannels(c.ctx, quiet, c.opts...)
+	return c.answer("user", u, err)
 }
 
 func runListSessions(c *call) error {

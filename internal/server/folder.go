@@ -36,8 +36,10 @@ const FolderIndex = "index.html"
 
 // FolderPolicy is the Content-Security-Policy every file of a folder is
 // sent with. Styles may be written in a page: a text editor that a page
-// loads sets its own, and a style runs nothing.
-const FolderPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+// loads sets its own, and a style runs nothing. A page may name a
+// manifest of the folder, which is how a phone adds it to its home
+// screen and then takes the server's messages for it (ADR-0118, item 8).
+const FolderPolicy = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
 
 // FolderKind is a kind of file a folder hands out: the ending of its
 // name and the type it is sent as.

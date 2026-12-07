@@ -207,6 +207,12 @@ type Options struct {
 	// off: the database then keeps none, and those calls answer
 	// not_supported.
 	Users bool
+	// PushServices are the push services a phone may name when a person
+	// adds it (ADR-0118, item 8), each written as an entry of package
+	// fado/outbound is. Nil is the usual: Google's, Mozilla's, Apple's
+	// and Microsoft's. The program that sends the pushes lets its
+	// requests go to the same hosts.
+	PushServices []string
 	// Inbound says that this program takes messages from outside at the
 	// inlets of the database (ADR-0065, item 8): an inlet can be
 	// defined, and Receive acts on a message. Without it, the default,
@@ -265,6 +271,8 @@ type Store struct {
 	// links are the forms of the addresses documents open at, nil when
 	// the program gave none (ADR-0111).
 	links *links
+	// pushServices are the push services a phone may name (ADR-0118).
+	pushServices []pushService
 
 	// curArgs, histArgs and eventArgs are the write step's argument
 	// lists, kept between commits; dayArg is the business day of dayOf,
@@ -596,6 +604,10 @@ func open(path string, o Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	pushServices, pe := readPushServices(o.PushServices)
+	if pe != nil {
+		return nil, pe
+	}
 	// The SQL the filter and the views run calls the engine's functions,
 	// fado_upper and the rest; they are registered with the driver once
 	// per process, before the first connection opens.
@@ -653,7 +665,7 @@ func open(path string, o Options) (*Store, error) {
 		path: path, db: db, now: o.Now, vm: formula.NewVM(), qvm: formula.NewVM(),
 		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{},
 		tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
-		actions: map[string]*action{}, funcs: funcs, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
+		actions: map[string]*action{}, funcs: funcs, pushServices: pushServices, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
 		outbound: o.Outbound, secretFn: o.Secrets, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
 		stop: make(chan struct{}), done: make(chan struct{}),
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
@@ -938,7 +950,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a
@@ -1405,6 +1417,12 @@ func (s *Store) load(ctx context.Context) error {
 	// The action definitions, which the rules of the classes name
 	// (ADR-0045): the engine's own http.call, then the stored ones.
 	s.actions[strings.ToUpper(model.ActionHTTPCall)] = &action{spec: model.HTTPCall()}
+	// And the six that tell people (ADR-0118), each carried out by the
+	// function the host program gave under its name, when it gave one.
+	for _, spec := range model.TellSpecs() {
+		key := strings.ToUpper(spec.Name)
+		s.actions[key] = &action{spec: spec, fn: s.funcs[key]}
+	}
 	if err := s.loadActions(ctx); err != nil {
 		return err
 	}

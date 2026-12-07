@@ -770,7 +770,8 @@ func rowsSchema(c *collector, path string, raw json.RawMessage) ([]formula.Field
 // actionNameReason says why a text is not the name of a defined action,
 // with the code of the finding, or "" when it is: identifiers joined by
 // dots, a namespace before a verb. A name without a dot, and the
-// namespaces table and http, are the engine's (ADR-0045, item 1).
+// namespaces table, http and notify, are the engine's (ADR-0045, item 1;
+// ADR-0118, item 1).
 func actionNameReason(name string) (code, reason string) {
 	if name == "" {
 		return CodeMissing, "an action has a name"
@@ -785,7 +786,7 @@ func actionNameReason(name string) (code, reason string) {
 	switch {
 	case !dotted:
 		return CodeReservedName, "a name without a dot is the engine's, as set and create are"
-	case strings.EqualFold(namespace, "table") || strings.EqualFold(namespace, "http"):
+	case strings.EqualFold(namespace, "table") || strings.EqualFold(namespace, "http") || strings.EqualFold(namespace, TellNamespace):
 		return CodeReservedName, "the namespace " + strings.ToLower(namespace) + " is the engine's"
 	}
 	return "", ""

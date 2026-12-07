@@ -231,7 +231,7 @@ func (s *Store) info(a *action) *ActionInfo {
 	if spec.Declared() {
 		info.Available = s.outbound != nil && s.outbound.Check(spec.Connection, "") == nil && (len(a.reads) == 0 || s.secretFn != nil)
 	}
-	if spec.Name == model.ActionHTTPCall {
+	if _, tells := model.TellChannel(spec.Name); tells || spec.Name == model.ActionHTTPCall {
 		// The engine's own: it has no version of a definition.
 		info.Version = 0
 	}
@@ -322,8 +322,9 @@ func (s *Store) actionNamed(name string) *action {
 }
 
 // Actions lists every action a rule may name in this database and this
-// process (ADR-0045, item 9): the engine's own first, http.call last
-// among them, then the defined ones in the order they were defined, each
+// process (ADR-0045, item 9): the engine's own first, http.call and the
+// six that tell people (ADR-0118) last among them, then the defined ones
+// in the order they were defined, each
 // with its parameters, what it returns and whether this process can run
 // it.
 func (s *Store) Actions() []ActionInfo {
@@ -332,6 +333,9 @@ func (s *Store) Actions() []ActionInfo {
 	out := make([]ActionInfo, 0, len(engineCatalogue)+1+len(s.actionOrder))
 	out = append(out, engineCatalogue...)
 	out = append(out, *s.info(s.actions[strings.ToUpper(model.ActionHTTPCall)]))
+	for _, spec := range model.TellSpecs() {
+		out = append(out, *s.info(s.actions[strings.ToUpper(spec.Name)]))
+	}
 	for _, name := range s.actionOrder {
 		out = append(out, *s.info(s.actions[strings.ToUpper(name)]))
 	}
@@ -554,7 +558,10 @@ func checkFuncs(given map[string]ActionFunc) (map[string]ActionFunc, error) {
 	for name, fn := range given {
 		key := strings.ToUpper(name)
 		// A definition of the name alone says whether the name can be one.
-		if _, diags := model.DefineAction([]byte(`{"name": ` + strconv.Quote(name) + `}`)); len(diags) > 0 {
+		// One of the six that tell people is the engine's by its name, and
+		// the host program's to carry out (ADR-0118, item 1).
+		if _, tells := model.TellChannel(name); tells {
+		} else if _, diags := model.DefineAction([]byte(`{"name": ` + strconv.Quote(name) + `}`)); len(diags) > 0 {
 			return nil, hintf(CodeBadValue, "", "Options.Actions: "+diags[0].Message, diags[0].Hint)
 		}
 		if fn == nil {
@@ -794,7 +801,9 @@ func (s *Store) TryAction(ctx context.Context, name string, args Values, opts ..
 	case a.spec.Declared() && s.outbound == nil:
 		return nil, outboundOff(a.spec.Name)
 	case !a.spec.Declared() && a.fn == nil:
-		return nil, notRegistered(a.spec.Name)
+		if _, tells := model.TellChannel(a.spec.Name); !tells {
+			return nil, notRegistered(a.spec.Name)
+		}
 	}
 	did := s.act(ctx, a, &ActionCall{Key: "try:" + s.ids.next(s.now()), Attempt: 1, Action: a.spec.Name, Args: vals})
 	out := &ActionOutcome{Action: a.spec.Name}
@@ -816,6 +825,11 @@ func (s *Store) act(ctx context.Context, a *action, call *ActionCall) outcome {
 	if a.spec.Declared() {
 		return s.send(ctx, a, call)
 	}
+	if a.fn == nil {
+		if out, tells := s.notSetUp(a); tells {
+			return out
+		}
+	}
 	result, failure, retry := invoke(ctx, a.fn, call)
 	if failure != nil {
 		return outcome{failure: failure, retry: retry}
@@ -823,6 +837,18 @@ func (s *Store) act(ctx context.Context, a *action, call *ActionCall) outcome {
 	out := outcome{}
 	out.result, out.badResult = s.readResult(a.spec, result)
 	return out
+}
+
+// notSetUp is what became of one of the six that tell people in a
+// process that sends nothing on its channel (ADR-0118, item 12): it is no
+// fault of the class, so the action ran, reached nobody and says why.
+func (s *Store) notSetUp(a *action) (outcome, bool) {
+	if _, tells := model.TellChannel(a.spec.Name); !tells {
+		return outcome{}, false
+	}
+	out := outcome{}
+	out.result, out.badResult = s.readResult(a.spec, Values{model.TellSent: 0, model.TellMissed: "everybody: " + a.spec.Label + " is not set up on this server"})
+	return out, true
 }
 
 func notRegistered(name string) *Error {
@@ -978,6 +1004,9 @@ func (s *Store) call(ctx context.Context, row *outboxRow, c *calling) outcome {
 	case a.spec.Declared() && s.outbound == nil:
 		return noReply(outboundOff(a.spec.Name))
 	case !a.spec.Declared() && a.fn == nil:
+		if out, tells := s.notSetUp(a); tells {
+			return out
+		}
 		return noReply(notRegistered(a.spec.Name))
 	}
 	ev, err := s.delivered(ctx, row, c)

@@ -21,6 +21,7 @@ import (
 
 	"github.com/FadoDB/fadodb/fado"
 	"github.com/FadoDB/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/fado/notify"
 	"github.com/FadoDB/fadodb/fado/outbound"
 	"github.com/FadoDB/fadodb/internal/model"
 	"github.com/FadoDB/fadodb/internal/server"
@@ -126,7 +127,10 @@ list the hosts they may call:
       "threads": 8,
       "folder": "/var/lib/fadodb/copies"
     },
-    "timezone": "Europe/Warsaw"
+    "timezone": "Europe/Warsaw",
+    "notify": {
+      "push": true
+    }
   }
 
 Told nothing, the server takes no message from outside. With inbound
@@ -179,8 +183,16 @@ are. Every file is sent with one header that is not yours to change: a
 page loads script, style, pictures and fonts from the server alone and
 calls the server alone.
 
-The server runs no Go function: an action is the engine's own, or a
-request the server sends.
+The server tells people what waits for them. A rule's Send to the phone
+reaches the phones people added on the people's page, through the push
+services of their makers: Google's, Mozilla's, Apple's and Microsoft's,
+the only hosts the server calls without being told a host. "notify":
+{"push": false} turns it off, and the pages then offer no phone. Send
+mail, Send SMS, Send Slack, Send Teams and Send Google Chat are not set
+up on any server yet: their actions run, reach nobody and say so.
+
+The server runs no Go function of yours: an action is the engine's own,
+one of the six that tell people, or a request the server sends.
 `
 
 // documentOptions are how the server reads a client's document: from
@@ -190,6 +202,13 @@ var documentOptions = signon.DocumentOptions{}
 // defaultListen is where the server listens when it is told nothing:
 // this machine only (ADR-0059, item 2).
 const defaultListen = "127.0.0.1:8080"
+
+// What the server says, when it starts, of telling people (ADR-0118,
+// item 12): which channels it is set up for.
+const (
+	tellsPhones = "it sends to the phones people add, through the push services of their makers; mail, SMS, Slack, Teams and Google Chat are not set up"
+	tellsNobody = "it tells people nothing: the settings turn Send to the phone off, and no other channel is set up"
+)
 
 // stopWithin is how long the commands that run are given to end when
 // the server is told to stop (ADR-0059, item 10).
@@ -289,6 +308,28 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		// connection (ADR-0065, item 3).
 		opened.Secrets = kept.find
 	}
+	// The server tells people what waits for them (ADR-0118): it carries
+	// out Send to the phone, through the push services alone, unless the
+	// settings turn it off. These are the server's own functions, the
+	// only ones it runs.
+	var tells *notify.Notifier
+	if !told.noPush {
+		services := told.pushServices
+		if services == nil {
+			services = notify.PushServices()
+		}
+		pushes, err := outbound.Allow(outbound.Options{Hosts: services, Timeout: told.requestTime})
+		if err != nil {
+			fmt.Fprintf(stderr, "%s: the settings %s: notify.push_services: %v\n", name, *settingsFile, err)
+			return 2
+		}
+		contact := ""
+		if strings.HasPrefix(told.url, "https://") {
+			contact = told.url
+		}
+		tells = notify.New(notify.Options{Push: pushes, Contact: contact})
+		opened.Actions, opened.PushServices = tells.Actions(), services
+	}
 	// The analytical engine of the program (ADR-0089): a server built
 	// with it keeps a copy of its documents for the questions that read
 	// everything. A program built without it cannot do what settings
@@ -325,6 +366,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		return 1
 	}
 	defer db.Close()
+	if tells != nil {
+		tells.Serve(db)
+	}
 	// Every request is told once, when it was answered: it gets its line
 	// and is counted (item 9).
 	log := &requestLog{w: stderr}
@@ -386,6 +430,11 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	fmt.Fprintf(stderr, "%s: serving %s at %s://%s\n", name, store.Shown(path), scheme, ln.Addr())
 	if of := db.SandboxOf(); of != "" {
 		fmt.Fprintf(stderr, "%s: it is a sandbox of %s, and whoami says so to every caller\n", name, of)
+	}
+	if tells != nil {
+		fmt.Fprintf(stderr, "%s: %s\n", name, tellsPhones)
+	} else {
+		fmt.Fprintf(stderr, "%s: %s\n", name, tellsNobody)
 	}
 	if opened.Analytics != nil {
 		if st := db.CopyState(); st.Kept {
@@ -547,7 +596,11 @@ func waiting(actions []fado.ActionInfo, kept *secrets) []string {
 	for _, a := range actions {
 		switch {
 		case a.Kind == store.ActionRegistered && !a.Available:
-			functions = append(functions, a.Name)
+			// One of the six that tell people runs on any server: where
+			// its channel is not set up it reaches nobody and says so.
+			if _, tells := model.TellChannel(a.Name); !tells {
+				functions = append(functions, a.Name)
+			}
 		case a.Kind != store.ActionDeclared || a.Name == model.ActionHTTPCall:
 		case !a.Available && a.Connection != "":
 			lines = append(lines, "the action "+a.Name+" sends its request over the connection "+a.Connection+", which the settings do not have: it does not run")
