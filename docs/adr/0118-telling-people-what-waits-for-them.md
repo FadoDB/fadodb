@@ -1,6 +1,6 @@
 # ADR-0118: Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies
 
-- Status: Proposed; built in part on 2026-12-06: the six definitions, whom they tell, what comes back, a person's addresses, phones and channels, and Send to the phone carried out by `fadodb serve` (items 1 to 5, 7 to 11 and 13; of item 6 all but the search by e-mail; of item 12 the phone alone). Not built: mail, SMS, Slack, Teams and Google Chat. Amends ADR-0045 (six actions the engine defines in every database, of the kind "registered", and a parameter that names people and groups; item 7: the server calls the push services without being told a host), ADR-0057 (a person's record holds the addresses of four more channels, and which channels the person turned off), ADR-0053 (what is sent to a person goes to whoever acts for them), ADR-0055 (five commands of a person's own phones and channels), ADR-0059 (item 6: the server runs the functions of the six itself, and no other Go function), ADR-0073 (the header of a page gains `manifest-src 'self'`, so that a phone adds the people's page to its home screen)
+- Status: Proposed; built in part on 2026-12-06 and 2026-12-07: the six definitions, whom they tell, what comes back, a person's addresses, phones and channels, and Send to the phone and Send mail carried out by `fadodb serve` (items 1 to 5, 7 to 11 and 13; of item 6 all but the search by e-mail; of item 12 the phone and the mail). Not built: SMS, Slack, Teams and Google Chat. Amends ADR-0045 (six actions the engine defines in every database, of the kind "registered", and a parameter that names people and groups; item 7: the server calls the push services without being told a host), ADR-0057 (a person's record holds the addresses of four more channels, and which channels the person turned off), ADR-0053 (what is sent to a person goes to whoever acts for them), ADR-0055 (five commands of a person's own phones and channels), ADR-0059 (item 6: the server runs the functions of the six itself, and no other Go function), ADR-0073 (the header of a page gains `manifest-src 'self'`, so that a phone adds the people's page to its home screen)
 - Date: 2026-12-06
 
 ## Context
@@ -243,7 +243,12 @@ finance. Jan turned off mail for himself.
 
     - **mail**: a sending service, by its key (MailerSend first), or
       the client's own mail server by SMTP. Which plan of a hosting
-      offers which is the hosting's matter, not the engine's.
+      offers which is the hosting's matter, not the engine's. As
+      built: `"notify": {"mail": {"from": "FadoDB at Acme
+      <fado@acme.example>", "service": "mailersend"}}`, or `"smtp":
+      "smtp.acme.example:587"` with `"user"` in place of `service`.
+      The key and the password are the server's secrets `mail/key` and
+      `mail/password`, never in the settings.
     - **slack**, **teams**, **chat**: the installation of FadoDB's
       app in the client's workspace, made by the client's
       administrator once; its tokens are secrets of a connection
@@ -371,6 +376,25 @@ Each of these is mine, written so that it can be refused.
 - Item 10: one person's missing address is that person's miss, and the
   action as a whole succeeds.
 - Item 12: MailerSend as the first sending service.
+- Item 12, as built on 2026-12-07: a mail is plain text, with no
+  second part in HTML. The other way: a laid-out mail with a button,
+  whose look is then somebody's to design.
+- Item 12: mail goes to a mail server of the client's own only over
+  an encrypted connection, and to no server whose certificate the
+  machine does not trust; the one exception is a mail server on the
+  machine itself. The other way: a setting that lets mail go in the
+  open inside a client's network.
+- Item 12: the key of the sending service and the password of the
+  mail server are found under the one name `mail`, as a connection's
+  secrets are, so no connection and no sign-on may be named `mail`.
+- Item 10: a channel that cannot send for anybody (a key that is not
+  taken, a sender the service does not know) fails the action, which
+  waits and is tried again, and holds the later actions of the same
+  document behind it, as any failed action does. The other way:
+  everybody is named as missed and the action succeeds, so nothing
+  waits and nobody is told later.
+- Item 7: whoever made the move is told like any other person a rule
+  names. The other way: the one who acted is left out.
 - Item 12: the server sends to the phones without being told
   anything, and so calls four hosts no setting named. The other way:
   off until the settings say `"notify": {"push": true}`, as every
@@ -397,8 +421,8 @@ Each of these is mine, written so that it can be refused.
   called over HTTPS with the client the server has, and SMTP with the
   standard library's.
 - A person's record holds more that is personal: a mobile number and
-  workspace ids. They are read as the e-mail is, and listed in what the
-  server's log of sign-ins and changes keeps.
+  workspace ids. The person and an administrator read them (item 6),
+  and a change of one is listed in the record of changes to users.
 - Apple sends web push only to a page added to the home screen, on iOS
   16.4 and later; the page says so on an iPhone (Studio's record).
 - Built on 2026-12-06: the six definitions in every database; whom
@@ -409,6 +433,14 @@ Each of these is mine, written so that it can be refused.
   encryption is held to the example the standard prints (RFC 8291,
   Appendix A). No real phone has been sent a message yet: that waits
   for the people's page to add one (Studio's record 0024).
-- Not built: Send mail, Send SMS, Send Slack, Send Teams and Send
-  Google Chat; finding a person in a workspace by their e-mail; the
-  count of SMS for a bill.
+- Built on 2026-12-07: Send mail, through MailerSend with the key of
+  an account, or through a mail server of the client's own by SMTP;
+  the settings `notify.mail` say who the mails are from and which way
+  they go. The tests play MailerSend's documented replies and a mail
+  server that encrypts and signs in. On 2026-12-07 a real browser was
+  sent a message through Google's push service, on a copy of a test
+  database. No mail has gone through MailerSend's own servers yet:
+  that needs an account's key.
+- Not built: Send SMS, Send Slack, Send Teams and Send Google Chat;
+  finding a person in a workspace by their e-mail; the count of SMS
+  for a bill.

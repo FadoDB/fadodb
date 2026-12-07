@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/netip"
 	"os"
 	"regexp"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/FadoDB/fadodb/fado/httpdoor"
+	"github.com/FadoDB/fadodb/fado/notify"
 	"github.com/FadoDB/fadodb/internal/model"
 	"github.com/FadoDB/fadodb/internal/server"
 	"github.com/FadoDB/fadodb/internal/signon"
@@ -70,7 +72,11 @@ import (
 //	  },
 //	  "timezone": "Europe/Warsaw",
 //	  "notify": {
-//	    "push": true
+//	    "push": true,
+//	    "mail": {
+//	      "from": "FadoDB at Acme <fado@acme.example>",
+//	      "service": "mailersend"
+//	    }
 //	  }
 //	}
 type settings struct {
@@ -132,6 +138,43 @@ type settings struct {
 	// may name, when the file names them in place of the usual four.
 	noPush       bool
 	pushServices []string
+	// mail says how Send mail goes out (ADR-0118, item 12); nil when the
+	// file does not say, and the server then sends no mail.
+	mail *mailSetting
+}
+
+// mailSetting is how the server sends mail: through a sending service,
+// by its key, or through a mail server of the client's own.
+type mailSetting struct {
+	// from is who the mails are from.
+	from notify.Sender
+	// service is the sending service, mailersend, and smtp the client's
+	// mail server with its port; the file gives exactly one of the two.
+	service, smtp string
+	// user signs in to the mail server; empty, the server is not signed
+	// in to.
+	user string
+}
+
+// mailSecrets is the name the secrets of the mail are found under, as a
+// connection's are: key for the sending service, password for the mail
+// server. No connection and no sign-on has the name, since one name
+// finds one secret.
+const mailSecrets = "mail"
+
+// mailService is the sending service the server knows.
+const mailService = "mailersend"
+
+// secret is the name of the secret this way of sending reads, "" when
+// it reads none.
+func (m *mailSetting) secret() string {
+	switch {
+	case m.service != "":
+		return "key"
+	case m.user != "":
+		return "password"
+	}
+	return ""
 }
 
 // defaultEngineMemory is the most memory the analytical engine of a
@@ -145,7 +188,8 @@ var engineMemoryForm = regexp.MustCompile(`^[1-9][0-9]{0,5}(MB|GB)$`)
 // The names a settings file may hold, at each place.
 var (
 	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone", "notify"}
-	notifyMembers   = []string{"push", "push_services"}
+	notifyMembers   = []string{"push", "push_services", "mail"}
+	mailMembers     = []string{"from", "service", "smtp", "user"}
 	engineMembers   = []string{"memory", "threads", "folder"}
 	sessionMembers  = []string{"idle_hours", "days"}
 	grantMembers    = []string{"idle_days"}
@@ -350,6 +394,11 @@ func parseSettings(data []byte) (*settings, error) {
 				return nil, fmt.Errorf("notify.push_services lists no host; leave it out for the usual four, or turn the phones off with \"push\": false")
 			}
 		}
+		if raw, given := tell["mail"]; given {
+			if s.mail, err = mailOf(raw); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if raw, given := top["analytics"]; given {
 		an, err := members(raw, "analytics", engineMembers)
@@ -375,7 +424,79 @@ func parseSettings(data []byte) (*settings, error) {
 			}
 		}
 	}
+	if s.mail != nil {
+		// The secrets of the mail are found under one name, as a
+		// connection's and a sign-on's are, and one name finds one secret.
+		for name := range s.connections {
+			if strings.EqualFold(name, mailSecrets) {
+				return nil, fmt.Errorf("outbound.connections has %s, and notify.mail keeps its secrets under that name: one name finds one secret, so name the connection otherwise", name)
+			}
+		}
+		for _, p := range s.signon {
+			if strings.EqualFold(p.Name, mailSecrets) {
+				return nil, fmt.Errorf("signon has %s, and notify.mail keeps its secrets under that name: one name finds one secret, so name the sign-on otherwise", p.Name)
+			}
+		}
+	}
 	return s, nil
+}
+
+// mailOf reads how the server sends mail: who the mails are from, and
+// either a sending service or a mail server of the client's own.
+func mailOf(raw []byte) (*mailSetting, error) {
+	one, err := members(raw, "notify.mail", mailMembers)
+	if err != nil {
+		return nil, err
+	}
+	m := &mailSetting{}
+	text := func(member string) (string, bool, error) {
+		raw, given := one[member]
+		if !given {
+			return "", false, nil
+		}
+		var v string
+		if json.Unmarshal(raw, &v) != nil || strings.TrimSpace(v) == "" {
+			return "", true, fmt.Errorf("notify.mail.%s is text, and here it is %s", member, shown(raw))
+		}
+		return strings.TrimSpace(v), true, nil
+	}
+	from, given, err := text("from")
+	if err != nil {
+		return nil, err
+	}
+	if !given {
+		return nil, errors.New(`notify.mail needs from, who the mails are from, such as "FadoDB at Acme <fado@acme.example>"`)
+	}
+	if m.from, err = notify.ParseSender(from); err != nil {
+		return nil, fmt.Errorf("notify.mail.from is %q: %v", from, err)
+	}
+	if m.service, _, err = text("service"); err != nil {
+		return nil, err
+	}
+	if m.smtp, _, err = text("smtp"); err != nil {
+		return nil, err
+	}
+	if m.user, _, err = text("user"); err != nil {
+		return nil, err
+	}
+	switch {
+	case m.service != "" && m.smtp != "":
+		return nil, errors.New("notify.mail has service and smtp, and mail goes one way: give the sending service or the mail server, not both")
+	case m.service == "" && m.smtp == "":
+		return nil, errors.New(`notify.mail needs the way the mails go out: "service": "mailersend" for the sending service, or "smtp": "smtp.acme.example:587" for a mail server of your own`)
+	case m.service != "" && m.service != mailService:
+		return nil, fmt.Errorf("notify.mail.service is %q, and the sending service the server knows is %s", m.service, mailService)
+	case m.service != "" && m.user != "":
+		return nil, errors.New("notify.mail.user signs in to a mail server, and the sending service takes a key: leave user out")
+	}
+	if m.smtp != "" {
+		host, port, err := net.SplitHostPort(m.smtp)
+		n, perr := strconv.Atoi(port)
+		if err != nil || host == "" || perr != nil || n < 1 || n > 65535 {
+			return nil, fmt.Errorf(`notify.mail.smtp is the mail server and its port, such as "smtp.acme.example:587", and here it is %q`, m.smtp)
+		}
+	}
+	return m, nil
 }
 
 // members reads a JSON object into its members. It refuses what is no

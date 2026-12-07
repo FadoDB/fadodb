@@ -654,3 +654,42 @@ func TestSettings_Notify(t *testing.T) {
 		}
 	}
 }
+
+// How mail goes out is the server's to say (ADR-0118, item 12): who the
+// mails are from, and one way out, the sending service or a mail server
+// of the client's own.
+func TestSettings_Mail(t *testing.T) {
+	s, err := parseSettings([]byte(`{"notify": {"mail": {"from": "FadoDB at Acme <fado@acme.example>", "service": "mailersend"}}}`))
+	if err != nil || s.mail == nil || s.mail.from.Name != "FadoDB at Acme" || s.mail.from.Email != "fado@acme.example" || s.mail.service != "mailersend" || s.mail.secret() != "key" || s.noPush {
+		t.Errorf("mail through the sending service: %+v, %v", s.mail, err)
+	}
+	s, err = parseSettings([]byte(`{"notify": {"mail": {"from": "fado@acme.example", "smtp": "smtp.acme.example:587", "user": "fado"}}}`))
+	if err != nil || s.mail == nil || s.mail.from.Email != "fado@acme.example" || s.mail.smtp != "smtp.acme.example:587" || s.mail.user != "fado" || s.mail.secret() != "password" {
+		t.Errorf("mail through the client's mail server: %+v, %v", s.mail, err)
+	}
+	// A relay that asks for no sign-in reads no secret.
+	if s, err := parseSettings([]byte(`{"notify": {"mail": {"from": "fado@acme.example", "smtp": "127.0.0.1:25"}}}`)); err != nil || s.mail.secret() != "" {
+		t.Errorf("mail through a relay with no sign-in: %+v, %v", s.mail, err)
+	}
+	if s, err := parseSettings([]byte(`{}`)); err != nil || s.mail != nil {
+		t.Errorf("told nothing, the settings send mail: %+v, %v", s.mail, err)
+	}
+	for bad, want := range map[string]string{
+		`{"notify": {"mail": {"service": "mailersend"}}}`:                                               "notify.mail needs from",
+		`{"notify": {"mail": {"from": "nobody", "service": "mailersend"}}}`:                             "it is no address of mail",
+		`{"notify": {"mail": {"from": "fado@acme.example"}}}`:                                           "notify.mail needs the way the mails go out",
+		`{"notify": {"mail": {"from": "fado@acme.example", "service": "mailersend", "smtp": "a:25"}}}`:  "mail goes one way",
+		`{"notify": {"mail": {"from": "fado@acme.example", "service": "sendgrid"}}}`:                    "the sending service the server knows is mailersend",
+		`{"notify": {"mail": {"from": "fado@acme.example", "service": "mailersend", "user": "fado"}}}`:  "leave user out",
+		`{"notify": {"mail": {"from": "fado@acme.example", "smtp": "smtp.acme.example"}}}`:              "the mail server and its port",
+		`{"notify": {"mail": {"from": "fado@acme.example", "smtp": "smtp.acme.example:mail"}}}`:         "the mail server and its port",
+		`{"notify": {"mail": {"from": "fado@acme.example", "smtp": "a:25", "password": "x"}}}`:          `"password", which is no setting`,
+		`{"notify": {"mail": {"from": "fado@acme.example", "service": "mailersend", "key": "mlsn.x"}}}`: `"key", which is no setting`,
+		// One name finds one secret.
+		`{"outbound": {"connections": {"Mail": ["mail.acme.example"]}}, "notify": {"mail": {"from": "fado@acme.example", "service": "mailersend"}}}`: "one name finds one secret",
+	} {
+		if _, err := parseSettings([]byte(bad)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("the settings %s: %v, want a refusal that says %q", bad, err, want)
+		}
+	}
+}

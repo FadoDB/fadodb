@@ -417,6 +417,12 @@ func TestTheChapterOnServing(t *testing.T) {
 		"analytics.threads":          "one for each core",
 		"analytics.folder":           "none",
 		"timezone":                   "the database keeps the one it has, UTC when it was never given one",
+		"notify.push":                "the server sends to the phones people add",
+		"notify.push_services":       "Google's, Mozilla's, Apple's and Microsoft's",
+		"notify.mail.from":           "the server sends no mail",
+		"notify.mail.service":        "none",
+		"notify.mail.smtp":           "none",
+		"notify.mail.user":           "it does not sign in",
 	}
 	var all []string
 	for _, m := range outboundMembers {
@@ -442,6 +448,15 @@ func TestTheChapterOnServing(t *testing.T) {
 		all = append(all, "analytics."+m)
 	}
 	all = append(all, "timezone")
+	for _, m := range notifyMembers {
+		if m != "mail" {
+			all = append(all, "notify."+m)
+			continue
+		}
+		for _, mm := range mailMembers {
+			all = append(all, "notify.mail."+mm)
+		}
+	}
 	if len(all) != len(usual) {
 		t.Errorf("the test knows what is usual for %d members, and a file of settings may have %d", len(usual), len(all))
 	}
