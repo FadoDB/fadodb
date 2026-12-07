@@ -38,6 +38,9 @@ and prove it.
 
 To show a document to the person rather than describe it, a door at a
 server offers `show_document`, which draws it inside the conversation.
+To show how a whole process stands, `show_flow` with the class's name
+draws its flow there, with the documents in each state that the person
+may read.
 
 ## Proving it
 

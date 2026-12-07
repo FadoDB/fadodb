@@ -128,8 +128,9 @@ type Options struct {
 	// Page reads the page the door for agents offers for a document
 	// shown in the conversation, ui://fadodb/document, at each reading
 	// (ADR-0109): the conversation.html of the folder of pages. With none
-	// the door offers no page and no show_document. URL is the address
-	// people reach the server at, which show_document gives the page.
+	// the door offers no page, no show_document and no show_flow
+	// (ADR-0119). URL is the address people reach the server at, which
+	// the two tools give the page.
 	Page func() ([]byte, error)
 	URL  string
 	// Origin, when set, answers the address a request reached the server

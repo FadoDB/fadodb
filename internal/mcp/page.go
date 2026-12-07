@@ -13,8 +13,9 @@ import (
 // address begins ui://, of the kind text/html;profile=mcp-app, and a
 // tool names it in _meta.ui.resourceUri of its entry in tools/list. The
 // door offers one page, the server's own conversation.html, and one tool
-// that shows a document on it. The engine writes no page and draws no
-// face: the page is whoever made it, Studio's.
+// that shows a document on it; a second tool shows the flow of a class
+// on the same page (ADR-0119, showflow.go). The engine writes no page
+// and draws no face: the page is whoever made it, Studio's.
 
 // The page and its tool.
 const (
@@ -68,15 +69,17 @@ func (d *Door) capabilities() map[string]any {
 	return caps
 }
 
-// resources answers resources/list: the one page, or none.
+// resources answers resources/list: the one page, or none. The page
+// draws a document or the flow of a class, by what it is handed
+// (ADR-0119, item 2); its address and its name stay as they were.
 func (d *Door) resources(modern bool) map[string]any {
 	list := []map[string]any{}
 	if d.page != nil {
 		list = append(list, map[string]any{
 			"uri":         PageURI,
 			"name":        "document",
-			"title":       "A document",
-			"description": "The server's page that draws one document of the database, in its face, with the buttons the person may press",
+			"title":       "A document, or the flow of a class",
+			"description": "The server's page that draws one document of the database, in its face, with the buttons the person may press, or the flow of a class as a chart",
 			"mimeType":    PageKind,
 		})
 	}

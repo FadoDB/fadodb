@@ -173,9 +173,11 @@ fadodb serve acme.fado --pages /srv/acme/pages --settings acme.json
 ```
 
 whole in one file, as Studio builds it. With it, the door at the
-server offers one page, `ui://fadodb/document`, and one tool more,
-`show_document`. A server without the file, and `fadodb mcp`, which has
-no folder of pages, offer neither, and every tool answers as before.
+server offers one page, `ui://fadodb/document`, and two tools more:
+`show_document`, and `show_flow`, which shows the flow of a class on
+the same page ([below](#a-flow-shown-in-the-conversation)). A server
+without the file, and `fadodb mcp`, which has no folder of pages, offer
+none of the three, and every tool answers as before.
 
 The door says so in its greeting and in `server/discover`:
 
@@ -261,6 +263,192 @@ When the server says where a document opens, its `url` and the file
 its `link`, so the text the model reads holds it too, and Claude gives
 it to Ann when she asks for a link
 ([Where a document opens](serving-a-database.md#where-a-document-opens)).
+
+## A flow shown in the conversation
+
+**Status on 2026-12-07.** On main for Phase 11, not yet in a release:
+the door's part of
+[ADR-0119](../adr/0119-a-flow-shown-in-the-conversation.md), which is
+proposed. The chart itself is the page's, Studio's. Until a server's
+page draws flows, the tool answers its text and the page says that it
+has nothing to show.
+
+Dan sets up purchase requests at Acme. He tells Claude: an employee
+files a request, and their manager approves or refuses it; nobody
+approves their own. Claude drafts the class of
+[the guide's case](../../skills/fadodb-design/shapes/a-decision.md),
+which reads each person's manager from Acme's table `People`. Before
+anything is defined, it shows Dan the flow, where they are talking,
+with the second tool of the page, `show_flow`:
+
+<!-- show_flow, listed -->
+```jsonc
+{
+  "name": "show_flow",
+  "title": "Show flow",
+  "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+  "_meta": {"ui": {"resourceUri": "ui://fadodb/document"}}
+}
+```
+
+It takes a `definition`, a class that is not stored, as `define_class`
+takes it, or a `class`, the name of a class the database holds; one of
+the two. Claude gives the draft, whole:
+
+<!-- show_flow: the draft -->
+```jsonc
+{"name": "show_flow", "arguments": {"definition":
+  {
+    "name": "PurchaseRequest",
+    "label": "Purchase request",
+    "description": "Something an employee asks to buy, decided by their manager. Born: here. Owner: the employee who files it. List: this class.",
+    "title": "what",
+    "variables": {
+      "what":      {"type": "text", "required": true, "label": "What", "list": true,
+                    "description": "What is to be bought, in the employee's words."},
+      "amount":    {"type": "money", "scale": 2, "required": true, "label": "Amount", "list": true,
+                    "description": "The price, before tax."},
+      "requester": {"type": "text", "default": "USER()", "label": "Asked by",
+                    "description": "The login of who asks; taken from who creates the request."},
+      "approver":  {"formula": "LOOKUP(People, manager, login = THIS.requester)", "label": "Decided by",
+                    "description": "The requester's manager, read from People."}
+    },
+    "states": {"initial": "draft", "list": ["draft", "filed", "approved", "refused"], "final": ["approved", "refused"],
+               "labels": {"draft": "Draft", "filed": "Waiting for the manager", "approved": "Approved", "refused": "Refused"},
+               "descriptions": {
+                 "draft":    "The employee writes the request.",
+                 "filed":    "Waiting for the manager's decision; nothing in it changes.",
+                 "approved": "The manager said yes.",
+                 "refused":  "The manager said no."}},
+    "transitions": [
+      {"name": "file", "from": "draft", "to": "filed", "label": "File",
+       "guard": "amount > 0 AND NOT ISBLANK(approver)",
+       "description": "The employee sends the request to their manager."},
+      {"name": "approve", "from": "filed", "to": "approved", "label": "Approve",
+       "description": "The manager says yes."},
+      {"name": "refuse", "from": "filed", "to": "refused", "label": "Refuse",
+       "description": "The manager says no."}
+    ],
+    "access": {
+      "read":   "requester = USER() OR approver = USER()",
+      "create": "INGROUP(\"everyone\")",
+      "update": "requester = USER()",
+      "delete": "FALSE",
+      "transition": {
+        "file":    "requester = USER()",
+        "approve": "approver = USER() AND requester <> USER()",
+        "refuse":  "approver = USER() AND requester <> USER()"
+      }
+    },
+    "rights": {
+      "filed":    {"*": {"write": "FALSE"}},
+      "approved": {"*": {"write": "FALSE"}},
+      "refused":  {"*": {"write": "FALSE"}}
+    }
+  }
+}}
+```
+
+Its text is what `validate_class` answers, which the model reads; here
+the check finds nothing. `structuredContent` holds, for the page, the
+definition as it was given, the findings, and the address of the
+server:
+
+<!-- show_flow: the draft, the answer -->
+```jsonc
+{
+  "content": [{"type": "text", "text": "{\"diagnostics\":[]}"}],
+  "isError": false,
+  "structuredContent": {
+    "class":    {"definition": {"name": "PurchaseRequest", "label": "Purchase request", …}},
+    "findings": [],
+    "server":   "https://fado.acme.example"
+  }
+}
+```
+
+On a page that draws flows, Dan sees the four states, Draft, Waiting
+for the manager, Approved and Refused, and the three steps between
+them. He says: "that is how it works." Claude defines the class.
+
+- **Nothing is stored.** A definition that is shown is checked and
+  forgotten; the class is there only once `define_class` has taken it.
+- **Nothing is changed from the chart.** Dan asks for a change in
+  words; Claude changes the definition and shows it again.
+- **What the check finds is handed to the page**, each finding with
+  its place in the definition, so that the page marks the state or the
+  transition it is about. Had Claude written `aproved` for the state
+  `approve` leads to, the text and `findings` would hold:
+
+<!-- show_flow: a finding -->
+```jsonc
+{"code": "unknown_state", "path": "/transitions/1/to", "pos": -1, "message": "unknown state \"aproved\""}
+```
+
+A week later Ann has written three requests and filed two of them, and
+Bob, her manager, asks Claude how purchase requests stand. Claude calls
+the tool with the name of the class:
+
+<!-- show_flow: the class -->
+```jsonc
+{"name": "show_flow", "arguments": {"class": "PurchaseRequest"}}
+```
+
+Its text is what `get_class` answers. The page is handed the class as
+`get_class` answers it, and its flow as the command
+[`flow`](guides/see-where-documents-wait.md) answers it: the documents
+in each state now, and the moves along each transition.
+
+<!-- show_flow: the class, the answer -->
+```jsonc
+{
+  "content": [{"type": "text", "text": "{\"class\":{\"name\":\"PurchaseRequest\",\"version\":1, …}}"}],
+  "isError": false,
+  "structuredContent": {
+    "class":  {"name": "PurchaseRequest", "version": 1, "definition": {"name": "PurchaseRequest", …}, …},
+    "flow":   {"class": "PurchaseRequest", "class_version": 1, "created": 3,
+               "states": [{"name": "draft", "initial": true, "documents": 1, …},
+                          {"name": "filed", "documents": 2, …},
+                          {"name": "approved", "final": true, "documents": 0, …},
+                          {"name": "refused", "final": true, "documents": 0, …}],
+               "transitions": [{"name": "file", "from": "draft", "to": "filed", "moves": 2},
+                               {"name": "approve", "from": "filed", "to": "approved", "moves": 0},
+                               {"name": "refuse", "from": "filed", "to": "refused", "moves": 0}]},
+    "server": "https://fado.acme.example"
+  }
+}
+```
+
+- **The numbers are the caller's.** `flow` counts the documents the
+  caller may read. Bob's are one request in Draft and two waiting for
+  him. Cecilia, who is neither Ann nor Ann's manager, asks the same and
+  is handed the same class with no document in any state.
+- **A class with no states has no flow.** The page is handed the class
+  alone, with no `flow`, and says so.
+- **A refusal of `get_class` or of `validate_class` is the answer**,
+  marked as an error, and the page is handed nothing.
+- **There is never a `document`** in what the page is handed: that is
+  how the page tells a flow from a document.
+
+A call with neither member, with both, or with a member the tool does
+not take is refused by the door, in the form of a refusal of the
+database, and nothing is sent to it:
+
+<!-- show_flow: neither -->
+```jsonc
+{"name": "show_flow", "arguments": {}}
+```
+
+<!-- show_flow: neither, the answer -->
+```jsonc
+{
+  "error": {
+    "code": "bad_json",
+    "message": "show_flow needs class or definition, and neither was given",
+    "hint": "give one of the two: {\"class\": \"Invoice\"} for a class the database holds, or {\"definition\": {\"name\": \"Invoice\", ...}} for a class that is not stored"
+  }
+}
+```
 
 ## What the door says of itself
 

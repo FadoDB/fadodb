@@ -44,11 +44,11 @@ type Options struct {
 	Files Files
 	// Page reads the page the door offers, ui://fadodb/document, at each
 	// reading (ADR-0109): the server's conversation.html. With none the
-	// door offers no page and no show_document.
+	// door offers no page, no show_document and no show_flow.
 	Page func() ([]byte, error)
 	// URL is the address people reach the server at, which show_document
-	// gives the page, so that it links to the server's own page of a
-	// document; empty when the server was given none.
+	// and show_flow give the page, so that it links to the server's own
+	// page of a document; empty when the server was given none.
 	URL string
 }
 
@@ -142,7 +142,8 @@ type Door struct {
 	// folder for files.
 	atServer bool
 	// page reads the page the door offers, nil for none, and url is the
-	// server's address show_document gives the page (ADR-0109).
+	// server's address show_document and show_flow give the page
+	// (ADR-0109, ADR-0119).
 	page func() ([]byte, error)
 	url  string
 	// version is the version of the program, whose guide the door
@@ -172,6 +173,13 @@ func New(send Send, o Options) (*Door, error) {
 		if name == ToolShowDocument {
 			if o.Page == nil {
 				return nil, fmt.Errorf("%s is offered only when the door has a page to show a document on: the server's conversation.html", name)
+			}
+			only[name] = true
+			continue
+		}
+		if name == ToolShowFlow {
+			if o.Page == nil {
+				return nil, fmt.Errorf("%s is offered only when the door has a page to show a flow on: the server's conversation.html", name)
 			}
 			only[name] = true
 			continue
@@ -238,12 +246,18 @@ func New(send Send, o Options) (*Door, error) {
 			offered = append(offered, c)
 		}
 	}
-	// show_document comes last, when there is a page to show a document
-	// on (ADR-0109, item 4). It reads, so a door that offers only the
-	// tools that read offers it.
+	// show_document comes after them, when there is a page to show a
+	// document on (ADR-0109, item 4). It reads, so a door that offers
+	// only the tools that read offers it.
 	if o.Page != nil && (len(only) == 0 || only[ToolShowDocument]) {
 		d.tools[ToolShowDocument] = true
 		offered = append(offered, showDocument)
+	}
+	// show_flow comes after it, on the same page (ADR-0119, items 1 and
+	// 2). It reads too.
+	if o.Page != nil && (len(only) == 0 || only[ToolShowFlow]) {
+		d.tools[ToolShowFlow] = true
+		offered = append(offered, showFlow)
 	}
 	// The guide comes first: an agent reads it before it builds. It reads
 	// nothing of the database, so every door offers it.
@@ -269,6 +283,17 @@ func New(send Send, o Options) (*Door, error) {
 				Title:       "Show document",
 				Description: describe(c, d.tools),
 				InputSchema: showSchema,
+				Annotations: hints{ReadOnly: true},
+				Meta:        map[string]any{"ui": map[string]any{"resourceUri": PageURI}},
+			})
+			continue
+		}
+		if c.Name == ToolShowFlow {
+			tools = append(tools, tool{
+				Name:        c.Name,
+				Title:       "Show flow",
+				Description: describe(c, d.tools),
+				InputSchema: c.Schema(),
 				Annotations: hints{ReadOnly: true},
 				Meta:        map[string]any{"ui": map[string]any{"resourceUri": PageURI}},
 			})
@@ -409,6 +434,9 @@ func says(o Options, tools map[string]bool) string {
 	if tools[ToolShowDocument] {
 		b.WriteString(" show_document shows a document to the person on the server's page, inside the conversation, where the agent's program shows pages; it answers what get answers. Use get to read a document for yourself.")
 	}
+	if tools[ToolShowFlow] {
+		b.WriteString(" show_flow shows the flow of a class to the person there as a chart, its states and its transitions: of a class the database holds, by its name, with the documents in each state now, or of a definition that is not stored, with what validate_class finds, so that the person sees a flow before it is defined.")
+	}
 	if tools["preview"] {
 		b.WriteString(" preview answers what a create, a set or a transition would do, and writes nothing.")
 	}
@@ -462,11 +490,14 @@ func keyed(tools map[string]bool) []string {
 }
 
 // callResult runs a tool and answers its result: the text of the
-// answer, marked as an error when it is one, and for show_document what
-// the page draws (ADR-0109).
+// answer, marked as an error when it is one, and for show_document and
+// show_flow what the page draws (ADR-0109, ADR-0119).
 func (d *Door) callResult(ctx context.Context, send Send, name string, object []byte) map[string]any {
 	if name == ToolShowDocument && d.page != nil {
 		return d.show(ctx, send, object)
+	}
+	if name == ToolShowFlow && d.page != nil {
+		return d.showFlow(ctx, send, object)
 	}
 	if name == ToolGuide {
 		return d.guide(object)
@@ -501,7 +532,7 @@ func noAnswer(name string, err error) string {
 		hint = "the bytes may have been kept: put the file again, and the same bytes are kept once"
 	case ToolGetFile:
 		hint = "the database was not changed, and no file was left in the folder: ask again"
-	case ToolShowDocument:
+	case ToolShowDocument, ToolShowFlow:
 		hint = "the tool only reads, so nothing was changed: ask again"
 	}
 	if c, known := command.Lookup(name); known {

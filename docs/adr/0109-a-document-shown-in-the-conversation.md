@@ -1,6 +1,6 @@
 # ADR-0109: A document shown in the conversation
 
-- Status: Proposed; the door's part built on 2026-12-01 (items 1 to 4, 7 and 8; `structuredContent` also carries the server's address, `server`, from the setting `url`, for the page's link of item 6); amends ADR-0064 (a tool of the door that is no command, as `put_file` and `get_file` are; the door offers one page beside its tools)
+- Status: Proposed; the door's part built on 2026-12-01 (items 1 to 4, 7 and 8; `structuredContent` also carries the server's address, `server`, from the setting `url`, for the page's link of item 6); amends ADR-0064 (a tool of the door that is no command, as `put_file` and `get_file` are; the door offers one page beside its tools); amended by ADR-0119 (Proposed; item 4: a second tool, `show_flow`, shows the flow of a class on the same page; items 1 and 2: the one page draws a document or a flow)
 - Date: 2026-12-01
 
 ## Context
