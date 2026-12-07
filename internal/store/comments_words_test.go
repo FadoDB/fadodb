@@ -25,7 +25,7 @@ func TestCommentsOnWordsAcrossAReopening(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The class as the engine before brought it.
-	before := strings.NewReplacer(` AND STATE() = \"proposed\" AND USERKIND() = \"person\"`, ` AND STATE() = \"proposed\"`,
+	before := strings.NewReplacer(` AND STATE() = \"proposed\" AND (USERKIND() = \"person\" OR (CREATEDBY() = USER() AND ISBLANK(confirmed_by)))`, ` AND STATE() = \"proposed\"`,
 		`"revise":   "INGROUP(\"designers\") AND USERKIND() = \"person\""`, `"revise":   "INGROUP(\"designers\")"`).Replace(string(model.DesignRecordDefinition()))
 	if before == string(model.DesignRecordDefinition()) {
 		t.Fatal("the test no longer finds the lines it takes back")
@@ -36,7 +36,7 @@ func TestCommentsOnWordsAcrossAReopening(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	record := desRecord(t, s, desClaude, Values{"app": "Purchases", "kind": "note", "heading": "Away", "text": "Bob is away in August."})
+	record := desRecord(t, s, desDan, Values{"app": "Purchases", "kind": "note", "heading": "Away", "text": "Bob is away in August."})
 	if _, err := s.Set(ctx, model.DesignRecordClass, record.ID, Values{"text": "Bob is away in August; Olga approves then."}, As(desClaude)); err != nil {
 		t.Fatalf("the class before let an agent change the words: %v", err)
 	}
@@ -84,7 +84,7 @@ func TestCommentsOnWordsAcrossAReopening(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The record of the class before: the agent no longer changes its
+	// Dan's record of the class before: the agent no longer changes its
 	// words, and suggests; Dan accepts.
 	if _, err := s.Set(ctx, model.DesignRecordClass, record.ID, Values{"text": "Olga approves in August."}, As(desClaude)); codeOf(err) != CodeForbidden {
 		t.Fatalf("the agent changed the words under the new version: %v", err)

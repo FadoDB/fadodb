@@ -1,6 +1,6 @@
 # ADR-0114: An app keeps its design: the plan, the decisions and the notes, as documents the engine brings
 
-- Status: Accepted by the owner on 2026-12-05 ("accept ADR-0114"), none of its items struck; built in full on 2026-12-05. Amends ADR-0077 (an app has design records, and `get_app` says how many), ADR-0092 (the app `System` gains a class, the engine's), ADR-0108 (a package always carries the app's design records, with or without its documents), ADR-0055 (`get_app`, `get_class` and `get_table` answer one member more, `design`); amended by ADR-0121 (item 6: only a person changes the words of a record or revises it; an agent suggests a change, which a person accepts)
+- Status: Accepted by the owner on 2026-12-05 ("accept ADR-0114"), none of its items struck; built in full on 2026-12-05. Amends ADR-0077 (an app has design records, and `get_app` says how many), ADR-0092 (the app `System` gains a class, the engine's), ADR-0108 (a package always carries the app's design records, with or without its documents), ADR-0055 (`get_app`, `get_class` and `get_table` answer one member more, `design`); amended by ADR-0121 (item 6: only a person changes the words of a record or revises it, but for the agent that wrote a record, until it is first confirmed; an agent suggests a change, which a person accepts)
 - Date: 2026-12-05
 
 ## Context

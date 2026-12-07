@@ -224,7 +224,8 @@ is Ola's agent.
 - **An agent suggests as anybody does** (step 4), and a person who may
   change the document accepts it. A class that keeps the words for
   people says so in its update rule, with `USERKIND() = "person"`, as
-  the class of an app's design does ([An app's design](design-records.md)).
+  the class of an app's design does for every record but an agent's
+  own that nobody has confirmed ([An app's design](design-records.md)).
 
 The suggestion of step 4, as `comments` reads it after step 11:
 

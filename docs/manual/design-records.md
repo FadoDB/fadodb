@@ -74,7 +74,7 @@ and `get_class` reads it back with `defined.by` `fadodb`:
   "access": {
     "read":   "INGROUP(\"designers\")",
     "create": "INGROUP(\"designers\")",
-    "update": "INGROUP(\"designers\") AND STATE() = \"proposed\" AND USERKIND() = \"person\"",
+    "update": "INGROUP(\"designers\") AND STATE() = \"proposed\" AND (USERKIND() = \"person\" OR (CREATEDBY() = USER() AND ISBLANK(confirmed_by)))",
     "delete": "FALSE",
     "transition": {
       "confirm":  "INGROUP(\"designers\") AND USERKIND() = \"person\"",
@@ -95,12 +95,14 @@ and `get_class` reads it back with `defined.by` `fadodb`:
   next one should know.
 - **Designers read and propose; a person changes, confirms and
   decides.** A designer, and an agent with a designer's groups among
-  its own, creates a record. Only a person changes its words, revises,
-  confirms or withdraws it: an agent proposes, a person decides. An
-  agent that would change the words of a record suggests the change,
-  as a comment on the words, and a person accepts it or rejects it
-  ([Comments](comments.md#suggestions), ADR-0121). Nobody deletes a
-  record.
+  its own, creates a record, and changes the words of a record it
+  wrote itself while nobody has ever confirmed it (`CREATEDBY() =
+  USER()` and `confirmed_by` blank). Every other change of the words,
+  and revise, confirm and withdraw, are a person's: an agent proposes,
+  a person decides. An agent that would change the words of any other
+  record suggests the change, as a comment on the words, and a person
+  accepts it or rejects it ([Comments](comments.md#suggestions),
+  ADR-0121). Nobody deletes a record.
 - **A confirmed record is not changed.** `revise` takes it back to
   proposed; it is changed there, and confirmed again. Its history
   keeps every version, who wrote it and who confirmed it.

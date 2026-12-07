@@ -112,6 +112,17 @@ func TestTheCaseOfADR0114(t *testing.T) {
 	if plan.State != model.DesignProposed || decision.State != model.DesignProposed {
 		t.Fatalf("states %s, %s", plan.State, decision.State)
 	}
+	// Claude corrects the words of its own record while nobody has
+	// confirmed it; a record Dan wrote it does not change (ADR-0121,
+	// item 11).
+	if _, err := s.Set(ctx, model.DesignRecordClass, decision.ID, Values{"text": "Ann never approves her own request."}, As(desClaude)); err != nil {
+		t.Fatalf("Claude corrected its own proposal: %v", err)
+	}
+	dans := desRecord(t, s, desDan, Values{"app": "Purchases", "kind": "note", "heading": "Bob's deputy"})
+	if _, err := s.Set(ctx, model.DesignRecordClass, dans.ID, Values{"text": "Olga."}, As(desClaude)); code(err) != CodeForbidden {
+		t.Fatalf("Claude changed Dan's record: %v", err)
+	}
+	desMove(t, s, desDan, dans.ID, model.DesignWithdraw)
 
 	// 2. Claude cannot confirm: only a person does. Dan does.
 	if _, err := s.Transition(ctx, model.DesignRecordClass, decision.ID, model.DesignConfirm, nil, As(desClaude)); code(err) != CodeForbidden {
@@ -192,10 +203,11 @@ func TestTheCaseOfADR0114(t *testing.T) {
 	if got.State != model.DesignProposed || len(texts(got.Values["changes"])) != 0 {
 		t.Fatalf("revised: %s %v", got.State, got.Values["changes"])
 	}
-	// Claude no longer changes the words of a record: it suggests, and
-	// Dan accepts (ADR-0121).
-	if _, err := s.Set(ctx, model.DesignRecordClass, decision.ID, Values{"text": "Bob approves; Olga when Bob is away."}, As(desClaude)); err == nil {
-		t.Fatal("an agent changed the words of a record")
+	// Claude wrote it, but a person confirmed it once: Claude no longer
+	// changes its words, back in proposed or not. It suggests, and Dan
+	// accepts (ADR-0121).
+	if _, err := s.Set(ctx, model.DesignRecordClass, decision.ID, Values{"text": "Bob approves; Olga when Bob is away."}, As(desClaude)); code(err) != CodeForbidden {
+		t.Fatalf("an agent changed the words of a confirmed record: %v", err)
 	}
 	if _, err := s.Set(ctx, model.DesignRecordClass, decision.ID, Values{"text": "Bob approves; Olga when Bob is away."}, As(desDan)); err != nil {
 		t.Fatal(err)

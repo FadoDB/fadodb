@@ -31,10 +31,13 @@ All notable changes to FadoDB are recorded here. The format follows
   schema stays 17, and every comment written before is a comment on the
   whole document, as it was. A new database is 12 KB larger for the
   table and its index, 584 KB.
-- The class `DesignRecord` gains `AND USERKIND() = "person"` on its
-  update line and on its line for `revise` (ADR-0121, item 11): only a
-  person changes the words of a design record; an agent proposes a
-  record, comments on it and suggests changes, which a person accepts.
+- The class `DesignRecord` gains
+  `AND (USERKIND() = "person" OR (CREATEDBY() = USER() AND ISBLANK(confirmed_by)))`
+  on its update line and `AND USERKIND() = "person"` on its line for
+  `revise` (ADR-0121, item 11): a person changes the words of a design
+  record, and the agent that wrote one corrects it until it is first
+  confirmed; after that an agent comments and suggests changes, which
+  a person accepts.
   A database made before gets the next version of the class when it is
   opened.
 

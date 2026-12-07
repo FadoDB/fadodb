@@ -1,6 +1,6 @@
 # ADR-0121: Comments on words, threads and suggestions
 
-- Status: Proposed; built on 2026-12-07; amends ADR-0098 (a comment may be on words of a text, answer a thread, close it, or suggest other words; three commands join `comment` and `comments`; its "Not here" loses replies), ADR-0114 (item 6: only a person changes the words of a design record or revises it), ADR-0055 (three commands join the table)
+- Status: Proposed; built on 2026-12-07; amends ADR-0098 (a comment may be on words of a text, answer a thread, close it, or suggest other words; three commands join `comment` and `comments`; its "Not here" loses replies), ADR-0114 (item 6: only a person changes the words of a design record or revises it, but for the agent that wrote it, until it is first confirmed), ADR-0055 (three commands join the table)
 - Date: 2026-12-07
 
 ## Context
@@ -85,10 +85,18 @@ He answered "a".
 
 ### The agent suggests
 
-11. **A design record's words are changed by a person.** The update
-    line of `DesignRecord` and its line for `revise` gain
-    `AND USERKIND() = "person"`. An agent still creates a record,
-    comments on it and suggests changes; a person accepts them. The
+11. **A design record's words are changed by a person, or by the
+    agent that wrote it until it is confirmed.** The update line of
+    `DesignRecord` gains
+    `AND (USERKIND() = "person" OR (CREATEDBY() = USER() AND ISBLANK(confirmed_by)))`,
+    and its line for `revise` gains `AND USERKIND() = "person"`. An
+    agent creates a record and corrects its words while nobody has
+    confirmed it; once a person has confirmed it, even after `revise`,
+    the agent comments on it and suggests changes, and a person
+    accepts them. `confirmed_by` is written by the rule at `confirm`
+    and by nobody's hand, so it is blank exactly until the first
+    confirm. Another agent of the same person is another user and does
+    not change it either. The
     line for `revise` is needed too: a transition with a line of its own
     checks the values given with it by the rights alone, not by
     `update` (the manual's chapter on a class), so an agent
@@ -126,8 +134,10 @@ He answered "a".
   are accepted or rejected are what he named.
 - Item 11 was put to him on 2026-12-07 as the default of a question he
   did not answer: the agent always suggests, and a person may type or
-  suggest. He went on without striking it. It is written here as that
-  default, for him to strike.
+  suggest. He went on without striking it. Then, asked whether an agent
+  may change the words of a record it proposed itself while nobody has
+  confirmed it, he said "4. yes" (2026-12-07): the update line was
+  changed to let it.
 - Mine, each for him to strike: that whoever may read may suggest and
   reject (item 10), the author so taking their suggestion back; "accept
   all" left to a page, which accepts one by one, oldest first, each on
@@ -135,18 +145,8 @@ He answered "a".
   as a page shows them; a reply that answers only the first comment of
   a thread; resolve as a command of its own, not a member of `comment`;
   the names of the commands, the members, the table and the two codes;
-  item 11's line on `revise`.
-
-## Open, for the owner
-
-- **Item 11 in a conversation alone.** An agent that works with a
-  person only in a conversation, with no page that shows the record,
-  can no longer write a correction the person gives into a record it
-  proposed: it suggests, and the person must accept where they read
-  the record. Agents that talk to a person through a page are not
-  touched. The other way: an agent changes the words of a record it
-  proposed itself while nobody has confirmed it, and suggests for the
-  rest.
+  item 11's line on `revise`; "nobody has confirmed it" read as never
+  confirmed, so a record revised after a confirm stays a person's.
 
 ## Not here
 
