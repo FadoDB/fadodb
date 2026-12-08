@@ -156,6 +156,9 @@ type cqueued struct {
 	// of, nil for one document (ADR-0044, item 12). Its formulas then
 	// read the element too.
 	each *child
+	// where is the condition a transition finds the documents it moves
+	// by, in place of id (ADR-0116, item 6): one row is queued for each.
+	where *model.Query
 	// args are the arguments of an action that names a definition
 	// (ADR-0045), in the order written.
 	args []carg
@@ -300,6 +303,7 @@ func (c *class) layoutQueued(a *model.Action) (*cqueued, error) {
 		}
 		out.id = a.ID
 	}
+	out.where = a.Where
 	return out, nil
 }
 
@@ -409,6 +413,9 @@ func (s *Store) loadLists(ctx context.Context, c, stored *class, before *docRow,
 // own (ADR-0044, item 12). A blank or empty list queues nothing. A
 // preview reports each with its arguments and queues none.
 func (s *Store) queueAction(run *ruleRun, row *docRow, act *caction, at int) *Error {
+	if act.out.where != nil {
+		return s.queueWhere(run, row, act, at)
+	}
 	if act.out.each == nil {
 		return s.queueOne(run, row, act, at, nil, -1)
 	}

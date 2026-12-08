@@ -36,11 +36,14 @@ const (
    "documents": {"label": "Documents", "mode": "live",
                  "formula": "QUERY(ExpenseDocument, {file_name, kind}, parent = REF(), {file_name})"}
  },
- "states": {"initial": "received", "list": ["received", "sent"]},
- "transitions": [{"name": "send", "from": "received", "to": "sent"}],
+ "states": {"initial": "received", "list": ["received", "sent", "withdrawn"]},
+ "transitions": [{"name": "send", "from": "received", "to": "sent"},
+                 {"name": "withdraw", "from": ["received", "sent"], "to": "withdrawn"}],
  "rules": [{"on": "transition", "name": "send",
    "do": [{"action": "create", "class": "ExpenseDocument", "each": "papers", "as": "p",
-           "values": {"parent": "REF()", "file_name": "p", "kind": "\"invoice\""}}]}]
+           "values": {"parent": "REF()", "file_name": "p", "kind": "\"invoice\""}}]},
+           {"on": "transition", "name": "withdraw",
+   "do": [{"action": "transition", "class": "ExpenseDocument", "where": "parent = REF() AND kind <> THIS.what", "name": "withdraw"}]}]
 }`
 	relDocument = `{
  "name": "ExpenseDocument", "title": "file_name",
@@ -49,8 +52,9 @@ const (
    "file_name": {"type": "text"},
    "kind":      {"type": "text"}
  },
- "states": {"initial": "new", "list": ["new", "read"]},
- "transitions": [{"name": "read", "from": "new", "to": "read"}]
+ "states": {"initial": "new", "list": ["new", "read", "withdrawn"]},
+ "transitions": [{"name": "read", "from": "new", "to": "read"},
+                 {"name": "withdraw", "from": "new", "to": "withdrawn", "guard": "file_name <> \"locked.pdf\""}]
 }`
 	relPayment = `{
  "name": "Payment", "title": "number",
@@ -335,5 +339,137 @@ func TestRelations_WidenedAndReopened(t *testing.T) {
 	}
 	if _, err := s.Create(ctx, "Note", Values{"about": "JournalEntry:JE-9"}, asSetup); err != nil {
 		t.Errorf("after the reopening, a note about a journal entry: %v", err)
+	}
+	// The where of a rule is kept across the reopening.
+	if _, err := s.Create(ctx, "ExpenseDocument", Values{"parent": "Expense:EX-105", "kind": "invoice"}, asSetup, WithID("D-20")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Transition(ctx, "Expense", "EX-105", "withdraw", nil, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	drained(t, s, ctx)
+	if doc, err := s.Get(ctx, "ExpenseDocument", "D-20", asSetup); err != nil || doc.State != "withdrawn" {
+		t.Errorf("after the reopening, D-20 of a withdrawn expense is %v (%v)", doc.State, err)
+	}
+}
+
+// One move for many (ADR-0116, items 6, 8 and 14): Ann withdraws
+// EX-104, and the documents that name it in the role parent, in a state
+// withdraw leaves, are withdrawn after the commit, each by itself. One
+// whose guard refuses stays, and the refusal is in EX-104's history; one
+// in a state withdraw does not leave is not touched; a document of the
+// vendor, or of another expense, is not found.
+func TestRelations_OneMoveForMany(t *testing.T) {
+	s, _, ctx := openRelations(t)
+	for _, d := range []struct {
+		id, parent, file, kind string
+	}{
+		{"D-1", "Expense:EX-104", "FV-88.pdf", "invoice"},
+		{"D-2", "Expense:EX-104", "locked.pdf", "invoice"},
+		{"D-3", "Expense:EX-104", "seen.pdf", "invoice"},
+		{"D-4", "Expense:EX-104", "list.pdf", "Catalogues"},
+		{"D-7", "Vendor:V-12", "contract.pdf", "contract"},
+		{"D-9", "Expense:EX-105", "FV-89.pdf", "invoice"},
+	} {
+		if _, err := s.Create(ctx, "ExpenseDocument", Values{"parent": d.parent, "file_name": d.file, "kind": d.kind}, asSetup, WithID(d.id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Transition(ctx, "ExpenseDocument", "D-3", "read", nil, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	// The preview says which documents would be moved, and moves none.
+	pv, err := s.Preview(ctx, "Expense", "EX-104", nil, "withdraw", asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var would []string
+	for _, r := range pv.Rules {
+		for _, a := range r.Actions {
+			would = append(would, a.Args["id"].(string))
+		}
+	}
+	if got := strings.Join(would, " "); got != "D-1 D-2" {
+		t.Errorf("the preview would move %s, want D-1 D-2", got)
+	}
+	if _, err := s.Transition(ctx, "Expense", "EX-104", "withdraw", nil, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	drained(t, s, ctx)
+	for id, want := range map[string]string{"D-1": "withdrawn", "D-2": "new", "D-3": "read", "D-4": "new", "D-7": "new", "D-9": "new"} {
+		doc, err := s.Get(ctx, "ExpenseDocument", id, asSetup)
+		if err != nil || doc.State != want {
+			t.Errorf("%s is %v (%v), want %s", id, doc.State, err, want)
+		}
+	}
+	// D-1's move names the move that caused it: EX-104's withdraw.
+	events, err := s.Events(ctx, "Expense", "EX-104", asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cause string
+	var outcomes []string
+	for _, e := range events {
+		switch e.Kind {
+		case EventTransition:
+			if e.Name == "withdraw" {
+				cause = e.ID
+			}
+		case EventActionRun, EventActionFailed:
+			outcomes = append(outcomes, e.Kind+" "+e.Code)
+		}
+	}
+	if got := strings.Join(outcomes, ", "); got != "action_run , action_failed guard_false" {
+		t.Errorf("EX-104's history tells %q, want one move done and one refused by its guard", got)
+	}
+	moved, err := s.Events(ctx, "ExpenseDocument", "D-1", asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := moved[len(moved)-1]
+	if last.Kind != EventTransition || last.Name != "withdraw" || last.CauseEventID != cause || cause == "" {
+		t.Errorf("D-1's last event is %s %s caused by %q, want withdraw caused by EX-104's withdraw %q", last.Kind, last.Name, last.CauseEventID, cause)
+	}
+	// The outbox row of the refusal names the document it could not move.
+	rows, err := s.Outbox(ctx, OutboxFilter{}, asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range rows {
+		if r.Status == ActionDead && !strings.Contains(string(r.Args), `"id":"D-2"`) {
+			t.Errorf("the refused move is about %s, want D-2", r.Args)
+		}
+	}
+}
+
+// The checks of a where (ADR-0116, item 18): not with an id, over the
+// variables of the class it moves, and a role compared with REF() takes
+// the class whose rule runs.
+func TestRelations_TheChecksOfAWhere(t *testing.T) {
+	s, _, ctx := openRelations(t)
+	payout := func(do string) string {
+		return `{"name": "Payout", "variables": {"n": {"type": "text"}}, "states": {"initial": "a", "list": ["a", "b"]},
+		  "transitions": [{"name": "go", "from": "a", "to": "b"}],
+		  "rules": [{"on": "transition", "name": "go", "do": [` + do + `]}]}`
+	}
+	for _, tc := range []struct {
+		what, do, code, path, words string
+	}{
+		{"an id and a where", `{"action": "transition", "class": "ExpenseDocument", "id": "n", "where": "parent = REF()", "name": "read"}`,
+			"not_allowed", "/rules/0/do/0/where", "not both"},
+		{"a role that never names a payout", `{"action": "transition", "class": "ExpenseDocument", "where": "parent = REF()", "name": "read"}`,
+			"type_mismatch", "/rules/0/do/0/where", "parent of ExpenseDocument takes one of Expense, Vendor, so it never names a document of Payout"},
+		{"a variable the class has not", `{"action": "transition", "class": "ExpenseDocument", "where": "owner = THIS.n", "name": "read"}`,
+			"", "/rules/0/do/0/where", "owner"},
+	} {
+		_, err := s.defineOpen(ctx, []byte(payout(tc.do)), asSetup)
+		diags, _ := err.(model.Diagnostics)
+		found := false
+		for _, d := range diags {
+			found = found || (tc.code == "" || d.Code == tc.code) && d.Path == tc.path && strings.Contains(d.Message, tc.words)
+		}
+		if !found {
+			t.Errorf("%s: %v; want %s at %s: %s", tc.what, err, tc.code, tc.path, tc.words)
+		}
 	}
 }

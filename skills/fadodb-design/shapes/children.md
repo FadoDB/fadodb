@@ -147,14 +147,21 @@ Built from record 0116 (items 3 and 4; the record is still proposed):
 The parent finds its children as above, by the class and the role:
 `QUERY(OrderLine, {...}, order = REF())`.
 
+One move for all the children, or for some: the action `transition`
+takes `"where"` in place of one id, `{"action": "transition", "class":
+"OrderLine", "where": "order = REF() AND state = \"waiting\"", "name":
+"cancel"}`. The children in a state `cancel` leaves move after the
+parent's commit, each in a commit of its own, as the person who moved
+the parent; one its guard or access refuses stays, and the parent's
+history has `action_failed` with the code. Each child's move names the
+parent's move as its cause.
+
 ## Not built yet
 
 Decided by the owner on 2026-12-05 and 2026-12-07 (records 0115 to
 0117, proposed), not built. Do not write them; the engine refuses
 each:
 
-- one move for all the children, or for some: `transition` with
-  `"where"` in place of one id;
 - the parent's guard looking at its children directly, as
   `LOOKUP(OrderLine, COUNT(id), order = REF() AND state <> "shipped") = 0`;
 - children moving the parent, by a named transition marked
