@@ -428,9 +428,10 @@ the past: INV-18's net at version 2, the one the night read, is
 | Member | Of | Says |
 |---|---|---|
 | `class`, `id`, `variable` | the answer | the value asked about |
-| `version` | the answer | the version of the document the value is of |
+| `transition` | the answer | asked with `"guard": true`: the move whose guard is asked about, in place of a variable |
+| `version` | the answer | the version of the document the value is of; for a guard, the version the move made |
 | `value` | the answer | the value |
-| `kind` | the answer | `typed`, `computed`, `kept` or `live` |
+| `kind` | the answer | `typed`, `computed`, `kept` or `live`; `guard` for what the guard of a move saw |
 | `formula` | the answer | the formula as the class writes it |
 | `since` | the answer | the moment the value came: for a kept value the commit that worked it out, for a typed or computed one the version since which it is what it is |
 | `variables` | the answer | the values of the document itself the formula read, at that moment |
@@ -466,6 +467,32 @@ parts a page. As a command it is `lineage`
 ```sh
 fadodb exec lineage '{"class": "Customer", "id": "Acme", "variable": "invoiced"}'
 ```
+
+## What a guard saw
+
+The guard of a transition with a name may look into the documents of
+another class: in [Transitions](../class.md#transitions), a claim is
+described once one invoice among its papers is read, by the guard
+`LOOKUP(ClaimPaper, COUNT(id), claim = REF() AND kind = "invoice" AND
+state = "read") = 1`.
+
+Nothing is written for what the guard saw when the move is made. Asked
+with `"guard": true` in place of a variable, lineage takes the move
+that made the version, the document's current one when `version` is
+left out, works the guard out again over the documents as they were
+just before the move, and lists what each lookup read:
+
+```sh
+fadodb exec lineage '{"class": "Claim", "id": "C-1", "guard": true}'
+```
+
+The answer has `kind` `guard`, the `transition`, the guard as its
+`formula`, the move as `since`, and `adds_up` when the guard comes out
+TRUE again. A lookup's `now` says what it gives today: an invoice read
+after the move is counted there, and not among the parts. A version
+that no move made is refused with `bad_value`; a move with no guard
+is answered with no formula and no lookups. In a Go program it is
+`db.GuardLineage(ctx, "Claim", "C-1", fado.LineageAsk{}, fado.As(dan))`.
 
 ## Not here yet
 

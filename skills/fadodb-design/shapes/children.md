@@ -156,23 +156,28 @@ the parent; one its guard or access refuses stays, and the parent's
 history has `action_failed` with the code. Each child's move names the
 parent's move as its cause.
 
+The parent's guard may look at its children directly, on a transition
+with a name: `{"name": "deliver", "from": "open", "to": "delivered",
+"guard": "LOOKUP(OrderLine, COUNT(id), order = REF() AND state <>
+\"shipped\") = 0"}`. It reads them inside the commit of the move.
+Nothing is written for what it saw; `lineage` with `"guard": true`
+works it out again from their history. The kept list above is still
+the way when the order should hold the lines as they were.
+
 ## Not built yet
 
 Decided by the owner on 2026-12-05 and 2026-12-07 (records 0115 to
-0117, proposed), not built. Do not write them; the engine refuses
-each:
+0117, proposed), not built. Do not write it; the engine refuses it:
 
-- the parent's guard looking at its children directly, as
-  `LOOKUP(OrderLine, COUNT(id), order = REF() AND state <> "shipped") = 0`;
 - children moving the parent, by a named transition marked
   `"automatic": true` and checked after each child's commit.
 
 A class never names a parent class: the pointer variable is the whole
 relation, and its name says what the other document is to this one.
 
-Until they are built: sales makes the children with `create`, the
-parent reads them through a kept list as above, and the parent moves
-by a person's transition.
+Until it is built: sales makes the children with `create`, the parent
+reads them directly or through a kept list as above, and the parent
+moves by a person's transition.
 
 ## When it becomes another shape
 

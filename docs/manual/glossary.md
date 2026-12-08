@@ -27,7 +27,7 @@ exactly so in a class or a formula.
 | state | where a document is in its process, such as `INAPPROVAL` |
 | transition | a named move from one state to another, such as `approve` |
 | guard | a condition on the document that must hold for a transition |
-| `before:` | a trigger of a triggered variable, as `before:approve`: the variable is worked out when somebody asks for the transition, before the guard is asked, and kept in the version the move makes when the guard holds. A guard reads its document alone, and this brings onto it what the guard needs from outside; see [Before a transition](triggered-variables.md#before-a-transition) |
+| `before:` | a trigger of a triggered variable, as `before:approve`: the variable is worked out when somebody asks for the transition, before the guard is asked, and kept in the version the move makes when the guard holds. A guard does not look in a table, and this brings onto it what the guard needs from there; see [Before a transition](triggered-variables.md#before-a-transition) |
 | automatic transition | a transition the engine takes by itself, by time or by a condition; also called silent |
 | final state | a state in which a document is finished and frozen |
 | rule | "when this happens, do that": it runs by itself when a document is created, changed or moved |

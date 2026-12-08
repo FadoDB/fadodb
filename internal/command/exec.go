@@ -843,6 +843,16 @@ func runLineage(c *call) error {
 		return e
 	}
 	ask.Version, ask.Limit, ask.Offset = version, int(limit), int(offset)
+	if c.flag("guard") {
+		if c.text("variable") != "" {
+			return badJSON("/variable", "lineage answers a value or what a guard saw, and not both", "leave variable out to ask about the guard")
+		}
+		lineage, err := c.s.GuardLineage(c.ctx, c.text("class"), c.text("id"), ask, c.opts...)
+		return c.answer("lineage", lineage, err)
+	}
+	if c.text("variable") == "" {
+		return badJSON("/variable", "lineage needs the variable whose value is asked about", "name the variable, or give guard: true to ask what the guard of a move saw")
+	}
 	lineage, err := c.s.Lineage(c.ctx, c.text("class"), c.text("id"), c.text("variable"), ask, c.opts...)
 	return c.answer("lineage", lineage, err)
 }

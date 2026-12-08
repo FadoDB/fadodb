@@ -309,11 +309,12 @@ the commit.
 
 ## Before a transition
 
-A guard reads its document and nothing outside it: a `LOOKUP` or a
-`QUERY` written in a guard is refused when the class is defined, with
-`not_allowed`. A decision stands on what the document holds, and what
-a guard needs from a table or from other documents is brought onto
-the document first. The trigger `before:<name>` does that: the
+A guard does not look in a table: a `LOOKUP` of a table written in a
+guard is refused when the class is defined, with `not_allowed`. A
+decision stands on what the document holds, and what a guard needs
+from a table is brought onto the document first. (The guard of a
+transition with a name may look into the documents of another class;
+see [Transitions](class.md#transitions).) The trigger `before:<name>` does that: the
 variable is worked out when somebody asks for the transition, and the
 guard then reads it.
 

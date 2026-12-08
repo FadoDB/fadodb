@@ -6,7 +6,7 @@ condition of the approval must stand on a number the document holds,
 so that the log can show afterwards what the manager and the
 condition saw, whatever the table says by then.
 
-A guard reads its document and nothing outside it. What it needs from
+A guard does not look in a table. What it needs from
 the table is brought onto the document first, at a moment the class
 names, and then decided on.
 

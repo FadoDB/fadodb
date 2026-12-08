@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -471,5 +472,114 @@ func TestRelations_TheChecksOfAWhere(t *testing.T) {
 		if !found {
 			t.Errorf("%s: %v; want %s at %s: %s", tc.what, err, tc.code, tc.path, tc.words)
 		}
+	}
+}
+
+// A guard that looks into another class (ADR-0116, item 7): EX-104 is
+// described once one invoice of its own is read. The guard reads the
+// documents inside the commit of the move, and nothing is written for
+// it: what it saw is worked out again from the history when it is
+// asked, as lineage works out a kept value (ADR-0099).
+func TestRelations_AGuardLooksIntoAnotherClass(t *testing.T) {
+	s, _, ctx := openRelations(t)
+	described := strings.Replace(relExpense, `"list": ["received", "sent", "withdrawn"]},`, `"list": ["received", "sent", "withdrawn", "described"]},`, 1)
+	described = strings.Replace(described, `"transitions": [`, `"transitions": [{"name": "describe", "from": "received", "to": "described",
+	  "guard": "LOOKUP(ExpenseDocument, COUNT(id), parent = REF() AND kind = \"invoice\" AND state = \"read\") = 1"},`, 1)
+	if _, err := s.defineOpen(ctx, []byte(described), asSetup); err != nil {
+		t.Fatalf("a guard that looks into another class is refused: %v", err)
+	}
+	for _, d := range []struct{ id, parent string }{{"D-1", "Expense:EX-104"}, {"D-2", "Expense:EX-104"}, {"D-9", "Expense:EX-105"}} {
+		if _, err := s.Create(ctx, "ExpenseDocument", Values{"parent": d.parent, "file_name": d.id + ".pdf", "kind": "invoice"}, asSetup, WithID(d.id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Transition(ctx, "ExpenseDocument", "D-9", "read", nil, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	// EX-105's invoice is read, none of EX-104's: the guard says no.
+	_, err := s.Transition(ctx, "Expense", "EX-104", "describe", nil, asSetup)
+	if e, ok := err.(*Error); !ok || e.Code != CodeGuardFalse {
+		t.Fatalf("describe with no invoice of its own read: %v, want guard_false", err)
+	}
+	if _, err := s.Transition(ctx, "ExpenseDocument", "D-1", "read", nil, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	pv, err := s.Preview(ctx, "Expense", "EX-104", nil, "describe", asSetup)
+	if err != nil || len(pv.Errors) > 0 || pv.Document.State != "described" {
+		t.Fatalf("the preview of describe: %+v, %v", pv, err)
+	}
+	moved, err := s.Transition(ctx, "Expense", "EX-104", "describe", nil, asSetup)
+	if err != nil {
+		t.Fatalf("describe with D-1 read: %v", err)
+	}
+	// After the move, D-2 is read too: the guard would now see two.
+	if _, err := s.Transition(ctx, "ExpenseDocument", "D-2", "read", nil, asSetup); err != nil {
+		t.Fatal(err)
+	}
+
+	l, err := s.GuardLineage(ctx, "Expense", "EX-104", LineageAsk{}, asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.Kind != LineageGuard || l.Transition != "describe" || l.Version != moved.Version || l.Since == nil || l.Since.Name != "describe" {
+		t.Errorf("the guard of the move: kind %s, transition %s, version %d (moved to %d), since %+v", l.Kind, l.Transition, l.Version, moved.Version, l.Since)
+	}
+	if l.AddsUp == nil || !*l.AddsUp || len(l.Lookups) != 1 {
+		t.Fatalf("what the guard saw does not add up: %+v", l)
+	}
+	saw := l.Lookups[0]
+	if saw.Class != "ExpenseDocument" || saw.Count != 1 || len(saw.Parts) != 1 || saw.Parts[0].ID != "D-1" {
+		t.Errorf("the guard saw %+v, want D-1 alone", saw)
+	}
+	if fmt.Sprint(saw.Now) != "2" {
+		t.Errorf("the lookup now gives %v, want 2", saw.Now)
+	}
+
+	// A version no move made has no guard to ask about.
+	_, err = s.GuardLineage(ctx, "Expense", "EX-104", LineageAsk{Version: 1}, asSetup)
+	if e, ok := err.(*Error); !ok || e.Code != CodeBadValue {
+		t.Errorf("the guard of version 1: %v, want bad_value", err)
+	}
+	// A move with no guard asked nothing.
+	sent, err := s.Transition(ctx, "Expense", "EX-105", "send", nil, asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	drained(t, s, ctx)
+	if l, err := s.GuardLineage(ctx, "Expense", "EX-105", LineageAsk{Version: sent.Version}, asSetup); err != nil || l.Formula != "" || len(l.Lookups) != 0 || l.Transition != "send" {
+		t.Errorf("a move with no guard: %+v, %v", l, err)
+	}
+}
+
+// The checks of a guard that looks into another class (ADR-0116, items
+// 7 and 18): on a transition with a name, and a role compared with REF()
+// takes the class whose guard it is.
+func TestRelations_TheChecksOfAGuard(t *testing.T) {
+	s, _, ctx := openRelations(t)
+	payout := func(transition string) string {
+		return `{"name": "Payout", "variables": {"n": {"type": "text"}}, "states": {"initial": "a", "list": ["a", "b"]},
+		  "transitions": [` + transition + `]}`
+	}
+	for _, tc := range []struct {
+		what, transition, code, words string
+	}{
+		{"a role that never names a payout", `{"name": "go", "from": "a", "to": "b", "guard": "LOOKUP(ExpenseDocument, COUNT(id), parent = REF()) > 0"}`,
+			"type_mismatch", "parent of ExpenseDocument takes one of Expense, Vendor, so it never names a document of Payout"},
+		{"a transition without a name", `{"from": "a", "to": "b", "guard": "LOOKUP(Note, COUNT(id), about = REF()) > 0"}`,
+			"not_allowed", "a change to those documents would not move it"},
+	} {
+		_, err := s.defineOpen(ctx, []byte(payout(tc.transition)), asSetup)
+		diags, _ := err.(model.Diagnostics)
+		found := false
+		for _, d := range diags {
+			found = found || d.Code == tc.code && d.Path == "/transitions/0/guard" && strings.Contains(d.Message, tc.words)
+		}
+		if !found {
+			t.Errorf("%s: %v; want %s at the guard: %s", tc.what, err, tc.code, tc.words)
+		}
+	}
+	// A role of any class may name a payout.
+	if _, err := s.defineOpen(ctx, []byte(payout(`{"name": "go", "from": "a", "to": "b", "guard": "LOOKUP(Note, COUNT(id), about = REF()) > 0"}`)), asSetup); err != nil {
+		t.Errorf("a guard over a role of any class: %v", err)
 	}
 }

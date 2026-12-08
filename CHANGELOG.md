@@ -8,6 +8,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A guard that looks into another class (ADR-0116, proposed, item 7).
+  The guard of a transition with a name may read the documents of
+  another class, as `LOOKUP(ExpenseDocument, COUNT(id), parent = REF()
+  AND state = "read") = 1`, inside the commit of the move. Nothing is
+  written for what it saw: `lineage` with `"guard": true`, and
+  `GuardLineage` in Go, take the move that made a version and work the
+  guard out again over the documents as they were just before it,
+  listing what each lookup read. A guard that compares with `REF()` a
+  role that cannot hold the class is refused with `type_mismatch`; the
+  guard of a transition without a name, and any guard that looks in a
+  table, still read their document alone (`not_allowed`).
 - One move for many (ADR-0116, proposed, items 6 and 8). A rule's
   `transition` action takes `"where"` in place of `"id"`: a QUERY's
   condition over the class it moves, with `REF()` and `THIS.name` the

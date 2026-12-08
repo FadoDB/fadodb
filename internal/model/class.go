@@ -1801,18 +1801,8 @@ func compileTransitions(c *collector, cls *Class, defs []TransitionDef, scope *f
 		}
 		t.Guard = bindCondition(c, path+"/guard", d.Guard, scope, "a guard")
 		t.GuardSrc = d.Guard
-		// A guard reads the document, and what it needs from outside is
-		// brought onto the document first (ADR-0078, item 4): a guard
-		// that looks in a table or at other documents itself is refused,
-		// since nothing would keep what it saw. A definition stored
-		// before this was so still runs as it was written.
 		if t.Guard != nil && len(t.Guard.Queries) > 0 && !c.env.Lenient {
-			q := t.Guard.Queries[0]
-			hint := `give the lookup a triggered variable that lists "before:` + d.Name + `" among its triggers, and let the guard read the variable: the value is then brought when somebody asks for ` + d.Name + `, before the guard is asked, and kept in the version the move makes`
-			if d.Name == "" {
-				hint = `give the lookup a triggered variable, brought at the entry of the state with "enter:<state>" or by a refresh, and let the guard read the variable: a transition without a name has nobody asking for it, so nothing is brought before its guard`
-			}
-			c.hint(CodeNotAllowed, path+"/guard", "a guard reads its document and nothing outside it, and this one looks in "+q.Source+": what it saw there would be kept nowhere", hint)
+			guardLooks(c, cls, t, d, path+"/guard")
 		}
 		compileTimer(c, cls, t, d, path, scope)
 		cls.Transitions = append(cls.Transitions, t)
@@ -2082,4 +2072,61 @@ type Defined struct {
 	Kind string `json:"kind,omitempty"`
 	For  string `json:"for,omitempty"`
 	At   int64  `json:"at,omitempty"`
+}
+
+// guardLooks checks a guard that looks outside its document. One that
+// looks in a table is refused: what it needs from there is brought onto
+// the document first (ADR-0078, item 4). One that looks into another
+// class is taken on a transition with a name (ADR-0116, item 7): it
+// reads the documents inside the commit of the move, and what it saw is
+// worked out again from their history when it is asked (lineage,
+// ADR-0099), with nothing written for it. A transition without a name
+// is checked when its own document changes, and a change to the
+// documents it looks at would not move it, so its guard still reads
+// its document alone. A role the guard compares with REF() must be able
+// to name a document of the class (item 18). A definition stored before
+// these checks still runs as it was written.
+func guardLooks(c *collector, cls *Class, t *Transition, d TransitionDef, path string) {
+	for _, q := range t.Guard.Queries {
+		if c.classOf(q.Source) != nil {
+			continue
+		}
+		hint := `give the lookup a triggered variable that lists "before:` + d.Name + `" among its triggers, and let the guard read the variable: the value is then brought when somebody asks for ` + d.Name + `, before the guard is asked, and kept in the version the move makes`
+		if d.Name == "" {
+			hint = `give the lookup a triggered variable, brought at the entry of the state with "enter:<state>" or by a refresh, and let the guard read the variable: a transition without a name has nobody asking for it, so nothing is brought before its guard`
+		}
+		c.hint(CodeNotAllowed, path, "a guard reads its document and the documents of a class, and this one looks in the table "+q.Source+": what it saw there would be kept nowhere", hint)
+		return
+	}
+	if d.Name == "" {
+		c.hint(CodeNotAllowed, path, "the guard of a transition without a name reads its document alone, and this one looks into "+t.Guard.Queries[0].Source+": the transition is checked when its own document changes, so a change to those documents would not move it",
+			"name the transition and take it by its name, or bring what the guard needs with a triggered variable, at the entry of the state with \"enter:<state>\" or by a refresh")
+		return
+	}
+	n, err := formula.Parse(d.Guard)
+	if err != nil {
+		return
+	}
+	walkNodes(n, func(n formula.Node) {
+		call, ok := n.(*formula.Call)
+		if !ok || len(call.Args) < 2 || upper(call.Name) != "LOOKUP" && upper(call.Name) != "QUERY" {
+			return
+		}
+		src, ok := call.Args[0].(*formula.Ident)
+		if !ok {
+			return
+		}
+		target := c.classOf(src.Name)
+		if target == nil {
+			return
+		}
+		for _, arg := range call.Args[1:] {
+			for _, role := range comparedWithRef(arg) {
+				if v, ok := target.Variable(role); ok && v.Type.Kind == formula.KindRef && !accepts(v, cls.Name) {
+					c.hint(CodeTypeMismatch, path, role+" of "+target.Name+" takes one of "+strings.Join(v.Accepts, ", ")+", so it never names a document of "+cls.Name,
+						"compare the role that names "+cls.Name+", or add "+cls.Name+" to the classes of "+role)
+				}
+			}
+		}
+	})
 }

@@ -424,7 +424,7 @@ at once, in a filter and in a count, so it reads the document and the
 caller only. Look the value up in a computed variable, and test that
 variable there.
 
-**A guard reads its document and nothing outside it.** A decision
+**A guard does not look in a table.** A decision
 stands on what the document holds: had a guard looked in the table
 itself, nothing would keep the number it saw. So what a guard needs
 from a table is brought onto the document first, by a triggered

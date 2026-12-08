@@ -1366,6 +1366,18 @@ func (db *DB) Lineage(ctx context.Context, class, id, variable string, ask Linea
 	return db.s.Lineage(ctx, class, id, variable, ask, opts...)
 }
 
+// GuardLineage answers what the guard of a move saw (ADR-0116, item 7):
+// the move that made the version asked, the document's current version
+// when it is 0. A guard that looks into another class reads its
+// documents inside the commit of the move; nothing is written for it,
+// and the answer works the guard out again over the documents as they
+// were just before the move, listing what each lookup read.
+//
+//	l, err := db.GuardLineage(ctx, "Expense", "EX-104", fado.LineageAsk{Version: 3}, fado.As(dan))
+func (db *DB) GuardLineage(ctx context.Context, class, id string, ask LineageAsk, opts ...Option) (*Lineage, error) {
+	return db.s.GuardLineage(ctx, class, id, ask, opts...)
+}
+
 // RowHistory answers the history of the row of a table that has the key
 // (ADR-0099, step 3): the row as it is now, then as it was before each
 // change, the newest first, each with the change that gave it its values

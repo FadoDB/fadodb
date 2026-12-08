@@ -340,7 +340,16 @@ pointer variable."; "3. yes"; "yes, many."; "5. B."; "6, yes,";
   hold many documents), the last check of item 18 (a `create` that
   gives `REF()` to a role that does not take the class), and the third
   place of item 6 with item 8 (the action `transition` with `"where"`,
-  and the check of a `"where"` against the role it compares). Of item
+  and the check of a `"where"` against the role it compares), and the
+  second place of item 6 with item 7 (a guard that looks into another
+  class, on a transition with a name, and its check of item 18). What
+  such a guard saw is not kept in the event, as item 7 says: on the
+  owner's answer "B." of 2026-12-08 it is worked out again from the
+  history of the documents it read, as lineage works out a kept value
+  (ADR-0099), when `lineage` is asked with `"guard": true`; nothing is
+  written for it. The guard of a transition without a name still reads
+  its document alone, until item 10 checks such a transition when the
+  documents it looks at change. Of item
   14, each move names the move that caused it; the document whose rule
   ran has one outcome event for each document, `action_run` or
   `action_failed` with its code, and not one event for all. The rest

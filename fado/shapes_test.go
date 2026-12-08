@@ -291,11 +291,15 @@ func TestShapeChildren(t *testing.T) {
 		t.Error("the page lost its part on what is built")
 	}
 
-	// What the page says is not built is refused, each as it is.
+	looks := `{"name":"Order3","variables":{"number":{"type":"text"}},` +
+		`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered",` +
+		`"guard":"LOOKUP(OrderLine, COUNT(id), state <> \"shipped\") = 0"}],"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`
+	if _, err := s.db.Exec(s.ctx, designer, "define_class", []byte(`{"definition":`+looks+`}`)); err != nil {
+		t.Errorf("a guard looking at the children directly is refused; the page says it is built: %v", err)
+	}
+
+	// What the page says is not built is refused.
 	for what, class := range map[string]string{
-		"a guard looking at the children directly": `{"name":"Order2","variables":{"number":{"type":"text"}},` +
-			`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered",` +
-			`"guard":"LOOKUP(OrderLine, COUNT(id), state <> \"shipped\") = 0"}],"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
 		"a transition marked automatic": `{"name":"Order2","variables":{"number":{"type":"text"}},` +
 			`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered",` +
 			`"automatic":true,"guard":"NOT ISBLANK(number)"}],"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,

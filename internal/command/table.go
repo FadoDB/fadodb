@@ -395,12 +395,13 @@ var commands = []*Command{
 		Answer: answer("paths", "how many documents were counted and how many different paths they took; the most taken paths, each with its states in the order a document came into them, how many documents took it, and whether it ends in a final state; and how many documents took another path",
 			"documents", "when documents names a path, in place of the paths: how many documents took it, the page of them, each with its id, its title and state now, when it was made and who made it; and whether more follow"),
 		takes: asCaller | takesReason, run: runPaths},
-	{Group: Documents, Name: "lineage", Mark: Reads, Call: "Lineage", Does: "Answers where a value of a document comes from, one level: how it is made, when, and what it read, with the values of the parts.",
-		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), req("variable", Text, "the variable whose value is asked about"),
-			opt("version", Integer, "the version of the document the value is of, to walk down in the past; the version it is at when left out"),
+	{Group: Documents, Name: "lineage", Mark: Reads, Call: "Lineage", Does: "Answers where a value of a document comes from, one level: how it is made, when, and what it read, with the values of the parts; or, with guard, what the guard of a move saw.",
+		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), opt("variable", Text, "the variable whose value is asked about; left out with guard"),
+			opt("guard", Flag, "true to be told what the guard of the move that made the version saw, in place of a value: the documents of other classes it read, as they were just before the move"),
+			opt("version", Integer, "the version of the document the value is of, to walk down in the past; the version it is at when left out. With guard, the version the move made"),
 			opt("limit", Integer, "how many parts of each lookup to answer, the largest first; 50 when left out, 1,000 at the most"),
 			opt("offset", Integer, "how many parts to skip")},
-		Answer: answer("lineage", "the value, its kind (typed, computed, kept or live), its formula, the moment it came, the values of the document its formula read, and for each lookup the documents or rows it read: how many, what they give, the page of them the caller may read with their values, how many the caller may not, which changed since and what the lookup gives now; and whether the formula worked out again over what it read gives the value"),
+		Answer: answer("lineage", "the value, its kind (typed, computed, kept or live), its formula, the moment it came, the values of the document its formula read, and for each lookup the documents or rows it read: how many, what they give, the page of them the caller may read with their values, how many the caller may not, which changed since and what the lookup gives now; and whether the formula worked out again over what it read gives the value. With guard: the transition, the guard, the move, and what it read, the same way"),
 		takes:  asReader, run: runLineage},
 	{Group: Documents, Name: "sql", Mark: Reads, Call: "SQL", Does: "Runs one read-only SELECT over the views, for an analyst.",
 		Fields: []Field{req("statement", Text, "the SELECT, with ? for each argument"), opt("args", Scalars, "the arguments, in order")},
@@ -700,6 +701,7 @@ var commands = []*Command{
 // NotCommands are the methods of fado.DB that are not commands, each
 // with why (ADR-0055, item 2).
 var NotCommands = map[string]string{
+	"GuardLineage":        "it is the call of lineage with guard: true, what the guard of a move saw (ADR-0116, item 7); Lineage is the call of lineage with a variable",
 	"CommentWith":         "it is the call of comment with all the command takes, the words, the thread and the suggestion (ADR-0121); Comment is the call of a comment on the whole document",
 	"DesignCounts":        "the counts are the member design of get_app, get_class and get_table (ADR-0114, item 10)",
 	"ExportApp":           "the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108)",
