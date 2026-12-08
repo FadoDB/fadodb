@@ -105,13 +105,13 @@ func (s *Store) Transitions(ctx context.Context, class, id string, opts ...Optio
 func (s *Store) listTransitions(c *class, row *docRow, evalCtx *formula.Context, p Principal, fresh bool) []TransitionInfo {
 	out := make([]TransitionInfo, 0, len(c.cls.Transitions))
 	for _, t := range c.cls.Transitions {
-		if !state.From(t, row.state) || t.Name == "" && !t.Timed() {
+		if !state.From(t, row.state) || (t.Name == "" || t.Automatic) && !t.Timed() {
 			continue
 		}
 		info := TransitionInfo{Name: t.Name, To: t.To}
 		if t.Timed() {
 			at, ok := s.timerOf(c, t, row, evalCtx, fresh)
-			if info.FiresAt = at; t.Name == "" {
+			if info.FiresAt = at; t.Name == "" || t.Automatic {
 				// Nobody takes it: it is listed for its moment alone, and
 				// not at all when that never comes.
 				if ok {
@@ -311,6 +311,10 @@ func resolveTransition(c *class, name, from string) (*model.Transition, *Error) 
 	t, e := namedTransition(c, name)
 	if e != nil {
 		return nil, e
+	}
+	if t.Automatic {
+		// Nobody takes it by name (ADR-0116, item 9).
+		return nil, hintf(CodeForbidden, "", t.Name+" is automatic: the engine takes it by itself when its guard holds", "the guard: "+t.GuardSrc)
 	}
 	if !state.From(t, from) {
 		hint := "no transition leaves " + from

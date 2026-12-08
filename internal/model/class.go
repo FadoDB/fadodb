@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -415,6 +416,22 @@ type Transition struct {
 	// comes. nil for none. AtSrc is the formula as written.
 	At    *formula.Program
 	AtSrc string
+	// Automatic says the engine takes the transition by itself when its
+	// guard holds, as one without a name, and nobody takes it by name
+	// (ADR-0116, item 9).
+	Automatic bool
+	// Watches are the documents the guard of an automatic transition
+	// looks at, by their class and the role in which they name this
+	// document, compared with REF(): a commit of such a document makes
+	// the engine ask the automatic transitions of the document it names
+	// (ADR-0116, item 10).
+	Watches []Watch
+}
+
+// Watch is a class whose documents an automatic transition looks at,
+// and the role in which they name the document whose transition it is.
+type Watch struct {
+	Class, Role string
 }
 
 // Timed reports whether the transition fires by time: it carries an
@@ -1758,7 +1775,13 @@ func compileTransitions(c *collector, cls *Class, defs []TransitionDef, scope *f
 	names := map[string]bool{}
 	for i, d := range defs {
 		path := fmt.Sprintf("/transitions/%d", i)
-		t := &Transition{Name: d.Name, To: d.To}
+		t := &Transition{Name: d.Name, To: d.To, Automatic: d.Automatic}
+		if d.Automatic && d.Name == "" {
+			c.hint(CodeMissing, path+"/name", "an automatic transition has a name, which the history and the log show for each move it makes",
+				"name it from what it does, as papers_complete")
+		} else if d.Automatic && d.Guard == "" && d.After == "" && d.At == "" {
+			c.hint(CodeMissing, path+"/guard", "an automatic transition needs a guard, which says when the engine takes it", "give it a guard, an after or an at")
+		}
 		if d.Name != "" {
 			if c.checkName(path+"/name", d.Name, nil) {
 				if names[upper(d.Name)] {
@@ -1803,6 +1826,9 @@ func compileTransitions(c *collector, cls *Class, defs []TransitionDef, scope *f
 		t.GuardSrc = d.Guard
 		if t.Guard != nil && len(t.Guard.Queries) > 0 && !c.env.Lenient {
 			guardLooks(c, cls, t, d, path+"/guard")
+		}
+		if t.Automatic && t.Guard != nil && len(t.Guard.Queries) > 0 {
+			t.Watches = guardWatches(d.Guard)
 		}
 		compileTimer(c, cls, t, d, path, scope)
 		cls.Transitions = append(cls.Transitions, t)
@@ -1908,6 +1934,11 @@ func compileAccess(c *collector, cls *Class, def *AccessDef, scope *formula.Scop
 		path := "/access/transition/" + name
 		if !hasTransition(cls, name) {
 			c.addf(CodeUnknownTransition, path, "unknown transition %s", quote(name))
+			continue
+		}
+		if automaticTransition(cls, name) && upper(strings.TrimSpace(src)) != "FALSE" && !c.env.Lenient {
+			c.hint(CodeNotAllowed, path, name+" is automatic: the engine takes it by itself when its guard holds, and nobody takes it by name",
+				`leave its line out, or write "FALSE"; to let people take it too, make it a transition of its own without "automatic"`)
 			continue
 		}
 		if prog := bindCondition(c, path, src, scope, "a transition rule"); prog != nil {
@@ -2129,4 +2160,46 @@ func guardLooks(c *collector, cls *Class, t *Transition, d TransitionDef, path s
 			}
 		}
 	})
+}
+
+// guardWatches lists the classes the guard of an automatic transition
+// looks into by LOOKUP or QUERY, each with the role its condition
+// compares with REF(): role = REF(). A look that compares no role names
+// no document, and is left out.
+func guardWatches(src string) []Watch {
+	n, err := formula.Parse(src)
+	if err != nil {
+		return nil
+	}
+	var out []Watch
+	walkNodes(n, func(n formula.Node) {
+		call, ok := n.(*formula.Call)
+		if !ok || len(call.Args) < 2 || upper(call.Name) != "LOOKUP" && upper(call.Name) != "QUERY" {
+			return
+		}
+		source, ok := call.Args[0].(*formula.Ident)
+		if !ok {
+			return
+		}
+		for _, arg := range call.Args[1:] {
+			for _, role := range comparedWithRef(arg) {
+				w := Watch{Class: source.Name, Role: role}
+				if !slices.Contains(out, w) {
+					out = append(out, w)
+				}
+			}
+		}
+	})
+	return out
+}
+
+// automaticTransition says the class has an automatic transition of the
+// name.
+func automaticTransition(cls *Class, name string) bool {
+	for _, t := range cls.Transitions {
+		if t.Automatic && upper(t.Name) == upper(name) {
+			return true
+		}
+	}
+	return false
 }

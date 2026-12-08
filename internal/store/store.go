@@ -336,7 +336,11 @@ type Store struct {
 	schemas    *model.SchemaSet
 	schemaJSON map[string][]byte
 	classes    map[string]*class
-	versions   map[string]map[int]*class // every compiled version of a class, by upper-cased name
+	// watch is, by upper-cased class name, the classes whose automatic
+	// transitions look at its documents (ADR-0116, item 10); nil until it
+	// is asked, and again after a class is defined.
+	watch    map[string][]watcher
+	versions map[string]map[int]*class // every compiled version of a class, by upper-cased name
 	// writesBack names the classes of which some version has an action
 	// with an into (ADR-0045, item 8), by declared name as an outbox row
 	// carries it: the worker looks no further for a row of any other.
@@ -1290,7 +1294,7 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	// move, which no action of the document holds back. A follow stands
 	// outside it too (ADR-0091, ADR-0093): it names no document, and the
 	// one of a schedule waits for a moment that may be a month off.
-	engine := "'" + strings.Join([]string{model.ActionCreate, model.ActionTransition, model.ActionRefresh, model.ActionTableInsert, model.ActionTableUpdate, model.ActionTableDelete, ActionTimer, ActionFollow}, "', '") + "'"
+	engine := "'" + strings.Join([]string{model.ActionCreate, model.ActionTransition, model.ActionRefresh, model.ActionTableInsert, model.ActionTableUpdate, model.ActionTableDelete, ActionTimer, ActionFollow, ActionCheck}, "', '") + "'"
 	for _, due := range []struct {
 		dst  **sql.Stmt
 		only string
@@ -1548,6 +1552,7 @@ func (s *Store) register(c *class) {
 		s.order = append(s.order, c.cls.Name)
 	}
 	s.classes[key] = c
+	s.watch = nil
 	s.keepVersion(c)
 }
 

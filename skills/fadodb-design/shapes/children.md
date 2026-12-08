@@ -164,20 +164,19 @@ Nothing is written for what it saw; `lineage` with `"guard": true`
 works it out again from their history. The kept list above is still
 the way when the order should hold the lines as they were.
 
-## Not built yet
-
-Decided by the owner on 2026-12-05 and 2026-12-07 (records 0115 to
-0117, proposed), not built. Do not write it; the engine refuses it:
-
-- children moving the parent, by a named transition marked
-  `"automatic": true` and checked after each child's commit.
+Children move the parent by a named transition marked `"automatic":
+true`, whose guard looks at them: `{"name": "all_shipped", "from":
+"open", "to": "delivered", "automatic": true, "guard": "LOOKUP(OrderLine,
+COUNT(id), order = REF()) > 0 AND LOOKUP(OrderLine, COUNT(id), order =
+REF() AND state <> \"shipped\") = 0"}`: the order has lines, and none
+is left unshipped. Without the first half an order with no lines would
+be delivered the moment it is made. Nobody takes it by name. After every commit of a line, one made, changed,
+moved or deleted, the engine checks the order it names, and the order
+it named before when `order` changed; the order moves in a commit of
+its own, naming the line's commit as its cause.
 
 A class never names a parent class: the pointer variable is the whole
 relation, and its name says what the other document is to this one.
-
-Until it is built: sales makes the children with `create`, the parent
-reads them directly or through a kept list as above, and the parent
-moves by a person's transition.
 
 ## When it becomes another shape
 

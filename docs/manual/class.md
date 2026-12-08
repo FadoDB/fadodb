@@ -269,6 +269,7 @@ A transition is a move from one state to another.
 | `guard` | a formula over the document that must be TRUE for the move |
 | `after` | the move is made by time: so long after the document entered the state, as `"30d"`, `"12h"`, `"90m"` or `"45s"` |
 | `at` | the move is made by time: at a date or a moment the document holds, as `"ADDDAYS(spent_on, 60)"` |
+| `automatic` | `true`: the engine makes the move by itself when its guard holds, and nobody takes it by name; see [Automatic transitions](#transitions) below |
 | `label` | the caption of its button |
 | `description` | what taking it means, for people and for agents |
 
@@ -305,10 +306,12 @@ described once one invoice among its papers is read:
 {
   "name": "Claim",
   "variables": {"what": {"type": "text"}},
-  "states": {"initial": "received", "list": ["received", "described"]},
+  "states": {"initial": "received", "list": ["received", "described", "complete"]},
   "transitions": [
     {"name": "describe", "from": "received", "to": "described",
-     "guard": "LOOKUP(ClaimPaper, COUNT(id), claim = REF() AND kind = \"invoice\" AND state = \"read\") = 1"}
+     "guard": "LOOKUP(ClaimPaper, COUNT(id), claim = REF() AND kind = \"invoice\" AND state = \"read\") = 1"},
+    {"name": "papers_read", "from": "described", "to": "complete", "automatic": true,
+     "guard": "LOOKUP(ClaimPaper, COUNT(id), claim = REF() AND state <> \"read\") = 0"}
   ],
   "access": {"read": "INGROUP(\"everyone\")", "create": "INGROUP(\"everyone\")",
              "update": "INGROUP(\"everyone\")", "delete": "FALSE"}
@@ -338,11 +341,33 @@ This one is made by time. Its line under `access.transition` is
 `FALSE`, so nobody can take it by hand, and the engine takes it when
 thirty days in `filed` have passed.
 
-> **Status.** The engine can also make a move as soon as a guard comes
-> to hold, with no time involved. Today that form is written without a
-> name. The owner ruled on 2026-11-13 that every transition has a name
-> and an automatic one carries a mark; that is not built yet, and this
-> chapter will show the form when it is.
+A move the engine makes as soon as a guard comes to hold, with no time
+involved, is marked `"automatic": true`, and has a name like any
+other. The claim above is complete by itself once every paper of it is
+read:
+
+```json
+{"name": "papers_read", "from": "described", "to": "complete", "automatic": true,
+ "guard": "LOOKUP(ClaimPaper, COUNT(id), claim = REF() AND state <> \"read\") = 0"}
+```
+
+Nobody takes it by name: a `transition` that names it is refused with
+`forbidden`, and a line for it under `access.transition` other than
+`FALSE` is refused when the class is defined. It needs a guard, an
+`after` or an `at`. The engine asks it after every commit of the claim,
+as it asks a transition without a name. When its guard looks into
+another class by a role compared with `REF()`, as this one looks at
+the papers by `claim`, the engine also asks it after every commit of
+such a paper: one that is made, changed, moved or deleted. The paper's
+commit queues a check of the claim it names, and of the claim it named
+before when `claim` changed. The worker makes the check in a commit of
+its own, as the person whose change queued it, and the move names the
+paper's commit as its cause. Checks that set each other off stop
+sixteen deep, as actions do.
+
+A transition without a name that the engine takes when its guard holds
+is still taken from a class that has one; it cannot look into another
+class.
 
 ## What a class says to people
 
