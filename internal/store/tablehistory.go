@@ -645,7 +645,7 @@ func (s *Store) RowHistory(ctx context.Context, name string, key Values, ask Row
 	for j := range vals {
 		vals[j] = formula.Blank()
 	}
-	if err := setFields(vals, t.leafIndex, "", t.keyFields(true), key, "", s.limits); err != nil {
+	if err := setFields(vals, t.leafIndex, "", t.keyFields(true), key, s.limits); err != nil {
 		err.Path = "/key/" + err.Variable
 		if err.Code == CodeUnknownVariable {
 			err.Message += "; a key names the columns of the table's key, and no other"

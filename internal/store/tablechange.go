@@ -91,7 +91,7 @@ func (s *Store) reshape(ctx context.Context, old *table, def *model.Table) ([]ca
 		for j := range vals {
 			vals[j] = formula.Blank()
 		}
-		if e := setFields(vals, tmp.leafIndex, "", def.Fields, next, "", s.limits); e != nil {
+		if e := setFields(vals, tmp.leafIndex, "", def.Fields, next, s.limits); e != nil {
 			col := e.Variable
 			m := bad[strings.ToUpper(col)]
 			if m == nil {

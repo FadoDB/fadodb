@@ -1689,10 +1689,31 @@ func fillValuesFrom(c *collector, path string, raw json.RawMessage, target *Clas
 			continue
 		}
 		if prog := bindFill(c, vpath, formulas[name], scope, &v.Type); prog != nil {
+			if points := prog.Result.Points(); points != "" && !accepts(v, points) {
+				// The pointer the formula gives is of a class the role does
+				// not take (ADR-0116, item 18).
+				c.hint(CodeTypeMismatch, vpath, "the formula points at a document of "+points+", and "+v.Name+" of "+target.Name+" takes one of "+strings.Join(v.Accepts, ", "),
+					`add `+points+` to the classes of `+v.Name+`, or give it a pointer of one of those`)
+				continue
+			}
 			sets = append(sets, Assignment{Name: v.Name, Variable: v, Formula: prog, Src: formulas[name]})
 		}
 	}
 	return sets, given, true
+}
+
+// accepts says whether a pointer variable may point at a document of
+// the class: any class when it names none (ADR-0116, item 3).
+func accepts(v *Variable, class string) bool {
+	if len(v.Accepts) == 0 {
+		return true
+	}
+	for _, name := range v.Accepts {
+		if strings.EqualFold(name, class) {
+			return true
+		}
+	}
+	return false
 }
 
 // compileRepeat checks the repeat that fills a rows variable from a

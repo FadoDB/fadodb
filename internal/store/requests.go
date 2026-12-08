@@ -499,7 +499,7 @@ func linesOf(given any, p *model.Param, limits formula.Limits) ([][]formula.Valu
 					cell = value
 				}
 			}
-			val, err := toValue(cell, f.Type, "", p.Name+"["+strconv.Itoa(i)+"]."+f.Name, limits)
+			val, err := toValue(cell, f.Type, nil, p.Name+"["+strconv.Itoa(i)+"]."+f.Name, limits)
 			if err != nil {
 				return nil, err
 			}
@@ -553,7 +553,7 @@ func (x *sending) request(preview bool) (*OutboundRequest, *Error) {
 			x.lists[p.Name], x.params[i] = lines, formula.Blank()
 			continue
 		}
-		val, err := toValue(x.call.Args[p.Name], p.Type, "", p.Name, x.s.limits)
+		val, err := toValue(x.call.Args[p.Name], p.Type, nil, p.Name, x.s.limits)
 		if err != nil {
 			return nil, err
 		}

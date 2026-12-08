@@ -1100,7 +1100,7 @@ func (s *Store) tableAction(ctx context.Context, t *table, action string, row, k
 		for i := range vals {
 			vals[i] = formula.Blank()
 		}
-		if err := setFields(vals, t.leafIndex, "", fields, from, "", s.limits); err != nil {
+		if err := setFields(vals, t.leafIndex, "", fields, from, s.limits); err != nil {
 			err.Variable = t.def.Name + "." + err.Variable
 			return err
 		}

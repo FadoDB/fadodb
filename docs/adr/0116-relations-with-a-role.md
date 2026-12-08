@@ -335,4 +335,14 @@ pointer variable."; "3. yes"; "yes, many."; "5. B."; "6, yes,";
   `docs/perf/`, before it is promised.
 - Every transition is named: in the history, on the flow (ADR-0063),
   and where actions hang.
-- Nothing here is built.
+- Built so far, on the owner's "Let's implement" of 2026-12-08:
+  items 2 to 4 (a role takes one class, a list of them or any, and may
+  hold many documents) and the last check of item 18 (a `create` that
+  gives `REF()` to a role that does not take the class). The rest is
+  not built yet. Two differences from the text above, for the owner
+  to strike: a role that names a class the database does not have is
+  taken as a pointer of one class is today, not refused, since a
+  class is often defined before the class it names, which lists it;
+  and a role given other classes is accepted while documents hold it,
+  the documents keeping what they hold (ADR-0039). The index of item 17 on a list of pointers comes
+  with the step that reads it, a guard or a `"where"`.

@@ -52,7 +52,7 @@ func (s *Store) DeleteRows(ctx context.Context, name string, keys []Values, opts
 		for j := range vals {
 			vals[j] = formula.Blank()
 		}
-		if err := setFields(vals, t.leafIndex, "", fields, key, "", s.limits); err != nil {
+		if err := setFields(vals, t.leafIndex, "", fields, key, s.limits); err != nil {
 			err.Variable = fmt.Sprintf("%s[%d].%s", t.def.Name, i, err.Variable)
 			if err.Code == CodeUnknownVariable {
 				err.Message += "; a key names the columns of the table's key, and no other"

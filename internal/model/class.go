@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync/atomic"
 
@@ -162,8 +163,10 @@ func (c *Class) ClassName(name string) (string, bool) {
 		return c.Name, true
 	}
 	for _, v := range c.Variables {
-		if v.RefClass != "" && strings.EqualFold(v.RefClass, name) {
-			return v.RefClass, true
+		for _, class := range v.Accepts {
+			if strings.EqualFold(class, name) {
+				return class, true
+			}
 		}
 	}
 	return name, true
@@ -232,8 +235,13 @@ type Variable struct {
 	// Computed is true for a variable with a formula, false for an input.
 	Computed bool
 	Type     formula.Type
-	// RefClass is the class a ref variable points at.
+	// RefClass is the class a ref variable points at when it names one,
+	// "" when it names several or none.
 	RefClass string
+	// Accepts lists the classes a ref, or each ref of an array<ref>, may
+	// point at, as the class names them; nil when it may point at a
+	// document of any class (ADR-0116, item 3).
+	Accepts  []string
 	Required bool
 	// Default is the compiled default of an input, nil when none.
 	Default *formula.Program
@@ -797,7 +805,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 
 // compileVariable reads one variable's type and properties.
 func compileVariable(c *collector, path, name string, vd *VariableDef, schemas *SchemaSet, used map[string]*Schema) *Variable {
-	v := &Variable{Name: name, Def: vd, Required: vd.Required, RefClass: vd.Class, Values: vd.Values, Index: vd.Index}
+	v := &Variable{Name: name, Def: vd, Required: vd.Required, Values: vd.Values, Index: vd.Index}
 	if vd.Formula != "" {
 		v.Computed = true
 	}
@@ -921,17 +929,7 @@ func compileVariable(c *collector, path, name string, vd *VariableDef, schemas *
 			v.Type.Scale = int8(*vd.Scale)
 		}
 	}
-	if v.Type.Kind == formula.KindRef && vd.Class == "" {
-		c.hint(CodeMissing, path+"/class", "a ref names the class it points at", `add "class": "<ClassName>"`)
-	}
-	if v.Type.Kind == formula.KindRef {
-		// The compiler knows what the pointer points at, and refuses a
-		// comparison with a pointer to another class (ADR-0076, item 10).
-		v.Type = formula.RefTo(vd.Class)
-	}
-	if vd.Class != "" && v.Type.Kind != formula.KindRef {
-		c.add(CodeNotAllowed, path+"/class", "only a ref has a class")
-	}
+	acceptClasses(c, path, v)
 	if vd.Schema != nil && vd.Type != "object" && vd.Type != "rows" {
 		c.add(CodeNotAllowed, path+"/schema", "only an object or rows variable has a schema")
 	}
@@ -1233,6 +1231,54 @@ func listsOf(cls *Class, v *Variable, r *envSources) func(name string) (*formula
 	}
 }
 
+// acceptClasses reads the classes a pointer variable accepts (ADR-0116,
+// item 3): "class" left out, any class; one name, that class, which the
+// compiler then knows the pointer points at and refuses a comparison
+// with a pointer to another (ADR-0076, item 10); a list, one of those.
+// Only a ref or an array<ref> names classes. A class the database does
+// not have yet is taken: a class is often defined before the class it
+// points at, which lists its documents.
+func acceptClasses(c *collector, path string, v *Variable) {
+	names := v.Def.Class
+	ref := v.Type.Kind == formula.KindRef
+	if !ref && !(v.Type.Kind == formula.KindArray && v.Type.Elem == formula.KindRef) {
+		if names != nil {
+			c.hint(CodeNotAllowed, path+"/class", "only a ref or an array<ref> names the classes it points at", `remove "class"`)
+		}
+		return
+	}
+	if names != nil && len(names) == 0 {
+		c.hint(CodeBadValue, path+"/class", "an empty list of classes accepts none", `leave "class" out for a pointer to a document of any class, or name the classes`)
+		return
+	}
+	seen := map[string]bool{}
+	for i, name := range names {
+		at := path + "/class"
+		if len(names) > 1 {
+			at += "/" + strconv.Itoa(i)
+		}
+		key := upper(name)
+		switch {
+		case strings.TrimSpace(name) == "":
+			c.hint(CodeBadValue, at, "a class name is not blank", `leave "class" out for a pointer to a document of any class`)
+			return
+		case seen[key]:
+			c.hint(CodeDuplicate, at, "the class "+quote(name)+" is named twice", "name each class once")
+			return
+		}
+		seen[key] = true
+	}
+	if len(names) > 0 {
+		v.Accepts = []string(names)
+	}
+	if len(names) == 1 {
+		v.RefClass = names[0]
+	}
+	if ref {
+		v.Type = formula.RefTo(v.RefClass)
+	}
+}
+
 // checkInferred applies the property checks a declared type would have
 // had to a variable that took its formula's type. A live variable was
 // told, with its mode, which of them it has not.
@@ -1247,12 +1293,7 @@ func checkInferred(c *collector, path string, v *Variable) {
 	if vd.Scale != nil {
 		c.hint(CodeNotAllowed, path+"/scale", "a computed variable without a type takes its formula's scale", "declare the type as decimal(s) or money(s) to fix the scale")
 	}
-	if vd.Class != "" && v.Type.Kind != formula.KindRef {
-		c.add(CodeNotAllowed, path+"/class", "only a ref has a class")
-	}
-	if v.Type.Kind == formula.KindRef {
-		v.Type = formula.RefTo(vd.Class)
-	}
+	acceptClasses(c, path, v)
 	if len(vd.Values) > 0 && v.Type.Kind != formula.KindText {
 		c.add(CodeNotAllowed, path+"/values", "only a text variable has values (ADR-0023)")
 	}
