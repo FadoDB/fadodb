@@ -231,6 +231,23 @@ What an action does to another document may set off rules there, and
 those may queue actions in turn. The engine follows such a chain
 sixteen deep and then stops it, with a record of where.
 
+**One move for many** (record 0116, proposed). A `transition` action
+names one document by `id`, or those it finds by `where`, in place of
+the id: the condition of a list over the class it moves, in which a
+bare name is a variable of that class and `REF()` and `THIS.name` are
+the document whose rule runs. An expense that is withdrawn withdraws
+its papers: `{"action": "transition", "class": "ExpenseDocument",
+"where": "parent = REF()", "name": "withdraw"}`. The commit finds them,
+among the documents in a state the transition leaves, and queues one
+action for each; each is moved afterwards by itself, as above. One in
+another state is not found, and that is no refusal; one whose guard or
+access says no stays where it is, and `action_failed` with the code is
+in the log of the document whose rule ran, while that document's own
+move stands. The move of each names, as its cause, the move that set
+the rule off. A `where` that compares with `REF()` a role that cannot
+hold a document of this class is refused with `type_mismatch` when the
+class is defined, and so is a `where` beside an `id` (`not_allowed`).
+
 Actions that call another system, yours or over HTTP, are in the guide
 [Do something outside when a document
 changes](../guides/act-outside.md) and in [Actions](../../actions.md).

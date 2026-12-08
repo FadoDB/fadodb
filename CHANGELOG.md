@@ -8,6 +8,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- One move for many (ADR-0116, proposed, items 6 and 8). A rule's
+  `transition` action takes `"where"` in place of `"id"`: a QUERY's
+  condition over the class it moves, with `REF()` and `THIS.name` the
+  document whose rule runs, as `"parent = REF()"`. The commit finds the
+  documents, in a state the transition leaves, and queues one action
+  for each, moved afterwards each in its own commit as the person whose
+  change ran the rule; a refusal is `action_failed` on the rule's
+  document, and each move names the rule's move as its cause. A
+  preview lists each. A `where` beside an `id` is refused with
+  `not_allowed`, and one that compares with `REF()` a role that cannot
+  hold the rule's class with `type_mismatch`.
 - Roles (ADR-0116, proposed, items 2 to 4 and part of 18). A pointer
   variable's `"class"` may be a list of classes, `["Expense",
   "Vendor"]`, or left out, for a document of any class; an

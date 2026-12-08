@@ -337,9 +337,14 @@ pointer variable."; "3. yes"; "yes, many."; "5. B."; "6, yes,";
   and where actions hang.
 - Built so far, on the owner's "Let's implement" of 2026-12-08:
   items 2 to 4 (a role takes one class, a list of them or any, and may
-  hold many documents) and the last check of item 18 (a `create` that
-  gives `REF()` to a role that does not take the class). The rest is
-  not built yet. Two differences from the text above, for the owner
+  hold many documents), the last check of item 18 (a `create` that
+  gives `REF()` to a role that does not take the class), and the third
+  place of item 6 with item 8 (the action `transition` with `"where"`,
+  and the check of a `"where"` against the role it compares). Of item
+  14, each move names the move that caused it; the document whose rule
+  ran has one outcome event for each document, `action_run` or
+  `action_failed` with its code, and not one event for all. The rest
+  is not built yet. Two differences from the text above, for the owner
   to strike: a role that names a class the database does not have is
   taken as a pointer of one class is today, not refused, since a
   class is often defined before the class it names, which lists it;

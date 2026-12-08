@@ -280,16 +280,19 @@ func TestShapeChildren(t *testing.T) {
 	s.must(kasia, "create", `{"class":"Claim","id":"C-1","values":{"of":"OrderLine:L-2","note":"Scratched"}}`)
 	s.must(kasia, "create", `{"class":"Call","id":"K-1","values":{"of":"Claim:C-1","note":"Called back"}}`)
 	s.refused("bad_value", kasia, "create", `{"class":"Visit","values":{"of":["OrderLine:L-1"]}}`)
+	moveAll := `{"name":"Order2","variables":{"number":{"type":"text"}},` +
+		`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered"}],` +
+		`"rules":[{"on":"transition","name":"deliver","do":[{"action":"transition","class":"OrderLine","where":"state = \"made\"","name":"ship"}]}],` +
+		`"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`
+	if _, err := s.db.Exec(s.ctx, designer, "define_class", []byte(`{"definition":`+moveAll+`}`)); err != nil {
+		t.Errorf("one move for all the children is refused; the page says it is built: %v", err)
+	}
 	if !strings.Contains(string(page), "## A role of several classes, or of many documents") {
 		t.Error("the page lost its part on what is built")
 	}
 
 	// What the page says is not built is refused, each as it is.
 	for what, class := range map[string]string{
-		"one move for all the children": `{"name":"Order2","variables":{"number":{"type":"text"}},` +
-			`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered"}],` +
-			`"rules":[{"on":"transition","name":"deliver","do":[{"action":"transition","class":"OrderLine","where":"state = \"made\"","name":"ship"}]}],` +
-			`"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
 		"a guard looking at the children directly": `{"name":"Order2","variables":{"number":{"type":"text"}},` +
 			`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered",` +
 			`"guard":"LOOKUP(OrderLine, COUNT(id), state <> \"shipped\") = 0"}],"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,

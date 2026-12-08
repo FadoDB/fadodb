@@ -80,6 +80,11 @@ type Action struct {
 	ID *formula.Program
 	// Transition is the named transition a transition action takes.
 	Transition string
+	// Where is the condition a transition action finds the documents it
+	// moves by, in place of one id (ADR-0116, item 6): a QUERY's
+	// condition over the target class, with THIS.name and REF() the
+	// document whose rule runs. nil for an action that names one.
+	Where *Query
 	// Sets are the assignments of a set, the values of a create or a
 	// transition, the row of a table.insert or the columns a table.update
 	// changes, in the order written.
@@ -1298,6 +1303,7 @@ func compileMove(c *collector, path string, raw json.RawMessage, cls *Class, sco
 		Action string          `json:"action"`
 		Class  string          `json:"class"`
 		ID     string          `json:"id"`
+		Where  string          `json:"where"`
 		Name   string          `json:"name"`
 		Values json.RawMessage `json:"values"`
 		Into   json.RawMessage `json:"into"`
@@ -1317,13 +1323,87 @@ func compileMove(c *collector, path string, raw json.RawMessage, cls *Class, sco
 	case ok && !c.env.Lenient && !hasTransition(target, def.Name):
 		c.addf(CodeUnknownTransition, path+"/name", "the class %s has no transition %s", target.Name, quote(def.Name))
 	}
-	a.ID = documentID(c, path, def.ID, scope, "a transition action names the document it moves")
+	switch {
+	case def.Where != "" && def.ID != "":
+		c.hint(CodeNotAllowed, path+"/where", "a transition action moves one document, by its id, or those a where finds, and not both", `keep "id" for one document, or "where" for those that name this one, as "parent = REF()"`)
+	case def.Where != "":
+		a.Where = compileWhere(c, path+"/where", def.Where, cls, target, scope)
+	default:
+		a.ID = documentID(c, path, def.ID, scope, "a transition action names the document it moves")
+	}
 	sets, _, read := fillValues(c, path+"/values", def.Values, target, scope, "transition action")
 	if !read {
 		return nil
 	}
 	a.Sets = sets
 	return a
+}
+
+// compileWhere reads the condition a transition action finds the
+// documents it moves by (ADR-0116, item 6): the condition of a QUERY
+// over the target class, as the class's own list would write it, where
+// a bare name is a variable or a system column of the target and
+// THIS.name and REF() are the document whose rule runs. A role compared
+// with REF() must be able to hold a document of the rule's class
+// (item 18). target is nil when a stored definition names a class the
+// database does not have; the condition is then kept unchecked.
+func compileWhere(c *collector, path, src string, cls, target *Class, scope *formula.Scope) *Query {
+	cond, err := formula.Parse(src)
+	if err != nil {
+		c.formulaErr(path, err)
+		return nil
+	}
+	q := &Query{Source: cls.Name, Src: src, Cond: cond}
+	if target != nil {
+		q.Source = target.Name
+	}
+	for _, name := range thisNames(cond) {
+		if c.live[upper(name)] {
+			c.formulaErr(path, &liveRead{name: name})
+			return nil
+		}
+		if hv, ok := cls.Variable(name); ok {
+			name = hv.Name
+		}
+		q.This = append(q.This, name)
+	}
+	if target == nil || c.env.Lenient {
+		return q
+	}
+	if !checkQueryCond(c, cls, target, q, path, scope) {
+		return nil
+	}
+	for _, role := range comparedWithRef(cond) {
+		if v, ok := target.Variable(role); ok && v.Type.Kind == formula.KindRef && !accepts(v, cls.Name) {
+			c.hint(CodeTypeMismatch, path, role+" of "+target.Name+" takes one of "+strings.Join(v.Accepts, ", ")+", so it never names a document of "+cls.Name,
+				"compare the role that names "+cls.Name+", or add "+cls.Name+" to the classes of "+role)
+			return nil
+		}
+	}
+	return q
+}
+
+// comparedWithRef names the variables a condition compares for equality
+// with REF(), the document whose rule runs: role = REF().
+func comparedWithRef(n formula.Node) []string {
+	var names []string
+	isRef := func(n formula.Node) bool {
+		call, ok := n.(*formula.Call)
+		return ok && upper(call.Name) == "REF" && len(call.Args) == 0
+	}
+	walkNodes(n, func(n formula.Node) {
+		b, ok := n.(*formula.Binary)
+		if !ok || b.Op != formula.TokEq {
+			return
+		}
+		if id, ok := b.L.(*formula.Ident); ok && isRef(b.R) {
+			names = append(names, id.Name)
+		}
+		if id, ok := b.R.(*formula.Ident); ok && isRef(b.L) {
+			names = append(names, id.Name)
+		}
+	})
+	return names
 }
 
 // compileRefreshOther reads a refresh that carries an id (ADR-0044,
