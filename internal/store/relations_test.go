@@ -1,0 +1,339 @@
+package store
+
+import (
+	"context"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/FadoDB/fadodb/internal/model"
+)
+
+// The expense of record 0116: Ann files expense EX-104, the print of
+// catalogues by vendor V-12, with two papers. A Document belongs to an
+// Expense or to a Vendor, in the role parent; a Journal entry names its
+// Expense as parent and the Payment that pays it as paid_by; a Payment
+// pays a list of Expenses; a Note may be about a document of any class.
+const (
+	relVendor = `{
+ "name": "Vendor", "title": "name",
+ "variables": {
+   "name":   {"type": "text", "required": true},
+   "papers": {"type": "array<text>"}
+ },
+ "states": {"initial": "known", "list": ["known", "filed"]},
+ "transitions": [{"name": "file", "from": "known", "to": "filed"}],
+ "rules": [{"on": "transition", "name": "file",
+   "do": [{"action": "create", "class": "ExpenseDocument", "each": "papers", "as": "p",
+           "values": {"parent": "REF()", "file_name": "p", "kind": "\"contract\""}}]}]
+}`
+	relExpense = `{
+ "name": "Expense", "title": "what",
+ "variables": {
+   "what":      {"type": "text", "required": true},
+   "vendor":    {"type": "ref", "class": "Vendor", "label": "Vendor"},
+   "papers":    {"type": "array<text>"},
+   "documents": {"label": "Documents", "mode": "live",
+                 "formula": "QUERY(ExpenseDocument, {file_name, kind}, parent = REF(), {file_name})"}
+ },
+ "states": {"initial": "received", "list": ["received", "sent"]},
+ "transitions": [{"name": "send", "from": "received", "to": "sent"}],
+ "rules": [{"on": "transition", "name": "send",
+   "do": [{"action": "create", "class": "ExpenseDocument", "each": "papers", "as": "p",
+           "values": {"parent": "REF()", "file_name": "p", "kind": "\"invoice\""}}]}]
+}`
+	relDocument = `{
+ "name": "ExpenseDocument", "title": "file_name",
+ "variables": {
+   "parent":    {"type": "ref", "class": ["Expense", "Vendor"], "required": true, "label": "Belongs to"},
+   "file_name": {"type": "text"},
+   "kind":      {"type": "text"}
+ },
+ "states": {"initial": "new", "list": ["new", "read"]},
+ "transitions": [{"name": "read", "from": "new", "to": "read"}]
+}`
+	relPayment = `{
+ "name": "Payment", "title": "number",
+ "variables": {
+   "number": {"type": "text"},
+   "pays":   {"type": "array<ref>", "class": "Expense", "label": "Pays"}
+ },
+ "states": {"initial": "planned", "list": ["planned"]}
+}`
+	relJournal = `{
+ "name": "JournalEntry",
+ "variables": {
+   "parent":  {"type": "ref", "class": "Expense"},
+   "paid_by": {"type": "ref", "class": "Payment"}
+ },
+ "states": {"initial": "draft", "list": ["draft"]}
+}`
+	relNote = `{
+ "name": "Note",
+ "variables": {
+   "about": {"type": "ref"},
+   "text":  {"type": "text"}
+ },
+ "states": {"initial": "open", "list": ["open"]}
+}`
+)
+
+func openRelations(t *testing.T) (*Store, string, context.Context) {
+	t.Helper()
+	s, path := openStore(t, Options{})
+	ctx := context.Background()
+	defs := [][]byte{[]byte(relVendor), []byte(relExpense), []byte(relDocument), []byte(relPayment), []byte(relJournal), []byte(relNote)}
+	if _, err := s.defineOpenAll(ctx, defs, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []struct {
+		class, id string
+		values    Values
+	}{
+		{"Vendor", "V-12", Values{"name": "Print House"}},
+		{"Expense", "EX-104", Values{"what": "Catalogues", "vendor": "Vendor:V-12"}},
+		{"Expense", "EX-105", Values{"what": "Posters", "vendor": "Vendor:V-12"}},
+		{"Payment", "P-3", Values{"number": "P-3"}},
+	} {
+		if _, err := s.Create(ctx, d.class, d.values, asSetup, WithID(d.id)); err != nil {
+			t.Fatalf("%s %s: %v", d.class, d.id, err)
+		}
+	}
+	return s, path, ctx
+}
+
+// roleRefused holds a refusal of the code about the variable, whose
+// message holds the words.
+func roleRefused(t *testing.T, what string, err error, code, variable, words string) {
+	t.Helper()
+	e, ok := err.(*Error)
+	if !ok || e.Code != code || e.Variable != variable || !strings.Contains(e.Message, words) {
+		t.Errorf("%s: got %v, want %s about %s: ...%s...", what, err, code, variable, words)
+	}
+}
+
+// A role is a pointer variable, and the document says which document
+// plays it, by class and id. The class says which classes it accepts:
+// one, a list, or any (ADR-0116, items 2 and 3).
+func TestRelations_ARoleAcceptsItsClasses(t *testing.T) {
+	s, _, ctx := openRelations(t)
+	// D-1 belongs to an expense, D-7 to a vendor: one class, made by
+	// documents of two.
+	for _, d := range []struct{ id, parent string }{{"D-1", "Expense:EX-104"}, {"D-7", "Vendor:V-12"}} {
+		doc, err := s.Create(ctx, "ExpenseDocument", Values{"parent": d.parent, "file_name": d.id + ".pdf"}, asSetup, WithID(d.id))
+		if err != nil || doc.Values["parent"] != d.parent {
+			t.Fatalf("%s belongs to %s: %v, %v", d.id, d.parent, doc, err)
+		}
+	}
+	// A class the role does not take, in a create and in a set.
+	_, err := s.Create(ctx, "ExpenseDocument", Values{"parent": "Payment:P-3"}, asSetup)
+	roleRefused(t, "a document of a payment", err, CodeBadValue, "parent", "the ref points at Payment, not Expense or Vendor")
+	_, err = s.Set(ctx, "ExpenseDocument", "D-1", Values{"parent": "Payment:P-3"}, asSetup)
+	roleRefused(t, "D-1 moved to a payment", err, CodeBadValue, "parent", "the ref points at Payment, not Expense or Vendor")
+	// The class in another case is kept as the role names it.
+	doc, err := s.Create(ctx, "ExpenseDocument", Values{"parent": "vendor:V-12"}, asSetup, WithID("D-8"))
+	if err != nil || doc.Values["parent"] != "Vendor:V-12" {
+		t.Errorf("a pointer written vendor:V-12 is kept as %v (%v), want Vendor:V-12", doc.Values["parent"], err)
+	}
+	// A document that is not there, of a class the role takes.
+	_, err = s.Create(ctx, "ExpenseDocument", Values{"parent": "Expense:EX-999"}, asSetup)
+	roleRefused(t, "an expense that is not there", err, CodeUnknownDocument, "parent", "no document EX-999 of class Expense")
+	// The role is required: no document without the one it names.
+	_, err = s.Create(ctx, "ExpenseDocument", Values{"file_name": "loose.pdf"}, asSetup)
+	roleRefused(t, "a document that names nothing", err, CodeRequired, "parent", "")
+
+	// JE-9 names two documents of two classes, each in its own role.
+	je, err := s.Create(ctx, "JournalEntry", Values{"parent": "Expense:EX-104", "paid_by": "Payment:P-3"}, asSetup, WithID("JE-9"))
+	if err != nil || je.Values["parent"] != "Expense:EX-104" || je.Values["paid_by"] != "Payment:P-3" {
+		t.Errorf("JE-9 = %v, %v", je, err)
+	}
+
+	// A role that names no class takes a document of any class that is
+	// there, in the case its class is defined in.
+	for _, about := range []string{"Vendor:V-12", "Payment:P-3", "expense:EX-104"} {
+		note, err := s.Create(ctx, "Note", Values{"about": about}, asSetup)
+		want := about
+		if about == "expense:EX-104" {
+			want = "Expense:EX-104"
+		}
+		if err != nil || note.Values["about"] != want {
+			t.Errorf("a note about %s: %v (%v), want %s", about, note.Values["about"], err, want)
+		}
+	}
+	_, err = s.Create(ctx, "Note", Values{"about": "Planet:Mars"}, asSetup)
+	roleRefused(t, "a note about a class nobody defined", err, CodeUnknownDocument, "about", "no document Mars of class Planet")
+	_, err = s.Create(ctx, "Note", Values{"about": "EX-104"}, asSetup)
+	roleRefused(t, "a note about an id without its class", err, CodeBadValue, "about", `a ref as "Class:id"`)
+
+	// The document named finds those that name it, by the class and the
+	// role: D-1 of EX-104, and not D-7 or D-8 of the vendor.
+	v, err := s.Live(ctx, "Expense", "EX-104", "documents", asSetup)
+	if err != nil || ids(v) != "D-1" {
+		t.Errorf("EX-104's documents are %q (%v), want D-1", ids(v), err)
+	}
+}
+
+// A role may hold many documents: each pointer of the list is checked
+// as a single pointer is (ADR-0116, item 4).
+func TestRelations_ARoleOfMany(t *testing.T) {
+	s, _, ctx := openRelations(t)
+	doc, err := s.Create(ctx, "Payment", Values{"number": "P-4", "pays": []any{"Expense:EX-104", "expense:EX-105"}}, asSetup, WithID("P-4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := doc.Values["pays"].([]any); len(got) != 2 || got[0] != "Expense:EX-104" || got[1] != "Expense:EX-105" {
+		t.Errorf("P-4 pays %v, want both expenses as Expense:id", doc.Values["pays"])
+	}
+	_, err = s.Set(ctx, "Payment", "P-4", Values{"pays": []any{"Expense:EX-104", "Vendor:V-12"}}, asSetup)
+	roleRefused(t, "a payment of a vendor", err, CodeBadValue, "pays[1]", "the ref points at Vendor, not Expense")
+	_, err = s.Set(ctx, "Payment", "P-4", Values{"pays": []any{"Expense:EX-999"}}, asSetup)
+	roleRefused(t, "a payment of an expense that is not there", err, CodeUnknownDocument, "pays[0]", "no document EX-999 of class Expense")
+	// The definition of the expense lists the roles that name it.
+	def, err := s.Definition(ctx, DefinitionClass, "Expense", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var by []string
+	for _, p := range def.PointedAtBy {
+		by = append(by, p.Class+"."+p.Variable)
+	}
+	if got := strings.Join(by, " "); got != "ExpenseDocument.parent Payment.pays JournalEntry.parent" {
+		t.Errorf("Expense is pointed at by %s", got)
+	}
+}
+
+// create makes the related document, and REF() gives it its maker in a
+// role: the same class is made by documents of two classes (ADR-0116,
+// item 5).
+func TestRelations_CreateGivesTheMakerARole(t *testing.T) {
+	s, _, ctx := openRelations(t)
+	if _, err := s.Set(ctx, "Expense", "EX-104", Values{"papers": []any{"FV-88.pdf", "spec.pdf"}}, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Transition(ctx, "Expense", "EX-104", "send", nil, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Set(ctx, "Vendor", "V-12", Values{"papers": []any{"contract.pdf"}}, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Transition(ctx, "Vendor", "V-12", "file", nil, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	drained(t, s, ctx)
+	docs, err := s.Query(ctx, Filter{Class: "ExpenseDocument"}, asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, d := range docs {
+		got = append(got, d.Values["file_name"].(string)+"@"+d.Values["parent"].(string))
+	}
+	sort.Strings(got)
+	want := "FV-88.pdf@Expense:EX-104 contract.pdf@Vendor:V-12 spec.pdf@Expense:EX-104"
+	if strings.Join(got, " ") != want {
+		t.Errorf("the documents made are %s, want %s", strings.Join(got, " "), want)
+	}
+}
+
+// The checks of a class (ADR-0116, item 18): a role names classes that
+// are defined, and a create gives REF() only to a role that takes the
+// class.
+func TestRelations_TheChecksOfAClass(t *testing.T) {
+	s, _, ctx := openRelations(t)
+	for _, tc := range []struct {
+		what, def, code, path, words string
+	}{
+		{"a create that gives a payment to a role of expenses and vendors", `{"name": "Payout", "variables": {"n": {"type": "text"}}, "states": {"initial": "a", "list": ["a", "b"]},
+		  "transitions": [{"name": "go", "from": "a", "to": "b"}],
+		  "rules": [{"on": "transition", "name": "go", "do": [{"action": "create", "class": "ExpenseDocument", "values": {"parent": "REF()"}}]}]}`,
+			"type_mismatch", "/rules/0/do/0/values/parent", "the formula points at a document of Payout, and parent of ExpenseDocument takes one of Expense, Vendor"},
+	} {
+		_, err := s.defineOpen(ctx, []byte(tc.def), asSetup)
+		if !findingHolds(err, tc.code, tc.path, tc.words) {
+			t.Errorf("%s: %v; want %s at %s: %s", tc.what, err, tc.code, tc.path, tc.words)
+		}
+	}
+	// A role that names a class nobody defined yet is taken: the class
+	// may be defined next. Until then nothing can be set in it.
+	if _, err := s.defineOpen(ctx, []byte(`{"name": "Remark", "variables": {"on": {"type": "ref", "class": ["Expense", "Invoce"]}}, "states": {"initial": "a", "list": ["a"]}}`), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.Create(ctx, "Remark", Values{"on": "Invoce:FV-1"}, asSetup)
+	roleRefused(t, "a remark on a document of a class nobody defined", err, CodeUnknownDocument, "on", "no document FV-1 of class Invoce")
+	// A role may name its own class the first time it is defined, and
+	// two classes defined in one call may name each other.
+	if _, err := s.defineOpen(ctx, []byte(`{"name": "Task", "variables": {"after": {"type": "ref", "class": "Task"}}, "states": {"initial": "a", "list": ["a"]}}`), asSetup); err != nil {
+		t.Errorf("a class whose role names itself: %v", err)
+	}
+	pair := [][]byte{
+		[]byte(`{"name": "Trip", "variables": {"advance": {"type": "ref", "class": "Advance"}}, "states": {"initial": "a", "list": ["a"]}}`),
+		[]byte(`{"name": "Advance", "variables": {"trip": {"type": "ref", "class": "Trip"}}, "states": {"initial": "a", "list": ["a"]}}`),
+	}
+	if _, err := s.defineOpenAll(ctx, pair, asSetup); err != nil {
+		t.Errorf("two classes that name each other, in one call: %v", err)
+	}
+}
+
+// findingHolds says whether a refusal of a definition has a finding of the code
+// at the path, whose message holds the words.
+func findingHolds(err error, code, path, words string) bool {
+	diags, ok := err.(model.Diagnostics)
+	if !ok {
+		return false
+	}
+	for _, d := range diags {
+		if d.Code == code && d.Path == path && strings.Contains(d.Message, words) {
+			return true
+		}
+	}
+	return false
+}
+
+// A role widened to more classes keeps the documents it has, and the
+// roles work the same after the database is opened again (ADR-0116,
+// item 3).
+func TestRelations_WidenedAndReopened(t *testing.T) {
+	s, path, ctx := openRelations(t)
+	if _, err := s.Create(ctx, "JournalEntry", Values{"parent": "Expense:EX-104"}, asSetup, WithID("JE-9")); err != nil {
+		t.Fatal(err)
+	}
+	// A journal entry may now also belong to a vendor.
+	widened := strings.Replace(relJournal, `"parent":  {"type": "ref", "class": "Expense"}`, `"parent":  {"type": "ref", "class": ["Expense", "Vendor"]}`, 1)
+	if widened == relJournal {
+		t.Fatal("the test no longer finds the role it widens")
+	}
+	if _, err := s.defineOpen(ctx, []byte(widened), asSetup); err != nil {
+		t.Fatalf("a role widened while a document holds it: %v", err)
+	}
+	if _, err := s.Create(ctx, "JournalEntry", Values{"parent": "Vendor:V-12"}, asSetup, WithID("JE-10")); err != nil {
+		t.Errorf("a journal entry of a vendor after the widening: %v", err)
+	}
+	// Narrowed again to vendors alone: the document of an expense keeps
+	// what it holds, and a new one is checked by the new rule.
+	narrowed := strings.Replace(relJournal, `"parent":  {"type": "ref", "class": "Expense"}`, `"parent":  {"type": "ref", "class": "Vendor"}`, 1)
+	if _, err := s.defineOpen(ctx, []byte(narrowed), asSetup); err != nil {
+		t.Fatalf("a role narrowed while a document holds another class: %v", err)
+	}
+	if doc, err := s.Get(ctx, "JournalEntry", "JE-9", asSetup); err != nil || doc.Values["parent"] != "Expense:EX-104" {
+		t.Errorf("JE-9 after the narrowing = %v, %v", doc, err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path, Options{Now: (&clock{now: start}).Now, Outbox: OutboxOptions{Manual: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	_, err = s.Create(ctx, "JournalEntry", Values{"parent": "Expense:EX-105"}, asSetup)
+	roleRefused(t, "after the reopening, an expense in a role of vendors", err, CodeBadValue, "parent", "the ref points at Expense, not Vendor")
+	if _, err := s.Create(ctx, "ExpenseDocument", Values{"parent": "Vendor:V-12"}, asSetup); err != nil {
+		t.Errorf("after the reopening, a document of a vendor: %v", err)
+	}
+	if _, err := s.Create(ctx, "Payment", Values{"pays": []any{"Expense:EX-105"}}, asSetup); err != nil {
+		t.Errorf("after the reopening, a payment of an expense: %v", err)
+	}
+	if _, err := s.Create(ctx, "Note", Values{"about": "JournalEntry:JE-9"}, asSetup); err != nil {
+		t.Errorf("after the reopening, a note about a journal entry: %v", err)
+	}
+}

@@ -52,7 +52,29 @@ type Change struct {
 // its new definition than in its old one: what a redefinition treats as
 // a change of type (ADR-0039, item 6).
 func Retyped(ov, nv *Variable) bool {
-	return ov.Computed != nv.Computed || !ov.Type.Equal(nv.Type) || ov.RefClass != nv.RefClass && (ov.RefClass == "" || nv.RefClass == "")
+	// The classes a pointer accepts are no part of its type: a pointer is
+	// kept as "Class:id" whatever they are, so a role given another class
+	// or a list of them is a change of what it takes (ADR-0116, item 3).
+	return ov.Computed != nv.Computed || !ov.Type.Equal(nv.Type)
+}
+
+// sameClasses says whether two pointers accept the same classes, in any
+// order: a class written in another case is another class to a pointer
+// already kept, so the names are compared as written.
+func sameClasses(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	have := make(map[string]bool, len(a))
+	for _, name := range a {
+		have[name] = true
+	}
+	for _, name := range b {
+		if !have[name] {
+			return false
+		}
+	}
+	return true
 }
 
 // Diff lists what a new version of a class changes against the old one,
@@ -80,7 +102,7 @@ func Diff(old, new *Class) []Change {
 		case ov.Def.Formula != nv.Def.Formula || ov.Def.Default != nv.Def.Default || ov.Mode != nv.Mode || !reflect.DeepEqual(ov.Def.On, nv.Def.On):
 			out = append(out, Change{Kind: ChangeFormula, Name: nv.Name, Path: path})
 		case ov.Required != nv.Required || !reflect.DeepEqual(ov.Values, nv.Values) || ov.HasMin != nv.HasMin || ov.HasMax != nv.HasMax ||
-			ov.HasMin && !sameValue(ov.Min, nv.Min) || ov.HasMax && !sameValue(ov.Max, nv.Max) || ov.Index != nv.Index || ov.RefClass != nv.RefClass:
+			ov.HasMin && !sameValue(ov.Min, nv.Min) || ov.HasMax && !sameValue(ov.Max, nv.Max) || ov.Index != nv.Index || !sameClasses(ov.Accepts, nv.Accepts):
 			out = append(out, Change{Kind: ChangeConstraints, Name: nv.Name, Path: path})
 		}
 	}

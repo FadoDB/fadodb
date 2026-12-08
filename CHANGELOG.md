@@ -8,6 +8,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Roles (ADR-0116, proposed, items 2 to 4 and part of 18). A pointer
+  variable's `"class"` may be a list of classes, `["Expense",
+  "Vendor"]`, or left out, for a document of any class; an
+  `array<ref>` may name its classes the same way, and holds many
+  documents in one role. A pointer of a class the role does not take
+  is refused with `bad_value` when it is set, each pointer of a list
+  checked as one is; a rule's `create` that gives `REF()` to such a
+  role is refused with `type_mismatch` when the class is defined. A
+  role given more classes, or fewer, is a change of what it takes and
+  not of its type, so it is accepted while documents hold it. `pointed_at_by` lists the roles
+  that name the class in a list, and lists of pointers.
 - Comments on words, threads and suggestions (ADR-0121, proposed;
   amends ADR-0098 and ADR-0114). `comment` takes `variable` and
   `words`, a comment on words of a text variable that must stand there

@@ -99,7 +99,7 @@ func (s *Store) applyInto(ctx context.Context, row *outboxRow, outcomeEvent stri
 		}
 		val := formula.Blank()
 		if code == "" {
-			if v, err := toValue(did.result[r.Name], r.Type, "", r.Name, s.limits); err == nil {
+			if v, err := toValue(did.result[r.Name], r.Type, nil, r.Name, s.limits); err == nil {
 				val = v
 			}
 		}

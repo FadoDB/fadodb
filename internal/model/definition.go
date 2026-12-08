@@ -44,6 +44,40 @@ type Definition struct {
 	rightsStates []string
 }
 
+// ClassList is the "class" of a pointer variable as written: one class
+// name, a list of them, or none (ADR-0116, item 3). One name is written
+// back as a name, as it was before a list could be written.
+type ClassList []string
+
+// UnmarshalJSON reads a class name or a list of class names.
+func (l *ClassList) UnmarshalJSON(b []byte) error {
+	var one string
+	if err := json.Unmarshal(b, &one); err == nil {
+		*l = nil
+		if one != "" {
+			*l = ClassList{one}
+		}
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(b, &many); err != nil {
+		return fmt.Errorf(`"class" is a class name or a list of class names`)
+	}
+	*l = ClassList(many)
+	if *l == nil {
+		*l = ClassList{}
+	}
+	return nil
+}
+
+// MarshalJSON writes one class as its name and several as a list.
+func (l ClassList) MarshalJSON() ([]byte, error) {
+	if len(l) == 1 {
+		return json.Marshal(l[0])
+	}
+	return json.Marshal([]string(l))
+}
+
 // VariableDef is one variable as written.
 type VariableDef struct {
 	// Type is the type as written: a scalar name, int, decimal(s),
@@ -51,8 +85,10 @@ type VariableDef struct {
 	// a scale take Scale, or the default of two places.
 	Type  string `json:"type"`
 	Scale *int   `json:"scale,omitempty"`
-	// Class names the class a ref points at.
-	Class string `json:"class,omitempty"`
+	// Class names the classes a ref, or each ref of an array<ref>, may
+	// point at: one name, a list of names, or left out for any class
+	// (ADR-0116, item 3).
+	Class ClassList `json:"class,omitempty"`
 	// Schema is the schema of an object or rows variable: a schema name
 	// as text, or for rows an inline object of column name to type.
 	Schema json.RawMessage `json:"schema,omitempty"`

@@ -112,7 +112,7 @@ Each entry is one variable: its name, and what it is.
 | `mode`, `on` | for a computed variable: `"mode": "triggered"` and the list of moments at which it is worked out, see [Triggered variables](triggered-variables.md); or `"mode": "live"`, worked out when it is read and kept nowhere, see [Live variables](live-variables.md) |
 | `scale` | for `decimal` and `money`: the number of decimal places, two when left out |
 | `index` | keeps an index on the variable, so that finding documents by it is fast. A pointer has one without it, and so has a text the read rule compares with the caller; see [A large class](lists.md#a-large-class) |
-| `class` | for a `ref`: the class it points at |
+| `class` | for a `ref` or an `array<ref>`: the class it points at, `"Customer"`, or a list of the classes it may point at, `["Expense", "Vendor"]`. Left out, it may point at a document of any class |
 | `schema` | for `rows`: the columns of the table, each with its type, or the name of a schema. For `object`: the name of a schema, which is defined on its own before the class; see [Schemas and objects](schemas-and-objects.md) |
 | `label` | what a person reads in place of the name; see [what a class says to people](#what-a-class-says-to-people) |
 | `description` | what the variable is for, for people and for agents |
@@ -132,13 +132,35 @@ The types:
 | `date` | a calendar day | `"2026-12-01"` |
 | `datetime` | a moment, in UTC | `"2026-12-01 09:30:00"` |
 | `json` | any JSON value, kept as it is | `{"a": 1}` |
-| `ref` | a pointer to a document of another class | `"Customer:C-17"` |
+| `ref` | a pointer to a document | `"Customer:C-17"` |
+| `array<ref>` | a list of pointers | `["Expense:EX-104", "Expense:EX-105"]` |
 | `array<text>`, `array<number>` and so on | a list of values of one simple type | `["a", "b"]` |
 | `object` | one value with named fields, by a schema | `{"city": "Gdańsk"}` |
 | `rows` | a table inside the document, by a schema | `[{"what": "taxi", "cost": "40.00 PLN"}]` |
 
+**A pointer is a role.** A document names another document by its
+class and its id, in a pointer variable, and the variable's name says
+what the other document is to this one (record 0116, proposed): an
+expense document's `parent`, a journal entry's `paid_by`. The class
+says which classes each role takes:
+
+<!-- roles -->
+| `class` | The role takes |
+|---|---|
+| `"Customer"` | a document of that class |
+| `["Expense", "Vendor"]` | a document of one of those classes |
+| left out | a document of any class |
+
+A pointer to a document of a class the role does not take is refused
+with `bad_value` when it is set: "the ref points at Payment, not
+Expense or Vendor". One role may hold many documents, as an
+`array<ref>` with `class` as above; each pointer of the list is
+checked as a single pointer is. A role may name a class the database
+does not have yet: the class it names is often defined next, and
+until it is, nothing can be set in the role.
+
 **A pointer is checked when it is set.** A `ref` names a document of
-the class it points at, as `"Customer:C-17"`. The document must be
+a class it points at, as `"Customer:C-17"`. The document must be
 there, and whoever sets the pointer must be able to read it; otherwise
 the change is refused with `unknown_document`, in the same words for a
 document that is not there and for one the caller may not read. So
@@ -146,7 +168,8 @@ documents are loaded in the order they point: the customers before the
 invoices that name them. A pointer a document holds already is not
 asked about again when its other values change. The engine keeps the
 pointer with the class written as its definition writes it:
-`"customer:C-17"` is kept as `"Customer:C-17"`. The id is kept to the
+`"customer:C-17"` is kept as `"Customer:C-17"`; a role that names no
+class keeps it as the class pointed at is defined. The id is kept to the
 letter.
 
 **A pointer compares with a pointer.** A formula makes one with
@@ -161,14 +184,20 @@ letter.
 So `customer = REF("Customer", "C-17")` is a condition, in a formula
 and in a filter. `customer = "Customer:C-17"` is refused, because a
 pointer never compares with a text. The engine knows the class each
-pointer points at. A class that compares pointers to two classes is
-refused with `type_mismatch` when it is defined: `customer = REF()`
-written in an Invoice says "customer points at Customer, and this
-document is an Invoice".
+pointer points at when its role names one class. A class that
+compares pointers to two classes is refused with `type_mismatch` when
+it is defined: `customer = REF()` written in an Invoice says
+"customer points at Customer, and this
+document is an Invoice". A role of
+several classes, or of any, is compared with any pointer. A rule's
+`create` that gives `REF()` to a role that does not take its class is
+refused with `type_mismatch` too.
 
 **A class says what points at it.** `get_class` answers, under
-`pointed_at_by`, the `ref` variables of the classes defined now that
-point at the class, each as its class and its name there:
+`pointed_at_by`, the `ref` and `array<ref>` variables of the classes
+defined now that name the class among those they point at, each as
+its class and its name there; a role that names no class is under
+none:
 `[{"class": "Invoice", "variable": "customer"}]`. Nobody writes that
 list; the engine works it out from the definitions.
 

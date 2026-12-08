@@ -636,7 +636,7 @@ func (s *Store) readArgs(spec *model.ActionSpec, given map[string]any) (Values, 
 			out[p.Name] = rowsOut(lines, p)
 			continue
 		}
-		val, err := toValue(by[p.Name], p.Type, "", p.Name, s.limits)
+		val, err := toValue(by[p.Name], p.Type, nil, p.Name, s.limits)
 		if err != nil {
 			return nil, err
 		}
@@ -710,7 +710,7 @@ func (s *Store) readResult(spec *model.ActionSpec, result Values) (Values, *Erro
 			out[r.Name] = rowsOut(lines, r)
 			continue
 		}
-		val, err := toValue(by[r.Name], r.Type, "", r.Name, s.limits)
+		val, err := toValue(by[r.Name], r.Type, nil, r.Name, s.limits)
 		if err != nil {
 			return nil, &Error{Code: CodeBadResult, Variable: r.Name, Message: "what the action returned as " + r.Name + " is no " + r.Type.String() + ": " + err.Message}
 		}

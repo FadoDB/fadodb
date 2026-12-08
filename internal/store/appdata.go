@@ -448,7 +448,7 @@ func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPre
 			for j := range vals {
 				vals[j] = formula.Blank()
 			}
-			if err := setFields(vals, t.leafIndex, "", t.def.Fields, row, "", s.limits); err != nil {
+			if err := setFields(vals, t.leafIndex, "", t.def.Fields, row, s.limits); err != nil {
 				err.Variable = fmt.Sprintf("rows/%s[%d].%s", t.def.Name, i, err.Variable)
 				return err
 			}
@@ -596,11 +596,11 @@ func (c *class) importedRow(d PackageDocument, limits formula.Limits) (*docRow, 
 			}
 			kids[cv.child] = rows
 		case formula.KindObject:
-			if err := setFields(row.vals, c.leafIndex, v.Name, v.Type.Fields(), x, "", limits); err != nil {
+			if err := setFields(row.vals, c.leafIndex, v.Name, v.Type.Fields(), x, limits); err != nil {
 				return nil, nil, err
 			}
 		default:
-			val, err := toValue(x, v.Type, v.RefClass, v.Name, limits)
+			val, err := toValue(x, v.Type, v.Accepts, v.Name, limits)
 			if err != nil {
 				return nil, nil, err
 			}

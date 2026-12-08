@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/FadoDB/fadodb/internal/formula"
 	"github.com/FadoDB/fadodb/internal/model"
 )
 
@@ -53,9 +52,12 @@ type Pointer struct {
 	Variable string `json:"variable"`
 }
 
-// pointersAt lists the ref variables of the current classes that point
-// at the class named, in the order the classes were defined and their
-// variables declared. The caller holds the lock of the definitions.
+// pointersAt lists the ref and array<ref> variables of the current
+// classes that name the class among the classes they point at, in the
+// order the classes were defined and their variables declared. A role
+// that names no class may point at a document of any class, and is
+// listed under none (ADR-0116, item 3). The caller holds the lock of
+// the definitions.
 func (s *Store) pointersAt(name string) []Pointer {
 	var out []Pointer
 	for _, class := range s.order {
@@ -64,8 +66,11 @@ func (s *Store) pointersAt(name string) []Pointer {
 			continue
 		}
 		for _, v := range c.cls.Variables {
-			if v.Type.Kind == formula.KindRef && strings.EqualFold(v.RefClass, name) {
-				out = append(out, Pointer{Class: c.cls.Name, Variable: v.Name})
+			for _, class := range v.Accepts {
+				if strings.EqualFold(class, name) {
+					out = append(out, Pointer{Class: c.cls.Name, Variable: v.Name})
+					break
+				}
 			}
 		}
 	}

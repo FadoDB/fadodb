@@ -129,17 +129,30 @@ Kasia is in `sales`, Piotr in `factory_poznan`, Marta in
   lines as they are at that moment, and the order keeps them as they
   were when it was delivered.
 
+## A role of several classes, or of many documents
+
+Built from record 0116 (items 3 and 4; the record is still proposed):
+
+- a pointer may name a list of classes, `"class": ["Order", "Visit"]`,
+  so that documents of one class may belong to documents of several,
+  or name none, `{"type": "ref"}`, for a document of any class. A
+  pointer to a class the role does not take is refused with
+  `bad_value` when it is set, by a person, an agent or a rule;
+  `order:ORD-1` is kept as `Order:ORD-1`;
+- one role may hold many documents, `"type": "array<ref>", "class":
+  "Order"`, each pointer checked as a single one is;
+- a role may name a class the database does not have yet, as a
+  single pointer may: the class it names is often defined next.
+
+The parent finds its children as above, by the class and the role:
+`QUERY(OrderLine, {...}, order = REF())`.
+
 ## Not built yet
 
 Decided by the owner on 2026-12-05 and 2026-12-07 (records 0115 to
 0117, proposed), not built. Do not write them; the engine refuses
 each:
 
-- a pointer that names no class, or a list of classes,
-  `"class": ["Order", "Visit"]`, so that documents of one class may
-  belong to documents of several;
-- many documents in one pointer variable that names their class,
-  `"type": "array<ref>", "class": "Order"`;
 - one move for all the children, or for some: `transition` with
   `"where"` in place of one id;
 - the parent's guard looking at its children directly, as

@@ -627,7 +627,7 @@ func (s *Store) defineTableIn(ctx context.Context, data []byte, o options, apps 
 				for j := range vals {
 					vals[j] = formula.Blank()
 				}
-				if e := setFields(vals, t.leafIndex, "", t.def.Fields, row.values, "", s.limits); e != nil {
+				if e := setFields(vals, t.leafIndex, "", t.def.Fields, row.values, s.limits); e != nil {
 					return rollback(e)
 				}
 				args = args[:0]
@@ -797,7 +797,7 @@ func (s *Store) ImportRows(ctx context.Context, name string, rows []Values, opts
 		for j := range vals {
 			vals[j] = formula.Blank()
 		}
-		if err := setFields(vals, t.leafIndex, "", t.def.Fields, row, "", s.limits); err != nil {
+		if err := setFields(vals, t.leafIndex, "", t.def.Fields, row, s.limits); err != nil {
 			err.Variable = fmt.Sprintf("%s[%d].%s", t.def.Name, i, err.Variable)
 			return rollback(err)
 		}

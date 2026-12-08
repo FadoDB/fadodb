@@ -55,7 +55,7 @@ func (c *class) assign(row *docRow, kids map[*child][]childRow, values Values, d
 				before[i] = row.vals[li]
 				row.vals[li] = formula.Blank()
 			}
-			if err := setFields(row.vals, c.leafIndex, v.Name, v.Type.Fields(), x, "", limits); err != nil {
+			if err := setFields(row.vals, c.leafIndex, v.Name, v.Type.Fields(), x, limits); err != nil {
 				return false, err
 			}
 			for i, li := range cv.leaves {
@@ -64,7 +64,7 @@ func (c *class) assign(row *docRow, kids map[*child][]childRow, values Values, d
 				}
 			}
 		default:
-			val, err := toValue(x, v.Type, v.RefClass, v.Name, limits)
+			val, err := toValue(x, v.Type, v.Accepts, v.Name, limits)
 			if err != nil {
 				return false, err
 			}
@@ -85,7 +85,7 @@ func (c *class) assign(row *docRow, kids map[*child][]childRow, values Values, d
 // leaves below prefix. Nested objects recurse; an unknown field is
 // refused. The prefix is the variable for an object variable and "" for
 // the row of a rows value.
-func setFields(dst []formula.Value, index map[string]int, prefix string, fields []formula.Field, x any, refClass string, limits formula.Limits) *Error {
+func setFields(dst []formula.Value, index map[string]int, prefix string, fields []formula.Field, x any, limits formula.Limits) *Error {
 	if x == nil {
 		return nil
 	}
@@ -109,12 +109,12 @@ func setFields(dst []formula.Value, index map[string]int, prefix string, fields 
 			path = prefix + "." + f.Name
 		}
 		if f.Type.Kind == formula.KindObject {
-			if err := setFields(dst, index, path, f.Type.Fields(), fx, "", limits); err != nil {
+			if err := setFields(dst, index, path, f.Type.Fields(), fx, limits); err != nil {
 				return err
 			}
 			continue
 		}
-		val, err := toValue(fx, f.Type, refClass, path, limits)
+		val, err := toValue(fx, f.Type, nil, path, limits)
 		if err != nil {
 			return err
 		}
@@ -156,12 +156,12 @@ func (ch *child) convert(x any, limits formula.Limits) ([]childRow, *Error) {
 	for i, el := range list {
 		row := make(childRow, len(ch.leaves))
 		if ch.v.Type.Kind == formula.KindArray {
-			val, err := toValue(el, ch.fields[0].Type, "", fmt.Sprintf("%s[%d]", ch.v.Name, i), limits)
+			val, err := toValue(el, ch.fields[0].Type, ch.v.Accepts, fmt.Sprintf("%s[%d]", ch.v.Name, i), limits)
 			if err != nil {
 				return nil, err
 			}
 			row[0] = val
-		} else if err := setFields(row, ch.leafIndex, "", ch.fields, el, "", limits); err != nil {
+		} else if err := setFields(row, ch.leafIndex, "", ch.fields, el, limits); err != nil {
 			err.Variable = fmt.Sprintf("%s[%d].%s", ch.v.Name, i, err.Variable)
 			return nil, err
 		}
@@ -213,8 +213,9 @@ func asList(x any) ([]any, bool) {
 }
 
 // toValue reads one scalar in the wire shape (ADR-0018, ADR-0022,
-// ADR-0023) as a value of the type.
-func toValue(x any, t formula.Type, refClass, name string, limits formula.Limits) (formula.Value, *Error) {
+// ADR-0023) as a value of the type. accepts are the classes a ref may
+// point at, any when there are none (ADR-0116, item 3).
+func toValue(x any, t formula.Type, accepts []string, name string, limits formula.Limits) (formula.Value, *Error) {
 	if x == nil {
 		return formula.Blank(), nil
 	}
@@ -322,16 +323,23 @@ func toValue(x any, t formula.Type, refClass, name string, limits formula.Limits
 		if !found || class == "" || id == "" {
 			return bad(`a ref as "Class:id"`)
 		}
-		if refClass != "" && !strings.EqualFold(class, refClass) {
-			return formula.Value{}, errf(CodeBadValue, name, "the ref points at %s, not %s", class, refClass)
+		if len(accepts) == 0 {
+			return formula.Ref(s), nil
 		}
-		if refClass != "" && class != refClass {
-			// A pointer says its class as the definition does, in whatever
-			// case the caller wrote it: one document has one pointer, which
-			// REF() and a list of what points at it compare with.
-			return formula.Ref(refClass + ":" + id), nil
+		for _, as := range accepts {
+			if !strings.EqualFold(class, as) {
+				continue
+			}
+			if class != as {
+				// A pointer says its class as the definition does, in
+				// whatever case the caller wrote it: one document has one
+				// pointer, which REF() and a list of what points at it
+				// compare with.
+				return formula.Ref(as + ":" + id), nil
+			}
+			return formula.Ref(s), nil
 		}
-		return formula.Ref(s), nil
+		return formula.Value{}, errf(CodeBadValue, name, "the ref points at %s, not %s", class, oneOf(accepts))
 	case formula.KindJSON:
 		switch j := x.(type) {
 		case string:
@@ -525,6 +533,15 @@ func decode(l leaf, raw []any) (formula.Value, []any) {
 		return formula.JSON(toString(x)), rest
 	}
 	return formula.Text(toString(x)), rest
+}
+
+// oneOf says a list of classes as a person reads it: "Expense",
+// "Expense or Vendor", "Expense, Vendor or Payment".
+func oneOf(classes []string) string {
+	if len(classes) == 1 {
+		return classes[0]
+	}
+	return strings.Join(classes[:len(classes)-1], ", ") + " or " + classes[len(classes)-1]
 }
 
 func toInt64(x any) int64 {
