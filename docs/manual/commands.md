@@ -133,7 +133,7 @@ A command takes the ones its list below shows, and no other.
 | [`flow`](#flow) | Answers the flow of a class: the documents the caller may read in each state now, and their moves along each transition. | reads |
 | [`throughput`](#throughput) | Answers how many documents of a class the caller may read were made and how many finished in each day, week or month: whether the pile grows. | reads |
 | [`paths`](#paths) | Answers the paths the documents of a class took through its states, the most taken first, for the documents the caller may read. | reads |
-| [`lineage`](#lineage) | Answers where a value of a document comes from, one level: how it is made, when, and what it read, with the values of the parts. | reads |
+| [`lineage`](#lineage) | Answers where a value of a document comes from, one level: how it is made, when, and what it read, with the values of the parts; or, with guard, what the guard of a move saw. | reads |
 | [`sql`](#sql) | Runs one read-only SELECT over the views, for an analyst. | reads |
 
 ### create
@@ -703,14 +703,15 @@ It answers:
 
 ### lineage
 
-Answers where a value of a document comes from, one level: how it is made, when, and what it read, with the values of the parts. It reads; in Go it is the call `Lineage`.
+Answers where a value of a document comes from, one level: how it is made, when, and what it read, with the values of the parts; or, with guard, what the guard of a move saw. It reads; in Go it is the call `Lineage`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `class` | text | needed | the name of the class |
 | `id` | text | needed | the id of the document |
-| `variable` | text | needed | the variable whose value is asked about |
-| `version` | whole number |  | the version of the document the value is of, to walk down in the past; the version it is at when left out |
+| `variable` | text |  | the variable whose value is asked about; left out with guard |
+| `guard` | true or false |  | true to be told what the guard of the move that made the version saw, in place of a value: the documents of other classes it read, as they were just before the move |
+| `version` | whole number |  | the version of the document the value is of, to walk down in the past; the version it is at when left out. With guard, the version the move made |
 | `limit` | whole number |  | how many parts of each lookup to answer, the largest first; 50 when left out, 1,000 at the most |
 | `offset` | whole number |  | how many parts to skip |
 
@@ -720,7 +721,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `lineage` | the value, its kind (typed, computed, kept or live), its formula, the moment it came, the values of the document its formula read, and for each lookup the documents or rows it read: how many, what they give, the page of them the caller may read with their values, how many the caller may not, which changed since and what the lookup gives now; and whether the formula worked out again over what it read gives the value |
+| `lineage` | the value, its kind (typed, computed, kept or live), its formula, the moment it came, the values of the document its formula read, and for each lookup the documents or rows it read: how many, what they give, the page of them the caller may read with their values, how many the caller may not, which changed since and what the lookup gives now; and whether the formula worked out again over what it read gives the value. With guard: the transition, the guard, the move, and what it read, the same way |
 
 ### sql
 
@@ -2317,6 +2318,7 @@ A few calls of the Go package have no command.
 | `FinishSignIn` | it belongs to a sign-in under way on the server's page /auth/signin |
 | `FlowDocuments` | it is flow with documents given, for a Go program: the command takes the number to open in the same call |
 | `ForgetPhone` | it is for the program that tells people, when a push service answers that a phone is gone; remove_phone removes one for a caller |
+| `GuardLineage` | it is the call of lineage with guard: true, what the guard of a move saw (ADR-0116, item 7); Lineage is the call of lineage with a variable |
 | `HasSecondStep` | the server's page /auth/account shows it to the person |
 | `ImageOf` | the measure of a picture is answered by the put of its bytes, which travel beside the commands, with the server (ADR-0113) |
 | `Inlet` | it answers one entry of the list that list_inlets answers whole |

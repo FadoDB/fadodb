@@ -1034,6 +1034,10 @@ func TestLineageIsACommand(t *testing.T) {
 		`{"class": "Invoice", "id": "I-1", "variable": "nothing"}`:             {store.CodeUnknownVariable, "nothing"},
 		`{"class": "Invoice", "id": "I-1", "variable": "number", "limit": -1}`: {store.CodeBadValue, "/limit"},
 		`{"class": "Invoice", "id": "I-9", "variable": "number"}`:              {store.CodeUnknownDocument, ""},
+		// What the guard of a move saw (ADR-0116, item 7): not with a
+		// variable, and of a version a move made, not a create.
+		`{"class": "Invoice", "id": "I-1", "variable": "number", "guard": true}`: {CodeBadJSON, "/variable"},
+		`{"class": "Invoice", "id": "I-1", "guard": true}`:                       {store.CodeBadValue, "/version"},
 	} {
 		if e := refused(t, s, ann, "lineage", object); e.Code != want[0] || (e.Path != want[1] && e.Variable != want[1]) {
 			t.Errorf("lineage %s: %s at %q %q (%s), want %s at %q", object, e.Code, e.Path, e.Variable, e.Message, want[0], want[1])

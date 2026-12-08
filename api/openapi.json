@@ -3701,6 +3701,10 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "guard": {
+                    "description": "true to be told what the guard of the move that made the version saw, in place of a value: the documents of other classes it read, as they were just before the move",
+                    "type": "boolean"
+                  },
                   "id": {
                     "description": "the id of the document",
                     "type": "string"
@@ -3718,18 +3722,17 @@
                     "type": "string"
                   },
                   "variable": {
-                    "description": "the variable whose value is asked about",
+                    "description": "the variable whose value is asked about; left out with guard",
                     "type": "string"
                   },
                   "version": {
-                    "description": "the version of the document the value is of, to walk down in the past; the version it is at when left out",
+                    "description": "the version of the document the value is of, to walk down in the past; the version it is at when left out. With guard, the version the move made",
                     "type": "integer"
                   }
                 },
                 "required": [
                   "class",
-                  "id",
-                  "variable"
+                  "id"
                 ],
                 "type": "object"
               }
@@ -3744,7 +3747,7 @@
                 "schema": {
                   "properties": {
                     "lineage": {
-                      "description": "the value, its kind (typed, computed, kept or live), its formula, the moment it came, the values of the document its formula read, and for each lookup the documents or rows it read: how many, what they give, the page of them the caller may read with their values, how many the caller may not, which changed since and what the lookup gives now; and whether the formula worked out again over what it read gives the value"
+                      "description": "the value, its kind (typed, computed, kept or live), its formula, the moment it came, the values of the document its formula read, and for each lookup the documents or rows it read: how many, what they give, the page of them the caller may read with their values, how many the caller may not, which changed since and what the lookup gives now; and whether the formula worked out again over what it read gives the value. With guard: the transition, the guard, the move, and what it read, the same way"
                     }
                   },
                   "required": [
@@ -3760,7 +3763,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Answers where a value of a document comes from, one level: how it is made, when, and what it read, with the values of the parts.",
+        "summary": "Answers where a value of a document comes from, one level: how it is made, when, and what it read, with the values of the parts; or, with guard, what the guard of a move saw.",
         "tags": [
           "Documents"
         ],

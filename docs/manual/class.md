@@ -279,10 +279,49 @@ apart in its refusals: `guard_false` for the first, `forbidden` for the
 second.
 
 A guard reads its document, the caller, the clock, the state and the
-life of the document. It does not look in a table or at other
-documents: what it needs from there is brought onto the document
-first, by a triggered variable that lists `before:` the transition;
-see [Before a transition](triggered-variables.md#before-a-transition).
+life of the document. It does not look in a table: what it needs from
+there is brought onto the document first, by a triggered variable that
+lists `before:` the transition; see [Before a transition](triggered-variables.md#before-a-transition).
+
+The guard of a transition with a name may look into the documents of
+another class, the ones that name this document in a role. A claim is
+described once one invoice among its papers is read:
+
+```json
+{
+  "name": "ClaimPaper",
+  "variables": {
+    "claim": {"type": "ref", "class": "Claim", "required": true},
+    "kind":  {"type": "text", "values": ["invoice", "receipt"]}
+  },
+  "states": {"initial": "new", "list": ["new", "read"]},
+  "transitions": [{"name": "read", "from": "new", "to": "read"}],
+  "access": {"read": "INGROUP(\"everyone\")", "create": "INGROUP(\"everyone\")",
+             "update": "INGROUP(\"everyone\")", "delete": "FALSE"}
+}
+```
+
+```json
+{
+  "name": "Claim",
+  "variables": {"what": {"type": "text"}},
+  "states": {"initial": "received", "list": ["received", "described"]},
+  "transitions": [
+    {"name": "describe", "from": "received", "to": "described",
+     "guard": "LOOKUP(ClaimPaper, COUNT(id), claim = REF() AND kind = \"invoice\" AND state = \"read\") = 1"}
+  ],
+  "access": {"read": "INGROUP(\"everyone\")", "create": "INGROUP(\"everyone\")",
+             "update": "INGROUP(\"everyone\")", "delete": "FALSE"}
+}
+```
+
+It reads them inside the commit of the move. Nothing is written for
+what it saw: [`lineage`](guides/where-a-value-comes-from.md#what-a-guard-saw)
+with `"guard": true` works it out again from their history. A role
+compared with `REF()` that cannot name a document of this class is
+refused with `type_mismatch`. A transition without a name may not look
+there: it is checked when its own document changes, and a change to
+the documents it looks at would not move it.
 
 **Give every transition a name.** The history, the log and every
 refusal identify a move by it.

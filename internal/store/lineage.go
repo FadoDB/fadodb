@@ -9,7 +9,9 @@ import (
 	"strings"
 
 	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 	"github.com/FadoDB/fadodb/internal/query"
+	"github.com/FadoDB/fadodb/internal/state"
 )
 
 // Where a value comes from (ADR-0099, part 2). Lineage answers one value
@@ -29,6 +31,10 @@ type LineageAsk struct {
 	Limit, Offset int
 }
 
+// LineageGuard is the kind of the answer about what the guard of a move
+// saw (ADR-0116, item 7).
+const LineageGuard = "guard"
+
 // The kinds of a value.
 const (
 	// LineageTyped is a value somebody gave: an input.
@@ -45,11 +51,16 @@ const (
 type Lineage struct {
 	Class    string `json:"class"`
 	ID       string `json:"id"`
-	Variable string `json:"variable"`
-	// Version is the version of the document the value is of.
+	Variable string `json:"variable,omitempty"`
+	// Transition is the move whose guard is asked about, in place of a
+	// variable (GuardLineage).
+	Transition string `json:"transition,omitempty"`
+	// Version is the version of the document the value is of; for a
+	// guard, the version the move made.
 	Version int64 `json:"version"`
 	Value   any   `json:"value"`
-	// Kind is typed, computed, kept or live.
+	// Kind is typed, computed, kept or live, or guard for what the guard
+	// of a move saw.
 	Kind string `json:"kind"`
 	// Formula is the formula as the class writes it; none for a typed
 	// value.
@@ -176,32 +187,13 @@ func (s *Store) Lineage(ctx context.Context, class, id, variable string, ask Lin
 	if e != nil {
 		return nil, e
 	}
-	if ask.Limit == 0 {
-		ask.Limit = DefaultDocuments
-	}
-	if ask.Limit < 0 || ask.Limit > MaxDocuments {
-		return nil, &Error{Code: CodeBadValue, Path: "/limit", Message: "limit is from 1 to 1,000, got " + strconv.Itoa(ask.Limit), Hint: "ask for fewer parts, and the next ones with offset"}
-	}
-	if ask.Offset < 0 {
-		return nil, &Error{Code: CodeBadValue, Path: "/offset", Message: "offset is how many parts are skipped, 0 or more, got " + strconv.Itoa(ask.Offset), Hint: "leave it out for the first page"}
-	}
-	if ask.Version < 0 {
-		return nil, &Error{Code: CodeBadValue, Path: "/version", Message: "version is 1 or more, got " + strconv.FormatInt(ask.Version, 10), Hint: "leave it out for the version the document is at"}
+	if e := lineagePage(&ask); e != nil {
+		return nil, e
 	}
 	r := o.newRead("lineage", c)
-	seen, err := s.lookID(ctx, c, id, o, r)
+	current, err := s.lineageCurrent(ctx, c, id, o, r)
 	if err != nil {
 		return nil, err
-	}
-	if !seen {
-		return nil, errf(CodeUnknownDocument, "", "no document %s of class %s", id, c.cls.Name)
-	}
-	var current int64
-	if err := s.db.QueryRowContext(ctx, `SELECT "version" FROM `+quote(c.table)+` WHERE "id" = ?`, id).Scan(&current); err != nil {
-		if err == sql.ErrNoRows {
-			return nil, errf(CodeUnknownDocument, "", "no document %s of class %s", id, c.cls.Name)
-		}
-		return nil, storageErr("read the document", err)
 	}
 	version := ask.Version
 	if version == 0 {
@@ -331,6 +323,43 @@ func (s *Store) Lineage(ctx context.Context, class, id, variable string, ask Lin
 		out.Rebuilt = valueOut(rebuilt)
 	}
 	return out, s.logRead(ctx, o, logs...)
+}
+
+// lineagePage checks what a lineage asks for, and fills in the page.
+func lineagePage(ask *LineageAsk) *Error {
+	if ask.Limit == 0 {
+		ask.Limit = DefaultDocuments
+	}
+	if ask.Limit < 0 || ask.Limit > MaxDocuments {
+		return &Error{Code: CodeBadValue, Path: "/limit", Message: "limit is from 1 to 1,000, got " + strconv.Itoa(ask.Limit), Hint: "ask for fewer parts, and the next ones with offset"}
+	}
+	if ask.Offset < 0 {
+		return &Error{Code: CodeBadValue, Path: "/offset", Message: "offset is how many parts are skipped, 0 or more, got " + strconv.Itoa(ask.Offset), Hint: "leave it out for the first page"}
+	}
+	if ask.Version < 0 {
+		return &Error{Code: CodeBadValue, Path: "/version", Message: "version is 1 or more, got " + strconv.FormatInt(ask.Version, 10), Hint: "leave it out for the version the document is at"}
+	}
+	return nil
+}
+
+// lineageCurrent is the version a document is at, for a caller who may
+// read it.
+func (s *Store) lineageCurrent(ctx context.Context, c *class, id string, o options, r *readLog) (int64, error) {
+	seen, err := s.lookID(ctx, c, id, o, r)
+	if err != nil {
+		return 0, err
+	}
+	if !seen {
+		return 0, errf(CodeUnknownDocument, "", "no document %s of class %s", id, c.cls.Name)
+	}
+	var current int64
+	if err := s.db.QueryRowContext(ctx, `SELECT "version" FROM `+quote(c.table)+` WHERE "id" = ?`, id).Scan(&current); err != nil {
+		if err == sql.ErrNoRows {
+			return 0, errf(CodeUnknownDocument, "", "no document %s of class %s", id, c.cls.Name)
+		}
+		return 0, storageErr("read the document", err)
+	}
+	return current, nil
 }
 
 // projected is a version of a document as its caller sees it.
@@ -962,4 +991,100 @@ func text1Or(v any) any {
 		return string(b)
 	}
 	return v
+}
+
+// GuardLineage answers what the guard of a move saw (ADR-0116, item 7):
+// the move that made the version asked, the document's current version
+// when it is 0. Nothing was written for it when the move was made: the
+// guard, as the class version of the move wrote it, is worked out again
+// on the document as it stood for the guard, in the state the move left
+// and with the values the move kept, and each lookup is answered from
+// the history as it stood just before the commit of the move, listing
+// the documents it read. It adds up when the guard comes out TRUE again.
+func (s *Store) GuardLineage(ctx context.Context, class, id string, ask LineageAsk, opts ...Option) (*Lineage, error) {
+	c, e := s.class(class)
+	if e != nil {
+		return nil, e
+	}
+	o, e := s.asked(ctx, opts, c.cls.Name)
+	if e != nil {
+		return nil, e
+	}
+	if e := lineagePage(&ask); e != nil {
+		return nil, e
+	}
+	r := o.newRead("lineage", c)
+	version, err := s.lineageCurrent(ctx, c, id, o, r)
+	if err != nil {
+		return nil, err
+	}
+	if ask.Version != 0 {
+		version = ask.Version
+	}
+	vc, row, err := s.version(ctx, c, id, version)
+	if err != nil {
+		return nil, err
+	}
+	moment, err := s.momentOf(ctx, c, id, row)
+	if err != nil {
+		return nil, err
+	}
+	if moment.Event != "transition" || version < 2 {
+		return nil, hintf(CodeBadValue, "/version", fmt.Sprintf("version %d of %s %s was not made by a move, so no guard was asked", version, c.cls.Name, id),
+			"ask for a version a transition made: the history of the document names each")
+	}
+	_, before, err := s.version(ctx, c, id, version-1)
+	if err != nil {
+		return nil, err
+	}
+	out := &Lineage{Class: c.cls.Name, ID: id, Transition: moment.Name, Version: version, Kind: LineageGuard, Since: moment,
+		Variables: []LineageVariable{}, Lookups: []LineageLookup{}}
+	var t *model.Transition
+	for _, tr := range vc.cls.Transitions {
+		if tr.Name == moment.Name && state.From(tr, before.state) {
+			t = tr
+			break
+		}
+	}
+	if t == nil || t.Guard == nil {
+		// A move with no guard asked nothing.
+		return out, s.logRead(ctx, o, r)
+	}
+	out.Formula = t.GuardSrc
+	doc, err := s.projected(ctx, c, vc, row, o, r)
+	if err != nil {
+		return nil, err
+	}
+	for _, slot := range t.Guard.Slots {
+		cv := vc.byName[strings.ToUpper(slot.Name)]
+		if cv == nil {
+			continue
+		}
+		val, readable := doc.Values[cv.v.Name]
+		out.Variables = append(out.Variables, LineageVariable{Variable: cv.v.Name, Value: val, Hidden: !readable})
+	}
+
+	// The guard asked the document in the state the move left, with the
+	// life it had there and the values the move kept.
+	asked := *row
+	asked.state, asked.life, asked.told = before.state, before.life, false
+	fctx := contextOf(Principal{ID: moment.By, Kind: moment.ByKind, For: moment.For}, moment.At)
+	fctx.State, fctx.ID = before.state, id
+	x := &lineageLookups{s: s, ctx: ctx, o: o, kind: LineageKept, event: row.eventID, limit: ask.Limit, offset: ask.Offset}
+	ev := s.reader()
+	ev.vm.Executor = x
+	rebuilt, runErr := ev.run(vc, t.Guard, &asked, &fctx)
+	ev.vm.Executor = nil
+	s.release(ev)
+	if x.err != nil {
+		return nil, x.err
+	}
+	out.Lookups = x.found
+	out.Value = true
+	adds := runErr == nil && rebuilt.Truth()
+	out.AddsUp = &adds
+	if !adds && runErr == nil {
+		out.Rebuilt = valueOut(rebuilt)
+	}
+	return out, s.logRead(ctx, o, append([]*readLog{r}, x.logs...)...)
 }

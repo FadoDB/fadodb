@@ -235,11 +235,13 @@ func TestLookup_ClassDefinition(t *testing.T) {
 	if se, _ := err.(*Error); se == nil || se.Code != CodeGuardFalse || se.Brought == nil || (*se.Brought)["sent_already"] != 1.0 {
 		t.Errorf("the second invoice of the same number: %v", err)
 	}
-	// The same guard written with the lookup in it is refused: nothing
-	// would keep what it saw.
-	_, err = s.defineOpen(ctx, []byte(strings.Replace(invoice, `"guard": "sent_already = 0"`, `"guard": "LOOKUP(Invoice, COUNT(id), number = THIS.number AND state = \"sent\") = 0"`, 1)), asSetup)
-	if diags, _ := err.(model.Diagnostics); len(diags) != 1 || diags[0].Code != model.CodeNotAllowed || diags[0].Path != "/transitions/0/guard" {
-		t.Errorf("a guard that looks at other documents itself: %v", err)
+	// The same guard written with the lookup in it is taken on a
+	// transition with a name (ADR-0116, item 7): lineage works out what
+	// it saw. TestRelations_TheChecksOfAGuard has the transition without
+	// a name, which is refused.
+	looks := strings.Replace(invoice, `"guard": "sent_already = 0"`, `"guard": "LOOKUP(Invoice, COUNT(id), number = THIS.number AND state = \"sent\") = 0"`, 1)
+	if _, err = s.defineOpen(ctx, []byte(looks), asSetup); err != nil {
+		t.Errorf("a guard of a named move that looks at other documents itself: %v", err)
 	}
 }
 
