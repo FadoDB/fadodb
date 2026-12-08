@@ -118,7 +118,10 @@ A command takes the ones its list below shows, and no other.
 | [`history`](#history) | Reads every committed version of a document, oldest first. | reads |
 | [`version`](#version) | Reads one committed version of a document. | reads |
 | [`events`](#events) | Reads the events that touched a document, oldest first. | reads |
-| [`comment`](#comment) | Writes a comment on a document: words the engine keeps beside it, with who wrote them and when. It makes no version of the document. | writes |
+| [`comment`](#comment) | Writes a comment on a document: words the engine keeps beside it, with who wrote them and when. It may be on words of a text variable, suggest other words for them, or answer a thread. It makes no version of the document. | writes |
+| [`resolve`](#resolve) | Resolves a thread of comments: writes resolve in it, with words or none. A later reply opens it again; a suggestion is accepted or rejected instead. | writes |
+| [`accept`](#accept) | Accepts a suggestion: puts its words in place of the words it is on, in one commit, as the caller, through the class's rules and rights, and writes accepted in its thread. | writes |
+| [`reject`](#reject) | Rejects a suggestion: writes rejected in its thread, with words or none. The document does not change. | writes |
 | [`comments`](#comments) | Reads the comments on a document, oldest first. | reads |
 | [`subscribe`](#subscribe) | Opens the stream of changes: the caller is told of every event it may read of, in the order of the commits, as each is written. | reads |
 | [`wait_for_changes`](#wait_for_changes) | Answers the events the caller may hear of after a place in the log, as the stream of changes tells them, and waits up to seconds for the first when there is none yet; the answer says where to ask from next. | reads |
@@ -404,13 +407,17 @@ It answers:
 
 ### comment
 
-Writes a comment on a document: words the engine keeps beside it, with who wrote them and when. It makes no version of the document. It writes; in Go it is the call `Comment`.
+Writes a comment on a document: words the engine keeps beside it, with who wrote them and when. It may be on words of a text variable, suggest other words for them, or answer a thread. It makes no version of the document. It writes; in Go it is the call `Comment`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `class` | text | needed | the name of the class |
 | `id` | text | needed | the id of the document |
-| `text` | text | needed | the words: plain text, line breaks kept, at most the database's limit for a text |
+| `text` | text |  | the words: plain text, line breaks kept, at most the database's limit for a text; needed but for a suggestion and a resolve |
+| `variable` | text |  | with words: the text variable the comment is on |
+| `words` | text |  | with variable: the words of it the comment is on, which must stand there once |
+| `replace_with` | text |  | makes the comment on words a suggestion: the words it would put in their place, empty to take them out |
+| `reply_to` | text |  | makes the comment a reply in the thread of that first comment; a reply opens a resolved thread again |
 
 And, of the members that mean the same everywhere: `key`, `business_date`, `for`, `version`.
 
@@ -418,7 +425,64 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `comment` | the comment as the engine keeps it: its id, the words, who wrote them, what they are and for whom they acted, the version of the document, the business day and the moment |
+| `comment` | the comment as the engine keeps it: its id, the words, who wrote them, what they are and for whom they acted, the version of the document, the business day and the moment, and what it is beyond its words |
+
+### resolve
+
+Resolves a thread of comments: writes resolve in it, with words or none. A later reply opens it again; a suggestion is accepted or rejected instead. It writes; in Go it is the call `Resolve`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `class` | text | needed | the name of the class |
+| `id` | text | needed | the id of the document |
+| `thread` | text | needed | the id of the thread's first comment |
+| `text` | text |  | words, may be left out |
+
+And, of the members that mean the same everywhere: `key`, `business_date`, `for`, `version`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `comment` | the line resolve, as comments answers it |
+
+### accept
+
+Accepts a suggestion: puts its words in place of the words it is on, in one commit, as the caller, through the class's rules and rights, and writes accepted in its thread. It writes; in Go it is the call `Accept`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `class` | text | needed | the name of the class |
+| `id` | text | needed | the id of the document |
+| `suggestion` | text | needed | the id of the suggestion, as comments answers it |
+| `transition` | text |  | a transition to take with the words as its values, as transition takes values; a set when left out |
+
+And, of the members that mean the same everywhere: `key`, `business_date`, `for`, `version`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `document` | the document after the commit |
+
+### reject
+
+Rejects a suggestion: writes rejected in its thread, with words or none. The document does not change. It writes; in Go it is the call `Reject`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `class` | text | needed | the name of the class |
+| `id` | text | needed | the id of the document |
+| `suggestion` | text | needed | the id of the suggestion, as comments answers it |
+| `text` | text |  | why, in words; may be left out |
+
+And, of the members that mean the same everywhere: `key`, `business_date`, `for`, `version`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `comment` | the line rejected, as comments answers it |
 
 ### comments
 
@@ -435,7 +499,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `comments` | the comments, oldest first; none for a document the caller may not see |
+| `comments` | the comments, oldest first; none for a document the caller may not see. The first comment of a thread says whether it is open, a comment on words whether they stand once in the document now |
 
 ### subscribe
 
@@ -2153,8 +2217,8 @@ Authorization: Bearer …
   | 400 | `bad_json` |
   | 401 | `sign_in_refused`, `unauthenticated` |
   | 403 | `forbidden`, `reason_required` |
-  | 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_command` |
-  | 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false` |
+  | 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |
+  | 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `words_gone` |
   | 413 | `blob_too_large`, `too_large` |
   | 422 | every other refusal |
   | 429 | `too_many_attempts` |
@@ -2237,6 +2301,7 @@ A few calls of the Go package have no command.
 | `Class` | it answers the engine's compiled form to a Go program; get_class answers the definition |
 | `ClassesOf` | it is list_classes with its app given, for a Go program |
 | `Close` | closing a database is for the program that opened it |
+| `CommentWith` | it is the call of comment with all the command takes, the words, the thread and the suggestion (ADR-0121); Comment is the call of a comment on the whole document |
 | `ConfirmMySecondStep` | its codes never travel in a command: the server's page /auth/account shows them |
 | `Consent` | it belongs to the server's page /auth/allow, which asks the person |
 | `CopyState` | the analytical engine is given by the program that opens the database, which asks how its copy stands; a caller of the server has nothing to do with it |

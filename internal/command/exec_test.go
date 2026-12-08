@@ -305,6 +305,36 @@ func TestACommandIsTheCallOfTheGoAPI(t *testing.T) {
 	if list := read["comments"].([]any); len(list) != 1 || list[0].(map[string]any)["comment_id"] != at(t, said, "comment.comment_id") {
 		t.Fatalf("comments answered %v", read)
 	}
+	// Words, suggestions and threads (ADR-0121): a suggestion on the words of a note, accepted as bob in one commit;
+	// another rejected; a thread on the words resolved. comments says what is open and whether the words stand.
+	run(t, s, bob, "create", `{"class": "Invoice", "id": "FV-S", "values": {"number": "FV-S", "note": "Pay by the 15th."}}`)
+	sug := run(t, s, ann, "comment", `{"class": "Invoice", "id": "FV-S", "variable": "note", "words": "the 15th", "replace_with": "the 20th"}`)
+	if at(t, sug, "comment.kind") != store.CommentSuggestion || at(t, sug, "comment.words") != "the 15th" || at(t, sug, "comment.replace_with") != "the 20th" {
+		t.Fatalf("a suggestion answered %v", sug)
+	}
+	took := run(t, s, bob, "accept", `{"class": "Invoice", "id": "FV-S", "suggestion": "`+at(t, sug, "comment.comment_id").(string)+`", "key": "accept-s"}`)
+	if at(t, took, "document.values.note") != "Pay by the 20th." || at(t, took, "document.version") != float64(2) {
+		t.Fatalf("accept answered %v", took)
+	}
+	other := run(t, s, ann, "comment", `{"class": "Invoice", "id": "FV-S", "variable": "note", "words": "Pay", "replace_with": "Settle"}`)
+	no := run(t, s, ann, "reject", `{"class": "Invoice", "id": "FV-S", "suggestion": "`+at(t, other, "comment.comment_id").(string)+`"}`)
+	if at(t, no, "comment.kind") != store.CommentRejected {
+		t.Fatalf("reject answered %v", no)
+	}
+	if e := refused(t, s, bob, "accept", `{"class": "Invoice", "id": "FV-S", "suggestion": "`+at(t, other, "comment.comment_id").(string)+`"}`); e.Code != store.CodeNotAllowed {
+		t.Fatalf("accepting a rejected suggestion: %+v", e)
+	}
+	thread := run(t, s, ann, "comment", `{"class": "Invoice", "id": "FV-S", "text": "Why the 20th?", "variable": "note", "words": "the 20th"}`)
+	run(t, s, bob, "comment", `{"class": "Invoice", "id": "FV-S", "text": "The supplier asked.", "reply_to": "`+at(t, thread, "comment.comment_id").(string)+`"}`)
+	run(t, s, ann, "resolve", `{"class": "Invoice", "id": "FV-S", "thread": "`+at(t, thread, "comment.comment_id").(string)+`"}`)
+	if e := refused(t, s, ann, "resolve", `{"class": "Invoice", "id": "FV-S", "thread": "nothing"}`); e.Code != store.CodeUnknownComment || e.Path != "/thread" {
+		t.Fatalf("resolving a thread that is not there: %+v", e)
+	}
+	list := run(t, s, ann, "comments", `{"class": "Invoice", "id": "FV-S"}`)["comments"].([]any)
+	if len(list) != 7 || list[0].(map[string]any)["open"] != false || list[1].(map[string]any)["kind"] != store.CommentAccepted || list[1].(map[string]any)["made_version"] != float64(2) ||
+		list[0].(map[string]any)["words_found"] != false || list[4].(map[string]any)["open"] != false || list[4].(map[string]any)["words_found"] != true {
+		t.Fatalf("comments answered %v", list)
+	}
 }
 
 func TestDefinitionsAreReadBackAsTheyWereGiven(t *testing.T) {
