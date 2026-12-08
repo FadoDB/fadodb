@@ -30,7 +30,7 @@ it. A designer who wants that writes `"source": "ID()"` into the row
 by hand, in every rule, and a rule may forget it or write another
 value.
 
-The case. A company makes furniture to order (ADR-0116). When a factory
+The case. A company makes furniture to order. When a factory
 finishes a line, the line writes one row into the table Produced: what
 was made, where and when. A row needs no workflow. Marta in Bydgoszcz
 finishes the Wardrobe of order SO-501, the line SO-501-B-1, on

@@ -264,11 +264,22 @@ func TestShapeChildren(t *testing.T) {
 	// What the page says is not built is refused, each as it is.
 	designer := fado.Principal{ID: "designer-agent", Kind: fado.ActorAgent, System: []string{fado.GroupDesigners}}
 	for what, class := range map[string]string{
-		"a class naming its parent": `{"name":"Visit","parent":"Order","variables":{"note":{"type":"text"}},` + oneState +
+		"a pointer that names no class": `{"name":"Visit","variables":{"of":{"type":"ref"},"note":{"type":"text"}},` + oneState +
 			`,"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
-		"a guard asking the children directly": `{"name":"Order2","variables":{"number":{"type":"text"}},` +
+		"a pointer that names a list of classes": `{"name":"Visit","variables":{"of":{"type":"ref","class":["Order","OrderLine"]},"note":{"type":"text"}},` + oneState +
+			`,"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
+		"many pointers that name their class": `{"name":"Visit","variables":{"of":{"type":"array<ref>","class":"Order"},"note":{"type":"text"}},` + oneState +
+			`,"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
+		"one move for all the children": `{"name":"Order2","variables":{"number":{"type":"text"}},` +
+			`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered"}],` +
+			`"rules":[{"on":"transition","name":"deliver","do":[{"action":"transition","class":"OrderLine","where":"state = \"made\"","name":"ship"}]}],` +
+			`"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
+		"a guard looking at the children directly": `{"name":"Order2","variables":{"number":{"type":"text"}},` +
 			`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered",` +
-			`"guard":"ALL(OrderLine, state = \"shipped\")"}],"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
+			`"guard":"LOOKUP(OrderLine, COUNT(id), state <> \"shipped\") = 0"}],"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
+		"a transition marked automatic": `{"name":"Order2","variables":{"number":{"type":"text"}},` +
+			`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered",` +
+			`"automatic":true,"guard":"NOT ISBLANK(number)"}],"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
 	} {
 		if _, err := s.db.Exec(s.ctx, designer, "define_class", []byte(`{"definition":`+class+`}`)); err == nil {
 			t.Errorf("%s is taken; the page says it is not built", what)
