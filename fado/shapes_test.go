@@ -298,18 +298,19 @@ func TestShapeChildren(t *testing.T) {
 		t.Errorf("a guard looking at the children directly is refused; the page says it is built: %v", err)
 	}
 
-	// What the page says is not built is refused.
-	for what, class := range map[string]string{
-		"a transition marked automatic": `{"name":"Order2","variables":{"number":{"type":"text"}},` +
-			`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"deliver","from":"open","to":"delivered",` +
-			`"automatic":true,"guard":"NOT ISBLANK(number)"}],"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
+	// Children moving the parent: a crate is delivered by itself once
+	// every line of it is shipped.
+	for _, class := range []string{
+		`{"name":"CrateLine","variables":{"crate":{"type":"ref","class":"Crate","required":true}},` +
+			`"states":{"initial":"made","list":["made","shipped"]},"transitions":[{"name":"ship","from":"made","to":"shipped"}],` +
+			`"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
+		`{"name":"Crate","variables":{"number":{"type":"text"}},` +
+			`"states":{"initial":"open","list":["open","delivered"]},"transitions":[{"name":"all_shipped","from":"open","to":"delivered",` +
+			`"automatic":true,"guard":"LOOKUP(CrateLine, COUNT(id), crate = REF()) > 0 AND LOOKUP(CrateLine, COUNT(id), crate = REF() AND state <> \"shipped\") = 0"}],"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`,
 	} {
-		if _, err := s.db.Exec(s.ctx, designer, "define_class", []byte(`{"definition":`+class+`}`)); err == nil {
-			t.Errorf("%s is taken; the page says it is not built", what)
+		if _, err := s.db.Exec(s.ctx, designer, "define_class", []byte(`{"definition":`+class+`}`)); err != nil {
+			t.Errorf("children moving the parent is refused; the page says it is built: %v", err)
 		}
-	}
-	if !strings.Contains(string(page), "## Not built yet") {
-		t.Error("the page lost its part on what is not built")
 	}
 }
 

@@ -838,7 +838,8 @@ func (s *Store) runAction(ctx context.Context, row *outboxRow, own bool) (bool, 
 		// and lets it go between (ADR-0091, item 6).
 		return s.runFollow(ctx, row, own)
 	}
-	timer := row.action == ActionTimer
+	// A check is a touch, as a wake-up is (ADR-0116, item 10).
+	timer := row.action == ActionTimer || row.action == ActionCheck
 	if !timer && !model.EngineAction(row.action) {
 		return s.runCall(ctx, row)
 	}
@@ -873,7 +874,9 @@ func (s *Store) runAction(ctx context.Context, row *outboxRow, own bool) (bool, 
 	var moved string
 	failure := s.at("perform", row)
 	if failure == nil {
-		if timer {
+		if row.action == ActionCheck {
+			moved, queuedMore, failure = s.check(ctx, row, now)
+		} else if timer {
 			moved, queuedMore, failure = s.touch(ctx, row, now)
 		} else {
 			made, queuedMore, failure = s.perform(ctx, row, day, now)

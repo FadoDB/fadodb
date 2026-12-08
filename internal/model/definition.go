@@ -202,6 +202,10 @@ type TransitionDef struct {
 	Guard string          `json:"guard,omitempty"`
 	After string          `json:"after,omitempty"`
 	At    string          `json:"at,omitempty"`
+	// Automatic marks a transition with a name that the engine takes by
+	// itself when its guard holds, and nobody takes by name (ADR-0116,
+	// item 9).
+	Automatic bool `json:"automatic,omitempty"`
 	// Label is the caption of its button, Description what it does, for
 	// people and agents (ADR-0068).
 	Label       string `json:"label,omitempty"`

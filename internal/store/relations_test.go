@@ -583,3 +583,146 @@ func TestRelations_TheChecksOfAGuard(t *testing.T) {
 		t.Errorf("a guard over a role of any class: %v", err)
 	}
 }
+
+// Documents move the document they name (ADR-0116, items 9, 10 and 13):
+// an expense is described by itself once it has papers and every one
+// of them is read. Its automatic transition names what it does; the
+// engine checks it after each commit of a paper that names it, before
+// and after a change of its role, and after a paper is deleted.
+func TestRelations_PapersMoveTheirExpense(t *testing.T) {
+	s, path, ctx := openRelations(t)
+	auto := strings.Replace(relExpense, `"list": ["received", "sent", "withdrawn"]},`, `"list": ["received", "sent", "withdrawn", "described"]},`, 1)
+	auto = strings.Replace(auto, `"transitions": [`, `"transitions": [{"name": "papers_complete", "from": "received", "to": "described", "automatic": true,
+	  "guard": "LOOKUP(ExpenseDocument, COUNT(id), parent = REF()) > 0 AND LOOKUP(ExpenseDocument, COUNT(id), parent = REF() AND state <> \"read\") = 0"},`, 1)
+	if _, err := s.defineOpen(ctx, []byte(auto), asSetup); err != nil {
+		t.Fatalf("an automatic transition that looks at the papers: %v", err)
+	}
+	for _, id := range []string{"EX-106", "EX-107"} {
+		if _, err := s.Create(ctx, "Expense", Values{"what": id}, asSetup, WithID(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paper := func(id, parent string) {
+		t.Helper()
+		if _, err := s.Create(ctx, "ExpenseDocument", Values{"parent": parent, "file_name": id + ".pdf", "kind": "invoice"}, asSetup, WithID(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(id string) {
+		t.Helper()
+		if _, err := s.Transition(ctx, "ExpenseDocument", id, "read", nil, asSetup); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stateOf := func(id string) string {
+		t.Helper()
+		drained(t, s, ctx)
+		doc, err := s.Get(ctx, "Expense", id, asSetup)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc.State
+	}
+
+	paper("D-1", "Expense:EX-104")
+	paper("D-2", "Expense:EX-104")
+	read("D-1")
+	if got := stateOf("EX-104"); got != "received" {
+		t.Errorf("EX-104 with one paper of two read is %s, want received", got)
+	}
+	read("D-2")
+	if got := stateOf("EX-104"); got != "described" {
+		t.Fatalf("EX-104 with both papers read is %s, want described", got)
+	}
+	// The move names itself and the move that set it off: D-2's read.
+	read2, err := s.Events(ctx, "ExpenseDocument", "D-2", asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := s.Events(ctx, "Expense", "EX-104", asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := events[len(events)-1]
+	if last.Kind != EventTransition || last.Name != "papers_complete" || last.CauseEventID != read2[len(read2)-1].ID {
+		t.Errorf("EX-104's move is %s %s caused by %q, want papers_complete caused by D-2's read %q", last.Kind, last.Name, last.CauseEventID, read2[len(read2)-1].ID)
+	}
+
+	// Nobody takes it by name.
+	_, err = s.Transition(ctx, "Expense", "EX-105", "papers_complete", nil, asSetup)
+	if e, ok := err.(*Error); !ok || e.Code != CodeForbidden {
+		t.Errorf("papers_complete taken by name: %v, want forbidden", err)
+	}
+
+	// A role changes (item 13): D-9 leaves EX-105 for EX-106. EX-105 has
+	// its read paper alone and is described; EX-106 has an unread one.
+	paper("D-9", "Expense:EX-105")
+	paper("D-10", "Expense:EX-105")
+	read("D-10")
+	if _, err := s.Set(ctx, "ExpenseDocument", "D-9", Values{"parent": "Expense:EX-106"}, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if got, other := stateOf("EX-105"), stateOf("EX-106"); got != "described" || other != "received" {
+		t.Errorf("after D-9 moved over: EX-105 is %s and EX-106 %s, want described and received", got, other)
+	}
+
+	// A paper is deleted: EX-107's unread one goes, its read one stays.
+	paper("D-11", "Expense:EX-107")
+	paper("D-12", "Expense:EX-107")
+	read("D-12")
+	if err := s.Delete(ctx, "ExpenseDocument", "D-11", asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if got := stateOf("EX-107"); got != "described" {
+		t.Errorf("EX-107 after its unread paper is deleted is %s, want described", got)
+	}
+
+	// Closed and opened again, the stored class still watches its papers.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path, Options{Now: (&clock{now: start}).Now, Outbox: OutboxOptions{Manual: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if _, err := s.Create(ctx, "Expense", Values{"what": "Banners"}, asSetup, WithID("EX-108")); err != nil {
+		t.Fatal(err)
+	}
+	paper("D-13", "Expense:EX-108")
+	read("D-13")
+	if got := stateOf("EX-108"); got != "described" {
+		t.Errorf("after the reopening, EX-108 with its paper read is %s, want described", got)
+	}
+}
+
+// The checks of an automatic transition (ADR-0116, item 9): it has a
+// name and a guard, and nobody's line under access takes it.
+func TestRelations_TheChecksOfAnAutomaticTransition(t *testing.T) {
+	s, _, ctx := openRelations(t)
+	payout := func(transition, access string) string {
+		return `{"name": "Payout", "variables": {"n": {"type": "text"}}, "states": {"initial": "a", "list": ["a", "b"]},
+		  "transitions": [` + transition + `]` + access + `}`
+	}
+	for _, tc := range []struct {
+		what, transition, access, code, path string
+	}{
+		{"no name", `{"from": "a", "to": "b", "automatic": true, "guard": "n <> \"\""}`, "", "missing", "/transitions/0/name"},
+		{"no guard", `{"name": "go", "from": "a", "to": "b", "automatic": true}`, "", "missing", "/transitions/0/guard"},
+		{"a line under access", `{"name": "go", "from": "a", "to": "b", "automatic": true, "guard": "n <> \"\""}`,
+			`, "access": {"transition": {"go": "TRUE"}}`, "not_allowed", "/access/transition/go"},
+	} {
+		_, err := s.defineOpen(ctx, []byte(payout(tc.transition, tc.access)), asSetup)
+		diags, _ := err.(model.Diagnostics)
+		found := false
+		for _, d := range diags {
+			found = found || d.Code == tc.code && d.Path == tc.path
+		}
+		if !found {
+			t.Errorf("%s: %v; want %s at %s", tc.what, err, tc.code, tc.path)
+		}
+	}
+	if _, err := s.defineOpen(ctx, []byte(payout(`{"name": "go", "from": "a", "to": "b", "automatic": true, "guard": "n <> \"\""}`, `, "access": {"transition": {"go": "FALSE"}}`)), asSetup); err != nil {
+		t.Errorf("an automatic transition whose line is FALSE: %v", err)
+	}
+}

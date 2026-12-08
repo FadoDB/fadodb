@@ -63,10 +63,11 @@ func Leaving(cls *model.Class, state string) []*model.Transition {
 }
 
 // Unasked reports whether the transition may fire in the chain of a
-// commit, with nobody asking for it: it has no name, or it is timed
-// (ADR-0047, item 10). A timed transition with a name is both: it fires
-// by itself when its time has come, and a command may take it before.
-func Unasked(t *model.Transition) bool { return t.Name == "" || t.Timed() }
+// commit, with nobody asking for it: it has no name, it is automatic
+// (ADR-0116, item 9), or it is timed (ADR-0047, item 10). A timed
+// transition with a name is both: it fires by itself when its time has
+// come, and a command may take it before.
+func Unasked(t *model.Transition) bool { return t.Name == "" || t.Automatic || t.Timed() }
 
 // Next is one step of the chain: the first transition in definition
 // order that leaves the state, may fire unasked and does, as fires

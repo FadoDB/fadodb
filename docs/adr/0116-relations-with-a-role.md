@@ -348,8 +348,16 @@ pointer variable."; "3. yes"; "yes, many."; "5. B."; "6, yes,";
   history of the documents it read, as lineage works out a kept value
   (ADR-0099), when `lineage` is asked with `"guard": true`; nothing is
   written for it. The guard of a transition without a name still reads
-  its document alone, until item 10 checks such a transition when the
-  documents it looks at change. Of item
+  its document alone. Items 9 (the mark `automatic` on a transition
+  with a name), 10 and 13 are built: a commit of a document that a
+  role names to an automatic guard queues a check of the document
+  named, before and after, which the worker makes in a commit of its
+  own. Different from the text above: the check follows every commit
+  of such a document, a change of any of its values too, since the
+  guard may read them (`kind = "invoice"`); a check that passes the
+  bound of a chain of actions is written dead with `too_deep`, as the
+  first of the open ways says. Item 9's refusal of a transition
+  without a name, and item 19, are not built yet. Of item
   14, each move names the move that caused it; the document whose rule
   ran has one outcome event for each document, `action_run` or
   `action_failed` with its code, and not one event for all. The rest

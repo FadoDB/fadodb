@@ -224,7 +224,7 @@ func (s *Store) Flow(ctx context.Context, class string, period FlowPeriod, opts 
 	for _, t := range c.cls.Transitions {
 		for _, from := range t.From {
 			at := edge{t.Name, from, t.To}
-			flow.Transitions = append(flow.Transitions, FlowTransition{Name: t.Name, From: from, To: t.To, Automatic: t.Name == "", Timed: t.Timed(), Moves: moved[at]})
+			flow.Transitions = append(flow.Transitions, FlowTransition{Name: t.Name, From: from, To: t.To, Automatic: t.Name == "" || t.Automatic, Timed: t.Timed(), Moves: moved[at]})
 			delete(moved, at)
 		}
 	}

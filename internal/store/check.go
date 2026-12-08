@@ -1,0 +1,185 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Documents move the document they name (ADR-0116, item 10). The guard
+// of an automatic transition may look into another class, at the
+// documents that name this one in a role: role = REF(). The engine reads
+// from the guard which class and which role (model.Watch). After every
+// commit of a document of that class, the same transaction queues a
+// check of the document the role named before the commit and of the one
+// it names after, once each: the worker touches the document as a timer
+// does, and its automatic transitions are asked in a commit of its own.
+// When two documents finish at the same moment, the first check moves
+// it and the second finds nothing to take.
+
+// ActionCheck is the action of a check: the row a commit queues for a
+// document whose automatic transitions look at the document committed.
+// Its args name the document that set it off.
+const ActionCheck = "check"
+
+// checkArgs is what a check row says of itself: the document whose
+// commit queued it, by class and id.
+type checkArgs struct {
+	By string `json:"by"`
+}
+
+// watcher is a class whose automatic transitions look at the documents
+// of another, in a role of that other class.
+type watcher struct {
+	class string // the class whose transitions look
+	role  string // the role of the class looked at, upper-cased
+}
+
+// watchersOf lists the classes whose automatic transitions look at the
+// documents of c. It is worked out again after a class is defined, and
+// a commit of a class nobody watches pays one map lookup.
+func (s *Store) watchersOf(c *class) []watcher {
+	if s.watch == nil {
+		s.watch = map[string][]watcher{}
+		for _, name := range s.order {
+			w, ok := s.classes[strings.ToUpper(name)]
+			if !ok {
+				continue
+			}
+			for _, t := range w.cls.Transitions {
+				for _, look := range t.Watches {
+					// Keyed by the name the class is defined under, so that
+					// a commit finds its watchers with nothing to allocate.
+					looked, ok := s.classes[strings.ToUpper(look.Class)]
+					if !ok {
+						continue // not defined yet: defining it starts the map again
+					}
+					key := looked.cls.Name
+					one := watcher{class: w.cls.Name, role: strings.ToUpper(look.Role)}
+					seen := false
+					for _, x := range s.watch[key] {
+						seen = seen || x == one
+					}
+					if !seen {
+						s.watch[key] = append(s.watch[key], one)
+					}
+				}
+			}
+		}
+	}
+	return s.watch[c.cls.Name]
+}
+
+// namedIn is the document a row names in a role, as Class:id, when the
+// class is the watcher's; "" for none.
+func namedIn(c *class, row *docRow, w watcher) string {
+	if c == nil || row == nil {
+		return ""
+	}
+	cv := c.byName[w.role]
+	if cv == nil || cv.leaf < 0 || cv.leaf >= len(row.vals) {
+		return ""
+	}
+	ref := row.vals[cv.leaf].Str()
+	class, id, ok := strings.Cut(ref, ":")
+	if !ok || id == "" || !strings.EqualFold(class, w.class) {
+		return ""
+	}
+	return w.class + ":" + id
+}
+
+// queueChecks writes, in the commit's transaction, a check of each
+// document whose automatic transitions look at the document committed:
+// the one its role named before (before, under beforeClass; nil for a
+// create) and the one it names after (final, under c; nil for a
+// delete). eventID is the event of the commit's last write and queued
+// how many rows of the outbox that event has already; it returns how
+// many it added. A check deeper than MaxActionDepth is written dead with
+// too_deep, as an action is: two documents whose automatic moves set
+// each other off stop there.
+func (s *Store) queueChecks(ctx context.Context, c *class, cmd *command, beforeClass *class, before, final *docRow, eventID, docID string, version int64, queued int, day, secs int64, now time.Time) (int, error) {
+	watchers := s.watchersOf(c)
+	if len(watchers) == 0 || cmd.preview {
+		return 0, nil
+	}
+	var targets []string
+	for _, w := range watchers {
+		for _, ref := range []string{namedIn(beforeClass, before, w), namedIn(c, final, w)} {
+			if ref == "" {
+				continue
+			}
+			seen := false
+			for _, t := range targets {
+				seen = seen || t == ref
+			}
+			if !seen {
+				targets = append(targets, ref)
+			}
+		}
+	}
+	if len(targets) == 0 {
+		return 0, nil
+	}
+	args, err := json.Marshal(checkArgs{By: c.cls.Name + ":" + docID})
+	if err != nil {
+		return 0, storageErr("queue the check", err)
+	}
+	p := cmd.o.principal
+	groups := principalText(p, cmd.o.reason)
+	n := 0
+	for _, ref := range targets {
+		class, id, _ := strings.Cut(ref, ":")
+		target, ok := s.classes[strings.ToUpper(class)]
+		if !ok {
+			continue
+		}
+		status := ActionPending
+		var code, message, finished, outcome any
+		if cmd.depth > MaxActionDepth {
+			ev := s.ids.next(now)
+			status, code, finished, outcome = ActionDead, CodeTooDeep, secs, ev
+			message = "the check of " + ref + " is " + strconv.Itoa(cmd.depth) + " actions deep in a chain; the bound is " + strconv.Itoa(MaxActionDepth)
+			info := eventInfo{kind: EventActionFailed, name: ActionCheck, cause: eventID}
+			if err := s.writeEvent(ctx, ev, c.cls.Name, docID, info, p.ID, nil, nil, "", "", day, secs); err != nil {
+				return n, err
+			}
+		}
+		if _, err := s.stmts.insertOutbox.ExecContext(ctx, eventID, queued+n, target.cls.Name, id, 0, target.cls.Version, "check:"+c.cls.Name, ActionCheck, string(args),
+			nullText(p.ID), string(groups), cmd.depth, status, secs, code, message, secs, finished, outcome); err != nil {
+			return n, storageErr("queue the check", err)
+		}
+		n++
+	}
+	return n, nil
+}
+
+// check runs a check row: the document named is touched, as a wake-up
+// touches it, and its automatic transitions are asked in the chain. A
+// document that is gone has nothing to ask.
+func (s *Store) check(ctx context.Context, row *outboxRow, now time.Time) (event string, queuedMore bool, failure *Error) {
+	c, e := s.class(row.class)
+	if e != nil {
+		return "", false, nil
+	}
+	var one int
+	err := s.writer.QueryRowContext(ctx, `SELECT 1 FROM `+quote(c.table)+` WHERE "id" = ?`, row.docID).Scan(&one)
+	switch {
+	case err == sql.ErrNoRows:
+		return "", false, nil
+	case err != nil:
+		return "", false, asError(storageErr("read the document", err))
+	}
+	cmd := command{op: opWake, c: c, id: row.docID, o: options{principal: row.principal, key: outboxKeyPrefix + row.key()},
+		cause: row.eventID, depth: row.depth + 1, internal: true}
+	res, rerr := s.run(ctx, cmd, now)
+	if rerr != nil {
+		return "", false, asError(rerr)
+	}
+	if res.noop {
+		return "", false, nil
+	}
+	return res.eventID, res.queued > 0, nil
+}

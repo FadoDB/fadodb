@@ -552,6 +552,11 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			}
 			res.queued += n
 		}
+		n, err := s.queueChecks(ctx, c, &cmd, beforeClass, before, nil, eventID, before.id, before.version, res.queued, day, secs, now)
+		if err != nil {
+			return nil, err
+		}
+		res.queued += n
 		res.eventID = eventID
 		return res, nil
 	}
@@ -1114,9 +1119,20 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 	// The wake-ups of the stay the command leaves the document in
 	// (ADR-0047, item 10), in the same transaction.
 	if c.timers {
-		if _, err := s.queueWakes(ctx, c, &cmd, beforeClass, before, prev, fresh, evalCtx, lastEvent, lastQueued, secs); err != nil {
+		n, err := s.queueWakes(ctx, c, &cmd, beforeClass, before, prev, fresh, evalCtx, lastEvent, lastQueued, secs)
+		if err != nil {
 			return nil, err
 		}
+		lastQueued += n
+	}
+	// The checks of the documents this one names whose automatic
+	// transitions look at it (ADR-0116, item 10).
+	if !unchanged || len(hops) > 0 {
+		n, err := s.queueChecks(ctx, c, &cmd, beforeClass, before, prev, lastEvent, prev.id, prev.version, lastQueued, day, secs, now)
+		if err != nil {
+			return nil, err
+		}
+		res.queued += n
 	}
 	res.doc = c.document(prev, all)
 	name := cmd.op.String()

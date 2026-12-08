@@ -8,6 +8,19 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Automatic transitions with a name (ADR-0116, proposed, items 9, 10
+  and 13). A transition marked `"automatic": true` has a name and a
+  guard, an `after` or an `at`; the engine takes it by itself when its
+  guard holds, and a `transition` that names it is refused with
+  `forbidden`, as a line for it under `access.transition` other than
+  `FALSE` is when the class is defined. When its guard looks into
+  another class by a role compared with `REF()`, every commit of such a
+  document, made, changed, moved or deleted, queues a check of the
+  document it names, and of the one it named before when the role
+  changed: the worker asks the automatic transitions there in a commit
+  of its own, as the person whose change queued it, and the move names
+  that change as its cause. Checks are bounded sixteen deep, as
+  actions are.
 - A guard that looks into another class (ADR-0116, proposed, item 7).
   The guard of a transition with a name may read the documents of
   another class, as `LOOKUP(ExpenseDocument, COUNT(id), parent = REF()
