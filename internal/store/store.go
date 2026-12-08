@@ -336,7 +336,7 @@ type Store struct {
 	schemas    *model.SchemaSet
 	schemaJSON map[string][]byte
 	classes    map[string]*class
-	// watch is, by upper-cased class name, the classes whose automatic
+	// watch is, by the name a class is defined under, the classes whose automatic
 	// transitions look at its documents (ADR-0116, item 10); nil until it
 	// is asked, and again after a class is defined.
 	watch    map[string][]watcher

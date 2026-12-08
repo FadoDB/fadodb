@@ -39,7 +39,8 @@ type watcher struct {
 }
 
 // watchersOf lists the classes whose automatic transitions look at the
-// documents of c. It is worked out again after a class is defined.
+// documents of c. It is worked out again after a class is defined, and
+// a commit of a class nobody watches pays one map lookup.
 func (s *Store) watchersOf(c *class) []watcher {
 	if s.watch == nil {
 		s.watch = map[string][]watcher{}
@@ -50,7 +51,13 @@ func (s *Store) watchersOf(c *class) []watcher {
 			}
 			for _, t := range w.cls.Transitions {
 				for _, look := range t.Watches {
-					key := strings.ToUpper(look.Class)
+					// Keyed by the name the class is defined under, so that
+					// a commit finds its watchers with nothing to allocate.
+					looked, ok := s.classes[strings.ToUpper(look.Class)]
+					if !ok {
+						continue // not defined yet: defining it starts the map again
+					}
+					key := looked.cls.Name
 					one := watcher{class: w.cls.Name, role: strings.ToUpper(look.Role)}
 					seen := false
 					for _, x := range s.watch[key] {
@@ -63,7 +70,7 @@ func (s *Store) watchersOf(c *class) []watcher {
 			}
 		}
 	}
-	return s.watch[strings.ToUpper(c.cls.Name)]
+	return s.watch[c.cls.Name]
 }
 
 // namedIn is the document a row names in a role, as Class:id, when the
