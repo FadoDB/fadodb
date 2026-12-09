@@ -509,6 +509,11 @@ func TestInlet_Proofs(t *testing.T) {
 		{"a timestamp and the body", model.Proof{Form: model.ProofTimestampBody, Header: "fadodb-signature"}, "FadoDB-Signature", "t=" + ts + ",v1=" + Sign(bankSecret, ts, body), true},
 		{"a timestamp and another body", model.Proof{Form: model.ProofTimestampBody, Header: "fadodb-signature"}, "FadoDB-Signature", "t=" + ts + ",v1=" + Sign(bankSecret, ts, []byte(`{"id": 2}`)), false},
 		{"a signature of the body alone", model.Proof{Form: model.ProofTimestampBody, Header: "fadodb-signature"}, "FadoDB-Signature", hex.EncodeToString(sum), false},
+		// Stripe's header while a secret is being replaced: a v1 for each
+		// secret, ours in either place, and a v0 that is not read.
+		{"stripe, ours the first of two", model.Proof{Form: model.ProofTimestampBody, Header: "stripe-signature"}, "Stripe-Signature", "t=" + ts + ",v1=" + Sign(bankSecret, ts, body) + ",v1=" + Sign("whsec_old", ts, body) + ",v0=" + Sign("whsec_old", ts, body), true},
+		{"stripe, ours the second of two", model.Proof{Form: model.ProofTimestampBody, Header: "stripe-signature"}, "Stripe-Signature", "t=" + ts + ",v1=" + Sign("whsec_old", ts, body) + ",v1=" + Sign(bankSecret, ts, body), true},
+		{"stripe, neither ours", model.Proof{Form: model.ProofTimestampBody, Header: "stripe-signature"}, "Stripe-Signature", "t=" + ts + ",v1=" + Sign("whsec_old", ts, body) + ",v1=" + Sign("whsec_older", ts, body), false},
 	}
 	for _, tc := range cases {
 		tc.proof.Secret = "signing_key"

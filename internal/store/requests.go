@@ -713,21 +713,36 @@ func Sign(secret, timestamp string, body []byte) string {
 // two sides share: the signature is the one Sign gives, and the timestamp
 // is within the tolerance of now. It is what a receiver written in Go
 // calls; one in another language does the same three steps.
+//
+// The header may carry more than one v1, as Stripe's does while a
+// secret is being replaced, one signature for each secret it still signs
+// with: the check passes when any of them is the one Sign gives. Other
+// names, such as Stripe's v0, are not read.
 func VerifySignature(secret, header string, body []byte, now time.Time, tolerance time.Duration) error {
-	var at, signature string
+	var at string
+	var signatures []string
 	for _, part := range strings.Split(header, ",") {
 		switch name, value, _ := strings.Cut(strings.TrimSpace(part), "="); name {
 		case "t":
 			at = value
 		case "v1":
-			signature = value
+			if value != "" {
+				signatures = append(signatures, value)
+			}
 		}
 	}
 	secs, err := strconv.ParseInt(at, 10, 64)
-	if err != nil || signature == "" {
+	if err != nil || len(signatures) == 0 {
 		return errors.New("the signature header is not t=<timestamp>,v1=<signature>")
 	}
-	if !hmac.Equal([]byte(signature), []byte(Sign(secret, at, body))) {
+	want := []byte(Sign(secret, at, body))
+	matched := false
+	for _, signature := range signatures {
+		if hmac.Equal([]byte(signature), want) {
+			matched = true
+		}
+	}
+	if !matched {
 		return errors.New("the signature does not match the body")
 	}
 	if age := now.Sub(time.Unix(secs, 0)); age > tolerance || age < -tolerance {

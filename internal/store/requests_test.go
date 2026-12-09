@@ -343,6 +343,42 @@ func TestRequests_SignedEnvelope(t *testing.T) {
 	}
 }
 
+// A header may carry several v1, as Stripe's does while a secret is being
+// replaced: the check passes when any of them is the receiver's, in
+// whichever place it stands, and refuses when none is. A v0 is not read.
+func TestVerifySignature_SeveralSignatures(t *testing.T) {
+	body := []byte(`{"id":"evt_1","type":"invoice.paid"}`)
+	now := time.Unix(1794844920, 0)
+	at := fmt.Sprint(now.Unix())
+	ours, theirs := Sign("whsec_new", at, body), Sign("whsec_old", at, body)
+	for name, header := range map[string]string{
+		"one v1 and a v0":    "t=" + at + ",v1=" + ours + ",v0=" + theirs,
+		"ours first":         "t=" + at + ",v1=" + ours + ",v1=" + theirs,
+		"ours last":          "t=" + at + ",v1=" + theirs + ",v1=" + ours,
+		"ours in the middle": "t=" + at + ",v1=" + theirs + ",v1=" + ours + ",v1=" + theirs,
+		"an empty v1 beside": "t=" + at + ",v1=,v1=" + ours,
+	} {
+		if err := VerifySignature("whsec_new", header, body, now, 5*time.Minute); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	for name, header := range map[string]string{
+		"none is ours":        "t=" + at + ",v1=" + theirs + ",v1=" + theirs,
+		"ours only as v0":     "t=" + at + ",v1=" + theirs + ",v0=" + ours,
+		"only empty v1":       "t=" + at + ",v1=,v1=",
+		"ours but too old":    "t=" + at + ",v1=" + theirs + ",v1=" + ours,
+		"no timestamp at all": "v1=" + theirs + ",v1=" + ours,
+	} {
+		when := now
+		if name == "ours but too old" {
+			when = now.Add(6 * time.Minute)
+		}
+		if VerifySignature("whsec_new", header, body, when, 5*time.Minute) == nil {
+			t.Errorf("%s passes the check", name)
+		}
+	}
+}
+
 // A reply's Retry-After moves the next attempt later, and no further than
 // a day; a receiver that keeps failing leaves the action dead after
 // MaxAttempts, with one event.
