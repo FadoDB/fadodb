@@ -261,6 +261,12 @@ and one of three forms:
   it was signed, so one that was overheard is not sent again later.
 - **The engine compares in a time that says nothing** of where the two
   differ.
+- **With `timestamp.body` the header may carry several `v1`**, as
+  Stripe's does while a secret is being replaced, one for each secret
+  it still signs with: the proof holds when any of them is the one the
+  secret makes. Other names in it, such as Stripe's `v0`, are not read.
+  So Stripe's messages come in with the header `Stripe-Signature` and
+  its whole `whsec_…` secret in the connection.
 - **`timestamp.body` is how FadoDB signs what it sends** with the
   action `webhook.send` ([Actions](../actions.md)): a database that
   sends and one that takes understand each other with one shared

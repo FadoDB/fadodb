@@ -447,6 +447,13 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- An inlet of the form `timestamp.body` refused a message whose header
+  carried two signatures `v1`, as Stripe's does while a secret is being
+  replaced, when its own came first: only the last `v1` was read. Now
+  the proof holds when any `v1` is the one the secret makes, so
+  Stripe's messages come in with the header `Stripe-Signature` through
+  a secret's change. `fado.VerifySignature` reads the header the same
+  way.
 - A message to a phone or a desktop opened the first page, not the
   document, on a server that was not told its address: without the
   setting `url` the server works out no link (ADR-0111), and the
