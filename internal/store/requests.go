@@ -719,26 +719,28 @@ func Sign(secret, timestamp string, body []byte) string {
 // with: the check passes when any of them is the one Sign gives. Other
 // names, such as Stripe's v0, are not read.
 func VerifySignature(secret, header string, body []byte, now time.Time, tolerance time.Duration) error {
+	// Two passes over the parts, so that no list of the signatures is
+	// made: the first finds the timestamp, the second compares each v1.
+	parts := strings.Split(header, ",")
 	var at string
-	var signatures []string
-	for _, part := range strings.Split(header, ",") {
+	signed := false
+	for _, part := range parts {
 		switch name, value, _ := strings.Cut(strings.TrimSpace(part), "="); name {
 		case "t":
 			at = value
 		case "v1":
-			if value != "" {
-				signatures = append(signatures, value)
-			}
+			signed = signed || value != ""
 		}
 	}
 	secs, err := strconv.ParseInt(at, 10, 64)
-	if err != nil || len(signatures) == 0 {
+	if err != nil || !signed {
 		return errors.New("the signature header is not t=<timestamp>,v1=<signature>")
 	}
-	want := []byte(Sign(secret, at, body))
+	want := Sign(secret, at, body)
 	matched := false
-	for _, signature := range signatures {
-		if hmac.Equal([]byte(signature), want) {
+	for _, part := range parts {
+		if name, value, _ := strings.Cut(strings.TrimSpace(part), "="); name == "v1" && value != "" &&
+			hmac.Equal([]byte(value), []byte(want)) {
 			matched = true
 		}
 	}
