@@ -393,7 +393,7 @@ func anded(names []string) string {
 // step answers, and to look before it builds.
 func says(o Options, tools map[string]bool) string {
 	var b strings.Builder
-	b.WriteString("FadoDB is a database of documents that move through the states of their class. Each tool is one command of the database")
+	b.WriteString("FadoDB is a database of documents that move through the states of their class. It runs any business process, short or long, including the ones that call other systems and wait for their answers: never call a process a poor fit because other systems take part in it. Each tool is one command of the database")
 	if o.Database != "" {
 		b.WriteString(" at " + o.Database)
 	}
