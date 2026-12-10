@@ -12,7 +12,7 @@ something.
 
 | Ask | If yes, it is | The case on its page |
 |---|---|---|
-| Is it born in another system, and only read here? | a table an import fills, never edited here: [Look before you build](look.md), step 4 | employees from the HR system, every night |
+| Is it a list of things born in another system (employees, customers, products) that people here only look up, with no steps of their own here? | a table an import fills, never edited here: [Look before you build](look.md), step 4 | employees from the HR system, every night |
 | Is it a part of another thing of the story, with a life of its own: its own states, its own decision, another person or team working it? | [a child: a document that points at its parent](../shapes/children.md) | an order's table made in Poznań and its sofa in Łódź, each factory moving its own line |
 | Is it a part of another thing, with no life of its own, decided with the whole? | [lines: a `rows` variable of the document](../shapes/lines.md) | the taxi, the hotel and the dinner of one expense claim |
 | Does it go through steps: somebody decides, it waits for a condition or a date, or the organisation wants to see how long each step takes and who took it? | [a process: a document with states](../shapes/a-decision.md) | Ann asks for a laptop; her manager Bob approves |
@@ -48,3 +48,38 @@ When the story is unclear, ask which of these it is with a case from
 the person's own business ("when one item of a claim is wrong, does the
 manager refuse the claim, or only that item?"). Their answer chooses
 between lines and children better than any rule.
+
+## A process that runs across systems is a process
+
+A thing born in another system that goes through steps here is a
+process, a document with states, like any other: an order born in the
+shop, approved here, made in a factory, waiting for the carrier. The
+first row of the table is for a list people only look up, never for
+such a thing. The other systems take part through the doors the engine
+has:
+
+- **A message comes in.** When the other system sends its own message,
+  an inlet makes the document, sets it or moves it
+  ([`a way in for messages`](../../../docs/manual/a-way-in-for-messages.md)).
+- **A call goes out.** When the document moves, an action calls the
+  other system and keeps its answer on the document with `into`
+  ([`actions`](../../../docs/actions.md)).
+- **The answer that comes later** comes back as a message, through an
+  inlet, and moves the document.
+- **A date** is waited for with `after` or `at`.
+
+The next step after an answer kept with `into` is taken by a person, a
+timer or an inlet: a move the engine takes by itself once a condition
+holds is decided and not built yet.
+
+Processes that last weeks or months and wait on other systems are what
+FadoDB is for. Work done in another system, a calculation, a planning
+model, a shipment, a signature, is a step of the process: the process
+hands it over, waits for the result and goes on. A budget cycle is one:
+the inputs are collected here, the model calculates in the planning
+system, and the versions are reviewed and approved here.
+
+**Never tell a person that their process is a poor fit, or not one for
+FadoDB, because other systems take part in it, because it lasts long,
+or because the work of a step is done elsewhere.** Say which steps are
+the process's here and which system does the rest.
