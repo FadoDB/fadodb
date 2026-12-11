@@ -447,6 +447,14 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- A sign-in ends in the product. A sign-in that no page asked to go
+  back to (the sign-in page opened by hand, an invitation, a phone that
+  signs a computer in, the company's sign-on) ended on the account page,
+  which has no way into the product, and the sign-in page opened by a
+  person already signed in sent them there too. With `--pages` and an
+  `index.html` in the folder it now ends on the server's home page, `/`;
+  a server with no pages still ends it on the account page.
+
 - An inlet of the form `timestamp.body` refused a message whose header
   carried two signatures `v1`, as Stripe's does while a secret is being
   replaced, when its own came first: only the last `v1` was read. Now

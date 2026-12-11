@@ -106,6 +106,12 @@ type PagesOptions struct {
 	// the caller's address is read in X-Forwarded-For. None, the
 	// address of the connection is the caller's.
 	Proxies []netip.Prefix
+	// Home is where a sign-in ends when nothing asked for another page:
+	// the server's own home page, "/", when the server hands out pages,
+	// so that a person signed in is in the product. Left empty, the
+	// server has no page of its own but these, and a sign-in ends on
+	// the account page.
+	Home string
 }
 
 // Pages answers the server's own pages, under /auth/.
@@ -119,6 +125,7 @@ type Pages struct {
 	unused    time.Duration
 	report    func(Request)
 	proxies   []netip.Prefix
+	home      string
 }
 
 // SessionCookie is the name of the cookie a browser keeps its session
@@ -160,7 +167,10 @@ const signOnCookie = "fado_signon"
 // over HTTPS the cookie travels only encrypted. Without one the pages
 // answer requests to this machine alone.
 func NewPages(a Accounts, o PagesOptions) (*Pages, error) {
-	p := &Pages{accounts: a, lengths: o.Lengths, report: o.Report, signOn: o.SignOn, documents: o.Documents, unused: o.Unused, proxies: o.Proxies}
+	p := &Pages{accounts: a, lengths: o.Lengths, report: o.Report, signOn: o.SignOn, documents: o.Documents, unused: o.Unused, proxies: o.Proxies, home: PageAccount}
+	if o.Home != "" {
+		p.home = o.Home
+	}
 	if o.URL != "" {
 		u, err := url.Parse(o.URL)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" {
@@ -308,11 +318,12 @@ func hopAddress(s string) (netip.Addr, bool) {
 }
 
 // next is where a page sends the person when they are done: a path of
-// the server, never another site.
-func next(r *http.Request) string {
+// the server, never another site; and when nothing asked for one, the
+// server's home page.
+func (p *Pages) next(r *http.Request) string {
 	to := r.FormValue("next")
 	if to == "" || to[0] != '/' || strings.HasPrefix(to, "//") || strings.ContainsAny(to, "\\\r\n") {
-		return PageAccount
+		return p.home
 	}
 	return to
 }
@@ -510,7 +521,7 @@ func (p *Pages) endSession(out *reply) {
 // signInPage is the sign-in page with a passkey: its question for the
 // browser, the company's sign-ons, and what went wrong.
 func (p *Pages) signInPage(r *http.Request, wrong string) *page {
-	d := &page{Title: "Sign in", Error: wrong, Next: next(r), Providers: p.providers()}
+	d := &page{Title: "Sign in", Error: wrong, Next: p.next(r), Providers: p.providers()}
 	if origin, ok := p.originOf(r); ok {
 		if q, err := p.accounts.SignInQuestion(origin); err == nil {
 			d.Question = q
@@ -523,12 +534,12 @@ func (p *Pages) signIn(out *reply, r *http.Request, told *Request) {
 	if r.Method != http.MethodPost {
 		if c, err := r.Cookie(SessionCookie); err == nil {
 			if _, _, err := p.accounts.SessionCaller(r.Context(), c.Value); err == nil {
-				redirect(out, next(r))
+				redirect(out, p.next(r))
 				return
 			}
 		}
 		if r.FormValue("with") == "password" {
-			p.draw(out, told, http.StatusOK, "signInPassword", &page{Title: "Sign in", Next: next(r), Providers: p.providers()})
+			p.draw(out, told, http.StatusOK, "signInPassword", &page{Title: "Sign in", Next: p.next(r), Providers: p.providers()})
 			return
 		}
 		p.draw(out, told, http.StatusOK, "signIn", p.signInPage(r, ""))
@@ -544,7 +555,7 @@ func (p *Pages) signIn(out *reply, r *http.Request, told *Request) {
 		}
 		told.User = sess.User
 		p.setSession(out, sess)
-		redirect(out, next(r))
+		redirect(out, p.next(r))
 		return
 	}
 	user := strings.TrimSpace(r.FormValue("user"))
@@ -552,22 +563,22 @@ func (p *Pages) signIn(out *reply, r *http.Request, told *Request) {
 	in, err := p.accounts.BeginSignIn(r.Context(), user, r.FormValue("password"), p.address(r))
 	if err != nil {
 		told.Code = codeOf(err)
-		p.draw(out, told, http.StatusUnauthorized, "signInPassword", &page{Title: "Sign in", Error: said(err), Next: next(r), User: user, Providers: p.providers()})
+		p.draw(out, told, http.StatusUnauthorized, "signInPassword", &page{Title: "Sign in", Error: said(err), Next: p.next(r), User: user, Providers: p.providers()})
 		return
 	}
 	switch in.Next {
 	case store.NextSession:
 		p.finish(out, r, told, in.ID, "")
 	case store.NextCode:
-		p.draw(out, told, http.StatusOK, "code", &page{Title: "Second step", SignIn: in.ID, Next: next(r), User: in.User})
+		p.draw(out, told, http.StatusOK, "code", &page{Title: "Second step", SignIn: in.ID, Next: p.next(r), User: in.User})
 	case store.NextSetUp:
 		step, err := p.accounts.SetUpSecondStep(r.Context(), in.ID)
 		if err != nil {
 			told.Code = codeOf(err)
-			p.draw(out, told, http.StatusUnauthorized, "signInPassword", &page{Title: "Sign in", Error: said(err), Next: next(r)})
+			p.draw(out, told, http.StatusUnauthorized, "signInPassword", &page{Title: "Sign in", Error: said(err), Next: p.next(r)})
 			return
 		}
-		p.draw(out, told, http.StatusOK, "setUp", &page{Title: "Set up a second step", SignIn: in.ID, Next: next(r), User: in.User, Step: step})
+		p.draw(out, told, http.StatusOK, "setUp", &page{Title: "Set up a second step", SignIn: in.ID, Next: p.next(r), User: in.User, Step: step})
 	}
 }
 
@@ -592,7 +603,7 @@ func (p *Pages) invite(out *reply, r *http.Request, told *Request) {
 	if words := strings.Fields(greet); len(words) > 0 {
 		greet = words[0]
 	}
-	shown := &page{Title: "Welcome, " + greet, Invited: who, Token: token, Next: next(r)}
+	shown := &page{Title: "Welcome, " + greet, Invited: who, Token: token, Next: p.next(r)}
 	status := http.StatusOK
 	if r.Method == http.MethodPost {
 		var sess *store.Session
@@ -605,7 +616,7 @@ func (p *Pages) invite(out *reply, r *http.Request, told *Request) {
 		}
 		if err == nil {
 			p.setSession(out, sess)
-			redirect(out, next(r))
+			redirect(out, p.next(r))
 			return
 		}
 		told.Code = codeOf(err)
@@ -751,7 +762,7 @@ func (p *Pages) phoneEnter(out *reply, r *http.Request, told *Request) {
 	}
 	told.User = sess.User
 	p.setSession(out, sess)
-	redirect(out, PageAccount)
+	redirect(out, p.next(r))
 }
 
 func (p *Pages) code(out *reply, r *http.Request, told *Request) {
@@ -769,16 +780,16 @@ func (p *Pages) finish(out *reply, r *http.Request, told *Request, signIn, code 
 	sess, err := p.accounts.FinishSignIn(r.Context(), signIn, code, p.address(r), p.lengths)
 	if err != nil {
 		told.Code = codeOf(err)
-		p.draw(out, told, http.StatusUnauthorized, "signInPassword", &page{Title: "Sign in", Error: said(err), Next: next(r)})
+		p.draw(out, told, http.StatusUnauthorized, "signInPassword", &page{Title: "Sign in", Error: said(err), Next: p.next(r)})
 		return
 	}
 	told.User = sess.User
 	p.setSession(out, sess)
 	if len(sess.Codes) > 0 {
-		p.draw(out, told, http.StatusOK, "codes", &page{Title: "Codes for a lost phone", Codes: sess.Codes, Next: next(r)})
+		p.draw(out, told, http.StatusOK, "codes", &page{Title: "Codes for a lost phone", Codes: sess.Codes, Next: p.next(r)})
 		return
 	}
-	redirect(out, next(r))
+	redirect(out, p.next(r))
 }
 
 func (p *Pages) signOut(out *reply, r *http.Request, told *Request) {
@@ -975,7 +986,7 @@ func (p *Pages) beginSignOn(out *reply, r *http.Request, told *Request) {
 		p.draw(out, told, http.StatusNotFound, "notHere", &page{Title: "Not here"})
 		return
 	}
-	to, state, err := p.signOn.Begin(r.Context(), r.FormValue("provider"), p.callbackOf(r), next(r))
+	to, state, err := p.signOn.Begin(r.Context(), r.FormValue("provider"), p.callbackOf(r), p.next(r))
 	if err != nil {
 		told.Code, told.Err = store.CodeSignInRefused, err
 		p.draw(out, told, http.StatusBadGateway, "signIn", p.signInPage(r, "the sign-on did not start; try again, or sign in with your passkey"))
@@ -1028,7 +1039,7 @@ func (p *Pages) callback(out *reply, r *http.Request, told *Request) {
 	told.User = sess.User
 	p.setSession(out, sess)
 	if to == "" || to[0] != '/' || strings.HasPrefix(to, "//") {
-		to = PageAccount
+		to = p.home
 	}
 	p.draw(out, told, http.StatusOK, "signedOn", &page{Title: "Signed in", User: sess.User, Next: to, Refresh: to})
 }
@@ -1148,7 +1159,9 @@ func codeShown(b *strings.Builder, d *page, say string) {
 	b.WriteString(`<figure class="code" data-phone="` + esc(d.Wait) + `">` + d.Code + `<figcaption>` + esc(say) + `</figcaption>`)
 	b.WriteString(`<p class="state" data-phone-said role="status" aria-live="polite"></p></figure>` + "\n")
 	if d.Wait == "enter" {
-		b.WriteString(`<form method="post" action="` + PagePhoneEnter + `" data-phone-enter hidden></form>` + "\n")
+		b.WriteString(`<form method="post" action="` + PagePhoneEnter + `" data-phone-enter hidden>`)
+		hidden(b, "next", d.Next)
+		b.WriteString("</form>\n")
 	}
 }
 

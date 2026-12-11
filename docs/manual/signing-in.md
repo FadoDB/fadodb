@@ -262,6 +262,15 @@ also lets her change it, giving the one she has, and set up or take
 away her second step. Signed in with a passkey or the company's
 sign-on, she is asked for no password.
 
+**A sign-in ends in the product.** When a page of the server sent Ann
+to sign in, she goes back to it. When none did, because she opened the
+sign-in page or an invitation herself, she lands on the server's home
+page, `/`, when the server hands out pages (`fadodb serve --pages`,
+with an `index.html`): Studio, or whatever the folder holds. A server
+that hands out no pages has nothing else to show, and she lands on her
+account page. A person already signed in who opens the sign-in page is
+sent on the same way, and asked for nothing.
+
 **A session holds 8 hours unused, and 30 days at most.** The settings
 may make both shorter. It ends at once when Ann signs out, when an
 administrator ends it, when a link sets her password, and when she is
