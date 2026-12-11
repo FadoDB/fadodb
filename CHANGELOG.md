@@ -8,6 +8,16 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- An agent signs in as itself (ADR-0122, proposed). The token address,
+  `/auth/token`, takes OAuth's client credentials from an agent or a
+  service of the database: its id as `client_id` and one of its keys as
+  `client_secret`, in the header as HTTP Basic or in the form. Its pass
+  is the key itself: what the program does is done as that user, with
+  its own groups, and revoking the key refuses it at once. A person's
+  key is refused with `unauthorized_client`. The server's metadata
+  lists `client_credentials`, `client_secret_basic` and
+  `client_secret_post`. A program that asks for a client id and a
+  secret, such as Viktor, so connects to `/mcp` as a user of its own.
 - Automatic transitions with a name (ADR-0116, proposed, items 9, 10
   and 13). A transition marked `"automatic": true` has a name and a
   guard, an `after` or an `at`; the engine takes it by itself when its

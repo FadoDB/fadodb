@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -188,7 +189,8 @@ func TestTheChapterOnConnectingAClient(t *testing.T) {
 	var server map[string]any
 	json.Unmarshal([]byte(meta), &server)
 	if server["issuer"] != base || server["token_endpoint"] != base+"/auth/token" || server["client_id_metadata_document_supported"] != true ||
-		!strings.Contains(meta, `"code_challenge_methods_supported":["S256"]`) || !strings.Contains(meta, `"token_endpoint_auth_methods_supported":["none"]`) {
+		!strings.Contains(meta, `"code_challenge_methods_supported":["S256"]`) || !strings.Contains(meta, `"token_endpoint_auth_methods_supported":["none","client_secret_basic","client_secret_post"]`) ||
+		!strings.Contains(meta, `"grant_types_supported":["authorization_code","refresh_token","client_credentials"]`) {
 		t.Errorf("how the server gives passes: %s", meta)
 	}
 
@@ -361,6 +363,174 @@ func TestTheChapterOnConnectingAClient(t *testing.T) {
 		if got != row[1] {
 			t.Errorf("%s: %s, the chapter says %s\n%s", row[0], got, row[1], said)
 		}
+	}
+}
+
+// itself asks the token address as a program that signs in as itself
+// does: its id and its key in the header as HTTP Basic, or in the form.
+func itself(t *testing.T, base string, form url.Values, id, secret string) (int, map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPost, base+"/auth/token", strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if id != "" {
+		req.SetBasicAuth(url.QueryEscape(id), url.QueryEscape(secret))
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var got map[string]any
+	text, _ := io.ReadAll(resp.Body)
+	if err := json.Unmarshal(text, &got); err != nil {
+		t.Fatalf("the token address answers %s", text)
+	}
+	return resp.StatusCode, got
+}
+
+// The chapter on signing in, its part on an agent that signs in as
+// itself (ADR-0122), played against a server: every row of its table.
+func TestTheChapterOnAnAgentThatSignsInAsItself(t *testing.T) {
+	chapter, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual", "signing-in.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(string(chapter), "\r\n", "\n")
+	path := filepath.Join(t.TempDir(), "acme.fado")
+	for _, args := range [][]string{
+		{"init", path},
+		{"user", "add", "olga", "--kind", "person", "--system", "administrators", "--db", path},
+	} {
+		if code, _, said := tool(args...); code != 0 {
+			t.Fatalf("%v: %s", args, said)
+		}
+	}
+	_, key, _ := tool("key", "new", "olga", "--db", path)
+	key = strings.TrimSpace(key)
+	addr, said, _ := serving(t, "--listen", "127.0.0.1:0", path)
+	base := "http://" + addr
+	web := &http.Client{Timeout: 10 * time.Second}
+	keyOf := func(user string) (string, string) {
+		code, body := ask(t, web, "POST", base+"/v1/create_key", key, `{"user": "`+user+`"}`)
+		var made struct {
+			Key struct {
+				ID     string `json:"id"`
+				Secret string `json:"secret"`
+			} `json:"key"`
+		}
+		if json.Unmarshal([]byte(body), &made) != nil || code != 200 || made.Key.Secret == "" {
+			t.Fatalf("create_key for %s: %d %s", user, code, body)
+		}
+		return made.Key.ID, made.Key.Secret
+	}
+	for _, line := range []string{`{"id": "ap-agent", "kind": "agent", "name": "Accounts payable agent", "groups": ["finance"]}`, `{"id": "ann", "kind": "person", "groups": ["finance"]}`} {
+		if code, body := ask(t, web, "POST", base+"/v1/create_user", key, line); code != 200 {
+			t.Fatalf("create_user: %d %s", code, body)
+		}
+	}
+	_, agentKey := keyOf("ap-agent")
+	grant := url.Values{"grant_type": {"client_credentials"}}
+	refused := func(code int, got map[string]any) string {
+		e, _ := got["error"].(string)
+		if e == "" {
+			return "given a pass"
+		}
+		if (e == "invalid_client") != (code == 401) || (e != "invalid_client" && code != 400) {
+			return "refused with the status " + strconv.Itoa(code)
+		}
+		return "refused, " + e
+	}
+	given := func(code int, got map[string]any) bool {
+		_, renews := got["refresh_token"]
+		_, lasts := got["expires_in"]
+		return code == 200 && got["access_token"] == agentKey && got["token_type"] == "Bearer" && !renews && !lasts
+	}
+
+	for _, row := range tableAfter(t, text, "<!-- an agent signs in as itself -->") {
+		var got string
+		switch row[0] {
+		case "ap-agent sends its id and its key in the header":
+			form := url.Values{"grant_type": {"client_credentials"}, "resource": {base + "/mcp"}}
+			code, passes := itself(t, base, form, "ap-agent", agentKey)
+			if !given(code, passes) {
+				t.Fatalf("ap-agent is not given its key: %d %v", code, passes)
+			}
+			code, body := ask(t, web, "POST", base+"/mcp", passes["access_token"].(string), `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"whoami"}}`)
+			var answered struct {
+				Result struct {
+					Content []struct{ Text string } `json:"content"`
+				} `json:"result"`
+			}
+			var who struct {
+				User struct {
+					ID     string   `json:"id"`
+					Groups []string `json:"groups"`
+				} `json:"user"`
+			}
+			if code == 200 && json.Unmarshal([]byte(body), &answered) == nil && len(answered.Result.Content) == 1 &&
+				json.Unmarshal([]byte(answered.Result.Content[0].Text), &who) == nil {
+				got = "it is given its key as its pass, and whoami at /mcp with it answers " + who.User.ID + ", with " + strings.Join(who.User.Groups, ", ")
+			} else {
+				t.Errorf("whoami at /mcp: %d %s", code, body)
+			}
+		case "ap-agent sends them in the form":
+			form := url.Values{"grant_type": {"client_credentials"}, "client_id": {"ap-agent"}, "client_secret": {agentKey}}
+			if code, passes := itself(t, base, form, "", ""); given(code, passes) {
+				got = "it is given its key as its pass"
+			}
+		case "another user's id with the key":
+			got = refused(itself(t, base, grant, "olga", agentKey))
+		case "a key that was revoked":
+			id, secret := keyOf("ap-agent")
+			ask(t, web, "POST", base+"/v1/revoke_key", key, `{"key": "`+id+`"}`)
+			got = refused(itself(t, base, grant, "ap-agent", secret))
+		case "Ann sends her id and a key of hers":
+			_, secret := keyOf("ann")
+			got = refused(itself(t, base, grant, "ann", secret))
+			if got == "refused, unauthorized_client" {
+				got += ": a person signs in on the page"
+			}
+		case "a pass is asked for another server's address":
+			got = refused(itself(t, base, url.Values{"grant_type": {"client_credentials"}, "resource": {"https://other.example/mcp"}}, "ap-agent", agentKey))
+		default:
+			t.Fatalf("the test does not know the row %q", row[0])
+		}
+		if got != row[1] {
+			t.Errorf("%s: %s, the chapter says %s\n%s", row[0], got, row[1], said)
+		}
+	}
+
+	// Beside the rows: the id and the key are sent once, a wrong key is
+	// told as a wrong id is, the refusal in the header asks for Basic,
+	// and a key that holds still opens the commands as its user.
+	for name, c := range map[string]struct {
+		form       url.Values
+		id, secret string
+		want       string
+	}{
+		"the key twice":       {url.Values{"grant_type": {"client_credentials"}, "client_secret": {agentKey}}, "ap-agent", agentKey, "invalid_request"},
+		"two ids":             {url.Values{"grant_type": {"client_credentials"}, "client_id": {"olga"}}, "ap-agent", agentKey, "invalid_request"},
+		"no key":              {url.Values{"grant_type": {"client_credentials"}, "client_id": {"ap-agent"}}, "", "", "invalid_client"},
+		"a key that is none":  {grant, "ap-agent", "fado_not-a-key", "invalid_client"},
+		"a user that is none": {grant, "nobody", agentKey, "invalid_client"},
+	} {
+		if code, got := itself(t, base, c.form, c.id, c.secret); got["error"] != c.want || (c.want == "invalid_client") != (code == 401) {
+			t.Errorf("%s: %d %v", name, code, got)
+		}
+	}
+	req, _ := http.NewRequest(http.MethodPost, base+"/auth/token", strings.NewReader(grant.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.SetBasicAuth("ap-agent", "fado_not-a-key")
+	if resp, err := web.Do(req); err != nil {
+		t.Fatal(err)
+	} else {
+		resp.Body.Close()
+		if resp.StatusCode != 401 || resp.Header.Get("WWW-Authenticate") != "Basic" {
+			t.Errorf("a wrong key in the header: %d, WWW-Authenticate %q", resp.StatusCode, resp.Header.Get("WWW-Authenticate"))
+		}
+	}
+	if code, body := ask(t, web, "POST", base+"/v1/whoami", agentKey, `{}`); code != 200 || !strings.Contains(body, `"id":"ap-agent"`) {
+		t.Errorf("the pass at the commands: %d %s", code, body)
 	}
 }
 

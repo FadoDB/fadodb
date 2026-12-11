@@ -115,6 +115,11 @@ proves who sends it, as one sent to the commands does:
 }
 ```
 
+- **A program that asks for a client id and a secret**, and has no
+  field for a header, signs in as `ap-agent` with its id and its key
+  at the token address, and sends the pass it is given:
+  [an agent signs in as itself](signing-in.md#connecting-a-client).
+
 The two places differ in what starts the door and who it sends as:
 
 <!-- the two places -->
