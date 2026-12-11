@@ -357,8 +357,18 @@ to strike:
     invitations that hold, and `withdraw_invitation` names the person,
     who has one at most. A session lists the passkey it began with
     (`passkey` in `list_sessions`).
-17. **After an invitation, the person goes to the account page**, where
-    their passkey is listed: the server knows no other home of theirs.
+17. **A sign-in ends in the product.** *Struck by the owner on
+    2026-12-11* ("If I am signed in, the page should automatically
+    redirect me to the product"), as he signed in to the test console
+    and was kept on the account page, which has no way into the product.
+    It read: "After an invitation, the person goes to the account page,
+    where their passkey is listed: the server knows no other home of
+    theirs." Now a sign-in that no page asked to go back to (an
+    invitation, the sign-in page opened by hand, a phone that signs a
+    computer in, the company's sign-on), and the sign-in page opened by
+    a person already signed in, end on the server's home page, `/`, when
+    the server hands out pages with an `index.html`; a server with no
+    pages of its own still ends them on the account page.
 18. **The tests play the pages with a device of their own**
     (`internal/webauthn/webauthntest`), which makes and uses passkeys
     as a phone or a computer does, in the browser's place. Chromium's

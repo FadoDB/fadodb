@@ -463,3 +463,55 @@ func TestTheSignInPageOffersAPasswordBelow(t *testing.T) {
 		t.Errorf("the page of a password:\n%s", page)
 	}
 }
+
+// A sign-in that was not asked to go back to a page ends in the product:
+// the home page of the server's folder of pages, never the account page.
+// The invitation, a passkey on the sign-in page, and the sign-in page
+// opened by a person already signed in all end there; a page that asked
+// to be gone back to is still gone back to. A server with no page of its
+// own ends a sign-in on the account page, as the chapter on signing in
+// plays.
+func TestASignInEndsInTheProduct(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "acme.fado")
+	for _, args := range [][]string{
+		{"init", path},
+		{"user", "add", "olga", "--kind", "person", "--system", "administrators", "--db", path},
+	} {
+		if code, _, said := tool(args...); code != 0 {
+			t.Fatalf("%v: exit %d\n%s", args, code, said)
+		}
+	}
+	_, link, _ := tool("user", "invite", "olga", "--db", path)
+	link = strings.Replace(strings.TrimSpace(link), "http://localhost:8080", "", 1)
+	pages := filepath.Join(dir, "studio")
+	if err := os.MkdirAll(pages, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(pages, "index.html"), []byte("<!DOCTYPE html><html><body>The product</body></html>"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addr, _, _ := serving(t, "--listen", "127.0.0.1:0", "--pages", pages, path)
+	base := "http://" + addr
+	inProduct := func(page string) bool { return strings.Contains(page, "The product") }
+
+	laptop := webauthntest.New(webauthntest.ES256)
+	olga := newBrowser(t, base)
+	_, page := olga.get(link)
+	answer, err := laptop.Make(base, questionOf(t, page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, page := olga.post("/auth/invite", url.Values{"t": {strings.TrimPrefix(link, "/auth/invite?t=")}, "device": {"Olga's laptop"}, "response": {answer}}); code != 200 || !inProduct(page) {
+		t.Errorf("the invitation ends on %d %.200q, want the product", code, page)
+	}
+	if code, page := olga.get("/auth/signin"); code != 200 || !inProduct(page) {
+		t.Errorf("the sign-in page, signed in, sends to %d %.200q, want the product", code, page)
+	}
+	if code, page := olga.get("/auth/signin?next=" + url.QueryEscape("/auth/account")); code != 200 || !strings.Contains(page, "signed in as <strong>olga</strong>") {
+		t.Errorf("the sign-in page asked for the account page sends to %d %.200q", code, page)
+	}
+	if code, page, _ := signInWith(t, newBrowser(t, base), laptop); code != 200 || !inProduct(page) {
+		t.Errorf("a passkey on the sign-in page ends on %d %.200q, want the product", code, page)
+	}
+}

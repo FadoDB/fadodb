@@ -12,21 +12,29 @@ import (
 )
 
 // Where a page sends a person when they are done: a path of the server,
-// never another site.
+// never another site; and when nothing asked for one, the server's home
+// page, so that a person signed in is in the product. A server with no
+// page of its own sends them to the account page.
 func TestPagesSendOnlyToThemselves(t *testing.T) {
-	for given, want := range map[string]string{
-		"":                       PageAccount,
-		"/v1/whoami":             "/v1/whoami",
-		"/kit/invoices?state=x":  "/kit/invoices?state=x",
-		"//evil.example/":        PageAccount,
-		"https://evil.example/":  PageAccount,
-		"/\\evil.example":        PageAccount,
-		"/ok\r\nSet-Cookie: x=y": PageAccount,
-		"evil":                   PageAccount,
-	} {
-		r := httptest.NewRequest(http.MethodGet, "/auth/signin?next="+url.QueryEscape(given), nil)
-		if got := next(r); got != want {
-			t.Errorf("next=%q sends to %q, want %q", given, got, want)
+	for home, fallback := range map[string]string{"": PageAccount, "/": "/"} {
+		p, err := NewPages(nil, PagesOptions{Home: home})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for given, want := range map[string]string{
+			"":                       fallback,
+			"/v1/whoami":             "/v1/whoami",
+			"/kit/invoices?state=x":  "/kit/invoices?state=x",
+			"//evil.example/":        fallback,
+			"https://evil.example/":  fallback,
+			"/\\evil.example":        fallback,
+			"/ok\r\nSet-Cookie: x=y": fallback,
+			"evil":                   fallback,
+		} {
+			r := httptest.NewRequest(http.MethodGet, "/auth/signin?next="+url.QueryEscape(given), nil)
+			if got := p.next(r); got != want {
+				t.Errorf("home %q, next=%q sends to %q, want %q", home, given, got, want)
+			}
 		}
 	}
 }

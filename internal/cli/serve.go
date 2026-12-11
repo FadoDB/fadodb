@@ -452,11 +452,20 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		}
 		signOn = set
 	}
+	// A sign-in that was not asked to go back to a page ends in the
+	// product: the home page of the folder of pages, when it has one.
+	// A server with no page of its own ends it on the account page.
+	var home string
+	if *pagesDir != "" {
+		if _, err := os.Stat(filepath.Join(*pagesDir, "index.html")); err == nil {
+			home = "/"
+		}
+	}
 	// Clients are given passes by OAuth (ADR-0071, item 6): the ones an
 	// administrator added, and the ones known by the document they
 	// publish, as Claude is.
 	pages, err := server.NewPages(db, server.PagesOptions{URL: told.url, Lengths: told.sessions, Report: report, SignOn: signOn,
-		Documents: signon.NewDocuments(documentOptions), Unused: told.grants, Proxies: told.proxies})
+		Documents: signon.NewDocuments(documentOptions), Unused: told.grants, Proxies: told.proxies, Home: home})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
