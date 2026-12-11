@@ -1,6 +1,6 @@
 module github.com/FadoDB/fadodb/cabi
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/FadoDB/fadodb v0.0.0

@@ -12,7 +12,7 @@ release is built for, and a test holds it to them:
 
 | Code | Version | Carried by |
 |---|---|---|
-| Go, its standard library and runtime | go1.26.11 | fadodb, fadodb-core, libfadodb, libfadodb-core |
+| Go, its standard library and runtime | go1.26.12 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | DuckDB | v2.0.0 | fadodb, libfadodb |
 | github.com/duckdb/duckdb-go-bindings | v0.20000.0 | fadodb, libfadodb |
 | github.com/duckdb/duckdb-go/v2 | v2.20000.0 | fadodb, libfadodb |
@@ -35,7 +35,7 @@ release is built for, and a test holds it to them:
 | modernc.org/memory | v1.12.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | modernc.org/sqlite | v1.64.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 
-## Go, its standard library and runtime go1.26.11
+## Go, its standard library and runtime go1.26.12
 
 LICENSE:
 

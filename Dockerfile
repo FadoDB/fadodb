@@ -11,7 +11,7 @@
 #
 # GO_VERSION is the Go of go.mod; a test holds the two together
 # (internal/cli/container_test.go).
-ARG GO_VERSION=1.26.11
+ARG GO_VERSION=1.26.12
 
 # What both programs are built from, on the machine that builds the
 # image: nothing is emulated.
