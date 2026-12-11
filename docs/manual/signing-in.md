@@ -472,12 +472,12 @@ its document is given passes for `/mcp` alone.
 <!-- how passes are given -->
 | Address | What it is |
 |---|---|
-| `/.well-known/oauth-authorization-server` | how passes are given: a code proven with PKCE (S256), clients that hold no secret, clients known by their document |
+| `/.well-known/oauth-authorization-server` | how passes are given: a code proven with PKCE (S256), clients that hold no secret, clients known by their document, and an agent or a service that signs in as itself with a key |
 | `/.well-known/oauth-protected-resource/v1` | where passes for the commands come from |
 | `/.well-known/oauth-protected-resource/mcp` | where passes for the door for agents come from |
 | `/auth/authorize` | where a client sends the person |
 | `/auth/allow` | the page that asks the person |
-| `/auth/token` | where a client exchanges its code for passes, and renews them |
+| `/auth/token` | where a client exchanges its code for passes, and renews them, and where an agent or a service signs in as itself |
 | `/auth/revoke` | where a client gives its pass back |
 
 <!-- connecting a client -->
@@ -501,6 +501,37 @@ pass holds one hour. Ann's account page lists the clients she allowed,
 and she ends any; Olga ends anybody's, with `end_grant`. Withdrawing
 the substitution ends the grant too, and disabling Ann or her agent
 refuses its passes.
+
+**An agent signs in as itself.** Some programs that run agents connect
+to a server as themselves, for no person: they ask for a client id and
+a client secret, and take their pass from the token address, as OAuth's
+client credentials have it. Olga gives `ap-agent` a key, as in
+[setting an agent up](the-door-for-agents.md#setting-an-agent-up), and
+its program is told:
+
+| The program asks for | It is told |
+|---|---|
+| Client ID | `ap-agent` |
+| Client secret | the key |
+| Token URL | `https://fado.acme.example/auth/token` |
+
+The program sends the two, in the header as HTTP Basic or in the form,
+with `grant_type=client_credentials`, and is given its pass: the key
+itself, with no renewing pass and no length. What it does is done as
+`ap-agent`, with its own groups, at `/mcp` and at the commands, and the
+log says `ap-agent`. Nobody allows it on a page and it acts for nobody:
+it is a user of its own. Revoking the key, the key's last day, or
+disabling `ap-agent` refuses it at its next request.
+
+<!-- an agent signs in as itself -->
+| What happens | Answer |
+|---|---|
+| `ap-agent` sends its id and its key in the header | it is given its key as its pass, and `whoami` at `/mcp` with it answers `ap-agent`, with `finance` |
+| `ap-agent` sends them in the form | it is given its key as its pass |
+| another user's id with the key | refused, `invalid_client` |
+| a key that was revoked | refused, `invalid_client` |
+| Ann sends her id and a key of hers | refused, `unauthorized_client`: a person signs in on the page |
+| a pass is asked for another server's address | refused, `invalid_target` |
 
 ## The settings
 

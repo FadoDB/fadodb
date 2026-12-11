@@ -50,6 +50,9 @@ type Accounts interface {
 	Renew(ctx context.Context, client, token, resource string) (*store.Passes, error)
 	Revoke(ctx context.Context, client, token string) error
 	PassCaller(ctx context.Context, token, address string) (store.Principal, error)
+	// Authenticate answers whose a key is, for a program that signs in
+	// as itself (ADR-0122).
+	Authenticate(key string) (store.Principal, error)
 	Grants(ctx context.Context, user string, opts ...store.Option) ([]*store.Grant, error)
 	EndGrant(ctx context.Context, id string, opts ...store.Option) error
 	// Passkeys and invitations (ADR-0088).

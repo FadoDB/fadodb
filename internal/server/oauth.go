@@ -92,9 +92,9 @@ func (p *Pages) metadata(out *reply, r *http.Request, told *Request) {
 			"token_endpoint":                                 origin + PageToken,
 			"revocation_endpoint":                            origin + PageRevoke,
 			"response_types_supported":                       []string{"code"},
-			"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
+			"grant_types_supported":                          []string{"authorization_code", "refresh_token", "client_credentials"},
 			"code_challenge_methods_supported":               []string{"S256"},
-			"token_endpoint_auth_methods_supported":          []string{"none"},
+			"token_endpoint_auth_methods_supported":          []string{"none", "client_secret_basic", "client_secret_post"},
 			"revocation_endpoint_auth_methods_supported":     []string{"none"},
 			"authorization_response_iss_parameter_supported": true,
 			"client_id_metadata_document_supported":          p.documents != nil,
@@ -263,17 +263,20 @@ func (p *Pages) allow(out *reply, r *http.Request, told *Request) {
 	sendBack(out, a.RedirectURI, origin, url.Values{"code": {code}, "state": {a.State}})
 }
 
-// tokenAnswer is the passes as OAuth answers them.
+// tokenAnswer is the passes as OAuth answers them. A program that signs
+// in as itself is given no renewing pass and no length: its pass holds
+// as long as its key does.
 type tokenAnswer struct {
 	AccessToken  string `json:"access_token"`
 	TokenType    string `json:"token_type"`
-	ExpiresIn    int64  `json:"expires_in"`
-	RefreshToken string `json:"refresh_token"`
+	ExpiresIn    int64  `json:"expires_in,omitempty"`
+	RefreshToken string `json:"refresh_token,omitempty"`
 }
 
-// token gives a client its passes, for its code or its renewing pass. It
-// is called by the client, not by a page: it takes no cookie, and a page
-// of any site may read its answer.
+// token gives a client its passes, for its code or its renewing pass,
+// and a program that signs in as itself its pass, for its id and its
+// key. It is called by the client, not by a page: it takes no cookie,
+// and a page of any site may read its answer.
 func (p *Pages) token(out *reply, r *http.Request, told *Request) {
 	if r.Method != http.MethodPost {
 		out.w.Header().Set("Allow", "POST")
@@ -293,11 +296,6 @@ func (p *Pages) token(out *reply, r *http.Request, told *Request) {
 		refuse(http.StatusBadRequest, "invalid_request", "the form could not be read")
 		return
 	}
-	if _, _, basic := r.BasicAuth(); basic || r.PostForm.Get("client_secret") != "" {
-		out.w.Header().Set("WWW-Authenticate", "Basic")
-		refuse(http.StatusUnauthorized, "invalid_client", "a client of this server holds no secret: it sends its client_id and proves its code with PKCE")
-		return
-	}
 	for name, list := range r.PostForm {
 		if len(list) > 1 {
 			refuse(http.StatusBadRequest, "invalid_request", "the form says "+name+" twice")
@@ -305,6 +303,15 @@ func (p *Pages) token(out *reply, r *http.Request, told *Request) {
 		}
 	}
 	f := r.PostForm
+	if f.Get("grant_type") == "client_credentials" {
+		p.asItself(out, r, told, refuse)
+		return
+	}
+	if _, _, basic := r.BasicAuth(); basic || f.Get("client_secret") != "" {
+		out.w.Header().Set("WWW-Authenticate", "Basic")
+		refuse(http.StatusUnauthorized, "invalid_client", "a client a person allows holds no secret: it sends its client_id and proves its code with PKCE")
+		return
+	}
 	client := f.Get("client_id")
 	resource := strings.TrimSuffix(f.Get("resource"), "/")
 	var passes *store.Passes
@@ -316,7 +323,7 @@ func (p *Pages) token(out *reply, r *http.Request, told *Request) {
 	case "refresh_token":
 		passes, err = p.accounts.Renew(r.Context(), client, f.Get("refresh_token"), resource)
 	default:
-		refuse(http.StatusBadRequest, "unsupported_grant_type", "the server gives passes for a code or a renewing pass alone")
+		refuse(http.StatusBadRequest, "unsupported_grant_type", "the server gives passes for a code, a renewing pass, or the id and a key of an agent or a service")
 		return
 	}
 	switch {
@@ -328,6 +335,60 @@ func (p *Pages) token(out *reply, r *http.Request, told *Request) {
 	default:
 		answerJSON(out, http.StatusOK, tokenAnswer{AccessToken: passes.Pass, TokenType: "Bearer", ExpiresIn: passes.Lasts, RefreshToken: passes.Renew})
 	}
+}
+
+// asItself gives a program that signs in as itself its pass (ADR-0122):
+// an agent or a service of the database sends its id as client_id and
+// one of its keys as client_secret, in the header (client_secret_basic)
+// or in the form (client_secret_post), as OAuth's client credentials
+// have it. Its pass is the key: what it does is done as that user, with
+// its own groups, and the pass ends when the key is revoked, ends, or
+// its user is disabled. A person's key is refused: a person signs in on
+// the page and allows a client there.
+func (p *Pages) asItself(out *reply, r *http.Request, told *Request, refuse func(int, string, string)) {
+	f := r.PostForm
+	id, secret, basic := r.BasicAuth()
+	if basic {
+		// The header holds both form-encoded (RFC 6749, 2.3.1).
+		var bad error
+		if id, bad = url.QueryUnescape(id); bad == nil {
+			secret, bad = url.QueryUnescape(secret)
+		}
+		if bad != nil || f.Get("client_secret") != "" || (f.Get("client_id") != "" && f.Get("client_id") != id) {
+			refuse(http.StatusBadRequest, "invalid_request", "the id and the key are sent once: in the header or in the form")
+			return
+		}
+	} else {
+		id, secret = f.Get("client_id"), f.Get("client_secret")
+	}
+	unknown := func() {
+		if basic {
+			out.w.Header().Set("WWW-Authenticate", "Basic")
+		}
+		refuse(http.StatusUnauthorized, "invalid_client", "the client_id and the client_secret are not an agent or a service of this database and one of its keys that holds")
+	}
+	if id == "" || secret == "" {
+		unknown()
+		return
+	}
+	who, err := p.accounts.Authenticate(secret)
+	if err != nil || who.ID != id {
+		unknown()
+		return
+	}
+	told.User = who.ID
+	if who.Kind != store.ActorAgent && who.Kind != store.ActorService {
+		refuse(http.StatusBadRequest, "unauthorized_client", "a person signs in on the server's page and allows a client there; an agent or a service signs in as itself")
+		return
+	}
+	if resource := strings.TrimSuffix(f.Get("resource"), "/"); resource != "" {
+		origin, _ := p.originOf(r)
+		if resource != origin+store.AddressAgents && resource != origin+store.AddressCommands {
+			refuse(http.StatusBadRequest, "invalid_target", "the server gives passes for its own addresses, "+origin+store.AddressAgents+" and "+origin+store.AddressCommands)
+			return
+		}
+	}
+	answerJSON(out, http.StatusOK, tokenAnswer{AccessToken: secret, TokenType: "Bearer"})
 }
 
 // revoke ends the grant of a pass its client gives back (RFC 7009). It
