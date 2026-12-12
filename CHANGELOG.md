@@ -8,6 +8,24 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- What waits for somebody (ADR-0123, proposed). A new command,
+  `waiting`, in Go `Waiting`, answers in one call what waits for the
+  caller over every class: the documents that are in a state that is
+  not final, that the person may read, and that they may change, by
+  the update rule and the write rights of the state, or move along a
+  named transition whose rule lets them. It answers how many wait, in
+  which classes, and a page of them, the longest waiting first, each
+  with `since`, `change` and its `transitions` as the command
+  `transitions` answers them: a guard hides no document, and `enabled`
+  says whether it holds now. A caller that acts for somebody, an agent
+  a person connected or a substitute, is answered what waits for that
+  one, asked as that person, and is shown only what it may read
+  itself. It reads the lines each class has and adds no rule of its
+  own; the classes of the engine's own app are left out unless named.
+  The door for agents says on its sign to ask it first. Among a
+  million expenses and 200,000 requests in 27 classes it answers in a
+  tenth of a second, where asking class by class takes a third; among
+  20,000 in 2 to 4 ms.
 - A guide of the manual,
   [Connect ChatGPT](docs/manual/guides/connect-chatgpt.md): ChatGPT
   comes in through the door at the server for a person, who signs in

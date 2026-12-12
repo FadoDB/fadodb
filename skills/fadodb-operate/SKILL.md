@@ -77,18 +77,48 @@ and `E-2`, a conference for 8000.00 PLN, both with the approver
 program that runs you tells the engine that you are `claims-agent`,
 an agent. It is 10:00 on 16 November 2026.
 
-**1. Ask how much waits for you.** One command, and no loop. The
-engine counts what you may see.
+**1. Ask what waits for you.** One command, over every class, and no
+loop: you do not read the classes to find out. It answers the
+documents you may change or move, the longest waiting first, each with
+its transitions as step 2 answers them.
 
-<!-- command: count -->
+<!-- command: waiting -->
 ```jsonc
-{"class": "Expense", "where": "state = \"filed\" AND approver = USER()"}
+{}
 ```
 
 <!-- answer -->
 ```jsonc
-{"count": 2}
+{
+  "waiting": {
+    "for": "claims-agent",
+    "count": 2,
+    "classes": [{"class": "Expense", "count": 2}],
+    "documents": [
+      {
+        "class": "Expense", "id": "E-1", "title": "Expense of ola", "state": "filed", "since": 1794819600, "change": false,
+        "transitions": [
+          {"name": "approve", "to": "approved", "enabled": true},
+          {"name": "reject", "to": "rejected", "enabled": false, "code": "guard_false"}
+        ]
+      },
+      {
+        "class": "Expense", "id": "E-2", "title": "Expense of ola", "state": "filed", "since": 1794819600, "change": false,
+        "transitions": [
+          {"name": "approve", "to": "approved", "enabled": false, "code": "guard_false"},
+          {"name": "reject", "to": "rejected", "enabled": false, "code": "guard_false"}
+        ]
+      }
+    ],
+    "more": false
+  }
+}
 ```
+
+The two expenses that name you wait for you; Marek's does not. A
+guard hides no document: `E-2` is yours to decide though neither
+transition is `enabled` as it stands, and step 4 shows why. When a
+person connected you, the answer is that person's: `for` says whose.
 
 **2. Ask what a document allows.** `enabled` says whether you may take
 the transition now, as the document stands, and `code` why not.
@@ -338,6 +368,7 @@ obstacle. The guards hold whoever is asking, the agent included.
 | telling people (ADR-0118, proposed; on main, not yet in a release): `fadodb serve` sends a rule's Send to the phone to the phones people added, through the push services of Google, Mozilla, Apple and Microsoft, the only hosts it calls without being told one; `"notify": {"push": false}` in the settings turns it off. A person's phones: `push_key`, `add_phone`, `list_phones`, `remove_phone` (an administrator removes anybody's, for a lost phone); a person's channels: `set_channels`; a person's addresses, `mobile`, `slack`, `teams`, `google_chat`, by `create_user` and `set_user`. Send mail goes out once the settings have `"notify": {"mail": {"from": "FadoDB at Acme <fado@acme.example>", "service": "mailersend"}}`, with the account's key as the secret `mail/key` (`FADODB_SECRET_MAIL__KEY`), or `"smtp": "smtp.acme.example:587"` and `"user"` in place of `service`, with the secret `mail/password`; a mail server other than one on the machine itself must offer encryption and a certificate the machine trusts | shipped for the phone and for mail. The key the pushes are signed with is kept in the database, so a backup put back still reaches its phones. A mail whose key or password is missing or refused waits in the outbox, and the server says so when it starts. SMS, Slack, Teams and Google Chat are not carried out yet: their actions run and reach nobody |
 | groups, each a record of its own (ADR-0086): `create_group` makes one before anybody is in it, with a `label` and a `description` of what it is for; `set_group` changes those, never the name `INGROUP` names; `get_group` and `list_groups` answer each with how many users are in it; `remove_group` takes away one nobody is in; `group_changes` lists what was done to one, by whom. A group a user is put in with `create_user` or `set_user` gets its record by itself, and a database made before gets one for each group its users are in when it is opened | shipped with v0.7.0: `docs/manual/naming-the-caller.md` and the commands of `docs/manual/commands.md#users-groups-and-keys`. The groups are read as a table too, `SystemGroups`, with how many users are in each, and the users as `SystemUsers`, shipped with Phase 8 (ADR-0092, proposed): `docs/manual/system-tables.md` |
 | the bundle of a class, `get_bundle`, and `GET /v1/bundle`: the class in a person's words with its formulas compiled, for a page that works a document out as the server does. An agent does not need it: read the class with `get_class` and ask `preview` | shipped with v0.7.0: `docs/manual/the-bundle.md` (ADR-0070) |
+| what waits for you, over every class, in one command: `waiting` answers `count`, the `classes` in which something waits and a page of `documents`, the longest waiting first, each with `since`, `change` and its `transitions` with `enabled`; `class` and `app` narrow it, `limit` and `offset` page it. Asked by an agent a person connected, or with `for`, it answers what waits for that person, and `for` in the answer says whose it is | on main, not yet in a release (ADR-0123, proposed): `docs/manual/guides/see-what-waits-for-you.md`. A document waits where the update rule and the write rights let the person change it, or the rule of a transition lets them take it; a guard hides none. A rule that looks into a table is asked document by document, for at most 1,000 documents of a state, and `at_least` says when the count stopped there |
 | where the documents of a class are and how they move, in one command: `flow`, with `since` and `until` for a period; it counts what the caller may read; with `documents`, the documents behind one of its numbers | shipped: `docs/manual/guides/see-where-documents-wait.md`; `documents` shipped with Phase 8 (ADR-0099) |
 | why a value is what it is: `lineage` with `class`, `id` and `variable` answers how the value is made, when, and what it read, one level a call; ask again of the part that matters. Whoever may read the value may ask, and parts the caller may not read are counted, never shown | shipped with Phase 8 (ADR-0099): `docs/manual/guides/where-a-value-comes-from.md` |
 | the same commands as tools, for an agent whose program speaks the Model Context Protocol: the program starts `fadodb mcp` with the server in `FADODB_URL` and the key in `FADODB_KEY`; a tool has the name of its command, takes its object as arguments and answers its answer as text; a refusal is the answer of the tool, marked as an error, with the code to act on; `no_answer` says that no answer came through and the command may have been carried out, so a command that writes carries a `key`; `subscribe`, `create_key` and `create_password_link` are no tool | shipped: `docs/manual/the-door-for-agents.md` (ADR-0064) |
