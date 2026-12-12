@@ -115,6 +115,7 @@ A command takes the ones its list below shows, and no other.
 | [`transitions`](#transitions) | Lists the transitions leaving a document's state, each with whether the caller may take it now. | reads |
 | [`live`](#live) | Works a live variable of a document out for the caller, now: one value, or the list a QUERY gives. Nothing is kept. | reads |
 | [`due`](#due) | Lists the documents of a class that a commit would move now: a guard on time holds, or a timer has come. | reads |
+| [`waiting`](#waiting) | Answers what waits for the caller, or for whoever the caller acts for, in every class at once: the documents that are not finished and that they may change, or move along a transition whose rule lets them, the longest waiting first. | reads |
 | [`history`](#history) | Reads every committed version of a document, oldest first. | reads |
 | [`version`](#version) | Reads one committed version of a document. | reads |
 | [`events`](#events) | Reads the events that touched a document, oldest first. | reads |
@@ -352,6 +353,25 @@ It answers:
 | Member | What it holds |
 |---|---|
 | `due` | the documents, each with its state and the state it would move to |
+
+### waiting
+
+Answers what waits for the caller, or for whoever the caller acts for, in every class at once: the documents that are not finished and that they may change, or move along a transition whose rule lets them, the longest waiting first. It reads; in Go it is the call `Waiting`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `class` | text |  | one class to answer for; every class that has states when left out, but those of the engine's own app, System |
+| `app` | text |  | an app, to answer for its classes alone |
+| `limit` | whole number |  | the most documents to answer; 50 when left out, 1,000 at the most |
+| `offset` | whole number |  | how many documents to skip |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `waiting` | for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title and state, since, the moment it entered that state, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one |
 
 ### history
 

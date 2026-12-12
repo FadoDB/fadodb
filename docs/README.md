@@ -50,6 +50,7 @@ the engine on each push.
 | [Four eyes: the one who filed it may not approve it](manual/guides/four-eyes.md) | **written** |
 | [A reminder every seven days, and a deadline](manual/guides/reminders-and-deadlines.md) | **written** |
 | [Let somebody act for a person](manual/guides/acting-for-somebody.md) | **written** |
+| [Connect ChatGPT](manual/guides/connect-chatgpt.md) | **written**; its steps are taken in ChatGPT, so they were tried by hand, on 2026-12-12, and no test runs them |
 | Ask several people and go on when all have agreed | planned. It needs a document to move by itself as soon as a condition holds; the owner ruled that such a transition carries a name and a mark, which is not built yet. Today [examples/classes](../examples/classes/README.md), the Purchase and Approval samples, show it in the form the engine has now |
 | [Do something outside when a document changes](manual/guides/act-outside.md) | **written** |
 | [Look a value up in a reference table](manual/guides/look-a-value-up.md) | **written** |
@@ -58,6 +59,7 @@ the engine on each push.
 | [Say who may bring a value again](manual/guides/who-may-bring-a-value-again.md) | **written** |
 | [Bring what a condition needs](manual/guides/bring-what-a-condition-needs.md) | **written** |
 | [Keep the lines a decision stood on](manual/guides/keep-the-lines-a-decision-stood-on.md) | **written** |
+| [See what waits for you](manual/guides/see-what-waits-for-you.md) | **written** |
 | [See where documents wait](manual/guides/see-where-documents-wait.md) | **written** |
 | [Where a value comes from](manual/guides/where-a-value-comes-from.md) | **written** |
 | [Change a class that already has documents](manual/guides/change-a-class.md) | **written** |

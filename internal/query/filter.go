@@ -985,6 +985,12 @@ type folder struct {
 	class   string
 	d       formula.Dialect
 	quoted  func(formula.Slot) string
+	// state is the state the rows asked are in, where the condition is
+	// asked of the documents of one state (ADR-0123), and inState says
+	// there is one: STATE() compared with a text is then answered before
+	// any row is read, as an INGROUP is.
+	state   string
+	inState bool
 }
 
 // fold answers the INGROUP calls and simplifies AND, OR and NOT around
@@ -1013,6 +1019,14 @@ func (f *folder) fold(n formula.Node) formula.Node {
 			return &formula.Unary{Op: n.Op, X: x, P: n.P}
 		}
 	case *formula.Binary:
+		if f.inState && (n.Op == formula.TokEq || n.Op == formula.TokNe) {
+			// A text is compared as it is written (ADR-0019), and a
+			// document in a state has one, so the comparison has one
+			// answer for every row of the state.
+			if name, is := stateCompared(n); is {
+				return &formula.BoolLit{Value: (name == f.state) == (n.Op == formula.TokEq), P: n.P}
+			}
+		}
 		if n.Op != formula.TokAnd && n.Op != formula.TokOr {
 			break
 		}
@@ -1043,6 +1057,22 @@ func (f *folder) fold(n formula.Node) formula.Node {
 		}
 	}
 	return n
+}
+
+// stateCompared says a comparison is of STATE() with a text written in
+// the formula, on either side, and answers the text.
+func stateCompared(n *formula.Binary) (string, bool) {
+	isState := func(x formula.Node) bool {
+		call, ok := x.(*formula.Call)
+		return ok && call.Name == "STATE" && len(call.Args) == 0
+	}
+	if lit, ok := n.R.(*formula.TextLit); ok && isState(n.L) {
+		return lit.Value, true
+	}
+	if lit, ok := n.L.(*formula.TextLit); ok && isState(n.R) {
+		return lit.Value, true
+	}
+	return "", false
 }
 
 // probe says of an operand whether it is a condition, and whether it may

@@ -8199,6 +8199,74 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/waiting": {
+      "post": {
+        "description": "It reads. In Go it is the call `Waiting`.",
+        "operationId": "waiting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app": {
+                    "description": "an app, to answer for its classes alone",
+                    "type": "string"
+                  },
+                  "class": {
+                    "description": "one class to answer for; every class that has states when left out, but those of the engine's own app, System",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "limit": {
+                    "description": "the most documents to answer; 50 when left out, 1,000 at the most",
+                    "type": "integer"
+                  },
+                  "offset": {
+                    "description": "how many documents to skip",
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "waiting": {
+                      "description": "for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title and state, since, the moment it entered that state, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one"
+                    }
+                  },
+                  "required": [
+                    "waiting"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Answers what waits for the caller, or for whoever the caller acts for, in every class at once: the documents that are not finished and that they may change, or move along a transition whose rule lets them, the longest waiting first.",
+        "tags": [
+          "Documents"
+        ],
+        "x-fado-call": "Waiting",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/whoami": {
       "post": {
         "description": "It reads. In Go it is the call `Whoami`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",

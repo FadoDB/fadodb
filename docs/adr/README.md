@@ -127,3 +127,4 @@ line says so. Copy `0000-template.md` to start.
 | [0120](0120-a-version-says-the-import-that-made-it.md) | A version says the import that made it: the package it came in, beside who defined it and when | Proposed |
 | [0121](0121-comments-on-words-and-suggestions.md) | Comments on words, threads and suggestions: a comment on chosen words, replies and resolve, and a suggestion accepted or rejected in one commit | Proposed |
 | [0122](0122-an-agent-signs-in-as-itself.md) | An agent signs in as itself: its id and a key, at the token address, as OAuth's client credentials | Proposed |
+| [0123](0123-what-waits-for-somebody.md) | What waits for somebody: one command over every class, from the lines each class has, answered for the caller or for whoever the caller acts for | Proposed |

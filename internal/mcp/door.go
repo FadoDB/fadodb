@@ -410,6 +410,14 @@ func says(o Options, tools map[string]bool) string {
 	} else if tools["whoami"] {
 		b.WriteString(" whoami answers who that user is.")
 	}
+	// What waits is what a person asks first (ADR-0123, item 9): the sign
+	// says so before it says how to read the classes, since an agent that
+	// reads them to find out makes a call for each.
+	if tools["waiting"] && o.AtServer {
+		b.WriteString(" waiting answers what waits for whoever you act for, or for you, in every class at once: the documents they may change or move. Asked what waits for somebody, call it first; do not read the classes to find out.")
+	} else if tools["waiting"] {
+		b.WriteString(" waiting answers what waits for that user in every class at once: the documents they may change or move. Asked what waits, call it first; do not read the classes to find out.")
+	}
 	if tools["list_classes"] {
 		b.WriteString(" list_classes answers which classes there are, and get_class how one is defined: its variables, its states, its transitions and who may do what.")
 	}

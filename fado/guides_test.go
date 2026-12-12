@@ -1672,3 +1672,205 @@ func mustMarshal(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+// The guide on what waits for somebody: its two classes, what happened,
+// the answer Ann gets, and what each of the four is told.
+func TestGuide_SeeWhatWaitsForYou(t *testing.T) {
+	const guide = "see-what-waits-for-you.md"
+	monday := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	var hours atomic.Int64
+	o := fado.Options{Now: func() time.Time { return monday.Add(time.Duration(hours.Load()) * time.Hour) }}
+	o.Outbox.Manual = true
+	db, err := fado.Open(filepath.Join(t.TempDir(), "guide.fado"), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx := context.Background()
+	_, _, classes := guideParts(t, guide)
+	if len(classes) != 2 {
+		t.Fatalf("the guide shows %d classes, want the expense and the request", len(classes))
+	}
+	for _, class := range classes {
+		if _, err := db.DefineClass(ctx, class, setup); err != nil {
+			t.Fatalf("a class of %s is refused: %v", guide, err)
+		}
+	}
+	who := map[string]fado.Principal{
+		"Jan": {ID: "jan", Kind: fado.ActorPerson, Groups: []string{"staff"}},
+		"Ola": {ID: "ola", Kind: fado.ActorPerson, Groups: []string{"staff"}},
+		"Ann": {ID: "ann", Kind: fado.ActorPerson, Groups: []string{"approvers"}},
+		"Bob": {ID: "bob", Kind: fado.ActorPerson, Groups: []string{"approvers"}},
+	}
+	jan, ola := fado.As(who["Jan"]), fado.As(who["Ola"])
+	must := func(_ *fado.Document, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	// What happened, as the guide's table tells it.
+	must(db.Create(ctx, "Expense", fado.Values{"what": "taxi", "amount": "40.00"}, jan, fado.WithID("E-1")))
+	hours.Store(1)
+	must(db.Create(ctx, "Expense", fado.Values{"what": "hotel", "amount": "300.00"}, jan, fado.WithID("E-2")))
+	must(db.Transition(ctx, "Expense", "E-2", "submit", nil, jan))
+	hours.Store(2)
+	must(db.Create(ctx, "Expense", fado.Values{"what": "lunch", "amount": "25.00"}, ola, fado.WithID("E-3")))
+	must(db.Transition(ctx, "Expense", "E-3", "submit", nil, ola))
+	hours.Store(3)
+	must(db.Create(ctx, "Request", fado.Values{"what": "desk", "total": "900.00", "approver": "ann"}, jan, fado.WithID("R-1")))
+	must(db.Transition(ctx, "Request", "R-1", "send", nil, jan))
+	hours.Store(24)
+	must(db.Create(ctx, "Request", fado.Values{"what": "lamp", "total": "60.00", "approver": "bob"}, ola, fado.WithID("R-2")))
+	must(db.Transition(ctx, "Request", "R-2", "send", nil, ola))
+	hours.Store(25)
+
+	text, err := os.ReadFile(filepath.Join("..", "docs", "manual", "guides", guide))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := strings.ReplaceAll(string(text), "\r\n", "\n")
+	block := func(mark string) string {
+		t.Helper()
+		_, after, found := strings.Cut(page, "<!-- "+mark+" -->\n")
+		if !found {
+			t.Fatalf("the guide has nothing marked %q", mark)
+		}
+		part, _, _ := strings.Cut(after, "\n\n")
+		return part
+	}
+	rows := func(mark string) [][]string {
+		t.Helper()
+		var out [][]string
+		for i, line := range strings.Split(block(mark), "\n") {
+			if i < 2 {
+				continue
+			}
+			cells := strings.Split(strings.Trim(line, "|"), "|")
+			for j := range cells {
+				cells[j] = strings.TrimSpace(cells[j])
+			}
+			out = append(out, cells)
+		}
+		return out
+	}
+	asked := func(as fado.Principal, object string) (*fado.Waiting, string) {
+		t.Helper()
+		answer, err := db.Exec(ctx, as, "waiting", []byte(object))
+		if err != nil {
+			t.Fatalf("waiting %s: %v", object, err)
+		}
+		var got struct{ Waiting *fado.Waiting }
+		if err := json.Unmarshal(answer, &got); err != nil {
+			t.Fatal(err)
+		}
+		var shown bytes.Buffer
+		if err := json.Indent(&shown, answer, "", "  "); err != nil {
+			t.Fatal(err)
+		}
+		return got.Waiting, shown.String()
+	}
+
+	// The answer the guide shows is the answer Ann gets, and the Go call
+	// answers the same.
+	viaCommand, shown := asked(who["Ann"], `{}`)
+	if want := strings.TrimSuffix(strings.TrimPrefix(block("what waits for Ann"), "```jsonc\n"), "\n```"); shown != want {
+		t.Errorf("what waits for Ann is\n%s\nand the guide shows\n%s", shown, want)
+	}
+	direct, err := db.Waiting(ctx, fado.WaitingAsk{}, fado.As(who["Ann"]))
+	if err != nil || !reflect.DeepEqual(direct, viaCommand) {
+		t.Errorf("the Go call answers %+v (%v), and the command %+v", direct, err, viaCommand)
+	}
+	if first := direct.Documents[0]; first.ID != "E-2" || first.Since != monday.Add(time.Hour).Unix() {
+		t.Errorf("the guide says E-2 has waited since Monday at 10:00, and the answer %+v", first)
+	}
+
+	// What each of the four is told.
+	told := rows("who is told what")
+	if len(told) != len(who) {
+		t.Errorf("the guide tells of %d people, want %d", len(told), len(who))
+	}
+	for _, row := range told {
+		p, known := who[row[0]]
+		if !known {
+			t.Fatalf("the guide tells of %q", row[0])
+		}
+		got, _ := asked(p, `{}`)
+		ids := []string{}
+		for _, d := range got.Documents {
+			ids = append(ids, "`"+d.ID+"`")
+		}
+		said := "none"
+		if len(ids) > 0 {
+			said = strings.Join(ids, ", ")
+		}
+		if said != row[1] || got.For != p.ID || int(got.Count) != len(ids) {
+			t.Errorf("%s is told %s (for %s, count %d), and the guide says %s", row[0], said, got.For, got.Count, row[1])
+		}
+	}
+
+	// Every member of the answer is in the guide's two tables, and they
+	// name no other.
+	for mark, kinds := range map[string][]any{
+		"what a member says":   {fado.Waiting{}, fado.WaitingClass{}},
+		"what a document says": {fado.WaitingDocument{}},
+	} {
+		named := map[string]bool{}
+		for _, row := range rows(mark) {
+			for _, member := range strings.Split(row[0], ", ") {
+				named[strings.Trim(member, "`")] = true
+			}
+			// The members of a class in which something waits are named
+			// in the words of its row. Those of a transition are the
+			// command transitions's, and its chapter says them.
+			if mark == "what a member says" {
+				for _, m := range regexp.MustCompile("`([a-z_]+)`").FindAllStringSubmatch(row[1], -1) {
+					named[m[1]] = true
+				}
+			}
+		}
+		has := map[string]bool{}
+		for _, of := range kinds {
+			kind := reflect.TypeOf(of)
+			for i := 0; i < kind.NumField(); i++ {
+				member, _, _ := strings.Cut(kind.Field(i).Tag.Get("json"), ",")
+				has[member] = true
+				if !named[member] {
+					t.Errorf("%s: the guide does not say what %s is", mark, member)
+				}
+			}
+		}
+		for member := range named {
+			if !has[member] {
+				t.Errorf("%s: the guide names %s, which the answer does not have", mark, member)
+			}
+		}
+	}
+
+	// What the guide says of the lines. An expense with no amount waits
+	// for its author, and its submit is not enabled until he types one.
+	must(db.Create(ctx, "Expense", fado.Values{"what": "tram"}, jan, fado.WithID("E-9")))
+	got, _ := asked(who["Jan"], `{"class": "Expense"}`)
+	for _, d := range got.Documents {
+		switch {
+		case d.ID == "E-9" && (!d.Change || len(d.Transitions) != 1 || d.Transitions[0].Name != "submit" || d.Transitions[0].Enabled || d.Transitions[0].Code != "guard_false"):
+			t.Errorf("the expense with no amount: %+v", d)
+		case d.ID == "E-1" && (!d.Change || len(d.Transitions) != 1 || d.Transitions[0].Name != "submit" || !d.Transitions[0].Enabled):
+			t.Errorf("the expense with an amount: %+v", d)
+		}
+	}
+	if len(got.Documents) != 2 {
+		t.Errorf("Jan's expenses: %+v", got.Documents)
+	}
+	// A page and a class, as the guide asks them.
+	if got, _ := asked(who["Ann"], `{"class": "Request", "limit": 10}`); len(got.Documents) != 1 || got.Documents[0].ID != "R-1" || got.More {
+		t.Errorf("Ann's requests: %+v", got)
+	}
+	// A database opened this way keeps no users: a call for somebody
+	// else is refused, as the guide says.
+	_, err = db.Waiting(ctx, fado.WaitingAsk{}, fado.As(fado.Principal{ID: "bob", Kind: fado.ActorPerson, For: "ann"}))
+	var refusal *fado.Error
+	if !errors.As(err, &refusal) || (refusal.Code != "forbidden" && refusal.Code != "not_supported") {
+		t.Errorf("a call for somebody in a database that keeps no users: %v", err)
+	}
+}
