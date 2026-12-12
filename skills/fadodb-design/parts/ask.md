@@ -36,8 +36,8 @@ For a process, ask also:
 
 | Ask | Because |
 |---|---|
-| who files it, and who decides each step | the decider is a pointer read from where the organisation keeps it (a manager from the list of employees), and whoever filed it never decides it |
-| the limits, such as an amount above which a second person approves | a limit is a guard, or a second step |
+| who files it, who decides each step, and whether the one who filed may also decide | the decider is a pointer read from where the organisation keeps it (a manager from the list of employees); who may take a step is the client's rule, written in `access` as they say ([a decision](../shapes/a-decision.md)) |
+| the limits, such as an amount above which a second person approves, and what each is counted over: one document, or a total for a supplier, a person or a month | a limit on one document is a guard, or a second step. A limit on a total is a guard too, over a figure that adds up the other documents and is brought `before:` the transition, so that three purchases of 4,000 do not pass a limit of 10,000: `"approved_before": {"type": "decimal", "scale": 2, "formula": "LOOKUP(Purchase, SUM(amount), supplier = THIS.supplier AND state = \"approved\")", "mode": "triggered", "on": ["before:approve"]}` and the guard `amount + approved_before <= 10000` ([Before a transition](../../../docs/manual/triggered-variables.md#before-a-transition)) |
 | what is refused, and why | a refusal is a state of its own, with who may take it |
 | the deadlines: a time to decide, a day after which it lapses, a reminder | a deadline is a timer the engine keeps ([`automation`](automation.md)) |
 | what should follow by itself, and whom it tells | the second gain: what the engine does after a decision ([`automation`](automation.md)) |
