@@ -413,6 +413,15 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- The guide asks what a limit is counted over, and whether the one who
+  filed may also decide. Its part on what to ask said that a limit is a
+  guard or a second step, which taught the limit on one document alone:
+  three purchases of 4,000 each pass a limit of 10,000 written that
+  way. It now asks whether a limit is on one document or on a total for
+  a supplier, a person or a month, and shows a total as a guard over a
+  figure brought `before:` the transition. The same part said that
+  whoever filed never decides; that is the client's rule, and the part
+  now asks it.
 - The guide imposes no process logic. It no longer tells an agent that
   every decision has four eyes, nor that a status people set by hand is
   a table: who may take each step, whether the person who filed may
