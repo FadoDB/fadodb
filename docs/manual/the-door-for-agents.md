@@ -99,6 +99,8 @@ proves who sends it, as one sent to the commands does:
   ([connecting a client](signing-in.md#connecting-a-client)). What
   Claude does is then done by `ann~claude.ai`, acting for Ann, with
   her groups.
+  ChatGPT is connected the same way, or with a key as a user of its
+  own: [Connect ChatGPT](guides/connect-chatgpt.md).
 - **`ap-agent` sends its key**, from a program that lets its user set
   a header. Claude Code reads it as JSON of this form:
 
