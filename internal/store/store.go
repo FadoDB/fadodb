@@ -336,6 +336,8 @@ type Store struct {
 	schemas    *model.SchemaSet
 	schemaJSON map[string][]byte
 	classes    map[string]*class
+	// unnamedFn is the method value of unnamed, made once.
+	unnamedFn func(string) bool
 	// watch is, by the name a class is defined under, the classes whose automatic
 	// transitions look at its documents (ADR-0116, item 10); nil until it
 	// is asked, and again after a class is defined.
@@ -682,6 +684,8 @@ func open(path string, o Options) (*Store, error) {
 		stop: make(chan struct{}), done: make(chan struct{}),
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
 	}
+	s.unnamedFn = s.unnamed
+
 	s.subs.host = o.HostAnswersFor
 	s.people.on = o.Users
 	if s.now == nil {
@@ -1513,18 +1517,24 @@ func (s *Store) env() model.Env {
 	}, Apps: func(name string) bool {
 		_, ok := s.apps[strings.ToUpper(name)]
 		return ok
-	}, Unnamed: func(name string) bool {
-		c, ok := s.classes[strings.ToUpper(name)]
-		if !ok {
-			return false
-		}
-		for _, t := range c.cls.Transitions {
-			if t.Name == "" {
-				return true
-			}
-		}
+	}, Unnamed: s.unnamedFn}
+}
+
+// unnamed says whether the database holds a class of the name stored
+// with transitions without a name (ADR-0116, item 19). The store makes
+// the function once, as unnamedFn, so that env, which a read calls too,
+// allocates nothing more for it.
+func (s *Store) unnamed(name string) bool {
+	c, ok := s.classes[strings.ToUpper(name)]
+	if !ok {
 		return false
-	}}
+	}
+	for _, t := range c.cls.Transitions {
+		if t.Name == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // compileStored compiles one stored version of a class, prepares it and
