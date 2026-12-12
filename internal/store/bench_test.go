@@ -299,7 +299,7 @@ func classLookupStore(b *testing.B, expr string, want any) (*Store, *Document) {
   "states": {"initial": "asked", "list": ["asked"]}}`,
 		`{"name": "Purchase", "variables": {"x": {"type": "decimal(2)", "formula": "DECIMAL(LOOKUP(Approval, ` + expr + `, purchase = ID() AND ok), 2)", "mode": "triggered", "on": ["refresh"]}},
   "states": {"initial": "waiting", "list": ["waiting", "approved"]},
-  "transitions": [{"from": "waiting", "to": "approved", "guard": "x > 1000000"}]}`,
+  "transitions": [{"name": "waiting_to_approved", "automatic": true, "from": "waiting", "to": "approved", "guard": "x > 1000000"}]}`,
 	} {
 		if _, err := s.defineOpen(ctx, []byte(def), asSetup); err != nil {
 			b.Fatal(err)
@@ -544,7 +544,7 @@ const benchFlow = `{"name": "Flow", "variables": {
    {"name": "submit",  "from": "draft",    "to": "review",   "guard": "amount > 0"},
    {"name": "approve", "from": "review",   "to": "approved", "guard": "INGROUP(\"finance\")"},
    {"name": "back",    "from": "review",   "to": "draft"},
-   {"from": "approved", "to": "booked", "guard": "NOT big"},
+   {"name": "approved_to_booked", "automatic": true, "from": "approved", "to": "booked", "guard": "NOT big"},
    {"name": "close",   "from": ["booked", "approved"], "to": "closed"},
    {"name": "reopen",  "from": "closed",   "to": "draft"}
  ]}`
@@ -1307,11 +1307,11 @@ const benchChain = `{"name": "Chain", "variables": {"n": {"type": "number"}, "no
  "states": {"initial": "s0", "list": ["s0", "s1", "s2", "s3", "s4", "s5"]},
  "transitions": [
    {"name": "go",   "from": "s0", "to": "s1"},
-   {"from": "s1", "to": "s2", "guard": "n >= 0"},
-   {"from": "s2", "to": "s3", "guard": "n >= 0"},
+   {"name": "s1_to_s2", "automatic": true, "from": "s1", "to": "s2", "guard": "n >= 0"},
+   {"name": "s2_to_s3", "automatic": true, "from": "s2", "to": "s3", "guard": "n >= 0"},
    {"name": "back", "from": "s3", "to": "s4"},
-   {"from": "s4", "to": "s5", "guard": "n >= 0"},
-   {"from": "s5", "to": "s0", "guard": "n >= 0"}
+   {"name": "s4_to_s5", "automatic": true, "from": "s4", "to": "s5", "guard": "n >= 0"},
+   {"name": "s5_to_s0", "automatic": true, "from": "s5", "to": "s0", "guard": "n >= 0"}
  ]}`
 
 // benchListing is a class with ten named transitions leaving its one
@@ -1487,7 +1487,7 @@ func BenchmarkTransitionIdleRules(b *testing.B) {
 // wake-up for each, two rows of the outbox in the commit's transaction.
 func BenchmarkTransitionTimers(b *testing.B) {
 	timers := `,
-   {"from": ["draft", "review"], "to": "closed", "after": "30d"},
+   {"name": "draft_or_review_to_closed", "automatic": true, "from": ["draft", "review"], "to": "closed", "after": "30d"},
    {"name": "lapse", "from": ["draft", "review"], "to": "closed", "at": "ADDDAYS(CREATEDAT(), 90 + qty)"}
  ]}`
 	benchTransitions(b, strings.TrimSuffix(strings.TrimSpace(benchFlow), "]}")+timers, "Flow")
@@ -1650,7 +1650,7 @@ func BenchmarkTimerIdle(b *testing.B) {
 	ctx := context.Background()
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Job", "variables": {"amount": {"type": "number"}},
  "states": {"initial": "busy", "list": ["busy", "idle"]},
- "transitions": [{"name": "rest", "from": "busy", "to": "idle"}, {"name": "work", "from": "idle", "to": "busy"}, {"from": "idle", "to": "busy", "after": "1m"}]}`), asSetup); err != nil {
+ "transitions": [{"name": "rest", "from": "busy", "to": "idle"}, {"name": "work", "from": "idle", "to": "busy"}, {"name": "idle_to_busy", "automatic": true, "from": "idle", "to": "busy", "after": "1m"}]}`), asSetup); err != nil {
 		b.Fatal(err)
 	}
 	doc, err := s.Create(ctx, "Job", Values{"amount": 500}, As(alice))
@@ -1918,7 +1918,7 @@ func BenchmarkDue(b *testing.B) {
 	ctx := context.Background()
 	const invoice = `{"name": "%s", "variables": {"due": {"type": "date"%s}, "amount": {"type": "number"}},
  "states": {"initial": "sent", "list": ["sent", "overdue"]},
- "transitions": [{"from": "sent", "to": "overdue", %s}]}`
+ "transitions": [{"name": "sent_to_overdue", "automatic": true, "from": "sent", "to": "overdue", %s}]}`
 	classes := []struct {
 		name, index, condition string
 		docs                   int

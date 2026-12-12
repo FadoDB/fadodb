@@ -55,7 +55,7 @@ const (
 	shopOrder = `{"name": "Order",
  "variables": {"item": {"type": "text"}, "qty": {"type": "number", "default": "1"}, "price": {"type": "decimal", "scale": 2}%s},
  "states": {"initial": "new", "list": ["new", "placed", "big", "booked"]},
- "transitions": [{"name": "place", "from": "new", "to": "placed"}, {"from": "placed", "to": "big", "guard": "qty > 10"},
+ "transitions": [{"name": "place", "from": "new", "to": "placed"}, {"name": "placed_to_big", "automatic": true, "from": "placed", "to": "big", "guard": "qty > 10"},
                  {"name": "book", "from": ["placed", "big"], "to": "booked"}],
  "rules": [
    {"on": "enter", "state": "placed", "do": [{"action": "books.post", "args": {"order": "ID()", "amount": "price"}}]},
@@ -322,7 +322,7 @@ func TestActions_TheCall(t *testing.T) {
 		t.Fatalf("the audit was called %d times", len(pings))
 	}
 	hop := pings[0].Event
-	if pings[0].Key != rows[1].Key || hop.Kind != EventTransition || hop.Name != "" || hop.FromState != "placed" || hop.ToState != "big" || hop.Version != 3 ||
+	if pings[0].Key != rows[1].Key || hop.Kind != EventTransition || hop.Name != "placed_to_big" || hop.FromState != "placed" || hop.ToState != "big" || hop.Version != 3 ||
 		hop.CommandKey != "place-1" || hop.Document.State != "big" || hop.ID == ev.ID {
 		t.Errorf("the event of the eventless transition: %s", dump(hop))
 	}
@@ -336,7 +336,7 @@ func TestActions_TheCall(t *testing.T) {
 			t.Errorf("the key of the books' command: %s", e.CommandKey)
 		}
 	}
-	if got := strings.Join(kinds, " "); got != "created::alice transition:place:alice transition::alice transition:book:books action_run:books.post:alice action_run:audit.ping:alice" {
+	if got := strings.Join(kinds, " "); got != "created::alice transition:place:alice transition:placed_to_big:alice transition:book:books action_run:books.post:alice action_run:audit.ping:alice" {
 		t.Errorf("the events: %s", got)
 	}
 	for _, r := range mustRows(t, s, order.ID) {

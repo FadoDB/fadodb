@@ -192,8 +192,8 @@ document. `into` says which variables take the answer.
   "access": {"read": "INGROUP(\"everyone\")", "create": "INGROUP(\"everyone\")", "update": "CREATEDBY() = USER()", "delete": "FALSE"},
   "transitions": [
     {"name": "file", "from": "received", "to": "filing"},
-    {"from": "filing", "to": "filed", "guard": "NOT ISBLANK(ticket)"},
-    {"from": "filing", "to": "stuck", "guard": "NOT ISBLANK(ticket_error)"}
+    {"name": "filing_to_filed", "automatic": true, "from": "filing", "to": "filed", "guard": "NOT ISBLANK(ticket)"},
+    {"name": "filing_to_stuck", "automatic": true, "from": "filing", "to": "stuck", "guard": "NOT ISBLANK(ticket_error)"}
   ],
   "rules": [
     {"on": "enter", "state": "filing",
@@ -574,8 +574,8 @@ all the same.
   "states": {"initial": "filed", "list": ["filed", "checked", "unchecked", "approved"], "final": ["approved"]},
   "access": {"read": "INGROUP(\"sales\") OR INGROUP(\"finance\")", "create": "INGROUP(\"sales\")", "update": "INGROUP(\"finance\")", "delete": "FALSE"},
   "transitions": [
-    {"from": "filed", "to": "checked", "guard": "NOT ISBLANK(check)"},
-    {"from": "filed", "to": "unchecked", "guard": "NOT ISBLANK(check_error) OR (ISBLANK(check) AND NOT ISBLANK(check_stop))"},
+    {"name": "filed_to_checked", "automatic": true, "from": "filed", "to": "checked", "guard": "NOT ISBLANK(check)"},
+    {"name": "filed_to_unchecked", "automatic": true, "from": "filed", "to": "unchecked", "guard": "NOT ISBLANK(check_error) OR (ISBLANK(check) AND NOT ISBLANK(check_stop))"},
     {"name": "approve", "from": "checked", "to": "approved"},
     {"name": "approve_unchecked", "from": "unchecked", "to": "approved"}
   ],
@@ -739,8 +739,8 @@ all the same.
   "states": {"initial": "filed", "list": ["filed", "read", "unread", "approved"], "final": ["approved"]},
   "access": {"read": "INGROUP(\"sales\") OR INGROUP(\"finance\")", "create": "INGROUP(\"sales\")", "update": "INGROUP(\"finance\")", "delete": "FALSE"},
   "transitions": [
-    {"from": "filed", "to": "read", "guard": "NOT ISBLANK(total)"},
-    {"from": "filed", "to": "unread", "guard": "NOT ISBLANK(read_error) OR (NOT ISBLANK(read_stop) AND ISBLANK(total))"},
+    {"name": "filed_to_read", "automatic": true, "from": "filed", "to": "read", "guard": "NOT ISBLANK(total)"},
+    {"name": "filed_to_unread", "automatic": true, "from": "filed", "to": "unread", "guard": "NOT ISBLANK(read_error) OR (NOT ISBLANK(read_stop) AND ISBLANK(total))"},
     {"name": "approve", "from": "read", "to": "approved"},
     {"name": "approve_unread", "from": "unread", "to": "approved"}
   ],
@@ -884,7 +884,7 @@ Claude read, before she approves it or rejects it.
   "states": {"initial": "proposed", "list": ["proposed", "described", "approved", "rejected"], "final": ["approved", "rejected"]},
   "access": {"read": "INGROUP(\"purchasing\") OR INGROUP(\"finance\")", "create": "INGROUP(\"purchasing\")", "update": "INGROUP(\"finance\")", "delete": "FALSE"},
   "transitions": [
-    {"from": "proposed", "to": "described", "guard": "NOT ISBLANK(about_stop) OR NOT ISBLANK(about_error)"},
+    {"name": "proposed_to_described", "automatic": true, "from": "proposed", "to": "described", "guard": "NOT ISBLANK(about_stop) OR NOT ISBLANK(about_error)"},
     {"name": "approve", "from": "described", "to": "approved"},
     {"name": "reject", "from": "described", "to": "rejected"}
   ],

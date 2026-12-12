@@ -11,7 +11,7 @@
     "states": {"initial": "draft", "list": ["draft", "sent", "filed"]},
     "transitions": [
       {"name": "send", "from": "draft", "to": "sent", "guard": "total > 0"},
-      {"from": "sent", "to": "filed", "guard": "total > 0"}
+      {"name": "sent_to_filed", "automatic": true, "from": "sent", "to": "filed", "guard": "total > 0"}
     ],
     "access": {
       "read":   "owner = USER()",

@@ -17,7 +17,7 @@ const flowInvoice = `{"name": "Invoice",
  "states": {"initial": "draft", "list": ["draft", "review", "approved", "cancelled"], "final": ["approved", "cancelled"]},
  "transitions": [
    {"name": "submit", "from": "draft", "to": "review"},
-   {"from": "review", "to": "cancelled", "guard": "total = 0"},
+   {"name": "review_to_cancelled", "automatic": true, "from": "review", "to": "cancelled", "guard": "total = 0"},
    {"name": "approve", "from": "review", "to": "approved"},
    {"name": "cancel", "from": ["draft", "review"], "to": "cancelled"},
    {"name": "expire", "from": "draft", "to": "cancelled", "after": "30d"}
@@ -96,7 +96,7 @@ func TestTheFlowOfAClass(t *testing.T) {
 		`{"name":"cancelled","final":true,"documents":2,"oldest_since":` + secondsText(monday+3600) + `,"stays":0,"average_seconds":0,"longest_seconds":0}],` +
 		`"transitions":[` +
 		`{"name":"submit","from":"draft","to":"review","moves":3},` +
-		`{"from":"review","to":"cancelled","automatic":true,"moves":1},` +
+		`{"name":"review_to_cancelled","from":"review","to":"cancelled","automatic":true,"moves":1},` +
 		`{"name":"approve","from":"review","to":"approved","moves":1},` +
 		`{"name":"cancel","from":"draft","to":"cancelled","moves":1},` +
 		`{"name":"cancel","from":"review","to":"cancelled","moves":0},` +
@@ -113,7 +113,7 @@ func TestTheFlowOfAClass(t *testing.T) {
 		`{"name":"cancelled","final":true,"documents":1,"oldest_since":` + secondsText(monday+28*3600) + `,"stays":0,"average_seconds":0,"longest_seconds":0}],` +
 		`"transitions":[` +
 		`{"name":"submit","from":"draft","to":"review","moves":2},` +
-		`{"from":"review","to":"cancelled","automatic":true,"moves":0},` +
+		`{"name":"review_to_cancelled","from":"review","to":"cancelled","automatic":true,"moves":0},` +
 		`{"name":"approve","from":"review","to":"approved","moves":1},` +
 		`{"name":"cancel","from":"draft","to":"cancelled","moves":1},` +
 		`{"name":"cancel","from":"review","to":"cancelled","moves":0},` +

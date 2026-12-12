@@ -146,9 +146,9 @@ complete; the engine accepts it as it stands, with no note.
    decided on. `"on": ["enter:review"]` keeps the number of the day
    the document was filed; `"on": ["enter:review", "before:approve"]`
    takes the number of the moment of approval. A refusal says what
-   was brought, under `brought`. A transition without a name has
-   nobody asking, so nothing is brought before its guard: bring its
-   number at the entry of the state, or by a refresh.
+   was brought, under `brought`. An automatic transition has nobody
+   asking, so nothing is brought before its guard: bring its number at
+   the entry of the state, or by a refresh.
    **A decision over other documents keeps the lines it stood on**
    (ADR-0078). "Close the order when every invoice is paid" reads the
    invoices; make them a list the order keeps, a triggered variable

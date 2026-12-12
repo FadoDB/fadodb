@@ -6,7 +6,7 @@ each step of the flow ask "and then what?", and build the answer.
 
 | What should follow | How the engine does it | Read |
 |---|---|---|
-| the next step, once a condition holds | **not built**: a named move the engine takes by itself is decided and waits to be built; until then a person takes the step, or a timer does. Never teach a move without a name | |
+| the next step, once a condition holds | a named transition marked `"automatic": true`, whose guard says when; nobody takes it by name. Its guard may look at the documents that name this one, `LOOKUP(OrderLine, COUNT(id), order = REF() AND state <> "shipped") = 0`, and the engine asks it after each of their commits. Every transition has a name: one without is refused | [`class`](class.md), [`shapes/children`](../shapes/children.md) |
 | a reminder, a deadline, an escalation | a transition with `"after": "3d"` or `"at": "ADDDAYS(due, 1)"`; a reminder is a named transition back into its own state | [`works-today`](works-today.md), the rows on timers |
 | a value worked out again when its table changes, or every night | a triggered variable that lists `table:<Name>` or `schedule:daily at 03:00` | [`works-today`](works-today.md) |
 | a value set, or another document refreshed, by a decision | a rule on the transition: `set`, `reset`, `refresh` | [`class`](class.md), step 8 |

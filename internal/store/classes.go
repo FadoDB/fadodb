@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -1035,6 +1036,16 @@ func (s *Store) compileClassesIn(ctx context.Context, datas [][]byte, set bool, 
 			at(i, found...)
 		}
 		p.cls = cls
+		if cls != nil && len(cls.Named) > 0 {
+			// The names the engine gave are kept with the definition
+			// (ADR-0116, item 19).
+			named, err := withNames(p.compact, cls)
+			if err != nil {
+				at(i, model.Diagnostic{Code: model.CodeBadJSON, Pos: -1, Message: err.Error()})
+				continue
+			}
+			p.compact = named
+		}
 	}
 	if len(wrong) > 0 {
 		return nil, diags
@@ -1487,4 +1498,60 @@ func (c *class) in(be backend) *class {
 		ch.be = be
 	}
 	return c
+}
+
+// withNames writes into a definition, as JSON, the names the engine gave
+// its transitions that had none (ADR-0116, item 19): each such object of
+// "transitions" begins with its name and the mark automatic, and the
+// rest of the definition stays as it was written.
+func withNames(data []byte, cls *model.Class) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, errors.New("the definition is not an object")
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		start := dec.InputOffset()
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil, err
+		}
+		if key != "transitions" {
+			continue
+		}
+		end := dec.InputOffset()
+		var list []json.RawMessage
+		if err := json.Unmarshal(value, &list); err != nil {
+			return nil, err
+		}
+		for _, i := range cls.Named {
+			if i >= len(list) || i >= len(cls.Def.Transitions) || len(list[i]) < 2 {
+				continue
+			}
+			name, _ := json.Marshal(cls.Def.Transitions[i].Name)
+			rest := bytes.TrimSpace(list[i][1:])
+			sep := ","
+			if len(rest) > 0 && rest[0] == '}' {
+				sep = ""
+			}
+			list[i] = append([]byte(`{"name":`+string(name)+`,"automatic":true`+sep), rest...)
+		}
+		array, err := json.Marshal(list)
+		if err != nil {
+			return nil, err
+		}
+		// The value is read from just after the key: the colon and the
+		// array, which compactJSON leaves with no space.
+		colon := bytes.IndexByte(data[start:end], ':')
+		if colon < 0 {
+			return nil, errors.New("the transitions do not read")
+		}
+		out := append([]byte{}, data[:int(start)+colon+1]...)
+		out = append(out, array...)
+		return append(out, data[end:]...), nil
+	}
+	return data, nil
 }

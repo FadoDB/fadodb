@@ -407,7 +407,7 @@ func TestRules_OtherDocuments(t *testing.T) {
                "count": {"formula": "n + 1", "mode": "triggered", "on": ["refresh"]},
                "entered": {"formula": "NOW()", "mode": "triggered", "on": ["enter:busy"]}},
  "states": {"initial": "idle", "list": ["idle", "busy"]},
- "transitions": [{"name": "start", "from": "idle", "to": "busy"}, {"from": "busy", "to": "idle", "guard": "n > 9"}]}`), nil)
+ "transitions": [{"name": "start", "from": "idle", "to": "busy"}, {"name": "busy_to_idle", "automatic": true, "from": "busy", "to": "idle", "guard": "n > 9"}]}`), nil)
 	if len(diags) > 0 {
 		t.Fatal(diags.Error())
 	}

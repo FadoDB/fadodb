@@ -45,7 +45,7 @@ const invoice = `{
     {"name": "approve", "from": "submitted", "to": "approved",  "guard": "INGROUP(\"finance\") AND NOT ISBLANK(scan.hash)"},
     {"name": "pay",     "from": "approved",  "to": "paid"},
     {"name": "cancel",  "from": ["draft", "submitted"], "to": "cancelled"},
-    {"from": "submitted", "to": "approved", "guard": "gross = 0"}
+    {"name": "submitted_to_approved", "automatic": true, "from": "submitted", "to": "approved", "guard": "gross = 0"}
   ],
   "rules": [
     {"on": "enter", "state": "approved", "if": "gross > 10000", "do": [{"action": "http.call", "args": {"url": "\"https://hooks.example/approved\""}}]},
@@ -164,7 +164,7 @@ func TestDefine_Invoice(t *testing.T) {
 		t.Errorf("schemas used = %v", used)
 	}
 	// Statechart, rules, access, rights.
-	if cls.States.Initial != "draft" || len(cls.Transitions) != 5 || cls.Transitions[3].From[1] != "submitted" || cls.Transitions[4].Name != "" || cls.Transitions[4].Guard == nil {
+	if cls.States.Initial != "draft" || len(cls.Transitions) != 5 || cls.Transitions[3].From[1] != "submitted" || !cls.Transitions[4].Automatic || cls.Transitions[4].Guard == nil {
 		t.Errorf("transitions %+v", cls.Transitions)
 	}
 	if len(cls.Rules) != 3 || cls.Rules[0].If == nil || len(cls.Rules[1].Actions) != 1 {
@@ -255,7 +255,7 @@ func TestDefine_Diagnostics(t *testing.T) {
 		{"initial unknown", `{"name": "T", "variables": {"a": {"type": "int"}}, "states": {"initial": "x", "list": ["s"]}}`, CodeUnknownState, "/states/initial"},
 		{"transitions without states", `{"name": "T", "variables": {"a": {"type": "int"}}, "transitions": [{"name": "t", "from": "a", "to": "b"}]}`, CodeMissing, "/states"},
 		{"transition to unknown", `{"name": "T", "variables": {"a": {"type": "int"}}, "states": {"initial": "s", "list": ["s"]}, "transitions": [{"name": "t", "from": "s", "to": "gone"}]}`, CodeUnknownState, "/transitions/0/to"},
-		{"eventless without guard", `{"name": "T", "variables": {"a": {"type": "int"}}, "states": {"initial": "s", "list": ["s", "u"]}, "transitions": [{"from": "s", "to": "u"}]}`, CodeMissing, "/transitions/0/guard"},
+		{"eventless without guard", `{"name": "T", "variables": {"a": {"type": "int"}}, "states": {"initial": "s", "list": ["s", "u"]}, "transitions": [{"name": "s_to_u", "automatic": true, "from": "s", "to": "u"}]}`, CodeMissing, "/transitions/0/guard"},
 		{"guard not a condition", `{"name": "T", "variables": {"a": {"type": "int"}}, "states": {"initial": "s", "list": ["s", "u"]}, "transitions": [{"name": "t", "from": "s", "to": "u", "guard": "a"}]}`, CodeNotACondition, "/transitions/0/guard"},
 		{"rule on unknown trigger", `{"name": "T", "variables": {"a": {"type": "int"}}, "rules": [{"on": "sometimes", "do": [{"action": "emit"}]}]}`, CodeBadValue, "/rules/0/on"},
 		{"rule without actions", `{"name": "T", "variables": {"a": {"type": "int"}}, "rules": [{"on": "create", "do": []}]}`, CodeMissing, "/rules/0/do"},

@@ -357,7 +357,11 @@ pointer variable."; "3. yes"; "yes, many."; "5. B."; "6, yes,";
   guard may read them (`kind = "invoice"`); a check that passes the
   bound of a chain of actions is written dead with `too_deep`, as the
   first of the open ways says. Item 9's refusal of a transition
-  without a name, and item 19, are not built yet. Of item
+  without a name, and item 19, are built too. Different from item 19's
+  text: the engine names the transitions without a name of a class
+  only while the stored class still has one, so that a class that has
+  none left refuses a new one as a new class does; and each one it
+  names is marked automatic, since the engine took it by itself. Of item
   14, each move names the move that caused it; the document whose rule
   ran has one outcome event for each document, `action_run` or
   `action_failed` with its code, and not one event for all. The rest

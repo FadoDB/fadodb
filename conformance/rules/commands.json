@@ -17,7 +17,7 @@
     },
     "states": {"initial": "sent", "list": ["sent", "late", "paid"], "final": ["paid"]},
     "transitions": [
-      {"from": "sent", "to": "late", "guard": "overdue"},
+      {"name": "sent_to_late", "automatic": true, "from": "sent", "to": "late", "guard": "overdue"},
       {"name": "pay", "from": ["sent", "late"], "to": "paid"}
     ],
     "rules": [
@@ -68,7 +68,7 @@
     {"name": "the refresh looks at the clock, and the eventless transition follows as a commit of its own", "do": "refresh", "as": "cleo",
      "expect": {"state": "late", "version": 8, "values": {"overdue": true}, "history": ["sent", "sent", "sent", "sent", "sent", "sent", "sent", "late"],
                 "computed": {"overdue": {"version": 7}},
-                "events": ["created", "refresh", "custom:bill.overdue_changed", "refresh", "reset", "custom:bill.discount_changed", "refresh", "set", "refresh", "custom:bill.overdue_changed", "transition:"]}},
+                "events": ["created", "refresh", "custom:bill.overdue_changed", "refresh", "reset", "custom:bill.discount_changed", "refresh", "set", "refresh", "custom:bill.overdue_changed", "transition:sent_to_late"]}},
 
     {"name": "a terminal document is neither reset nor refreshed", "do": "transition", "transition": "pay", "expect": {"state": "paid", "version": 9}},
     {"do": "refresh", "expect": {"code": "terminal"}},

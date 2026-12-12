@@ -660,7 +660,7 @@ func TestFollow_TheRulesAndTheGuardsOfTheClass(t *testing.T) {
 		`"in_pln":`, `"note": {"type": "text"}, "in_pln":`,
 		`["entered", "checked", "booked"]`, `["entered", "review", "checked", "booked"]`,
 		`{"name": "check", "from": "entered", "to": "checked"},`, `{"name": "check", "from": "entered", "to": "checked"},
-   {"from": "entered", "to": "review", "guard": "in_pln > 430"},`,
+   {"name": "entered_to_review", "automatic": true, "from": "entered", "to": "review", "guard": "in_pln > 430"},`,
 		`"rights": {`, `"rules": [{"on": "values_change", "variables": ["rate"], "do": [{"action": "set", "values": {"note": "\"the rate moved to \" & TEXT(rate)"}}]}],
  "rights": {`,
 	).Replace(followInvoice)

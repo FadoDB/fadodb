@@ -299,7 +299,15 @@ func namedTransition(c *class, name string) (*model.Transition, *Error) {
 	}
 	t := state.Named(cls, name)
 	if t == nil {
-		return nil, hintf(CodeUnknownTransition, "", fmt.Sprintf("%s has no transition %q", cls.Name, name), "the transitions are: "+strings.Join(state.Names(cls), ", "))
+		// The hint offers what a caller may take: an automatic transition
+		// nobody takes by name (ADR-0116, item 9).
+		var asked []string
+		for _, n := range state.Names(cls) {
+			if tr := state.Named(cls, n); tr != nil && !tr.Automatic {
+				asked = append(asked, n)
+			}
+		}
+		return nil, hintf(CodeUnknownTransition, "", fmt.Sprintf("%s has no transition %q", cls.Name, name), "the transitions are: "+strings.Join(asked, ", "))
 	}
 	return t, nil
 }

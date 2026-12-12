@@ -134,6 +134,7 @@ What the engine reports when it checks a class, a table, a schema or an action b
 | `builds_index` | A note and no refusal, of a check before anything is written. Taking the definition would make an index on a class that already holds many documents, and the commits of the database wait while it is built (ADR-0075, item 7). |
 | `unknown_app` | A class names an app the database does not have (ADR-0077). |
 | `unused_words` | A note and no refusal. The words in another language name something the current version of the class, the table or the schema no longer has (ADR-0068, item 6). |
+| `named` | A note and no refusal. A class the database had stored before every transition needed a name has one without; defined again, the engine names it from its states, as filed_to_checked, and marks it automatic, since the engine took it by itself. The note says the name, which the designer may change (ADR-0116, item 19). |
 
 ## Refusals of a command
 

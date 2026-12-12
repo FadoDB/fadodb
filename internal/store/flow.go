@@ -78,8 +78,10 @@ type FlowTransition struct {
 	Name string `json:"name,omitempty"`
 	From string `json:"from"`
 	To   string `json:"to"`
-	// Automatic says the transition has no name: the engine takes it
-	// when its guard holds. Timed says it fires by time.
+	// Automatic says the engine takes the transition by itself when its
+	// guard holds: one marked automatic, or one without a name, of a
+	// class stored before every transition had one (ADR-0116, item 9).
+	// Timed says it fires by time.
 	Automatic bool `json:"automatic,omitempty"`
 	Timed     bool `json:"timed,omitempty"`
 	// Retired says the class no longer has the transition, and
