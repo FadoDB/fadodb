@@ -99,7 +99,7 @@
     {"name": "a read at a past moment is asked of the substitutions that stand now", "do": "get", "doc": "his", "as": "carol_for_ann", "at": "2026-03-02 12:00:00", "expect": {"code": "forbidden", "action": "/principal/for"}},
     {"name": "the worker ends it", "do": "drain", "expect": {"drained": 1}},
     {"name": "its life: given by Ann, begun and ended by time", "do": "get", "class": "Substitution", "doc": "carols", "as": "ann",
-     "expect": {"state": "ended", "events": ["created", "transition:", "transition:"], "origins": ["command", "timer", "timer"]}},
+     "expect": {"state": "ended", "events": ["created", "transition:begin", "transition:end"], "origins": ["command", "timer", "timer"]}},
 
     {"name": "a database administrator gives none without a reason", "do": "create", "class": "Substitution", "as": "olaf", "values": {"by": "dan", "for": "ann"}, "expect": {"code": "forbidden", "action": "/access/create"}},
     {"name": "nor to themselves", "do": "create", "class": "Substitution", "as": "olaf", "values": {"by": "olaf", "for": "ann", "reason": "Ann is ill"}, "expect": {"code": "forbidden", "action": "/access/create"}},

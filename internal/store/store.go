@@ -1513,6 +1513,17 @@ func (s *Store) env() model.Env {
 	}, Apps: func(name string) bool {
 		_, ok := s.apps[strings.ToUpper(name)]
 		return ok
+	}, Unnamed: func(name string) bool {
+		c, ok := s.classes[strings.ToUpper(name)]
+		if !ok {
+			return false
+		}
+		for _, t := range c.cls.Transitions {
+			if t.Name == "" {
+				return true
+			}
+		}
+		return false
 	}}
 }
 

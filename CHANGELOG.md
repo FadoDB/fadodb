@@ -413,6 +413,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- Every transition has a name (ADR-0116, proposed, items 9 and 19). A
+  class with a transition without one is refused with `missing` at its
+  name; the hint says to mark one the engine takes by itself
+  `"automatic": true`. A class a database stored before keeps running
+  as it was written. Defined again, each of its transitions without a
+  name is named by the engine from its states, as `draft_to_filed`, and
+  marked automatic; the answer has the note `named` for each, and the
+  stored definition keeps the names. The engine's own class
+  Substitution names its two moves `begin` and `end`. The hints of
+  `unknown_transition` and `wrong_state` list only the transitions a
+  command may take, without the automatic ones.
 - The guide asks what a limit is counted over, and whether the one who
   filed may also decide. Its part on what to ask said that a limit is a
   guard or a second step, which taught the limit on one document alone:

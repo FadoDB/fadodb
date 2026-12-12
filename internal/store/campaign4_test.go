@@ -96,7 +96,7 @@ func TestRulesCampaign(t *testing.T) {
   "states": {"initial": "asked", "list": ["asked"]}}`,
 		`{"name": "Purchase", "variables": {"granted": {"type": "number", "formula": "LOOKUP(Approval, COUNT(id), purchase = ID() AND ok)", "mode": "triggered", "on": ["refresh"]}},
   "states": {"initial": "waiting", "list": ["waiting", "approved"]},
-  "transitions": [{"from": "waiting", "to": "approved", "guard": "granted >= 50"}]}`,
+  "transitions": [{"name": "waiting_to_approved", "automatic": true, "from": "waiting", "to": "approved", "guard": "granted >= 50"}]}`,
 		`{"name": "Scan", "variables": {"large": {"type": "number", "formula": "LOOKUP(Approval, COUNT(id), amount > 5)", "mode": "triggered", "on": ["refresh"]}},
   "states": {"initial": "idle", "list": ["idle"]}}`,
 		// A formula that reads the life of its document: by its moves,
@@ -110,7 +110,7 @@ func TestRulesCampaign(t *testing.T) {
 		// A state a timer leaves, entered and left by hand.
 		`{"name": "Shift", "variables": {"n": {"type": "number"}},
  "states": {"initial": "busy", "list": ["busy", "idle", "over"]},
- "transitions": [{"name": "rest", "from": "busy", "to": "idle"}, {"name": "work", "from": "idle", "to": "busy"}, {"from": "idle", "to": "over", "after": "1h"}]}`,
+ "transitions": [{"name": "rest", "from": "busy", "to": "idle"}, {"name": "work", "from": "idle", "to": "busy"}, {"name": "idle_to_over", "automatic": true, "from": "idle", "to": "over", "after": "1h"}]}`,
 	} {
 		if _, err := s.defineOpen(ctx, []byte(def), asSetup); err != nil {
 			t.Fatal(err)

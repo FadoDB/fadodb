@@ -14,7 +14,7 @@
       {"name": "submit",  "from": "draft",  "to": "review",   "guard": "amount > 0"},
       {"name": "approve", "from": "review", "to": "approved", "guard": "INGROUP(\"finance\")"},
       {"name": "reject",  "from": ["draft", "review"], "to": "rejected"},
-      {"from": "approved", "to": "booked", "guard": "NOT big"},
+      {"name": "approved_to_booked", "automatic": true, "from": "approved", "to": "booked", "guard": "NOT big"},
       {"name": "archive", "from": "rejected", "to": "archived"},
       {"name": "fail",    "from": "draft",  "to": "review",   "guard": "1 / amount > 0"}
     ]
@@ -40,10 +40,10 @@
     {"name": "a preview shows the chain and writes nothing", "do": "preview", "transition": "approve", "values": {"note": "ok"}, "as": "fin",
      "expect": {"state": "booked", "version": 4, "path": ["review", "approved", "booked"], "transitions": [], "values": {"note": "ok"}, "history": ["draft", "review"], "events": ["created", "transition:submit"]}},
     {"name": "the eventless transition fires as a further commit", "do": "transition", "transition": "approve", "as": "fin", "key": "approve-1",
-     "expect": {"state": "booked", "version": 4, "history": ["draft", "review", "approved", "booked"], "events": ["created", "transition:submit", "transition:approve", "transition:"],
+     "expect": {"state": "booked", "version": 4, "history": ["draft", "review", "approved", "booked"], "events": ["created", "transition:submit", "transition:approve", "transition:approved_to_booked"],
                 "visits": [["draft", 1, 1], ["review", 2, 2], ["approved", 3, 3], ["booked", 4, null]]}},
     {"name": "the keyed command replays to the last version it made", "do": "transition", "transition": "approve", "as": "fin", "key": "approve-1",
-     "expect": {"state": "booked", "version": 4, "events": ["created", "transition:submit", "transition:approve", "transition:"]}},
+     "expect": {"state": "booked", "version": 4, "events": ["created", "transition:submit", "transition:approve", "transition:approved_to_booked"]}},
     {"name": "nothing leaves booked", "do": "transitions", "as": "fin", "expect": {"transitions": []}},
     {"name": "a second document is rejected with a note", "do": "create", "doc": "other", "as": "alice", "values": {"amount": 10}, "expect": {"state": "draft", "version": 1}},
     {"do": "transition", "doc": "other", "transition": "reject", "values": {"note": "no"}, "as": "alice", "expect": {"state": "rejected", "version": 2, "values": {"note": "no"}}},

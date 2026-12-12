@@ -30,7 +30,7 @@ const ruledTicket = `{
  "states": {"initial": "new", "list": ["new", "taken", "heavy", "dropped"]},
  "transitions": [
    {"name": "take", "from": "new", "to": "taken"},
-   {"from": "taken", "to": "heavy", "guard": "weight >= 20"},
+   {"name": "taken_to_heavy", "automatic": true, "from": "taken", "to": "heavy", "guard": "weight >= 20"},
    {"name": "drop", "from": ["taken", "heavy"], "to": "dropped"}
  ],
  "rules": [
@@ -170,7 +170,7 @@ func TestRules_CustomEvents(t *testing.T) {
 		{EventCreated, "", 0, 1, -1},
 		{EventCustom, "ticket.created", 0, 1, 0},
 		{EventTransition, "take", 1, 2, -1},
-		{EventTransition, "", 2, 3, 2},
+		{EventTransition, "taken_to_heavy", 2, 3, 2},
 		{EventCustom, "ticket.heavy", 0, 3, 3},
 		{EventDeleted, "", 3, 0, -1},
 		{EventCustom, "ticket.deleted", 3, 0, 5},

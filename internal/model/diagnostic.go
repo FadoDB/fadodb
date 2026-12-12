@@ -180,6 +180,13 @@ const (
 	// language name something the current version of the class, the
 	// table or the schema no longer has (ADR-0068, item 6).
 	CodeUnusedWords = "unused_words"
+	// CodeNamed: a note and no refusal. A class the database had stored
+	// before every transition needed a name has one without; defined
+	// again, the engine names it from its states, as filed_to_checked,
+	// and marks it automatic, since the engine took it by itself. The
+	// note says the name, which the designer may change (ADR-0116, item
+	// 19).
+	CodeNamed = "named"
 )
 
 // collector gathers diagnostics while compiling, and carries the

@@ -12,9 +12,9 @@ const flow = `{"name": "Flow", "variables": {"n": {"type": "number"}},
   "transitions": [
     {"name": "go",   "from": "a", "to": "b"},
     {"name": "Back", "from": ["b", "c"], "to": "a", "guard": "n > 0"},
-    {"from": "b", "to": "c", "guard": "n > 1"},
-    {"from": "c", "to": "d", "guard": "n > 2"},
-    {"from": "d", "to": "c", "guard": "n > 3"},
+    {"name": "b_to_c", "automatic": true, "from": "b", "to": "c", "guard": "n > 1"},
+    {"name": "c_to_d", "automatic": true, "from": "c", "to": "d", "guard": "n > 2"},
+    {"name": "d_to_c", "automatic": true, "from": "d", "to": "c", "guard": "n > 3"},
     {"name": "end",  "from": "d", "to": "a"}
   ]}`
 
@@ -40,7 +40,7 @@ func TestNamedAndLeaving(t *testing.T) {
 	if Named(cls, "GO") == nil || Named(cls, "back") == nil || Named(cls, "nope") != nil || Named(cls, "") != nil {
 		t.Error("Named")
 	}
-	if got := strings.Join(Names(cls), " "); got != "go Back end" {
+	if got := strings.Join(Names(cls), " "); got != "go Back b_to_c c_to_d d_to_c end" {
 		t.Errorf("Names: %s", got)
 	}
 	if got := names(Leaving(cls, "b")); got != "Back" {
@@ -112,8 +112,8 @@ func TestNext_Timed(t *testing.T) {
 	  "transitions": [
 	    {"name": "go", "from": "a", "to": "b"},
 	    {"name": "remind", "from": "a", "to": "a", "after": "3d"},
-	    {"from": "a", "to": "c", "at": "due"},
-	    {"from": "a", "to": "b", "guard": "n > 0"},
+	    {"name": "a_to_c", "automatic": true, "from": "a", "to": "c", "at": "due"},
+	    {"name": "a_to_b", "automatic": true, "from": "a", "to": "b", "guard": "n > 0"},
 	    {"name": "back", "from": ["b", "c"], "to": "a", "guard": "n > 5"}
 	  ]}`), model.NewSchemaSet())
 	if len(diags) > 0 {
@@ -127,9 +127,9 @@ func TestNext_Timed(t *testing.T) {
 	if next := Next(cls, "a", all); next != nil {
 		t.Errorf("nothing fires, and Next is %+v", next)
 	}
-	// The named one that is not timed is never asked; the others are, in
-	// the order of the class.
-	if got := strings.Join(asked, " "); got != "remind>a >c >b" {
+	// The named one that is neither timed nor automatic is never asked;
+	// the others are, in the order of the class.
+	if got := strings.Join(asked, " "); got != "remind>a a_to_c>c a_to_b>b" {
 		t.Errorf("asked %q", got)
 	}
 	for _, tr := range cls.Transitions {

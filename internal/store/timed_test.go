@@ -26,13 +26,13 @@ func timedJob(name, tail string) string {
   "due": {"type": "date", "index": true}, "ring": {"type": "datetime"}, "ok": {"type": "bool"}, "n": {"type": "number"}},
  "states": {"initial": "a", "list": ["a", "b", "c", "d", "gone"], "final": ["gone"]},
  "transitions": [
-   {"from": "a", "to": "b", "at": "ring", "guard": "ok"},
-   {"from": "a", "to": "c", "after": "2d"},
-   {"from": "a", "to": "gone", "guard": "n > 100 AND TODAY() > due"},
+   {"name": "a_to_b", "automatic": true, "from": "a", "to": "b", "at": "ring", "guard": "ok"},
+   {"name": "a_to_c", "automatic": true, "from": "a", "to": "c", "after": "2d"},
+   {"name": "a_to_gone", "automatic": true, "from": "a", "to": "gone", "guard": "n > 100 AND TODAY() > due"},
    {"name": "tick", "from": "a", "to": "d", "at": "ADDDAYS(due, 1)"},
    {"name": "go", "from": "a", "to": "b"},
-   {"from": "b", "to": "c", "after": "36h", "guard": "n > 0"},
-   {"from": "b", "to": "gone", "at": "due"}` + tail + `
+   {"name": "b_to_c", "automatic": true, "from": "b", "to": "c", "after": "36h", "guard": "n > 0"},
+   {"name": "b_to_gone", "automatic": true, "from": "b", "to": "gone", "at": "due"}` + tail + `
  ]}`
 }
 
@@ -173,7 +173,7 @@ func TestTimed_Due(t *testing.T) {
 	// guard calls a function of a state and never holds: its states are
 	// looked at document by document.
 	never := `,
-   {"from": ["a", "b"], "to": "gone", "guard": "ENTRIES(\"gone\") > 0"}`
+   {"name": "a_or_b_to_gone", "automatic": true, "from": ["a", "b"], "to": "gone", "guard": "ENTRIES(\"gone\") > 0"}`
 	for _, def := range []string{timedJob("Fast", ""), timedJob("Slow", never)} {
 		if _, err := s.defineOpen(ctx, []byte(def), asSetup); err != nil {
 			t.Fatal(err)
@@ -287,18 +287,18 @@ func TestTimed_Due(t *testing.T) {
 		switch j.state {
 		case "a":
 			if j.ring != nil {
-				want = append(want, fmt.Sprintf(">b@%d", *j.ring))
+				want = append(want, fmt.Sprintf("a_to_b>b@%d", *j.ring))
 			}
-			want = append(want, fmt.Sprintf(">c@%d", j.entered+2*86400))
+			want = append(want, fmt.Sprintf("a_to_c>c@%d", j.entered+2*86400))
 			tick := int64(0)
 			if j.due != nil {
 				tick = (*j.due + 1) * 86400
 			}
 			want = append(want, fmt.Sprintf("tick>d@%d", tick), "go>b@0")
 		case "b":
-			want = append(want, fmt.Sprintf(">c@%d", j.entered+36*3600))
+			want = append(want, fmt.Sprintf("b_to_c>c@%d", j.entered+36*3600))
 			if j.due != nil {
-				want = append(want, fmt.Sprintf(">gone@%d", *j.due*86400))
+				want = append(want, fmt.Sprintf("b_to_gone>gone@%d", *j.due*86400))
 			}
 		}
 		if !reflect.DeepEqual(got, want) {
@@ -316,9 +316,9 @@ func TestTimed_Filters(t *testing.T) {
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Bill", "variables": {"due": {"type": "date", "index": true}, "n": {"type": "number"}},
 	  "states": {"initial": "open", "list": ["open", "late", "old", "void"]},
 	  "transitions": [
-	    {"from": "open", "to": "late", "at": "due"},
-	    {"from": "late", "to": "old", "after": "30d"},
-	    {"from": "old", "to": "void", "after": "30d", "guard": "n > 0"}]}`), asSetup); err != nil {
+	    {"name": "open_to_late", "automatic": true, "from": "open", "to": "late", "at": "due"},
+	    {"name": "late_to_old", "automatic": true, "from": "late", "to": "old", "after": "30d"},
+	    {"name": "old_to_void", "automatic": true, "from": "old", "to": "void", "after": "30d", "guard": "n > 0"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	c, _ := s.class("Bill")
@@ -386,7 +386,7 @@ func TestTimed_OlderVersions(t *testing.T) {
 		t.Fatalf("a class without a timer has %v due, %v", got, err)
 	}
 	// Four days on the class says a lead goes stale after three days.
-	if _, err := s.defineOpen(ctx, []byte(fmt.Sprintf(def, `, {"from": "open", "to": "stale", "after": "3d"}`)), asSetup); err != nil {
+	if _, err := s.defineOpen(ctx, []byte(fmt.Sprintf(def, `, {"name": "open_to_stale", "automatic": true, "from": "open", "to": "stale", "after": "3d"}`)), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	want := []DueDocument{
@@ -436,7 +436,7 @@ func TestTimed_OlderVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	last := events[len(events)-1]
-	if last.Kind != EventTransition || last.Name != "" || last.Origin != OriginTimer || last.FromState != "open" || last.ToState != "stale" {
+	if last.Kind != EventTransition || last.Name != "open_to_stale" || last.Origin != OriginTimer || last.FromState != "open" || last.ToState != "stale" {
 		t.Errorf("the event of the timer: %+v", last)
 	}
 }
@@ -456,7 +456,7 @@ func TestTimed_Chain(t *testing.T) {
 	  "transitions": [
 	    {"name": "ping", "from": "waiting", "to": "waiting", "after": "1d"},
 	    {"name": "lapse", "from": ["waiting", "review"], "to": "lapsed", "at": "limit"},
-	    {"from": "waiting", "to": "review", "guard": "note = \"look\""}],
+	    {"name": "waiting_to_review", "automatic": true, "from": "waiting", "to": "review", "guard": "note = \"look\""}],
 	  "rules": [
 	    {"on": "transition", "name": "ping", "do": [{"action": "set", "values": {"log": "log & \"ping:\" & STATE() & \":\" & USER() & \" \""}}]},
 	    {"on": "exit", "state": "waiting", "do": [{"action": "set", "values": {"log": "log & \"exit \""}}]},
@@ -519,7 +519,7 @@ func TestTimed_Chain(t *testing.T) {
 		t.Fatalf("the guard: %+v %v", doc, err)
 	}
 	events, _ = s.Events(ctx, "Claim", "C-1")
-	if last := events[len(events)-1]; last.Name != "" || last.Origin != OriginGuard {
+	if last := events[len(events)-1]; last.Name != "waiting_to_review" || last.Origin != OriginGuard {
 		t.Errorf("the event of the eventless transition: %+v", last)
 	}
 	// The at: nobody may take lapse by its name, and it fires by itself
@@ -561,7 +561,7 @@ func TestTimed_PreviewAtAMoment(t *testing.T) {
 	  "transitions": [
 	    {"name": "start", "from": "idle", "to": "waiting"},
 	    {"name": "remind", "from": "waiting", "to": "waiting", "after": "3d"},
-	    {"from": "idle", "to": "done", "after": "10d"}]}`), asSetup); err != nil {
+	    {"name": "idle_to_done", "automatic": true, "from": "idle", "to": "done", "after": "10d"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	now := cl.Now().Unix()
@@ -579,7 +579,7 @@ func TestTimed_PreviewAtAMoment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(pv.Path, []string{"idle"}) || fires(pv.Transitions, "") != far.Unix()+10*86400 {
+	if !reflect.DeepEqual(pv.Path, []string{"idle"}) || fires(pv.Transitions, "idle_to_done") != far.Unix()+10*86400 {
 		t.Errorf("a create at a moment: path %v, listing %+v", pv.Path, pv.Transitions)
 	}
 	if _, err := s.Create(ctx, "Nudge", Values{"n": 1}, WithID("N-1")); err != nil {
@@ -633,7 +633,7 @@ func TestTimed_NeverAndForever(t *testing.T) {
 	s, _ := openStore(t, Options{Now: cl.Now})
 	ctx := context.Background()
 	never := `,
-	    {"from": "open", "to": "void", "guard": "ENTRIES(\"void\") > 0"}`
+	    {"name": "open_to_void", "automatic": true, "from": "open", "to": "void", "guard": "ENTRIES(\"void\") > 0"}`
 	for _, tc := range []struct{ name, tail string }{{"Odd", ""}, {"OddSlow", never}} {
 		if _, err := s.defineOpen(ctx, []byte(`{"name": "`+tc.name+`", "variables": {"due": {"type": "date"}, "n": {"type": "number"}},
 	  "states": {"initial": "open", "list": ["open", "late", "void"]},
@@ -691,7 +691,7 @@ func TestTimed_NeverAndForever(t *testing.T) {
 	// state.
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Loop", "variables": {"x": {"type": "date"}, "y": {"type": "date"}},
 	  "states": {"initial": "p", "list": ["p", "q"]},
-	  "transitions": [{"from": "p", "to": "q", "at": "x"}, {"from": "q", "to": "p", "at": "y"}]}`), asSetup); err != nil {
+	  "transitions": [{"name": "p_to_q", "automatic": true, "from": "p", "to": "q", "at": "x"}, {"name": "q_to_p", "automatic": true, "from": "q", "to": "p", "at": "y"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Create(ctx, "Loop", Values{"x": day(-1), "y": day(-2)}, WithID("L")); code(err) != CodeTooManyTransitions {
@@ -710,15 +710,15 @@ func TestTimed_BeforeTheEpoch(t *testing.T) {
 	s, _ := openStore(t, Options{Now: cl.Now})
 	ctx := context.Background()
 	never := `,
-	    {"from": "open", "to": "void", "guard": "ENTRIES(\"void\") > 0"}`
+	    {"name": "open_to_void", "automatic": true, "from": "open", "to": "void", "guard": "ENTRIES(\"void\") > 0"}`
 	classes := []string{"Old", "OldSlow"}
 	for i, tail := range []string{"", never} {
 		if _, err := s.defineOpen(ctx, []byte(`{"name": "`+classes[i]+`", "variables": {"due": {"type": "date"}, "ring": {"type": "datetime"}},
 	  "states": {"initial": "open", "list": ["open", "late", "rung", "stale", "void"]},
 	  "transitions": [
-	    {"from": "open", "to": "late", "at": "due"},
-	    {"from": "open", "to": "rung", "at": "ring"},
-	    {"from": "open", "to": "stale", "after": "36h"}`+tail+`]}`), asSetup); err != nil {
+	    {"name": "open_to_late", "automatic": true, "from": "open", "to": "late", "at": "due"},
+	    {"name": "open_to_rung", "automatic": true, "from": "open", "to": "rung", "at": "ring"},
+	    {"name": "open_to_stale", "automatic": true, "from": "open", "to": "stale", "after": "36h"}`+tail+`]}`), asSetup); err != nil {
 			t.Fatal(err)
 		}
 		for id, vals := range map[string]Values{

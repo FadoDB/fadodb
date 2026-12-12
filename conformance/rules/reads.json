@@ -26,7 +26,7 @@
      "transitions": [{"name": "send", "from": "open", "to": "sent", "guard": "sent_same = 0"},
                      {"name": "close", "from": ["open", "sent"], "to": "closed"},
                      {"name": "retag", "from": "open", "to": "open"},
-                     {"from": "open", "to": "sent", "guard": "tag = \"auto\" AND autos > 0"}]}
+                     {"name": "open_to_sent", "automatic": true, "from": "open", "to": "sent", "guard": "tag = \"auto\" AND autos > 0"}]}
   ],
   "class": {
     "name": "Purchase",
@@ -39,7 +39,7 @@
       "note":    {"type": "text"}
     },
     "states": {"initial": "waiting", "list": ["waiting", "approved"]},
-    "transitions": [{"from": "waiting", "to": "approved", "guard": "granted >= needed"}],
+    "transitions": [{"name": "waiting_to_approved", "automatic": true, "from": "waiting", "to": "approved", "guard": "granted >= needed"}],
     "rules": [{"on": "enter", "state": "approved", "if": "LOOKUP(Approval, COUNT(id), purchase = ID() AND state = \"refused\") > 0",
                "do": [{"action": "set", "values": {"note": "\"approved over \" & TEXT(LOOKUP(Approval, COUNT(id), purchase = ID() AND state = \"refused\")) & \" refusal\""}}]}]
   },
@@ -76,7 +76,7 @@
     {"do": "drain", "class": "Approval", "id": "A-3", "expect": {"drained": 1, "outbox": [{"action": "refresh", "status": "done", "as": "clerk"}]}},
     {"name": "two are granted: the refresh computed the count and the eventless transition of the same command moved the purchase; the rule on its entry read the refusals", "do": "get", "doc": "p1", "as": "clerk",
      "expect": {"state": "approved", "values": {"granted": 2, "sum": "10.75", "largest": "99.00", "last_by": null, "note": "approved over 1 refusal"},
-                "events": ["created", "refresh", "refresh", "refresh", "transition:"]}},
+                "events": ["created", "refresh", "refresh", "refresh", "transition:waiting_to_approved"]}},
 
     {"name": "a document in a terminal state is still read", "do": "transition", "class": "Approval", "id": "A-4", "as": "fin", "transition": "void", "expect": {"state": "void"}},
     {"do": "refresh", "doc": "p2", "expect": {"values": {"granted": 0, "sum": "0.00", "largest": "7.00"}}},

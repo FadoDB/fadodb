@@ -36,7 +36,7 @@ const lifeClaim = `{"name": "Claim",
    {"name": "back", "from": "review", "to": "draft"},
    {"name": "again", "from": "review", "to": "review"},
    {"name": "approve", "from": "review", "to": "approved", "guard": "DAYSBETWEEN(CREATEDAT(), NOW()) >= 0 AND UPDATEDBY() <> \"\""},
-   {"from": "draft", "to": "review", "guard": "amount > 1000 AND ENTEREDFROM() = \"review\""}
+   {"name": "draft_to_review", "automatic": true, "from": "draft", "to": "review", "guard": "amount > 1000 AND ENTEREDFROM() = \"review\""}
  ],
  "access": {"transition": {"approve": "CREATEDBY() <> USER()"}},
  "rules": [{"on": "enter", "state": "approved", "do": [{"action": "set", "values": {"approver": "ENTEREDBY()"}}]}]
@@ -180,8 +180,8 @@ func TestLife(t *testing.T) {
 		"C-1 approved 6 - bob review approve command - - -",
 		"C-2 draft 1 1 ann - - command ann submit command",
 		"C-2 review 2 2 ann draft submit command bob back command",
-		"C-2 draft 3 3 bob review back command bob - guard",
-		"C-2 review 4 - bob draft - guard - - -",
+		"C-2 draft 3 3 bob review back command bob draft_to_review guard",
+		"C-2 review 4 - bob draft draft_to_review guard - - -",
 	}
 	if !reflect.DeepEqual(stays, wantStays) {
 		t.Errorf("stays:\n%s\nwant\n%s", strings.Join(stays, "\n"), strings.Join(wantStays, "\n"))
@@ -375,7 +375,7 @@ const lifeCase = `{"name": "Case",
  "transitions": [
    {"name": "send", "from": "draft", "to": "review", "guard": "ENTRIES(\"draft\") >= 1"},
    {"name": "back", "from": "review", "to": "draft"},
-   {"from": "review", "to": "closed", "guard": "ENTRIES(\"review\") >= 2"}
+   {"name": "review_to_closed", "automatic": true, "from": "review", "to": "closed", "guard": "ENTRIES(\"review\") >= 2"}
  ],
  "access": {"transition": {"back": "LASTENTEREDBY(\"review\") <> USER()"}},
  "rules": [{"on": "enter", "state": "closed", "do": [{"action": "set", "values": {"closed": "LASTLEFTBY(\"review\") & \" \" & TEXT(ENTRIES(\"closed\"))"}}]}]

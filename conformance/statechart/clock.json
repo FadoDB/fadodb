@@ -11,7 +11,7 @@
     },
     "states": {"initial": "open", "list": ["open", "overdue", "done"]},
     "transitions": [
-      {"from": "open", "to": "overdue", "guard": "TODAY() > due"},
+      {"name": "open_to_overdue", "automatic": true, "from": "open", "to": "overdue", "guard": "TODAY() > due"},
       {"name": "close", "from": ["open", "overdue"], "to": "done", "guard": "TODAY() >= due"}
     ],
     "rights": {"*": {"note": {"read": "TODAY() <= due OR INGROUP(\"audit\")"}}}

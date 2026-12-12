@@ -75,9 +75,9 @@ const substitutionJSON = `{
                "ended":     "Its until has passed. Kept as the evidence of who was allowed.",
                "withdrawn": "Taken back before it ended. Kept as the evidence of who was allowed."}},
   "transitions": [
-    {"from": "planned", "to": "active", "at": "from", "label": "Begins",
+    {"name": "begin", "from": "planned", "to": "active", "at": "from", "automatic": true, "label": "Begins",
      "description": "Taken by the engine at the moment from."},
-    {"from": "active", "to": "ended", "at": "until", "label": "Ends",
+    {"name": "end", "from": "active", "to": "ended", "at": "until", "automatic": true, "label": "Ends",
      "description": "Taken by the engine at the moment until."},
     {"name": "withdraw", "from": ["planned", "active"], "to": "withdrawn", "label": "Withdraw",
      "description": "The person acted for, or a database administrator, takes the substitution back."}

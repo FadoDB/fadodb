@@ -34,8 +34,8 @@
     "states": {"initial": "new", "list": ["new", "charging", "paid", "failed", "shelved", "closed"], "final": ["closed"]},
     "transitions": [
       {"name": "charge", "from": "new", "to": "charging"},
-      {"from": "charging", "to": "paid", "guard": "NOT ISBLANK(payment_id)"},
-      {"from": "charging", "to": "failed", "guard": "NOT ISBLANK(pay_error)"},
+      {"name": "charging_to_paid", "automatic": true, "from": "charging", "to": "paid", "guard": "NOT ISBLANK(payment_id)"},
+      {"name": "charging_to_failed", "automatic": true, "from": "charging", "to": "failed", "guard": "NOT ISBLANK(pay_error)"},
       {"name": "shelve", "from": "new", "to": "shelved"},
       {"name": "close", "from": "shelved", "to": "closed"},
       {"name": "spawn", "from": "new", "to": "new"},
@@ -84,7 +84,7 @@
      "expect": {"state": "paid", "version": 4,
                 "values": {"payment_id": "pay_1", "fee": "1.50", "pay_error": null, "charged": true, "note": "paid with pay_1"},
                 "history": ["new", "charging", "charging", "paid"],
-                "events": ["created", "transition:charge", "action_run:pay.charge", "set", "transition:"]}},
+                "events": ["created", "transition:charge", "action_run:pay.charge", "set", "transition:charging_to_paid"]}},
 
     {"name": "a failure comes back too: OK is FALSE and ERROR the code", "do": "create", "doc": "b", "as": "alice", "values": {"total": "5.00", "card": "bad"}, "expect": {"version": 1}},
     {"do": "transition", "doc": "b", "as": "alice", "transition": "charge", "expect": {"state": "charging", "version": 2}},
@@ -92,11 +92,11 @@
      "expect": {"drained": 1, "outbox": [{"action": "pay.decline", "status": "dead", "code": "action_error", "attempts": 1, "into_code": ""}]}},
     {"name": "and the process goes on from it, by the other guard", "do": "get", "doc": "b",
      "expect": {"state": "failed", "version": 4, "values": {"payment_id": null, "pay_error": "action_error", "charged": false, "note": null},
-                "events": ["created", "transition:charge", "action_failed:pay.decline", "set", "transition:"]}},
+                "events": ["created", "transition:charge", "action_failed:pay.decline", "set", "transition:charging_to_failed"]}},
     {"name": "retried by hand it fails again, and a result that changes nothing commits nothing", "do": "retry", "doc": "b", "row": 0, "expect": {}},
     {"do": "drain", "doc": "b",
      "expect": {"drained": 1, "calls": [{"action": "pay.decline", "attempt": 1}], "outbox": [{"action": "pay.decline", "status": "dead", "code": "action_error", "into_code": ""}],
-                "events": ["created", "transition:charge", "action_failed:pay.decline", "set", "transition:", "action_failed:pay.decline"]}},
+                "events": ["created", "transition:charge", "action_failed:pay.decline", "set", "transition:charging_to_failed", "action_failed:pay.decline"]}},
 
     {"name": "a document that is frozen when the result arrives keeps what it has: the action's outcome stands", "do": "create", "doc": "c", "values": {"total": "9.00"}, "expect": {"version": 1}},
     {"do": "transition", "doc": "c", "transition": "shelve", "expect": {"state": "shelved", "version": 2}},

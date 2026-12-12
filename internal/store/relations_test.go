@@ -566,13 +566,13 @@ func TestRelations_TheChecksOfAGuard(t *testing.T) {
 		{"a role that never names a payout", `{"name": "go", "from": "a", "to": "b", "guard": "LOOKUP(ExpenseDocument, COUNT(id), parent = REF()) > 0"}`,
 			"type_mismatch", "parent of ExpenseDocument takes one of Expense, Vendor, so it never names a document of Payout"},
 		{"a transition without a name", `{"from": "a", "to": "b", "guard": "LOOKUP(Note, COUNT(id), about = REF()) > 0"}`,
-			"not_allowed", "a change to those documents would not move it"},
+			"missing", "every transition has a name"},
 	} {
 		_, err := s.defineOpen(ctx, []byte(payout(tc.transition)), asSetup)
 		diags, _ := err.(model.Diagnostics)
 		found := false
 		for _, d := range diags {
-			found = found || d.Code == tc.code && d.Path == "/transitions/0/guard" && strings.Contains(d.Message, tc.words)
+			found = found || d.Code == tc.code && strings.HasPrefix(d.Path, "/transitions/0/") && strings.Contains(d.Message, tc.words)
 		}
 		if !found {
 			t.Errorf("%s: %v; want %s at the guard: %s", tc.what, err, tc.code, tc.words)
@@ -724,5 +724,91 @@ func TestRelations_TheChecksOfAnAutomaticTransition(t *testing.T) {
 	}
 	if _, err := s.defineOpen(ctx, []byte(payout(`{"name": "go", "from": "a", "to": "b", "automatic": true, "guard": "n <> \"\""}`, `, "access": {"transition": {"go": "FALSE"}}`)), asSetup); err != nil {
 		t.Errorf("an automatic transition whose line is FALSE: %v", err)
+	}
+}
+
+// Every transition has a name (ADR-0116, items 9 and 19). A class with
+// a transition without one is refused. A class a database holds stored
+// before this was so keeps running as it was written; defined again, the
+// engine names each such transition from its states, marks it automatic,
+// since the engine took it by itself, says so in a note, and keeps the
+// name in the definition it stores.
+func TestRelations_EveryTransitionHasAName(t *testing.T) {
+	s, path, ctx := openRelations(t)
+	leave := func(more string) string {
+		return `{"name": "Leave", "variables": {"days": {"type": "number"}` + more + `},
+		  "states": {"initial": "draft", "list": ["draft", "filed", "approved"]},
+		  "transitions": [%s, {"name": "approve", "from": "filed", "to": "approved"}]}`
+	}
+	nameless := `{"from": "draft", "to": "filed", "guard": "days > 0"}`
+
+	// A new class: refused, at the name.
+	_, err := s.defineOpen(ctx, []byte(fmt.Sprintf(leave(""), nameless)), asSetup)
+	diags, _ := err.(model.Diagnostics)
+	if len(diags) != 1 || diags[0].Code != model.CodeMissing || diags[0].Path != "/transitions/0/name" || !strings.Contains(diags[0].Message, "every transition has a name") {
+		t.Fatalf("a new class with a transition without a name: %v", err)
+	}
+
+	// A class stored by an earlier engine with one: it still runs.
+	s = storedBefore(t, s, path, Options{Now: (&clock{now: start}).Now}, fmt.Sprintf(leave(""), nameless),
+		`{"from": "draft"`, `{"name": "draft_to_filed", "automatic": true, "from": "draft"`)
+	doc, err := s.Create(ctx, "Leave", Values{"days": 3}, asSetup, WithID("L-1"))
+	if err != nil || doc.State != "filed" {
+		t.Fatalf("the stored class moves by its transition without a name: %+v %v", doc, err)
+	}
+	if events, _ := s.Events(ctx, "Leave", "L-1", asSetup); events[len(events)-1].Name != "" {
+		t.Errorf("before it is defined again, its move has no name: %+v", events[len(events)-1])
+	}
+
+	// Defined again, with a second transition without a name: the class
+	// was stored with one, so the engine names both.
+	if _, err := s.defineOpen(ctx, []byte(fmt.Sprintf(leave(""), nameless+`, {"from": "filed", "to": "draft", "guard": "days = 0"}`)), asSetup); err != nil {
+		t.Fatalf("the stored class defined again: %v", err)
+	}
+	cls, ok := s.Class("Leave")
+	if !ok {
+		t.Fatal("no class Leave")
+	}
+	var got []string
+	for _, tr := range cls.Transitions {
+		got = append(got, fmt.Sprintf("%s:%v", tr.Name, tr.Automatic))
+	}
+	if strings.Join(got, " ") != "draft_to_filed:true filed_to_draft:true approve:false" {
+		t.Errorf("the transitions after it is defined again: %v", got)
+	}
+	named := 0
+	for _, n := range cls.Notes {
+		if n.Code == model.CodeNamed {
+			named++
+		}
+	}
+	if named != 2 {
+		t.Errorf("the notes of the names: %v", cls.Notes)
+	}
+	def, err := s.Definition(ctx, DefinitionClass, "Leave", 0)
+	if err != nil || !strings.Contains(string(def.Definition), `{"name":"draft_to_filed","automatic":true,"from":"draft"`) {
+		t.Errorf("the stored definition keeps the name: %s %v", def.Definition, err)
+	}
+
+	// Now every transition of it has a name: one without is refused.
+	_, err = s.defineOpen(ctx, []byte(fmt.Sprintf(leave(`, "note": {"type": "text"}`), `{"name": "draft_to_filed", "automatic": true, "from": "draft", "to": "filed", "guard": "days > 0"}, {"from": "filed", "to": "draft", "guard": "days = 0"}`)), asSetup)
+	if diags, _ := err.(model.Diagnostics); len(diags) != 1 || diags[0].Code != model.CodeMissing {
+		t.Errorf("a transition without a name in a class that has none left: %v", err)
+	}
+
+	// Its moves carry the name, after a reopening too.
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, err = Open(path, Options{Now: (&clock{now: start}).Now, Outbox: OutboxOptions{Manual: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	if _, err := s.Create(ctx, "Leave", Values{"days": 2}, asSetup, WithID("L-2")); err != nil {
+		t.Fatal(err)
+	}
+	if events, _ := s.Events(ctx, "Leave", "L-2", asSetup); events[len(events)-1].Name != "draft_to_filed" {
+		t.Errorf("after it is defined again, its move is named: %+v", events[len(events)-1])
 	}
 }

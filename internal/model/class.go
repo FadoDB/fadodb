@@ -15,7 +15,11 @@ import (
 // reference checked, the computed variables in evaluation order, and the
 // variables laid out as the columns and child tables of ADR-0014.
 type Class struct {
-	Name        string
+	Name string
+	// Named lists the transitions, by their place, that had no name and
+	// that the engine named when the class was defined again (ADR-0116,
+	// item 19): the store writes the names into the definition it keeps.
+	Named       []int
 	Version     int
 	Label       string
 	Plural      string
@@ -589,6 +593,12 @@ type Env struct {
 	// class that names the app it belongs to (ADR-0077); nil when there
 	// are none.
 	Apps func(name string) bool
+	// Unnamed says whether the database holds a class of the name that
+	// was stored with transitions without a name, before every
+	// transition needed one: defined again, its transitions without a
+	// name are named by the engine, where any other class's are refused
+	// (ADR-0116, items 9 and 19). nil when there is none.
+	Unnamed func(name string) bool
 	// Lenient compiles a stored definition, which was checked when it was
 	// defined: what an action says about another class, or about the
 	// definition of an action, is taken as it is, typed against it where
@@ -1772,6 +1782,9 @@ func compileTransitions(c *collector, cls *Class, defs []TransitionDef, scope *f
 		c.add(CodeMissing, "/states", "transitions need a states block")
 		return
 	}
+	if !c.env.Lenient {
+		nameTransitions(c, cls, defs)
+	}
 	names := map[string]bool{}
 	for i, d := range defs {
 		path := fmt.Sprintf("/transitions/%d", i)
@@ -2123,16 +2136,14 @@ func guardLooks(c *collector, cls *Class, t *Transition, d TransitionDef, path s
 			continue
 		}
 		hint := `give the lookup a triggered variable that lists "before:` + d.Name + `" among its triggers, and let the guard read the variable: the value is then brought when somebody asks for ` + d.Name + `, before the guard is asked, and kept in the version the move makes`
-		if d.Name == "" {
-			hint = `give the lookup a triggered variable, brought at the entry of the state with "enter:<state>" or by a refresh, and let the guard read the variable: a transition without a name has nobody asking for it, so nothing is brought before its guard`
+		if d.Name == "" || d.Automatic {
+			hint = `give the lookup a triggered variable, brought at the entry of the state with "enter:<state>" or by a refresh, and let the guard read the variable: nobody asks for an automatic transition, so nothing is brought before its guard`
 		}
 		c.hint(CodeNotAllowed, path, "a guard reads its document and the documents of a class, and this one looks in the table "+q.Source+": what it saw there would be kept nowhere", hint)
 		return
 	}
 	if d.Name == "" {
-		c.hint(CodeNotAllowed, path, "the guard of a transition without a name reads its document alone, and this one looks into "+t.Guard.Queries[0].Source+": the transition is checked when its own document changes, so a change to those documents would not move it",
-			"name the transition and take it by its name, or bring what the guard needs with a triggered variable, at the entry of the state with \"enter:<state>\" or by a refresh")
-		return
+		return // refused already: every transition has a name
 	}
 	n, err := formula.Parse(d.Guard)
 	if err != nil {
@@ -2202,4 +2213,51 @@ func automaticTransition(cls *Class, name string) bool {
 		}
 	}
 	return false
+}
+
+// nameTransitions holds every transition to a name (ADR-0116, item 9).
+// One without a name is refused, but in a class the database holds
+// stored with such transitions, before this was so: the engine names it from
+// its states, as filed_to_checked, and marks it automatic, since the
+// engine took it by itself; a note says the name, and Named lists the
+// transitions named, for the store to write the names into the
+// definition it keeps (item 19).
+func nameTransitions(c *collector, cls *Class, defs []TransitionDef) {
+	stored := c.env.Unnamed != nil && c.env.Unnamed(cls.Name)
+	taken := map[string]bool{}
+	for _, d := range defs {
+		if d.Name != "" {
+			taken[upper(d.Name)] = true
+		}
+	}
+	for i := range defs {
+		d := &defs[i]
+		if d.Name != "" {
+			continue
+		}
+		path := fmt.Sprintf("/transitions/%d/name", i)
+		from, _ := fromStates(d.From)
+		if !stored {
+			hint := "name it from what it does, as approve; one the engine takes by itself when its guard holds is written with \"automatic\": true beside its name"
+			if d.Guard == "" && d.After == "" && d.At == "" {
+				hint = "name it from what it does, as approve"
+			}
+			c.hint(CodeMissing, path, "every transition has a name, which the history, the log and the flow show for each move it makes", hint)
+			continue
+		}
+		base := strings.Join(from, "_or_") + "_to_" + d.To
+		if len(from) == 0 || d.To == "" {
+			continue // the checks below refuse it
+		}
+		name := base
+		for n := 2; taken[upper(name)]; n++ {
+			name = base + "_" + strconv.Itoa(n)
+		}
+		taken[upper(name)] = true
+		d.Name, d.Automatic = name, true
+		cls.Named = append(cls.Named, i)
+		c.wide = append(c.wide, Diagnostic{Code: CodeNamed, Path: path, Pos: -1, Note: true,
+			Message: "the transition from " + strings.Join(from, " or ") + " to " + d.To + " had no name: the engine named it " + name + " and marked it automatic, since it takes it by itself",
+			Hint:    "keep the name, or write another in its place"})
+	}
 }

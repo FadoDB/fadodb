@@ -18,7 +18,7 @@ says where the delay is.
   "states": {"initial": "draft", "list": ["draft", "review", "approved", "cancelled"], "final": ["approved", "cancelled"]},
   "transitions": [
     {"name": "submit",  "from": "draft",  "to": "review"},
-    {"from": "review", "to": "cancelled", "guard": "total = 0"},
+    {"name": "review_to_cancelled", "automatic": true, "from": "review", "to": "cancelled", "guard": "total = 0"},
     {"name": "approve", "from": "review", "to": "approved"},
     {"name": "cancel",  "from": ["draft", "review"], "to": "cancelled"}
   ],
@@ -33,7 +33,7 @@ says where the delay is.
 ```
 
 Somebody in sales reads their own invoices, and finance reads every
-one. The second transition has no name: the engine takes it by itself
+one. The second transition is automatic: the engine takes it by itself
 when an invoice of nothing enters review.
 
 ## What happened
@@ -110,6 +110,7 @@ On Tuesday afternoon Ann asks for the flow of the class. The command is
         "moves": 3
       },
       {
+        "name": "review_to_cancelled",
         "from": "review",
         "to": "cancelled",
         "automatic": true,
@@ -152,7 +153,7 @@ On Tuesday afternoon Ann asks for the flow of the class. The command is
 | `middle_seconds`, `slow_tenth_seconds` | the spread of a state | the middle stay: half of the stays lasted no longer. The slow tenth: nine stays in ten lasted no longer |
 | `moves` | a transition | how many times a document moved along it in the period |
 | `initial`, `final` | a state | the state a document begins in; a state it does not leave |
-| `automatic` | a transition | it has no name: the engine takes it when its guard holds |
+| `automatic` | a transition | the engine takes it by itself when its guard holds: one marked automatic, or one without a name in a class stored before every transition had one |
 | `timed` | a transition | it fires by time, with `after` or `at` |
 | `retired` | a state, a transition | the class no longer has it, and documents left it or moved along it in the period |
 
@@ -483,7 +484,7 @@ says where the invoice is now.
 | Ann | `flow` | `{"stays": "draft"}` | 4 | B-3, B-1, B-2, D-1 |
 | Ann | `flow` | `{"stays": "draft", "at_least": "slow_tenth"}` | 1 | B-3 |
 | Ann | `flow` | `{"transition": "cancel", "from": "draft"}` | 1 | B-3 |
-| Ann | `flow` | `{"from": "review", "to": "cancelled"}` | 1 | D-1 |
+| Ann | `flow` | `{"transition": "review_to_cancelled"}` | 1 | D-1 |
 | Bob | `flow` | `{"transition": "submit"}` | 2 | B-1, B-2 |
 | Ann | `throughput` | `{"finished": "2026-11-02"}` | 2 | B-1, D-1 |
 | Ann | `paths` | `{"path": ["draft", "review", "approved"]}` | 1 | B-1 |
@@ -520,7 +521,8 @@ What can be opened, and in which order the rows come:
   database's time zone, the same caller. A document that moved twice
   along a transition is two rows, as it is two moves.
 - **`from` and `to` narrow a transition** that leaves several states,
-  as `cancel` does, and name one that has no name.
+  as `cancel` does, and name one without a name, in a class stored
+  before every transition had one.
 - **A page at a time**: `limit` inside `documents`, 50 when left out
   and 1,000 at the most, and `offset`, how many to skip; `more` says
   that rows follow.

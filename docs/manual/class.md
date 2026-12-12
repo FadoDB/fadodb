@@ -263,7 +263,7 @@ A transition is a move from one state to another.
 
 | Word | Meaning |
 |---|---|
-| `name` | the name of the move; a caller takes the transition by this name |
+| `name` | the name of the move, which every transition has; a caller takes the transition by this name |
 | `from` | the state it leaves, or a list of states |
 | `to` | the state it enters |
 | `guard` | a formula over the document that must be TRUE for the move |
@@ -322,9 +322,7 @@ It reads them inside the commit of the move. Nothing is written for
 what it saw: [`lineage`](guides/where-a-value-comes-from.md#what-a-guard-saw)
 with `"guard": true` works it out again from their history. A role
 compared with `REF()` that cannot name a document of this class is
-refused with `type_mismatch`. A transition without a name may not look
-there: it is checked when its own document changes, and a change to
-the documents it looks at would not move it.
+refused with `type_mismatch`.
 
 **Give every transition a name.** The history, the log and every
 refusal identify a move by it.
@@ -354,8 +352,8 @@ read:
 Nobody takes it by name: a `transition` that names it is refused with
 `forbidden`, and a line for it under `access.transition` other than
 `FALSE` is refused when the class is defined. It needs a guard, an
-`after` or an `at`. The engine asks it after every commit of the claim,
-as it asks a transition without a name. When its guard looks into
+`after` or an `at`. The engine asks it after every commit of the claim.
+When its guard looks into
 another class by a role compared with `REF()`, as this one looks at
 the papers by `claim`, the engine also asks it after every commit of
 such a paper: one that is made, changed, moved or deleted. The paper's
@@ -365,9 +363,15 @@ its own, as the person whose change queued it, and the move names the
 paper's commit as its cause. Checks that set each other off stop
 sixteen deep, as actions do.
 
-A transition without a name that the engine takes when its guard holds
-is still taken from a class that has one; it cannot look into another
-class.
+**Every transition has a name.** A class with a transition without one
+is refused with `missing` at its name. A database made by an earlier
+engine may hold a class stored with such transitions: it runs as it
+was written, and the moves the engine takes by them have no name.
+Defined again, the class has each of them named by the engine from its
+states, as `draft_to_filed`, and marked automatic, since the engine
+took it by itself; the answer to the definition has a note, `named`,
+for each, and the stored definition keeps the names. Write another
+name in its place, if it says better what the move does.
 
 ## What a class says to people
 
