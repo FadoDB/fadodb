@@ -8,6 +8,14 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A guide of the manual,
+  [Connect ChatGPT](docs/manual/guides/connect-chatgpt.md): ChatGPT
+  comes in through the door at the server for a person, who signs in
+  and allows it (`ann~chatgpt.com`), or with a key as a user of its
+  own. Tried by hand on 2026-12-12 with ChatGPT Business on the web,
+  with nothing changed in the door: reading, a document's page shown in
+  the conversation with its buttons, a step kept for people left to the
+  person, and a step taken.
 - An agent signs in as itself (ADR-0122, proposed). The token address,
   `/auth/token`, takes OAuth's client credentials from an agent or a
   service of the database: its id as `client_id` and one of its keys as
