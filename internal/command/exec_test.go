@@ -1012,6 +1012,80 @@ func TestTheFlowIsACommand(t *testing.T) {
 	}
 }
 
+// The command waiting answers what the Go call answers (ADR-0123): what
+// waits for the caller, over every class.
+func TestWaitingIsACommand(t *testing.T) {
+	s := open(t)
+	define(t, s)
+	ctx := context.Background()
+	run(t, s, bob, "create", `{"class": "Invoice", "id": "I-1", "values": {"number": "I-1"}}`)
+	run(t, s, bob, "create", `{"class": "Invoice", "id": "I-2", "values": {"number": "I-2"}}`)
+	run(t, s, ann, "transition", `{"class": "Invoice", "id": "I-1", "transition": "approve"}`)
+	for object, ask := range map[string]store.WaitingAsk{
+		`{}`:                             {},
+		`{"class": "Invoice"}`:           {Class: "Invoice"},
+		`{"limit": 1}`:                   {Limit: 1},
+		`{"limit": 1, "offset": 1}`:      {Limit: 1, Offset: 1},
+		`{"class": null, "limit": null}`: {},
+	} {
+		for _, who := range []store.Principal{ann, bob} {
+			direct, err := s.Waiting(ctx, ask, store.As(who))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want any
+			if err := json.Unmarshal(mustJSON(direct), &want); err != nil {
+				t.Fatal(err)
+			}
+			if got := run(t, s, who, "waiting", object); !reflect.DeepEqual(got["waiting"], want) {
+				t.Errorf("waiting %s for %s answered %v, and the Go call %v", object, who.ID, got["waiting"], want)
+			}
+		}
+	}
+	// Finance has both invoices: the draft to approve and the approved one
+	// to pay, neither of which they may change. Sales has both to change.
+	// The answer is written whole: a list is a list where nothing is in
+	// it.
+	want := map[string][2]string{"I-1": {"approved", "pay"}, "I-2": {"draft", "approve"}}
+	got := run(t, s, ann, "waiting", `{}`)
+	docs, _ := at(t, got, "waiting.documents").([]any)
+	if at(t, got, "waiting.for") != "ann" || at(t, got, "waiting.count") != float64(2) || len(docs) != 2 || at(t, got, "waiting.more") != false {
+		t.Errorf("waiting answered %v", got)
+	}
+	for _, d := range docs {
+		doc := d.(map[string]any)
+		is := want[fmt.Sprint(doc["id"])]
+		step := map[string]any{"name": is[1], "to": map[string]string{"approve": "approved", "pay": "paid"}[is[1]], "enabled": true}
+		if doc["class"] != "Invoice" || doc["state"] != is[0] || doc["change"] != false || !reflect.DeepEqual(doc["transitions"], []any{step}) || doc["since"] == nil || doc["title"] != doc["id"] {
+			t.Errorf("waiting answered the document %v", doc)
+		}
+	}
+	got = run(t, s, bob, "waiting", `{}`)
+	for _, d := range at(t, got, "waiting.documents").([]any) {
+		doc := d.(map[string]any)
+		if doc["change"] != true || !reflect.DeepEqual(doc["transitions"], []any{}) {
+			t.Errorf("waiting answered sales the document %v", doc)
+		}
+	}
+	if got := run(t, s, store.Principal{ID: "zed"}, "waiting", `{}`); !reflect.DeepEqual(at(t, got, "waiting.documents"), []any{}) || !reflect.DeepEqual(at(t, got, "waiting.classes"), []any{}) {
+		t.Errorf("waiting for somebody nothing waits for answered %v", got)
+	}
+	for object, want := range map[string][2]string{
+		`{"class": "Receipt"}`:  {store.CodeUnknownClass, ""},
+		`{"app": "Receipts"}`:   {store.CodeUnknownApp, ""},
+		`{"limit": -1}`:         {store.CodeBadValue, "/limit"},
+		`{"limit": 1001}`:       {store.CodeBadValue, "/limit"},
+		`{"offset": -1}`:        {store.CodeBadValue, "/offset"},
+		`{"limit": "all"}`:      {CodeBadJSON, "/limit"},
+		`{"where": "TRUE"}`:     {CodeBadJSON, "/where"},
+		`{"reason": "to look"}`: {CodeBadJSON, "/reason"},
+	} {
+		if e := refused(t, s, ann, "waiting", object); e.Code != want[0] || e.Path != want[1] {
+			t.Errorf("waiting %s: %s at %q (%s), want %s at %q", object, e.Code, e.Path, e.Message, want[0], want[1])
+		}
+	}
+}
+
 // The command lineage answers what the Go call answers (ADR-0099, part
 // 2): where a value comes from.
 func TestLineageIsACommand(t *testing.T) {

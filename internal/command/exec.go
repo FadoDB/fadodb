@@ -555,6 +555,39 @@ func runDue(c *call) error {
 	return c.answer("due", list(due), err)
 }
 
+// runWaiting answers what waits for the caller, or for whoever the
+// caller acts for (ADR-0123).
+func runWaiting(c *call) error {
+	ask := store.WaitingAsk{Class: c.text("class"), App: c.text("app")}
+	limit, e := c.integer("limit")
+	if e != nil {
+		return e
+	}
+	offset, e := c.integer("offset")
+	if e != nil {
+		return e
+	}
+	ask.Limit, ask.Offset = int(limit), int(offset)
+	waiting, err := c.s.Waiting(c.ctx, ask, c.opts...)
+	if waiting != nil {
+		// The documents are of several classes: each class says once
+		// where its documents open (ADR-0111).
+		links := map[string]func(string) string{}
+		for i := range waiting.Documents {
+			d := &waiting.Documents[i]
+			link, asked := links[d.Class]
+			if !asked {
+				link = c.s.DocumentLink(d.Class)
+				links[d.Class] = link
+			}
+			if link != nil {
+				d.Link = link(d.ID)
+			}
+		}
+	}
+	return c.answer("waiting", waiting, err)
+}
+
 func runHistory(c *call) error {
 	rows, err := c.s.History(c.ctx, c.text("class"), c.text("id"), c.opts...)
 	c.linked(c.text("class"), len(rows), func(i int, link func(string) string) { rows[i].Link = link(rows[i].ID) })

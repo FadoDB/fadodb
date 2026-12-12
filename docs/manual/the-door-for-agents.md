@@ -474,7 +474,10 @@ build or change an app, call guide and
 follow it: it says how to learn how the organisation works and build
 what it needs, as a business process consultant and a software
 engineer at once, step by step, and each step names the part of it to
-read. whoami answers who that user is. list_classes answers which
+read. whoami answers who that user is. waiting answers what waits for
+that user in every class at once: the documents they may change or
+move. Asked what waits, call it first; do not read the classes to
+find out. list_classes answers which
 classes there are, and get_class how one is defined: its variables,
 its states, its transitions and who may do what. list_apps answers
 which apps there are: an app is a name for the classes and the tables
@@ -511,6 +514,11 @@ is written: read the document again and decide on what it holds now.
   how to work with an organisation and build what it needs, as a
   consultant and an engineer at once, is long, and the sign says only
   where to read it ([the guide](#the-guide)).
+- **What waits comes second**, before the sign says how to read the
+  classes. "What waits for me?" is the question a person asks most,
+  and an agent that reads every class to find out makes a call for
+  each: `waiting` answers it in one, from the lines each class has
+  ([what waits for somebody](guides/see-what-waits-for-you.md)).
 - **Look before you build** is on the sign because the door is the one
   place every agent passes. An employee is kept in one list. Ann's
   assistant, asked to set up training requests, finds the table
@@ -606,7 +614,7 @@ before one that removes:
 <!-- the marks -->
 | The command | Tools | `readOnlyHint` | `destructiveHint` | `openWorldHint` |
 |---|---|---|---|---|
-| reads, and the guide | 67 | true | false | false |
+| reads, and the guide | 68 | true | false | false |
 | writes | 43 | false | false | false |
 | writes, and runs an action now: `try_action`, `drain` | 2 | false | false | true |
 | removes: `delete` | 1 | false | true | false |
