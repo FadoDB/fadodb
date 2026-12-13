@@ -1,6 +1,6 @@
 # ADR-0124: In person
 
-- Status: Proposed
+- Status: Accepted (the owner, 2026-12-13: "accept ADR-0124 and build it"); built on 2026-12-13
 - Date: 2026-12-13
 
 ## Context
@@ -139,6 +139,29 @@ What exists:
    class that holds documents already: the word only refuses what comes
    after it.
 
+## Details settled while building
+
+- **A word that is not `true` or `false`** is refused as every other
+  word of the class whose JSON type is wrong: `bad_json`, not
+  `bad_value` as item 9 wrote. A state the states do not list is
+  `unknown_state` at `/states/in_person/<state>`, as item 9 says.
+- **The refusal** reads, for Bob acting for Ann: "bob, acting for ann,
+  may not take approve: approve is taken in person", with the hint
+  "ann takes it themselves; the class says so at
+  /states/in_person/submitted". A create and a change say "is created
+  in person" and "is changed in person".
+- **A preview of a change** lists the refusal among its errors and goes
+  on, as it does a rule; a preview of a transition is refused, as the
+  rule of a transition is.
+- **A content administrator who acts for somebody is refused too.**
+  The word is not a rule a content administrator gets past with a
+  reason: it is about who acts, not what they may see.
+- **`refresh`** asks the word as a change does, though it asks no rule.
+- **`waiting`** marks a document with `"in_person": true` when a
+  change of it is kept in person, and each listed transition the same,
+  only for a caller that acts for somebody; asked by the person, it
+  marks nothing.
+
 ## The owner's words, and what is the writer's
 
 The owner's: that a mechanism keeps a step for the person it names
@@ -186,5 +209,7 @@ The writer's, each his to strike:
 
 ## Performance
 
-Nothing measured: nothing is built. The check reads a value the class
-holds already parsed, and allocates nothing.
+Not measured. The check is asked only of a call that acts for
+somebody: one comparison of an empty text for every other call, and
+for such a call one look at a map the class holds already parsed. It
+allocates nothing on the path of a call that is let through.

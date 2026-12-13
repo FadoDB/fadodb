@@ -8,6 +8,20 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A step taken in person (ADR-0124). One word, `in_person`, on a
+  class, on its states by name and on a transition keeps a step for
+  the people the lines name: where it is `true`, a caller that acts for
+  somebody, a substitute or a person's own agent, is refused with
+  `forbidden` at `/principal/for`, and the hint names the place in the
+  class. The nearest word says: a transition's, then the state it
+  leaves, then the class's. A state's word covers the changes of a
+  document in it and the transitions leaving it; the class's covers
+  `create` too. It narrows the lines and never widens them; a caller
+  that acts for nobody is asked nothing new. `transitions` gives such a
+  step `"in_person": true` beside `"enabled": false`, and `waiting`,
+  asked for somebody, marks the steps that are theirs alone. A guide,
+  [Keep a step for the person](docs/manual/guides/keep-a-step-for-the-person.md),
+  plays it.
 - What waits for somebody (ADR-0123, proposed). A new command,
   `waiting`, in Go `Waiting`, answers in one call what waits for the
   caller over every class: the documents that are in a state that is

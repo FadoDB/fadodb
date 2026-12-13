@@ -512,6 +512,9 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		if err := s.checkRule(c, ruleDelete, row, &cmd, evalCtx, res); err != nil {
 			return nil, err
 		}
+		if err := s.checkInPerson(c, nil, before.state, &cmd, res); err != nil {
+			return nil, err
+		}
 		if err := s.overridden(&cmd, res); err != nil {
 			return nil, err
 		}
@@ -657,6 +660,9 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		if err := s.checkRule(c, ruleCreate, after, &cmd, evalCtx, res); err != nil {
 			return nil, err
 		}
+		if err := s.checkInPerson(c, nil, "", &cmd, res); err != nil {
+			return nil, err
+		}
 		if err := s.overridden(&cmd, res); err != nil {
 			return nil, err
 		}
@@ -691,8 +697,18 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 					return nil, err
 				}
 			}
+			if err := s.checkInPerson(c, trans, before.state, &cmd, nil); err != nil {
+				return nil, err
+			}
 		case cmd.op == opSet && len(cmd.values) > 0, cmd.op == opReset:
 			if err := s.checkRule(c, ruleUpdate, after, &cmd, evalCtx, res); err != nil {
+				return nil, err
+			}
+			if err := s.checkInPerson(c, nil, before.state, &cmd, res); err != nil {
+				return nil, err
+			}
+		case cmd.op == opRefresh:
+			if err := s.checkInPerson(c, nil, before.state, &cmd, res); err != nil {
 				return nil, err
 			}
 		}

@@ -56,6 +56,9 @@ type Class struct {
 	// Rights is the rights table by state, then variable, "*" included
 	// (ADR-0028); nil when the class declares none.
 	Rights map[string]map[string]*Right
+	// InPerson is the class's word on steps taken in person (ADR-0124):
+	// a state and a transition may say otherwise.
+	InPerson bool
 	// Sections are the outline of the class (ADR-0069), in the written
 	// order; nil when it declares none.
 	Sections      []*Section
@@ -385,6 +388,9 @@ type States struct {
 	Initial string
 	List    []string
 	Final   []string
+	// InPerson is the word of each state that says one on steps taken in
+	// person (ADR-0124), by its name; nil when none does.
+	InPerson map[string]bool
 }
 
 // Has reports whether the state is one of the class's.
@@ -420,6 +426,9 @@ type Transition struct {
 	// guard holds, as one without a name, and nobody takes it by name
 	// (ADR-0116, item 9).
 	Automatic bool
+	// InPerson is the transition's own word on being taken in person
+	// (ADR-0124), nil when it says none and takes its state's.
+	InPerson *bool
 	// Watches are the documents the guard of an automatic transition
 	// looks at, by their class and the role in which they name this
 	// document, compared with REF(): a commit of such a document makes
@@ -650,7 +659,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 	}
 	c := &collector{env: env}
 	cls := &Class{Name: def.Name, Version: def.Version, Label: def.Label, Plural: def.Plural, Description: def.Description,
-		Icon: def.Icon, Color: def.Color, App: def.App, Def: def, byName: map[string]*Variable{}}
+		Icon: def.Icon, Color: def.Color, App: def.App, InPerson: def.InPerson, Def: def, byName: map[string]*Variable{}}
 	c.self = cls
 	if c.checkName("/name", def.Name, reservedClassNames) && strings.HasPrefix(strings.ToLower(def.Name), "doc_") {
 		c.add(CodeReservedName, "/name", "a class name may not start with doc_, the prefix of the generated tables")
@@ -1634,7 +1643,59 @@ func compileStates(c *collector, def *StatesDef) *States {
 			c.addf(CodeUnknownState, fmt.Sprintf("/states/final/%d", i), "unknown state %s", quote(st))
 		}
 	}
+	if len(def.InPerson) > 0 {
+		names := make([]string, 0, len(def.InPerson))
+		for st := range def.InPerson {
+			names = append(names, st)
+		}
+		slices.Sort(names)
+		for _, st := range names {
+			if !s.Has(st) {
+				c.addf(CodeUnknownState, "/states/in_person/"+st, "unknown state %s", quote(st))
+			}
+		}
+		s.InPerson = def.InPerson
+	}
 	return s
+}
+
+// InPersonState says whether a change of a document in the state is
+// taken in person (ADR-0124): the state's own word, else the class's.
+func (c *Class) InPersonState(state string) bool {
+	if c.States != nil {
+		if word, ok := c.States.InPerson[state]; ok {
+			return word
+		}
+	}
+	return c.InPerson
+}
+
+// InPersonTransition says whether the transition, taken from the state,
+// is taken in person (ADR-0124): the nearest word says, the
+// transition's own, then the state's it leaves, then the class's.
+func (c *Class) InPersonTransition(t *Transition, from string) bool {
+	if t != nil && t.InPerson != nil {
+		return *t.InPerson
+	}
+	return c.InPersonState(from)
+}
+
+// InPersonPlace is the place in the class whose word keeps the step in
+// person, for the refusal: the transition's, the state's or the class's.
+func (c *Class) InPersonPlace(t *Transition, state string) string {
+	if t != nil && t.InPerson != nil {
+		for i, x := range c.Transitions {
+			if x == t {
+				return fmt.Sprintf("/transitions/%d/in_person", i)
+			}
+		}
+	}
+	if c.States != nil {
+		if _, ok := c.States.InPerson[state]; ok {
+			return "/states/in_person/" + state
+		}
+	}
+	return "/in_person"
 }
 
 // orderFigures gives a figure that picks a row of a list by its place, or
@@ -1775,7 +1836,7 @@ func compileTransitions(c *collector, cls *Class, defs []TransitionDef, scope *f
 	names := map[string]bool{}
 	for i, d := range defs {
 		path := fmt.Sprintf("/transitions/%d", i)
-		t := &Transition{Name: d.Name, To: d.To, Automatic: d.Automatic}
+		t := &Transition{Name: d.Name, To: d.To, Automatic: d.Automatic, InPerson: d.InPerson}
 		if d.Automatic && d.Name == "" {
 			c.hint(CodeMissing, path+"/name", "an automatic transition has a name, which the history and the log show for each move it makes",
 				"name it from what it does, as papers_complete")

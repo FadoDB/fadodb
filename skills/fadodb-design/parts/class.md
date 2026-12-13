@@ -215,6 +215,13 @@ complete; the engine accepts it as it stands, with no note.
    `NOT ISBLANK(manager) AND (manager = USER() OR manager = ACTINGFOR())`.
    A step that stays personal names `USER()` alone. A group does not
    pass to a substitute: `INGROUP("managers")` waits for a manager.
+   But an agent a person connected acts with that person's groups.
+   When the client says a step is the person's alone, whoever stands
+   in for them, write `"in_person": true` on the transition, on a state
+   by name (`"states": {..., "in_person": {"submitted": true}}`), or on
+   the class: there a substitute and the person's own agent are refused,
+   whatever the lines say, and the nearest word wins, so a transition
+   may say `false` in a state that says `true` (ADR-0124).
    The class `Substitution` is the engine's; a class of yours may read
    it, and may not take its name (`reserved_name`).
 9. **Validate.** Write the class to a file and ask the tool:

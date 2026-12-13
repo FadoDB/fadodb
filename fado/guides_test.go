@@ -330,6 +330,66 @@ func TestGuide_ActingForSomebody(t *testing.T) {
 	}
 }
 
+// TestGuide_KeepAStepForThePerson plays the table of the guide: the
+// approval of an expense is taken by the approver herself, and neither
+// her substitute nor her assistant takes it, though the lines let both
+// through (ADR-0124).
+func TestGuide_KeepAStepForThePerson(t *testing.T) {
+	db := guideDB(t, "keep-a-step-for-the-person.md", fado.Options{})
+	ctx := context.Background()
+	ann, jan, tess := person("ann"), person("jan"), person("tess", "finance")
+	bobForAnn := fado.As(fado.Principal{ID: "bob", Kind: fado.ActorPerson, For: "ann"})
+	assistant := fado.As(fado.Principal{ID: "agent-7", Kind: fado.ActorAgent, For: "ann"})
+	for _, by := range []string{"bob", "agent-7"} {
+		if _, err := db.Create(ctx, fado.SubstitutionClass, fado.Values{"by": by}, ann); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exp, err := db.Create(ctx, "Expense", fado.Values{"item": "a train ticket", "amount": "300.00 PLN", "approver": "ann"}, jan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	move := func(step string, as fado.Option, name, answered string) {
+		t.Helper()
+		_, err := db.Transition(ctx, "Expense", exp.ID, name, nil, as)
+		want(t, step, err, answered)
+	}
+	move("Jan submits the expense", jan, "submit", "allowed")
+	move("Bob, for Ann, approves it", bobForAnn, "approve", "forbidden at /principal/for")
+	move("agent-7, for Ann, approves it", assistant, "approve", "forbidden at /principal/for")
+	_, err = db.Set(ctx, "Expense", exp.ID, fado.Values{"amount": "30.00 PLN"}, bobForAnn)
+	want(t, "Bob, for Ann, changes the amount", err, "forbidden at /principal/for")
+	move("Bob, for Ann, sends it back", bobForAnn, "send_back", "allowed")
+	move("Jan submits it again", jan, "submit", "allowed")
+	move("Ann approves it", ann, "approve", "allowed")
+	move("Tess pays it", tess, "pay", "allowed")
+	events, err := db.Events(ctx, "Expense", exp.ID, ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range events {
+		if e.Name == "approve" && (e.ActorID != "ann" || e.ActorFor != "") {
+			t.Errorf("the log of the approval: %+v", e)
+		}
+	}
+	// The hint names the place in the class, and the list says it.
+	other, err := db.Create(ctx, "Expense", fado.Values{"item": "a hotel", "amount": "900.00 PLN", "approver": "ann"}, jan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Transition(ctx, "Expense", other.ID, "submit", nil, jan); err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Transition(ctx, "Expense", other.ID, "approve", nil, bobForAnn)
+	if err == nil || !strings.Contains(err.Error(), "/states/in_person/submitted") {
+		t.Errorf("the hint of the refusal: %v", err)
+	}
+	steps, err := db.Transitions(ctx, "Expense", other.ID, bobForAnn)
+	if err != nil || len(steps) != 2 || steps[0].Name != "approve" || steps[0].Enabled || steps[0].Code != "forbidden" || !steps[0].InPerson || !steps[1].Enabled {
+		t.Errorf("the transitions Bob is offered for Ann: %v %+v", err, steps)
+	}
+}
+
 func TestGuide_LookAValueUp(t *testing.T) {
 	tables, _, classes := guideParts(t, "look-a-value-up.md")
 	if len(tables) != 1 || len(classes) != 1 {

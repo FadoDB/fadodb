@@ -72,10 +72,14 @@ type WaitingDocument struct {
 	Title string `json:"title,omitempty"`
 	// Link is the address the document opens at for people, as a
 	// document's own (ADR-0111).
-	Link        string           `json:"link,omitempty"`
-	State       string           `json:"state"`
-	Since       int64            `json:"since"`
-	Change      bool             `json:"change"`
+	Link   string `json:"link,omitempty"`
+	State  string `json:"state"`
+	Since  int64  `json:"since"`
+	Change bool   `json:"change"`
+	// InPerson says, to a caller that acts for somebody, that a change of
+	// the document in its state is kept in person (ADR-0124, item 7): it
+	// waits for whoever they act for, themselves.
+	InPerson    bool             `json:"in_person,omitempty"`
 	Transitions []TransitionInfo `json:"transitions"`
 }
 
@@ -300,8 +304,12 @@ func (s *Store) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*W
 			if h.steps == nil {
 				h.steps = []TransitionInfo{}
 			}
-			out.Documents = append(out.Documents, WaitingDocument{Class: h.c.cls.Name, ID: h.row.id, Title: h.row.title, State: h.row.state,
-				Since: h.row.life.EnteredAt, Change: h.change, Transitions: h.steps})
+			doc := WaitingDocument{Class: h.c.cls.Name, ID: h.row.id, Title: h.row.title, State: h.row.state,
+				Since: h.row.life.EnteredAt, Change: h.change, Transitions: h.steps}
+			if o.principal.For != "" {
+				markInPerson(h.c, &doc)
+			}
+			out.Documents = append(out.Documents, doc)
 		}
 	}
 	return out, nil
@@ -745,4 +753,21 @@ func (s *Store) waitsOne(ctx context.Context, c *class, id, in string, person Pr
 		}
 	}
 	return change, steps, nil
+}
+
+// markInPerson marks, for a caller that acts for somebody, the steps of a
+// waiting document that are kept in person (ADR-0124, item 7): they wait
+// for whoever the caller acts for, themselves, and the caller tells them
+// so rather than taking them.
+func markInPerson(c *class, doc *WaitingDocument) {
+	doc.InPerson = doc.Change && c.cls.InPersonState(doc.State)
+	for i := range doc.Transitions {
+		info := &doc.Transitions[i]
+		for _, t := range c.cls.Transitions {
+			if t.Name == info.Name && state.From(t, doc.State) {
+				info.InPerson = c.cls.InPersonTransition(t, doc.State)
+				break
+			}
+		}
+	}
 }

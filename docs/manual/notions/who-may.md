@@ -212,7 +212,9 @@ says both names. In the formulas `USER()` stays Bob, and
 `ACTINGFOR()` is Ann, so a class says where somebody who acts for
 another is accepted. Bob keeps his own groups. The guide
 [Let somebody act for a person](../guides/acting-for-somebody.md)
-plays it.
+plays it. A step that is the person's alone, whoever acts for them,
+says so with one word on the class, a state or a transition:
+[Keep a step for the person](../guides/keep-a-step-for-the-person.md).
 
 ## The people who run the database
 
