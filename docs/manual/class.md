@@ -21,6 +21,7 @@ yet, start there.
 | [`rules`](#rules) | what happens by itself when something changes | no |
 | [`access`](#access) | who may see, create, change, delete and move a document | in practice always: a line left out lets nobody through |
 | [`rights`](#rights) | who may write or see single variables, state by state | no |
+| `in_person` | `true`: the steps of the class are taken by the people the lines name, and by nobody who acts for them; a state and a transition may say otherwise. See [Keep a step for the person](guides/keep-a-step-for-the-person.md) | no; `false` when left out |
 
 The words in the first column are FadoDB's and are written exactly so.
 A word the engine does not know is refused when the class is defined,
@@ -245,6 +246,7 @@ document by itself.
 | `final` | the states in which a document is finished |
 | `labels` | what a person reads in place of each state's name, by the name |
 | `descriptions` | what a document waits for in each state, by the name, for people and for agents |
+| `in_person` | by the name, `true` or `false`: whether a change of a document in the state, and the transitions leaving it, are taken in person; a state left out takes the class's word |
 
 A document in a final state is frozen: its values cannot change, and
 it can only move to another final state.
@@ -270,6 +272,7 @@ A transition is a move from one state to another.
 | `after` | the move is made by time: so long after the document entered the state, as `"30d"`, `"12h"`, `"90m"` or `"45s"` |
 | `at` | the move is made by time: at a date or a moment the document holds, as `"ADDDAYS(spent_on, 60)"` |
 | `automatic` | `true`: the engine makes the move by itself when its guard holds, and nobody takes it by name; see [Automatic transitions](#transitions) below |
+| `in_person` | `true` or `false`: whether the move is taken in person, by the people the lines name and by nobody who acts for them; left out, it takes the word of the state it leaves |
 | `label` | the caption of its button |
 | `description` | what taking it means, for people and for agents |
 

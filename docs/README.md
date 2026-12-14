@@ -50,6 +50,7 @@ the engine on each push.
 | [Four eyes: the one who filed it may not approve it](manual/guides/four-eyes.md) | **written** |
 | [A reminder every seven days, and a deadline](manual/guides/reminders-and-deadlines.md) | **written** |
 | [Let somebody act for a person](manual/guides/acting-for-somebody.md) | **written** |
+| [Keep a step for the person](manual/guides/keep-a-step-for-the-person.md) | **written** |
 | [Connect ChatGPT](manual/guides/connect-chatgpt.md) | **written**; its steps are taken in ChatGPT, so they were tried by hand, on 2026-12-12, and no test runs them |
 | Ask several people and go on when all have agreed | planned. It needs a document to move by itself as soon as a condition holds; the owner ruled that such a transition carries a name and a mark, which is not built yet. Today [examples/classes](../examples/classes/README.md), the Purchase and Approval samples, show it in the form the engine has now |
 | [Do something outside when a document changes](manual/guides/act-outside.md) | **written** |

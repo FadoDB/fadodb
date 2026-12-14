@@ -314,6 +314,10 @@ type TransitionInfo struct {
 	// taking the transition as a content administrator, which needs a
 	// reason (ADR-0052, item 4); empty when the rule lets them through.
 	Override string `json:"override,omitempty"`
+	// InPerson says the transition is kept in person and the caller acts
+	// for somebody (ADR-0124, item 7): it is not theirs to take, and
+	// waits for whoever they act for.
+	InPerson bool `json:"in_person,omitempty"`
 }
 
 // Preview is what a commit would do, without having done it (ADR-0025):
