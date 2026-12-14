@@ -293,9 +293,12 @@ func (s *Store) fire(run *ruleRun, row *docRow, rules []*crule) *Error {
 	return nil
 }
 
-// runRule evaluates a rule's condition and, when it is TRUE or absent,
-// runs its actions in order. A condition that errors is FALSE (ADR-0019)
-// and leaves no trace in a commit; a preview reports its code.
+// runRule evaluates a rule's condition once and runs one side of the
+// rule, in order: the actions of do when the condition is TRUE or absent,
+// and the actions of otherwise, where the rule has them, when it is not
+// (ADR-0125). What the side that runs changes cannot make the other run.
+// A condition that errors is FALSE (ADR-0019) and leaves no trace in a
+// commit; a preview reports its code.
 func (s *Store) runRule(run *ruleRun, row *docRow, cr *crule) *Error {
 	preview := run.preview
 	at := -1
@@ -303,23 +306,30 @@ func (s *Store) runRule(run *ruleRun, row *docRow, cr *crule) *Error {
 		run.res.rules = append(run.res.rules, RuleRun{Commit: run.commit, Path: cr.r.Path()})
 		at = len(run.res.rules) - 1
 	}
+	held := true
 	if cr.r.If != nil {
 		val, err := s.evalRaw(run.c, cr.r.If, row, run.evalCtx)
 		if err != nil {
 			if preview {
 				run.res.rules[at].Code = evalErr("", err).Code
 			}
-			return nil
+			held = false
+		} else {
+			held = val.Truth()
 		}
-		if !val.Truth() {
+	}
+	acts := cr.acts[:cr.r.Do]
+	if !held {
+		acts = cr.acts[cr.r.Do:]
+		if len(acts) == 0 {
 			return nil
 		}
 	}
 	if preview {
-		run.res.rules[at].Ran = true
+		run.res.rules[at].Ran, run.res.rules[at].Otherwise = held, !held
 	}
-	for i := range cr.acts {
-		act := &cr.acts[i]
+	for i := range acts {
+		act := &acts[i]
 		var args Values
 		var err *Error
 		switch {

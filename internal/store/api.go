@@ -357,6 +357,10 @@ type RuleRun struct {
 	Ran     bool        `json:"ran"`
 	Code    string      `json:"code,omitempty"`
 	Actions []ActionRun `json:"actions,omitempty"`
+	// Otherwise is true when the condition did not hold and the rule's
+	// otherwise ran in place of its do: Actions are then that side's
+	// (ADR-0125).
+	Otherwise bool `json:"otherwise,omitempty"`
 }
 
 // ActionRun is one action of a rule that ran in a preview: its name,

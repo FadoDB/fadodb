@@ -44,12 +44,14 @@ func (s *Store) intoOf(ctx context.Context, row *outboxRow) (*model.Action, erro
 	if c == nil {
 		return nil, nil
 	}
-	var ri, ai int
-	if n, _ := fmt.Sscanf(rule, "/rules/%d/do/%d", &ri, &ai); n != 2 || ri < 0 || ri >= len(c.cls.Rules) {
+	// The place names the rule and then the action in its do or in its
+	// otherwise (ADR-0125): "/rules/2/do/0", "/rules/2/otherwise/0".
+	var ri int
+	if n, _ := fmt.Sscanf(rule, "/rules/%d/", &ri); n != 1 || ri < 0 || ri >= len(c.cls.Rules) {
 		return nil, nil
 	}
 	for _, a := range c.cls.Rules[ri].Actions {
-		if a.Index == ai && len(a.Into) > 0 {
+		if len(a.Into) > 0 && a.Path() == rule {
 			return a, nil
 		}
 	}

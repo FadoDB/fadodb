@@ -232,6 +232,9 @@ type RuleDef struct {
 	Variables []string          `json:"variables,omitempty"`
 	If        string            `json:"if,omitempty"`
 	Do        []json.RawMessage `json:"do"`
+	// Otherwise are the actions that run when the condition does not hold
+	// (ADR-0125): written as Do is, and only beside an If.
+	Otherwise []json.RawMessage `json:"otherwise,omitempty"`
 }
 
 // AccessDef holds the class-level access rules (ADR-0010).
