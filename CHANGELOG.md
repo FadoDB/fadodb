@@ -8,6 +8,16 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- What happens otherwise (ADR-0125). A rule with a condition may say
+  `otherwise` beside `do`: a list of actions that run when the
+  condition does not hold. The engine asks the condition once and runs
+  one of the two lists, so what `do` changes cannot make `otherwise`
+  run, as it can with two rules of opposite conditions. A condition
+  that errors is FALSE, so `otherwise` runs. An action there is placed
+  as `/rules/0/otherwise/0` in refusals, previews and the outbox, and a
+  preview marks a rule whose `otherwise` ran with `"otherwise": true`.
+  `otherwise` with no `if`, or with no action, is refused when the
+  class is defined. A class that does not use the word runs as before.
 - A step taken in person (ADR-0124). One word, `in_person`, on a
   class, on its states by name and on a transition keeps a step for
   the people the lines name: where it is `true`, a caller that acts for

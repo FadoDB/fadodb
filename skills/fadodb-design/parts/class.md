@@ -178,6 +178,15 @@ complete; the engine accepts it as it stands, with no note.
    and guard the next transition on the variable it fills; guard
    another on the error variable, so that a failure is a state and not
    a document that waits for ever.
+   Where one thing happens when a condition holds and another when it
+   does not, write one rule with `if`, `do` and `otherwise`:
+   `{"on": "transition", "name": "file", "if": "amount > 5000", "do":
+   [...], "otherwise": [...]}`. The engine asks the condition once and
+   runs one of the two lists. Do not write a second rule with the
+   opposite condition for this: it is asked after the first rule has
+   changed the document, so both can run. A choice between two values
+   is still an `IF(...)` inside one `set`, and a choice between two
+   paths of the process is two transitions, each with a name.
    **Write the access rules**, all four: who sees a document, who
    creates one, who changes it and who deletes it. They are enforced.
    A transition that only some may take gets a rule of its own under

@@ -1,6 +1,8 @@
 # ADR-0125: A rule's otherwise
 
-- Status: Proposed. Not built: building waits for the owner's word.
+- Status: Accepted (the owner, 2026-12-14: "Yes, go on", to the
+  question whether to build it as this record says); built on
+  2026-12-14
 - Date: 2026-12-14
 
 ## Context
@@ -155,7 +157,7 @@ condition does not hold, decided by the one asking of that condition.
 
    ```json
    {"commit": 0, "path": "/rules/0", "ran": false, "otherwise": true,
-    "actions": [{"action": "set", "args": {"approver": "manager"}}]}
+    "actions": [{"action": "set", "args": {"values": {"approver": "manager"}}}]}
    ```
 
 8. **Checked when the class is defined.**
@@ -168,8 +170,11 @@ condition does not hold, decided by the one asking of that condition.
 
 9. **The conformance suite** gains `conformance/rules/otherwise.json`:
    a condition that holds, one that does not, one that errors; a `do`
-   that changes what the condition reads; a queued action under
-   `otherwise`, with its place; and the three refusals of item 8.
+   that changes what the condition reads; and an action queued under
+   `otherwise`, run by the outbox and writing its answer back. The
+   refusals of item 8 are tested with the other refusals of a rule's
+   definition, since the suite's script defines no class that is
+   refused.
 
 ## Not chosen
 
@@ -205,8 +210,7 @@ condition does not hold, decided by the one asking of that condition.
   whether that is free (ADR-0012).
 - Studio's diamond gets its other side: a place for actions under
   "otherwise", and a trial that says which side would run on a
-  document. That is Studio's record 0028 to amend, after this is
-  built.
+  document. That is Studio's record 0028 to amend, on this.
 - An agent that designs a class writes "if ... do ... otherwise ..."
   as one rule and reads it back as one. The manual's chapter on a
   class, the design skill and its list of what works today gain the
