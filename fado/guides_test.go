@@ -279,7 +279,10 @@ func TestGuide_RemindersAndDeadlines(t *testing.T) {
 }
 
 func TestGuide_ActingForSomebody(t *testing.T) {
-	db := guideDB(t, "acting-for-somebody.md", fado.Options{})
+	// The substitution below runs until the fifteenth: the clock stands
+	// on the first, as the example's does, so that it holds on any day.
+	now := func() time.Time { return time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC) }
+	db := guideDB(t, "acting-for-somebody.md", fado.Options{Now: now})
 	ctx := context.Background()
 	ann, bob, carol := person("ann"), person("bob"), person("carol")
 	bobForAnn := fado.As(fado.Principal{ID: "bob", Kind: fado.ActorPerson, For: "ann"})
