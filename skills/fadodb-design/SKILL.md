@@ -135,9 +135,13 @@ has:
   inlet, and moves the document.
 - **A date** is waited for with `after` or `at`.
 
+The guide
+[`run one process across other systems`](../../docs/manual/guides/run-a-process-across-systems.md)
+plays all four with one order, from the class to the log.
+
 The next step after an answer kept with `into` is taken by a person, a
-timer or an inlet: a move the engine takes by itself once a condition
-holds is decided and not built yet.
+timer or an inlet, or by the engine itself: a transition marked
+`"automatic": true` is taken as soon as its guard holds.
 
 Processes that last weeks or months and wait on other systems are what
 FadoDB is for. Work done in another system, a calculation, a planning

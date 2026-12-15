@@ -1,0 +1,16 @@
+{
+  "name": "carrier.book",
+  "label": "Ask the carrier to collect an order",
+  "params": {
+    "order": {"type": "text", "required": true}
+  },
+  "returns": {"tracking": "text"},
+  "connection": {"name": "carrier", "secrets": ["key"]},
+  "request": {
+    "method": "POST",
+    "url": "\"https://api.carrier.example/v1/pickups\"",
+    "headers": {"Authorization": "\"Key \" & SECRET(\"key\")"},
+    "body": {"reference": "order"}
+  },
+  "result": {"tracking": "JSONVALUE(BODY, \"tracking\")"}
+}

@@ -1,0 +1,15 @@
+{
+  "name": "factory.ready",
+  "label": "The factory says that an order is made",
+  "as": "factory-in",
+  "connection": {"name": "factory", "secrets": ["inbound_key"]},
+  "proof": {"form": "shown", "header": "X-Api-Key", "secret": "inbound_key"},
+  "when": "JSONVALUE(BODY, \"event\") = \"job.ready\"",
+  "key": "JSONVALUE(BODY, \"job\")",
+  "command": "transition",
+  "object": {
+    "class": "Order",
+    "id": "JSONVALUE(BODY, \"order\")",
+    "transition": "finish"
+  }
+}
