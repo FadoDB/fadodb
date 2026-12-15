@@ -1,6 +1,6 @@
 {
   "name": "Purchase",
-  "description": "A purchase that needs the yes of several people at once. Submitting it creates one Approval document for each approver, through the outbox. Each approver grants or refuses their own; either refreshes the purchase, which counts with a LOOKUP over the Approval class and moves by its own guards: rejected at the first refusal, approved when as many have granted as it needs, two unless it says otherwise. The Approval sample names this class and this class names it, so the two are defined together, with DefineClasses.",
+  "description": "A purchase that needs the yes of several people at once. Submitting it creates one Approval document for each approver, through the outbox. Each Approval names this purchase in its role purchase. Each approver grants or refuses their own, and the purchase moves by itself, by two automatic transitions whose guards look at its approvals: rejected at the first refusal, approved when as many have granted as it needs, two unless it says otherwise. The Approval sample names this class and this class names it, so the two are defined together, with DefineClasses.",
   "title": "\"Purchase \" & number",
   "variables": {
     "number":    {"type": "text", "required": true, "label": "Number", "list": true,
@@ -11,12 +11,12 @@
                   "description": "The ids of the people asked to approve it, one Approval each."},
     "needed":    {"type": "number", "default": "2", "label": "Approvals needed",
                   "description": "How many must grant it: two, unless the purchase says otherwise."},
-    "granted":   {"type": "number", "mode": "triggered", "on": ["refresh"], "label": "Granted", "list": true,
-                  "description": "How many approvers have granted it, counted again each time one answers.",
-                  "formula": "LOOKUP(Approval, COUNT(id), purchase = ID() AND state = \"granted\")"},
-    "refused":   {"type": "number", "mode": "triggered", "on": ["refresh"], "label": "Refused",
-                  "description": "How many approvers have refused it, counted again each time one answers.",
-                  "formula": "LOOKUP(Approval, COUNT(id), purchase = ID() AND state = \"refused\")"}
+    "granted":   {"type": "number", "mode": "live", "label": "Granted",
+                  "description": "How many approvers have granted it, as it stands when it is read.",
+                  "formula": "LOOKUP(Approval, COUNT(id), purchase = REF() AND state = \"granted\")"},
+    "refused":   {"type": "number", "mode": "live", "label": "Refused",
+                  "description": "How many approvers have refused it, as it stands when it is read.",
+                  "formula": "LOOKUP(Approval, COUNT(id), purchase = REF() AND state = \"refused\")"}
   },
   "sections": {
     "request":  {"label": "Request", "description": "What is bought, and for how much.",
@@ -34,9 +34,9 @@
   "transitions": [
     {"name": "submit", "from": "draft", "to": "waiting", "guard": "needed > 0 AND COUNT(approvers) >= needed", "label": "Submit",
      "description": "The author sends the purchase for approval, once it names at least as many approvers as it needs, and one Approval is created for each approver."},
-    {"name": "one_refused", "automatic": true, "from": "waiting", "to": "rejected", "guard": "refused > 0",
+    {"name": "one_refused", "automatic": true, "from": "waiting", "to": "rejected", "guard": "LOOKUP(Approval, COUNT(id), purchase = REF() AND state = \"refused\") > 0",
      "description": "Taken by itself at the first refusal."},
-    {"name": "all_granted", "automatic": true, "from": "waiting", "to": "approved", "guard": "granted >= needed",
+    {"name": "all_granted", "automatic": true, "from": "waiting", "to": "approved", "guard": "LOOKUP(Approval, COUNT(id), purchase = REF() AND state = \"granted\") >= needed",
      "description": "Taken by itself when as many have granted it as it needs."}
   ],
   "access": {
@@ -48,6 +48,6 @@
   "rules": [
     {"on": "transition", "name": "submit",
      "do": [{"action": "create", "class": "Approval", "each": "approvers", "as": "approver", "id": "ID() & \"-\" & approver",
-             "values": {"purchase": "ID()", "approver": "approver"}}]}
+             "values": {"purchase": "REF()", "approver": "approver"}}]}
   ]
 }

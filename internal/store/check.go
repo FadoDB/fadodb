@@ -158,19 +158,24 @@ func (s *Store) queueChecks(ctx context.Context, c *class, cmd *command, beforeC
 
 // check runs a check row: the document named is touched, as a wake-up
 // touches it, and its automatic transitions are asked in the chain. A
-// document that is gone has nothing to ask.
+// document that is gone has nothing to ask, and neither has one in a
+// final state, which takes no touch (ADR-0039): the documents that name
+// it may go on changing after it has ended, and their checks of it are
+// no failure.
 func (s *Store) check(ctx context.Context, row *outboxRow, now time.Time) (event string, queuedMore bool, failure *Error) {
 	c, e := s.class(row.class)
 	if e != nil {
 		return "", false, nil
 	}
-	var one int
-	err := s.writer.QueryRowContext(ctx, `SELECT 1 FROM `+quote(c.table)+` WHERE "id" = ?`, row.docID).Scan(&one)
+	var in sql.NullString
+	err := s.writer.QueryRowContext(ctx, `SELECT "state" FROM `+quote(c.table)+` WHERE "id" = ?`, row.docID).Scan(&in)
 	switch {
 	case err == sql.ErrNoRows:
 		return "", false, nil
 	case err != nil:
 		return "", false, asError(storageErr("read the document", err))
+	case c.cls.States != nil && c.cls.States.IsFinal(in.String):
+		return "", false, nil
 	}
 	cmd := command{op: opWake, c: c, id: row.docID, o: options{principal: row.principal, key: outboxKeyPrefix + row.key()},
 		cause: row.eventID, depth: row.depth + 1, internal: true}

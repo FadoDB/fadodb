@@ -68,6 +68,12 @@ All notable changes to FadoDB are recorded here. The format follows
   lists `client_credentials`, `client_secret_basic` and
   `client_secret_post`. A program that asks for a client id and a
   secret, such as Viktor, so connects to `/mcp` as a user of its own.
+- A guide, "Ask several people and go on when all have agreed"
+  (`docs/manual/guides/ask-several-people.md`): a vendor that each
+  reviewer must agree to, every review a document that names it in a
+  role, the vendor moving by itself by two automatic transitions, and
+  the open reviews withdrawn at the first no by one `transition` with
+  `"where"`. A test plays its table.
 - Automatic transitions with a name (ADR-0116, proposed, items 9, 10
   and 13). A transition marked `"automatic": true` has a name and a
   guard, an `after` or an `at`; the engine takes it by itself when its
@@ -80,7 +86,9 @@ All notable changes to FadoDB are recorded here. The format follows
   changed: the worker asks the automatic transitions there in a commit
   of its own, as the person whose change queued it, and the move names
   that change as its cause. Checks are bounded sixteen deep, as
-  actions are.
+  actions are. A document in a final state is not checked: the
+  documents that name it may go on changing after it has ended, and
+  their checks of it are no failure in its history.
 - A guard that looks into another class (ADR-0116, proposed, item 7).
   The guard of a transition with a name may read the documents of
   another class, as `LOOKUP(ExpenseDocument, COUNT(id), parent = REF()
@@ -463,6 +471,13 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- The Purchase and Approval samples (`examples/classes`) use a role
+  (ADR-0116, proposed). An approval names its purchase in the role
+  `purchase`, a pointer the purchase's rule gives it with `REF()`, in
+  place of its id as text; the purchase moves by two automatic
+  transitions whose guards count the approvals that name it, in place
+  of counts kept by hand that each answer refreshed. `granted` and
+  `refused` are live variables.
 - Every transition has a name (ADR-0116, proposed, items 9 and 19). A
   class with a transition without one is refused with `missing` at its
   name; the hint says to mark one the engine takes by itself

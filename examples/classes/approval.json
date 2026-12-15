@@ -1,10 +1,10 @@
 {
   "name": "Approval",
-  "description": "One person's yes or no to a purchase. The Purchase sample's rule creates one for each approver, and only that approver, or whoever acts for them with a substitution, may grant or refuse it. Either refreshes the purchase, which then counts its approvals again. Defined together with the Purchase sample, with DefineClasses, since each names the other.",
-  "title": "approver & \" on \" & purchase",
+  "description": "One person's yes or no to a purchase. The Purchase sample's rule creates one for each approver, and only that approver, or whoever acts for them with a substitution, may grant or refuse it. The purchase it names in its role purchase moves by itself on each answer. Defined together with the Purchase sample, with DefineClasses, since each names the other.",
+  "title": "approver & \" on \" & TEXT(purchase)",
   "variables": {
-    "purchase": {"type": "text", "required": true, "index": true, "label": "Purchase", "list": true,
-                 "description": "The id of the purchase this answer is for."},
+    "purchase": {"type": "ref", "class": "Purchase", "required": true, "label": "Purchase", "list": true,
+                 "description": "The purchase this answer is for: its role. The Purchase's rule sets it, with REF()."},
     "approver": {"type": "text", "required": true, "label": "Approver", "list": true,
                  "description": "The id of the person asked. Only they, or whoever acts for them, answer."},
     "comment":  {"type": "text", "label": "Comment",
@@ -18,9 +18,9 @@
                "refused": "The approver said no."}},
   "transitions": [
     {"name": "grant", "from": "asked", "to": "granted", "label": "Grant",
-     "description": "The approver says yes, and the purchase counts its approvals again."},
+     "description": "The approver says yes; the purchase moves once as many have granted it as it needs."},
     {"name": "refuse", "from": "asked", "to": "refused", "label": "Refuse",
-     "description": "The approver says no, and the purchase is rejected."}
+     "description": "The approver says no, and the purchase is rejected by itself."}
   ],
   "access": {
     "read":   "INGROUP(\"everyone\")",
@@ -28,9 +28,5 @@
     "update": "FALSE",
     "delete": "FALSE",
     "transition": {"grant": "approver = USER() OR approver = ACTINGFOR()", "refuse": "approver = USER() OR approver = ACTINGFOR()"}
-  },
-  "rules": [
-    {"on": "enter", "state": "granted", "do": [{"action": "refresh", "class": "Purchase", "id": "purchase"}]},
-    {"on": "enter", "state": "refused", "do": [{"action": "refresh", "class": "Purchase", "id": "purchase"}]}
-  ]
+  }
 }

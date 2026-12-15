@@ -1937,3 +1937,114 @@ func TestGuide_SeeWhatWaitsForYou(t *testing.T) {
 		t.Errorf("a call for somebody in a database that keeps no users: %v", err)
 	}
 }
+
+func TestGuide_AskSeveralPeople(t *testing.T) {
+	const guide = "ask-several-people.md"
+	_, _, classes := guideParts(t, guide)
+	if len(classes) != 2 {
+		t.Fatalf("the guide shows %d classes; want the review and the vendor", len(classes))
+	}
+	db, err := fado.Open(filepath.Join(t.TempDir(), "guide.fado"), fado.Options{Outbox: fado.OutboxOptions{Manual: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx := context.Background()
+	// The two classes name each other, so they are defined in one call.
+	if _, err := db.DefineClasses(ctx, classes, setup); err != nil {
+		t.Fatal(err)
+	}
+	pat := person("pat", "staff", "purchasing")
+	fred, lena := person("fred", "staff", "reviewers"), person("lena", "staff", "reviewers")
+	drain := func() {
+		t.Helper()
+		if _, err := db.Drain(ctx, setup); err != nil {
+			t.Fatal(err)
+		}
+	}
+	state := func(class, id string) string {
+		t.Helper()
+		doc, err := db.Get(ctx, class, id, pat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return doc.State
+	}
+	reply := func(id, name string, as fado.Option) error {
+		_, err := db.Transition(ctx, "VendorReview", id, name, nil, as)
+		drain()
+		return err
+	}
+	last := func(class, id string) *fado.Event {
+		t.Helper()
+		events, err := db.Events(ctx, class, id, pat)
+		if err != nil || len(events) == 0 {
+			t.Fatal(err)
+		}
+		return events[len(events)-1]
+	}
+	submit := func(id, name string, reviewers ...any) {
+		t.Helper()
+		if _, err := db.Create(ctx, "Vendor", fado.Values{"name": name, "reviewers": reviewers}, pat, fado.WithID(id)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.Transition(ctx, "Vendor", id, "submit", nil, pat); err != nil {
+			t.Fatal(err)
+		}
+		drain()
+	}
+
+	submit("V-1", "Nordtex", "fred", "lena")
+	if got := state("Vendor", "V-1"); got != "in_review" {
+		t.Errorf("Nordtex submitted is %s", got)
+	}
+	for _, id := range []string{"V-1-fred", "V-1-lena"} {
+		if got := state("VendorReview", id); got != "asked" {
+			t.Errorf("%s is %s", id, got)
+		}
+	}
+	want(t, "Lena agrees to Fred's review", reply("V-1-fred", "agree", lena), "forbidden at /access/transition/agree")
+	want(t, "Fred agrees to his", reply("V-1-fred", "agree", fred), "allowed")
+	if got := state("Vendor", "V-1"); got != "in_review" {
+		t.Errorf("after one of two Nordtex is %s", got)
+	}
+	agreed, err := db.Live(ctx, "Vendor", "V-1", "agreed", pat)
+	if err != nil || fmt.Sprint(agreed.Value) != "1" {
+		t.Errorf("Nordtex's agreed: %+v %v", agreed, err)
+	}
+	_, err = db.Transition(ctx, "Vendor", "V-1", "all_agreed", nil, pat)
+	want(t, "Pat takes all_agreed himself", err, "forbidden")
+	want(t, "Lena agrees to hers", reply("V-1-lena", "agree", lena), "allowed")
+	if got := state("Vendor", "V-1"); got != "approved" {
+		t.Errorf("after both Nordtex is %s", got)
+	}
+	moved, hers := last("Vendor", "V-1"), last("VendorReview", "V-1-lena")
+	if moved.Name != "all_agreed" || moved.ActorID != "lena" || moved.CauseEventID != hers.ID {
+		t.Errorf("Nordtex moved by %s as %s caused by %q, want all_agreed as lena caused by %q", moved.Name, moved.ActorID, moved.CauseEventID, hers.ID)
+	}
+
+	submit("V-2", "Baltic Steel", "fred", "lena", "paul")
+	want(t, "Fred declines his", reply("V-2-fred", "decline", fred), "allowed")
+	if got := state("Vendor", "V-2"); got != "refused" {
+		t.Errorf("after a no Baltic Steel is %s", got)
+	}
+	// Its history: the move, then one action_run for each review the rule
+	// withdrew, and no failure.
+	events, err := db.Events(ctx, "Vendor", "V-2", pat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kinds []string
+	for _, e := range events[5:] {
+		kinds = append(kinds, e.Kind+" "+e.Name)
+	}
+	if got := strings.Join(kinds, ", "); got != "transition one_declined, action_run transition, action_run transition" {
+		t.Errorf("Baltic Steel's history after its three reviews were made: %s", got)
+	}
+	for id, wanted := range map[string]string{"V-2-fred": "declined", "V-2-lena": "withdrawn", "V-2-paul": "withdrawn"} {
+		if got := state("VendorReview", id); got != wanted {
+			t.Errorf("%s is %s, want %s", id, got, wanted)
+		}
+	}
+	want(t, "Lena agrees to her withdrawn review", reply("V-2-lena", "agree", lena), "wrong_state")
+}

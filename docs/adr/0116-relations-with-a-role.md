@@ -323,8 +323,9 @@ pointer variable."; "3. yes"; "yes, many."; "5. B."; "6, yes,";
   it is made. Where a role names its classes, `type_mismatch` holds as
   today.
 - The hand-made count on the parent, and its traps, are no longer
-  needed. The Purchase and Approval sample is rewritten with a role
-  when this is built.
+  needed. The Purchase and Approval sample is rewritten with a role:
+  each approval names its purchase in the role `purchase`, and the
+  purchase moves by two automatic transitions that count them.
 - A document's move never waits for the document it names, and that
   document's move never locks those that name it: two hundred of them
   worked at once do not queue behind one document. The price is a
@@ -356,7 +357,10 @@ pointer variable."; "3. yes"; "yes, many."; "5. B."; "6, yes,";
   of such a document, a change of any of its values too, since the
   guard may read them (`kind = "invoice"`); a check that passes the
   bound of a chain of actions is written dead with `too_deep`, as the
-  first of the open ways says. Item 9's refusal of a transition
+  first of the open ways says. A document in a final state is not
+  checked: those that name it may go on changing after it has ended,
+  as the reviews still open do when the first no withdraws them, and
+  their checks are no failure in its history. Item 9's refusal of a transition
   without a name, and item 19, are built too. Different from item 19's
   text: the engine names the transitions without a name of a class
   only while the stored class still has one, so that a class that has
@@ -371,4 +375,7 @@ pointer variable."; "3. yes"; "yes, many."; "5. B."; "6, yes,";
   class is often defined before the class it names, which lists it;
   and a role given other classes is accepted while documents hold it,
   the documents keeping what they hold (ADR-0039). The index of item 17 on a list of pointers comes
-  with the step that reads it, a guard or a `"where"`.
+  with the step that reads it, a guard or a `"where"`. The manual's
+  guide "Ask several people and go on when all have agreed" shows
+  roles, automatic transitions and `"where"` together, played by a
+  test.
