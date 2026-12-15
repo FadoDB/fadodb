@@ -251,6 +251,9 @@ class is defined, and so is a `where` beside an `id` (`not_allowed`).
 Actions that call another system, yours or over HTTP, are in the guide
 [Do something outside when a document
 changes](../guides/act-outside.md) and in [Actions](../../actions.md).
+One order that asks three systems and is moved on by the messages of
+three is played in [Run one process across other
+systems](../guides/run-a-process-across-systems.md).
 The three actions that write a row of a table are in
 [Tables](../tables.md#a-rule-that-writes-a-table).
 

@@ -8,6 +8,18 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A guide that plays one process across other systems, [Run one process
+  across other systems](docs/manual/guides/run-a-process-across-systems.md),
+  with its program, `examples/across`. An agent files an order and
+  confirms it, up to the limit the class gives an agent. The engine
+  asks an ERP, a factory and a carrier, the last three times with one
+  key, and takes the messages of the factory, the carrier and the bank
+  nine days, ten days and a month later, one of them sent twice. The
+  database is closed during the wait and opened again, and a
+  transition of fourteen days is taken by its time. The program plays
+  the four systems itself; a test compares what it prints, its three
+  actions, its three inlets and its class with the guide on each push.
+  Nothing of the engine changed.
 - What happens otherwise (ADR-0125). A rule with a condition may say
   `otherwise` beside `do`: a list of actions that run when the
   condition does not hold. The engine asks the condition once and runs

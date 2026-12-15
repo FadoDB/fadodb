@@ -54,6 +54,7 @@ the engine on each push.
 | [Connect ChatGPT](manual/guides/connect-chatgpt.md) | **written**; its steps are taken in ChatGPT, so they were tried by hand, on 2026-12-12, and no test runs them |
 | [Ask several people and go on when all have agreed](manual/guides/ask-several-people.md) | **written**; record 0116, proposed, on main, not yet in a release |
 | [Do something outside when a document changes](manual/guides/act-outside.md) | **written** |
+| [Run one process across other systems](manual/guides/run-a-process-across-systems.md) | **written**; its program, `examples/across`, plays the other systems itself |
 | [Look a value up in a reference table](manual/guides/look-a-value-up.md) | **written** |
 | [Move many documents at once](manual/guides/move-many-documents.md) | **written** |
 | [Act only on the version you read](manual/guides/act-on-what-you-read.md) | **written** |

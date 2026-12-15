@@ -1,0 +1,15 @@
+{
+  "name": "erp.credit",
+  "label": "Ask the ERP how much credit a customer has left",
+  "params": {
+    "customer": {"type": "text", "required": true}
+  },
+  "returns": {"free": "money(2)"},
+  "connection": {"name": "erp", "secrets": ["token"]},
+  "request": {
+    "method": "GET",
+    "url": "\"https://erp.acme.example/v1/customers/\" & URLENCODE(customer) & \"/credit\"",
+    "headers": {"Authorization": "\"Bearer \" & SECRET(\"token\")"}
+  },
+  "result": {"free": "MONEY(DECIMALVALUE(JSONVALUE(BODY, \"free\"), 2), JSONVALUE(BODY, \"currency\"))"}
+}
