@@ -34,6 +34,10 @@ type Definition struct {
 	Rules       []RuleDef                       `json:"rules,omitempty"`
 	Access      *AccessDef                      `json:"access,omitempty"`
 	Rights      map[string]map[string]*RightDef `json:"rights,omitempty"`
+	// InPerson keeps the steps of the class for the people the lines
+	// name, and refuses whoever acts for them (ADR-0124); a state and a
+	// transition may say otherwise.
+	InPerson bool `json:"in_person,omitempty"`
 	// VariableOrder lists the variables in the order they were written,
 	// SectionOrder the sections of the top level.
 	VariableOrder []string `json:"-"`
@@ -188,6 +192,10 @@ type StatesDef struct {
 	// name (ADR-0068), beside the list so that it stays a list of names.
 	Labels       map[string]string `json:"labels,omitempty"`
 	Descriptions map[string]string `json:"descriptions,omitempty"`
+	// InPerson says, by a state's name, whether the changes of a document
+	// in that state, and the transitions leaving it, are taken in person
+	// (ADR-0124); a state left out takes the class's word.
+	InPerson map[string]bool `json:"in_person,omitempty"`
 }
 
 // TransitionDef is one transition. From is one state as text or a list
@@ -206,6 +214,9 @@ type TransitionDef struct {
 	// itself when its guard holds, and nobody takes by name (ADR-0116,
 	// item 9).
 	Automatic bool `json:"automatic,omitempty"`
+	// InPerson says whether the transition is taken in person (ADR-0124);
+	// nil takes the word of the state it leaves.
+	InPerson *bool `json:"in_person,omitempty"`
 	// Label is the caption of its button, Description what it does, for
 	// people and agents (ADR-0068).
 	Label       string `json:"label,omitempty"`
@@ -221,6 +232,9 @@ type RuleDef struct {
 	Variables []string          `json:"variables,omitempty"`
 	If        string            `json:"if,omitempty"`
 	Do        []json.RawMessage `json:"do"`
+	// Otherwise are the actions that run when the condition does not hold
+	// (ADR-0125): written as Do is, and only beside an If.
+	Otherwise []json.RawMessage `json:"otherwise,omitempty"`
 }
 
 // AccessDef holds the class-level access rules (ADR-0010).

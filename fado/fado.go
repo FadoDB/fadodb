@@ -262,6 +262,14 @@ type (
 	// transition would move it, the moment since which it has been due
 	// (ADR-0047).
 	DueDocument = store.DueDocument
+	// Waiting is what waits for somebody, in every class at once, as
+	// Waiting answers it; WaitingAsk what is asked, WaitingClass a class
+	// in which something waits and WaitingDocument a document that waits
+	// (ADR-0123).
+	Waiting         = store.Waiting
+	WaitingAsk      = store.WaitingAsk
+	WaitingClass    = store.WaitingClass
+	WaitingDocument = store.WaitingDocument
 	// MoveOutcome is what became of one document of a TransitionMany or
 	// a PreviewMany: the document after its move, or the refusal
 	// (ADR-0048).
@@ -1236,6 +1244,22 @@ func (db *DB) LivePage(ctx context.Context, read LiveRead, opts ...Option) (*Liv
 // document.
 func (db *DB) Due(ctx context.Context, class string, opts ...Option) ([]DueDocument, error) {
 	return db.s.Due(ctx, class, opts...)
+}
+
+// Waiting answers what waits for the caller, or for whoever the caller
+// acts for, in every class at once (ADR-0123): the documents that are in
+// a state that is not final, that the person may read, and that they may
+// change, by the update rule and the write rights of the state, or move
+// along a named transition whose rule lets them; the longest waiting
+// first. Each document lists those transitions as Transitions answers
+// them, with whether the guard of each holds now: a guard is often the
+// person's to satisfy, and hides no document. An agent a person
+// connected is answered what waits for that person. It reads the lines
+// each class has and adds none; it writes nothing.
+//
+//	waiting, err := db.Waiting(ctx, fado.WaitingAsk{}, fado.As(ann))
+func (db *DB) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*Waiting, error) {
+	return db.s.Waiting(ctx, ask, opts...)
 }
 
 // Delete removes a document's current row and appends the event; its

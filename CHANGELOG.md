@@ -8,6 +8,56 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- What happens otherwise (ADR-0125). A rule with a condition may say
+  `otherwise` beside `do`: a list of actions that run when the
+  condition does not hold. The engine asks the condition once and runs
+  one of the two lists, so what `do` changes cannot make `otherwise`
+  run, as it can with two rules of opposite conditions. A condition
+  that errors is FALSE, so `otherwise` runs. An action there is placed
+  as `/rules/0/otherwise/0` in refusals, previews and the outbox, and a
+  preview marks a rule whose `otherwise` ran with `"otherwise": true`.
+  `otherwise` with no `if`, or with no action, is refused when the
+  class is defined. A class that does not use the word runs as before.
+- A step taken in person (ADR-0124). One word, `in_person`, on a
+  class, on its states by name and on a transition keeps a step for
+  the people the lines name: where it is `true`, a caller that acts for
+  somebody, a substitute or a person's own agent, is refused with
+  `forbidden` at `/principal/for`, and the hint names the place in the
+  class. The nearest word says: a transition's, then the state it
+  leaves, then the class's. A state's word covers the changes of a
+  document in it and the transitions leaving it; the class's covers
+  `create` too. It narrows the lines and never widens them; a caller
+  that acts for nobody is asked nothing new. `transitions` gives such a
+  step `"in_person": true` beside `"enabled": false`, and `waiting`,
+  asked for somebody, marks the steps that are theirs alone. A guide,
+  [Keep a step for the person](docs/manual/guides/keep-a-step-for-the-person.md),
+  plays it.
+- What waits for somebody (ADR-0123, proposed). A new command,
+  `waiting`, in Go `Waiting`, answers in one call what waits for the
+  caller over every class: the documents that are in a state that is
+  not final, that the person may read, and that they may change, by
+  the update rule and the write rights of the state, or move along a
+  named transition whose rule lets them. It answers how many wait, in
+  which classes, and a page of them, the longest waiting first, each
+  with `since`, `change` and its `transitions` as the command
+  `transitions` answers them: a guard hides no document, and `enabled`
+  says whether it holds now. A caller that acts for somebody, an agent
+  a person connected or a substitute, is answered what waits for that
+  one, asked as that person, and is shown only what it may read
+  itself. It reads the lines each class has and adds no rule of its
+  own; the classes of the engine's own app are left out unless named.
+  The door for agents says on its sign to ask it first. Among a
+  million expenses and 200,000 requests in 27 classes it answers in a
+  tenth of a second, where asking class by class takes a third; among
+  20,000 in 2 to 4 ms.
+- A guide of the manual,
+  [Connect ChatGPT](docs/manual/guides/connect-chatgpt.md): ChatGPT
+  comes in through the door at the server for a person, who signs in
+  and allows it (`ann~chatgpt.com`), or with a key as a user of its
+  own. Tried by hand on 2026-12-12 with ChatGPT Business on the web,
+  with nothing changed in the door: reading, a document's page shown in
+  the conversation with its buttons, a step kept for people left to the
+  person, and a step taken.
 - An agent signs in as itself (ADR-0122, proposed). The token address,
   `/auth/token`, takes OAuth's client credentials from an agent or a
   service of the database: its id as `client_id` and one of its keys as

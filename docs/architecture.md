@@ -1250,7 +1250,8 @@ Phase 8 added `Comment` and `Comments` (ADR-0098);
 documents behind one of their numbers, `Lineage`, where a value comes
 from, and `RowHistory`, the history of a row of a table (ADR-0099);
 and `CopyState` and `FeedCopy`, how the copy in the analytical engine
-stands and feeding it at once (ADR-0089).
+stands and feeding it at once (ADR-0089). Phase 11 added `Waiting`,
+what waits for a person over every class (ADR-0123).
 The principal decides what a call may set and sees
 (ADR-0041): a right or a transition rule that is not TRUE for it refuses
 with `forbidden`, and every document comes back projected.
@@ -1505,6 +1506,19 @@ counted by what comes out.
 - **The history of a table's rows** (ADR-0099): every table keeps each
   row as it was until a change replaced or removed it, and who made the
   change; the command `row_history` answers one row's.
+- **What waits for somebody** (ADR-0123, proposed): the command
+  `waiting` answers, over every class that has states, the documents a
+  person may change or move, the longest waiting first. It is put
+  together from the lines of each class: the read rule, the update
+  rule with the write rights of the state, and the rule of each named
+  transition. For the documents of one state those are translated for
+  the person as the read rule of a filter is, an `INGROUP` and a
+  comparison of `STATE()` answered before any row is read, so that the
+  store counts what waits in a statement a state; a rule a statement
+  cannot say is asked of each document by the VM, bounded. A caller
+  that acts for somebody is answered for that one. The engine adds no
+  rule to those of the class, and has no command for a question of one
+  business.
 
 ---
 

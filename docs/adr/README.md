@@ -127,3 +127,6 @@ line says so. Copy `0000-template.md` to start.
 | [0120](0120-a-version-says-the-import-that-made-it.md) | A version says the import that made it: the package it came in, beside who defined it and when | Proposed |
 | [0121](0121-comments-on-words-and-suggestions.md) | Comments on words, threads and suggestions: a comment on chosen words, replies and resolve, and a suggestion accepted or rejected in one commit | Proposed |
 | [0122](0122-an-agent-signs-in-as-itself.md) | An agent signs in as itself: its id and a key, at the token address, as OAuth's client credentials | Proposed |
+| [0123](0123-what-waits-for-somebody.md) | What waits for somebody: one command over every class, from the lines each class has, answered for the caller or for whoever the caller acts for | Proposed |
+| [0124](0124-in-person.md) | In person: one word on the class, a state and a transition keeps a step for the person the lines name, and refuses whoever acts for them | Accepted |
+| [0125](0125-a-rules-otherwise.md) | A rule's otherwise: one word on a rule that has a condition, a list of actions that run when the condition does not hold, decided by the one asking of it | Accepted |

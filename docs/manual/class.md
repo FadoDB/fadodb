@@ -21,6 +21,7 @@ yet, start there.
 | [`rules`](#rules) | what happens by itself when something changes | no |
 | [`access`](#access) | who may see, create, change, delete and move a document | in practice always: a line left out lets nobody through |
 | [`rights`](#rights) | who may write or see single variables, state by state | no |
+| `in_person` | `true`: the steps of the class are taken by the people the lines name, and by nobody who acts for them; a state and a transition may say otherwise. See [Keep a step for the person](guides/keep-a-step-for-the-person.md) | no; `false` when left out |
 
 The words in the first column are FadoDB's and are written exactly so.
 A word the engine does not know is refused when the class is defined,
@@ -245,6 +246,7 @@ document by itself.
 | `final` | the states in which a document is finished |
 | `labels` | what a person reads in place of each state's name, by the name |
 | `descriptions` | what a document waits for in each state, by the name, for people and for agents |
+| `in_person` | by the name, `true` or `false`: whether a change of a document in the state, and the transitions leaving it, are taken in person; a state left out takes the class's word |
 
 A document in a final state is frozen: its values cannot change, and
 it can only move to another final state.
@@ -270,6 +272,7 @@ A transition is a move from one state to another.
 | `after` | the move is made by time: so long after the document entered the state, as `"30d"`, `"12h"`, `"90m"` or `"45s"` |
 | `at` | the move is made by time: at a date or a moment the document holds, as `"ADDDAYS(spent_on, 60)"` |
 | `automatic` | `true`: the engine makes the move by itself when its guard holds, and nobody takes it by name; see [Automatic transitions](#transitions) below |
+| `in_person` | `true` or `false`: whether the move is taken in person, by the people the lines name and by nobody who acts for them; left out, it takes the word of the state it leaves |
 | `label` | the caption of its button |
 | `description` | what taking it means, for people and for agents |
 
@@ -663,6 +666,7 @@ happens: when this, do that.
 | `state`, `name`, `variables` | which state, which transition or which variables `on` is about |
 | `if` | a formula; the rule runs only when it is TRUE |
 | `do` | the list of actions to run, in order |
+| `otherwise` | the list of actions to run when `if` is not TRUE; see [What happens otherwise](#what-happens-otherwise) |
 
 What can set a rule off:
 
@@ -692,6 +696,84 @@ The first four change the document inside the same commit. The others
 reach outside it, so the engine queues them in that commit and runs
 them afterwards, exactly once, as the person whose change set the rule
 off.
+
+### What happens otherwise
+
+A rule with a condition may also say what happens when the condition
+does not hold. The actions under `otherwise` then run, in the place of
+the ones under `do`.
+
+```json
+{
+  "name": "Refund",
+  "description": "Money an employee asks back from the company.",
+  "variables": {
+    "what":     {"type": "text", "required": true, "description": "What was paid for."},
+    "amount":   {"type": "number", "required": true, "description": "How much, in zloty."},
+    "approver": {"type": "text", "description": "Who decides: the rule writes it when the refund is filed."},
+    "filed":    {"type": "int", "default": "0", "description": "How many times it was filed."},
+    "stopped":  {"type": "bool", "default": "FALSE", "description": "Filed too often: the office looks at it."}
+  },
+  "states": {"initial": "draft", "list": ["draft", "filed", "approved"], "final": ["approved"]},
+  "transitions": [
+    {"name": "file",    "from": "draft", "to": "filed"},
+    {"name": "back",    "from": "filed", "to": "draft"},
+    {"name": "approve", "from": "filed", "to": "approved"}
+  ],
+  "rules": [
+    {"on": "transition", "name": "file", "if": "amount > 5000",
+     "do":        [{"action": "set", "values": {"approver": "\"board\""}},
+                   {"action": "emit", "event": "over_the_limit"}],
+     "otherwise": [{"action": "set", "values": {"approver": "\"manager\""}}]},
+    {"on": "transition", "name": "file", "if": "filed < 3",
+     "do":        [{"action": "set", "values": {"filed": "filed + 1"}}],
+     "otherwise": [{"action": "set", "values": {"stopped": "TRUE"}}]}
+  ],
+  "access": {
+    "read":   "INGROUP(\"everyone\")",
+    "create": "INGROUP(\"everyone\")",
+    "update": "CREATEDBY() = USER()",
+    "delete": "FALSE",
+    "transition": {
+      "file":    "CREATEDBY() = USER()",
+      "back":    "INGROUP(\"approvers\")",
+      "approve": "INGROUP(\"approvers\")"
+    }
+  }
+}
+```
+
+Both rules hang on the transition `file`, which Jan takes when he
+files his refund. `amount > 5000` and `filed < 3` are conditions: each
+is TRUE or FALSE for the refund being filed.
+
+- Jan files a chair for 300. `amount > 5000` is FALSE, so `otherwise`
+  runs: `approver` is "manager".
+- Jan files a server for 7 200. It is TRUE, so `do` runs: `approver`
+  is "board", and the event `over_the_limit` is written.
+- Ewa, an approver, sends the chair back, and Jan files it again. The
+  third time `filed` is 2: `filed < 3` is TRUE, `do` makes it 3, and
+  `otherwise` does not run. The fourth time `filed` is 3: the condition
+  is FALSE, `otherwise` runs, and `stopped` is TRUE.
+
+What to know:
+
+- **The condition is asked once**, before either list, and exactly one
+  of the two runs. What the list that runs changes cannot make the
+  other one run. Two rules with opposite conditions are not the same
+  thing: the second is asked after the first has changed the document,
+  so at the third filing both would run.
+- **A condition that gives an error counts as FALSE**, as everywhere in
+  a class, so `otherwise` runs. A preview says the error beside the
+  rule. To put an error on the other side, say so in the formula:
+  `IFERROR(10 / ratio > 1, TRUE)`.
+- **`otherwise` stands beside an `if` and a `do`**, and says at least
+  one action. A rule that acts only when a condition does not hold
+  says the opposite condition in its `if`, with `NOT(...)`.
+- **A preview says which list ran.** A rule whose `do` ran has `"ran":
+  true`; one whose `otherwise` ran has `"ran": false` and `"otherwise":
+  true`, and the actions listed are that list's. An action under
+  `otherwise` is named by its place there, `/rules/0/otherwise/0`.
 
 ## Access
 

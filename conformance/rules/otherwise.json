@@ -1,0 +1,80 @@
+{
+  "suite": "otherwise",
+  "description": "A rule's otherwise (ADR-0125): the actions that run when the rule's condition does not hold. The condition is asked once and exactly one side runs, so what do changes cannot make otherwise run; a condition that errors is FALSE and otherwise runs; an action queued under otherwise is run by the outbox and writes its answer back as one under do does.",
+  "clock": "2026-03-01 12:00:00",
+  "class": {
+    "name": "Claim",
+    "variables": {
+      "amount":   {"type": "number"},
+      "approver": {"type": "text"},
+      "filed":    {"type": "int", "default": "0"},
+      "stopped":  {"type": "bool", "default": "FALSE"},
+      "ratio":    {"type": "number"},
+      "side":     {"type": "text"},
+      "copy":     {"type": "text"}
+    },
+    "states": {"initial": "draft", "list": ["draft", "filed"]},
+    "transitions": [
+      {"name": "file", "from": "draft", "to": "filed"},
+      {"name": "back", "from": "filed", "to": "draft"},
+      {"name": "keep", "from": "draft", "to": "draft"}
+    ],
+    "rules": [
+      {"on": "transition", "name": "file", "if": "amount > 5000",
+       "do":        [{"action": "set", "values": {"approver": "\"board\""}}, {"action": "emit", "event": "claim.over"}],
+       "otherwise": [{"action": "set", "values": {"approver": "\"manager\""}}]},
+      {"on": "transition", "name": "file", "if": "filed < 3",
+       "do":        [{"action": "set", "values": {"filed": "filed + 1"}}],
+       "otherwise": [{"action": "set", "values": {"stopped": "TRUE"}}]},
+      {"on": "transition", "name": "back", "if": "10 / ratio > 1",
+       "do":        [{"action": "set", "values": {"side": "\"do\""}}],
+       "otherwise": [{"action": "set", "values": {"side": "\"otherwise\""}}]},
+      {"on": "transition", "name": "keep", "if": "amount > 100",
+       "do":        [{"action": "set", "values": {"side": "\"kept\""}}],
+       "otherwise": [{"action": "set", "values": {"side": "\"copied\""}},
+                     {"action": "create", "class": "Claim", "id": "ID() & \"-copy\"", "values": {"amount": "amount"}, "into": {"copy": "id"}}]},
+      {"on": "transition", "name": "keep", "if": "amount > 100", "do": [{"action": "emit", "event": "claim.kept"}]}
+    ]
+  },
+  "principals": {"alice": {"id": "alice", "groups": ["claims"]}},
+  "script": [
+    {"name": "a small claim", "do": "create", "doc": "c", "as": "alice", "values": {"amount": 300},
+     "expect": {"state": "draft", "version": 1, "values": {"approver": null, "filed": "0", "stopped": false}}},
+    {"name": "a preview says which side of each rule would run: the condition of the first does not hold, so its otherwise; the second holds, so its do", "do": "preview", "as": "alice", "transition": "file",
+     "expect": {"state": "filed", "rules": ["/rules/1"], "otherwise": ["/rules/0"], "skipped": [], "values": {"approver": "manager", "filed": "1", "stopped": false}}},
+    {"name": "and the commit does what the preview said, and writes no event of the side that did not run", "do": "transition", "as": "alice", "transition": "file",
+     "expect": {"state": "filed", "version": 2, "values": {"approver": "manager", "filed": "1", "stopped": false}, "events": ["created", "transition:file"]}},
+    {"name": "a condition that errors is FALSE: otherwise runs", "do": "preview", "as": "alice", "transition": "back",
+     "expect": {"state": "draft", "rules": [], "otherwise": ["/rules/2"], "skipped": [], "values": {"side": "otherwise"}}},
+    {"do": "transition", "as": "alice", "transition": "back", "expect": {"state": "draft", "version": 3, "values": {"side": "otherwise"}}},
+    {"name": "with what the condition divides by, it holds: do runs", "do": "set", "as": "alice", "values": {"ratio": 2}, "expect": {"version": 4}},
+    {"do": "transition", "as": "alice", "transition": "file", "expect": {"state": "filed", "version": 5, "values": {"filed": "2", "stopped": false}}},
+    {"do": "transition", "as": "alice", "transition": "back", "expect": {"state": "draft", "version": 6, "values": {"side": "do"}}},
+    {"name": "filed a third time: do makes the count 3, and the condition is not asked again, so otherwise does not run in the same move", "do": "transition", "as": "alice", "transition": "file",
+     "expect": {"state": "filed", "version": 7, "values": {"filed": "3", "stopped": false}}},
+    {"do": "transition", "as": "alice", "transition": "back", "expect": {"state": "draft", "version": 8}},
+    {"name": "filed a fourth time: the condition does not hold, so otherwise runs and do does not", "do": "preview", "as": "alice", "transition": "file",
+     "expect": {"state": "filed", "rules": [], "otherwise": ["/rules/0", "/rules/1"], "skipped": [], "values": {"filed": "3", "stopped": true}}},
+    {"do": "transition", "as": "alice", "transition": "file", "expect": {"state": "filed", "version": 9, "values": {"filed": "3", "stopped": true}}},
+
+    {"name": "a large claim: both conditions hold", "do": "create", "doc": "d", "as": "alice", "values": {"amount": 7200}, "expect": {"state": "draft", "version": 1}},
+    {"do": "preview", "doc": "d", "as": "alice", "transition": "file",
+     "expect": {"state": "filed", "rules": ["/rules/0", "/rules/1"], "otherwise": [], "skipped": [], "values": {"approver": "board", "filed": "1"}}},
+    {"name": "do ran with its event, and otherwise wrote nothing", "do": "transition", "doc": "d", "as": "alice", "transition": "file",
+     "expect": {"state": "filed", "version": 2, "values": {"approver": "board", "filed": "1", "stopped": false}, "events": ["created", "transition:file", "custom:claim.over"]}},
+
+    {"name": "an action for the outbox under otherwise is queued when the condition does not hold; a rule with no otherwise is skipped as before", "do": "create", "doc": "e", "id": "E-1", "as": "alice", "values": {"amount": 50}, "expect": {"state": "draft", "version": 1}},
+    {"do": "preview", "doc": "e", "as": "alice", "transition": "keep",
+     "expect": {"state": "draft", "rules": [], "otherwise": ["/rules/3"], "skipped": ["/rules/4"], "queued": [{"action": "create", "into": ["copy"]}], "values": {"side": "copied"}}},
+    {"do": "transition", "doc": "e", "as": "alice", "transition": "keep",
+     "expect": {"state": "draft", "version": 2, "values": {"side": "copied", "copy": null}, "outbox": [{"action": "create", "status": "pending"}]}},
+    {"name": "the outbox runs it, and its answer is written back to the document, found by the action's place under otherwise", "do": "drain", "doc": "e",
+     "expect": {"drained": 1, "outbox": [{"action": "create", "status": "done", "attempts": 1, "into_code": ""}]}},
+    {"do": "get", "doc": "e", "as": "alice", "expect": {"state": "draft", "version": 3, "values": {"copy": "E-1-copy"}}},
+    {"name": "where the condition holds, nothing of otherwise is queued", "do": "create", "doc": "f", "as": "alice", "values": {"amount": 500}, "expect": {"state": "draft", "version": 1}},
+    {"do": "preview", "doc": "f", "as": "alice", "transition": "keep",
+     "expect": {"state": "draft", "rules": ["/rules/3", "/rules/4"], "otherwise": [], "skipped": [], "queued": [], "values": {"side": "kept"}}},
+    {"do": "transition", "doc": "f", "as": "alice", "transition": "keep",
+     "expect": {"state": "draft", "version": 2, "values": {"side": "kept", "copy": null}, "outbox": [], "events": ["created", "transition:keep", "custom:claim.kept"]}}
+  ]
+}

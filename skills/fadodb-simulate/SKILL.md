@@ -362,7 +362,8 @@ nothing was changed.
    error when a document would not move. Read the outcome of each id.
 9. **Expecting `due` to list what waits for a person.** `due` lists
    what a commit would move: a transition whose time has come, a guard
-   on time that holds. A claim that waits to be approved is not due.
+   on time that holds. A claim that waits to be approved is not due;
+   `waiting` lists it for whoever may approve it.
 10. **Asking what somebody else may do.** A command runs as the
     caller the program names, and a preview answers for that caller.
     "Would Ola be allowed?" is asked as Ola.

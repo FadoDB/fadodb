@@ -23,8 +23,12 @@ type Rule struct {
 	Name      string
 	Variables []string
 	// If is the condition, nil when the rule always runs.
-	If      *formula.Program
+	If *formula.Program
+	// Actions are the rule's actions: the ones of do, then the ones of
+	// otherwise (ADR-0125). The first Do of them are of do and run when
+	// the condition holds or there is none; the rest run when it does not.
 	Actions []*Action
+	Do      int
 }
 
 // Path is the rule's place in the definition, "/rules/2".
@@ -37,9 +41,12 @@ func (r *Rule) Path() string { return "/rules/" + strconv.Itoa(r.Index) }
 // names a definition (ADR-0045, item 1), http.call among them, whose
 // definition is the engine's own.
 type Action struct {
-	// Rule and Index place the action: "/rules/2/do/0".
-	Rule  *Rule
-	Index int
+	// Rule and Index place the action: "/rules/2/do/0". Otherwise is true
+	// for an action of the rule's otherwise, and Index then counts within
+	// that list: "/rules/2/otherwise/0" (ADR-0125).
+	Rule      *Rule
+	Index     int
+	Otherwise bool
 	// Name is the action as written: set, reset, refresh, emit, or an
 	// action of the outbox.
 	Name string
@@ -111,8 +118,14 @@ type Action struct {
 	Raw json.RawMessage
 }
 
-// Path is the action's place in the definition, "/rules/2/do/0".
-func (a *Action) Path() string { return a.Rule.Path() + "/do/" + strconv.Itoa(a.Index) }
+// Path is the action's place in the definition, "/rules/2/do/0", or
+// "/rules/2/otherwise/0" for an action of the rule's otherwise.
+func (a *Action) Path() string {
+	if a.Otherwise {
+		return a.Rule.Path() + "/otherwise/" + strconv.Itoa(a.Index)
+	}
+	return a.Rule.Path() + "/do/" + strconv.Itoa(a.Index)
+}
 
 // Assignment is one variable of a set, of the document a create makes or
 // a transition moves, or one column of a table action, with the formula
@@ -301,19 +314,36 @@ func compileRules(c *collector, cls *Class, defs []RuleDef, scope *formula.Scope
 			c.add(CodeMissing, path+"/do", "a rule has at least one action")
 		}
 		frozen := frozenTrigger(cls, d)
-		for j, raw := range d.Do {
-			apath := fmt.Sprintf("%s/do/%d", path, j)
-			a := compileAction(c, apath, raw, cls, scope)
-			if a == nil {
-				continue
+		// the actions of one side of the rule, do or otherwise
+		side := func(list []json.RawMessage, word string, otherwise bool) {
+			for j, raw := range list {
+				apath := fmt.Sprintf("%s/%s/%d", path, word, j)
+				a := compileAction(c, apath, raw, cls, scope)
+				if a == nil {
+					continue
+				}
+				a.Rule, a.Index, a.Otherwise = r, j, otherwise
+				compileInto(c, apath, raw, cls, d, a)
+				if frozen != "" && a.Sync && a.Name != ActionEmit {
+					c.hint(CodeNotAllowed, apath, "a "+a.Name+" cannot run here: "+frozen+", and a frozen document computes nothing (ADR-0039)",
+						"hang the rule on the transition that arrives from a live state; emit and the actions of the outbox may stay")
+				}
+				r.Actions = append(r.Actions, a)
 			}
-			a.Rule, a.Index = r, j
-			compileInto(c, apath, raw, cls, d, a)
-			if frozen != "" && a.Sync && a.Name != ActionEmit {
-				c.hint(CodeNotAllowed, apath, "a "+a.Name+" cannot run here: "+frozen+", and a frozen document computes nothing (ADR-0039)",
-					"hang the rule on the transition that arrives from a live state; emit and the actions of the outbox may stay")
+		}
+		side(d.Do, "do", false)
+		r.Do = len(r.Actions)
+		// Otherwise is what happens when the condition does not hold
+		// (ADR-0125): it stands beside a condition and a do, and says at
+		// least one action; none is said by leaving it out.
+		if d.Otherwise != nil {
+			if strings.TrimSpace(d.If) == "" {
+				c.hint(CodeMissing, path+"/if", "a rule with otherwise has a condition", "say in if when do runs; otherwise runs when it does not hold")
 			}
-			r.Actions = append(r.Actions, a)
+			if len(d.Otherwise) == 0 {
+				c.hint(CodeMissing, path+"/otherwise", "otherwise has at least one action", "leave otherwise out for none")
+			}
+			side(d.Otherwise, "otherwise", true)
 		}
 		cls.Rules = append(cls.Rules, r)
 	}

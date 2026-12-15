@@ -208,14 +208,17 @@ type scriptExpect struct {
 	// Now is the moment a preview reports, in the notation of At.
 	Now string `json:"now,omitempty"`
 	// Rules are the paths of the rules that ran in a preview, in order
-	// (ADR-0043); Skipped the paths of the rules whose trigger was raised
-	// and that did not run; Queued the actions for the outbox, by name;
+	// (ADR-0043); Otherwise the paths of the rules whose condition did
+	// not hold and whose otherwise ran in its place (ADR-0125); Skipped
+	// the paths of the rules whose trigger was raised and of which
+	// neither side ran; Queued the actions for the outbox, by name;
 	// Errors what the preview recorded and went on from, each by code and,
 	// where given, by variable and by the path of the action.
-	Rules   []string       `json:"rules,omitempty"`
-	Skipped []string       `json:"skipped,omitempty"`
-	Queued  []scriptQueued `json:"queued,omitempty"`
-	Errors  []scriptError  `json:"errors,omitempty"`
+	Rules     []string       `json:"rules,omitempty"`
+	Otherwise []string       `json:"otherwise,omitempty"`
+	Skipped   []string       `json:"skipped,omitempty"`
+	Queued    []scriptQueued `json:"queued,omitempty"`
+	Errors    []scriptError  `json:"errors,omitempty"`
 	// Computed are the moments of triggered variables, by name (ADR-0043):
 	// the version whose commit computed the value, the error of a
 	// recomputation that failed since, and the time in the notation of
@@ -900,17 +903,21 @@ func runStatechartSuite(t *testing.T, suite *statechartSuite, through func(testi
 				t.Errorf("%s: now %d, want %d", name, pv.Now, at)
 			}
 		}
-		if want.Rules != nil || want.Skipped != nil || want.Queued != nil || want.Errors != nil {
+		if want.Rules != nil || want.Otherwise != nil || want.Skipped != nil || want.Queued != nil || want.Errors != nil {
 			if pv == nil {
 				t.Errorf("%s: rules, queued actions and errors are expected of a preview only", name)
 			} else {
-				ran, skipped, queued, errs := []string{}, []string{}, []scriptQueued{}, []scriptError{}
+				ran, other, skipped, queued, errs := []string{}, []string{}, []string{}, []scriptQueued{}, []scriptError{}
 				for _, r := range pv.Rules {
-					if !r.Ran {
+					switch {
+					case r.Ran:
+						ran = append(ran, r.Path)
+					case r.Otherwise:
+						other = append(other, r.Path)
+					default:
 						skipped = append(skipped, r.Path)
 						continue
 					}
-					ran = append(ran, r.Path)
 					for _, a := range r.Actions {
 						if !a.Queued {
 							continue
@@ -941,6 +948,9 @@ func runStatechartSuite(t *testing.T, suite *statechartSuite, through func(testi
 				}
 				if want.Rules != nil && !reflect.DeepEqual(ran, want.Rules) {
 					t.Errorf("%s: the rules that ran %v, want %v", name, ran, want.Rules)
+				}
+				if want.Otherwise != nil && !reflect.DeepEqual(other, want.Otherwise) {
+					t.Errorf("%s: the rules whose otherwise ran %v, want %v", name, other, want.Otherwise)
 				}
 				if want.Skipped != nil && !reflect.DeepEqual(skipped, want.Skipped) {
 					t.Errorf("%s: the rules that did not run %v, want %v", name, skipped, want.Skipped)

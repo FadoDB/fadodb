@@ -120,6 +120,14 @@ func (s *Store) listTransitions(c *class, row *docRow, evalCtx *formula.Context,
 				continue
 			}
 		}
+		if p.For != "" && c.cls.InPersonTransition(t, row.state) {
+			// A step kept in person is not the caller's to take while it
+			// acts for somebody (ADR-0124, item 7).
+			e := inPersonRefusal(c, t, opTransition, row.state, p)
+			info.Code, info.Message, info.InPerson = CodeForbidden, e.Message, true
+			out = append(out, info)
+			continue
+		}
 		if ok, err := s.permitted(&s.wev, c, t, row, evalCtx); !ok {
 			if c.brought || !p.content() {
 				info.Code = CodeForbidden

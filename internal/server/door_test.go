@@ -587,6 +587,11 @@ func TestWhatADoorTellsOfARequest(t *testing.T) {
 			t.Errorf("request %d is reported as %+v, want %+v", i, got, want[i])
 		}
 	}
+	// When a request came and how long it took are left out: the digits
+	// of a clock spell any number now and then, the value's among them.
+	for i := range told {
+		told[i].At, told[i].Took = time.Time{}, 0
+	}
 	if all := fmt.Sprintf("%+v", told); strings.Contains(all, "SECRET") || strings.Contains(all, "9000") {
 		t.Errorf("a report holds a key or a value: %s", all)
 	}
