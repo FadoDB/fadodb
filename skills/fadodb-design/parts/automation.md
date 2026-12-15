@@ -6,7 +6,7 @@ each step of the flow ask "and then what?", and build the answer.
 
 | What should follow | How the engine does it | Read |
 |---|---|---|
-| the next step, once a condition holds | a named transition marked `"automatic": true`, whose guard says when; nobody takes it by name. Its guard may look at the documents that name this one, `LOOKUP(OrderLine, COUNT(id), order = REF() AND state <> "shipped") = 0`, and the engine asks it after each of their commits. Every transition has a name: one without is refused | [`class`](class.md), [`shapes/children`](../shapes/children.md) |
+| the next step, once a condition holds | a named transition marked `"automatic": true`, whose guard says when; nobody takes it by name. Its guard may look at the documents that name this one, `LOOKUP(OrderLine, COUNT(id), order = REF()) > 0 AND LOOKUP(OrderLine, COUNT(id), order = REF() AND state <> "shipped") = 0`, and the engine asks it after each of their commits. Say that there are some: "none left unshipped" alone holds for an order with no lines, before they are made, and moves it at once. Every transition has a name: one without is refused | [`class`](class.md), [`shapes/children`](../shapes/children.md) |
 | a reminder, a deadline, an escalation | a transition with `"after": "3d"` or `"at": "ADDDAYS(due, 1)"`; a reminder is a named transition back into its own state | [`works-today`](works-today.md), the rows on timers |
 | a value worked out again when its table changes, or every night | a triggered variable that lists `table:<Name>` or `schedule:daily at 03:00` | [`works-today`](works-today.md) |
 | a value set, or another document refreshed, by a decision | a rule on the transition: `set`, `reset`, `refresh` | [`class`](class.md), step 8 |
@@ -26,9 +26,15 @@ and not a document that waits for ever.
 **Not built yet**, so never promise it: notices of the engine's own to
 a person (a message, a phone): a notice today is an action to a
 service the organisation already has, such as its chat or its e-mail,
-through a connection the operator allows. A child's move that moves its
-parent, and a guard over the children, are decided and not built
-([`shapes/children`](../shapes/children.md)).
+through a connection the operator allows.
+
+**Built from record 0116** (proposed, on main, not yet in a release):
+a document that moves by itself as soon as the documents that name it
+are in a state, by a named transition marked `"automatic": true` whose
+guard looks at them; and one action that moves all the documents that
+name this one, `transition` with `"where"`
+([`shapes/children`](../shapes/children.md); the guide
+`docs/manual/guides/ask-several-people.md`).
 
 ## Proving it
 

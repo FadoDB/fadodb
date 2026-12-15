@@ -88,11 +88,14 @@ func TestExampleApprovals(t *testing.T) {
 	}
 	defer db.Close()
 	ctx := context.Background()
-	// Neither sample validates alone; the two do together.
-	for i, def := range set {
-		if diags := db.ValidateClass(def); len(diags) == 0 {
-			t.Errorf("sample %d validates alone; the README says the two name each other", i)
-		}
+	// The purchase does not validate alone: its rule and its guards name
+	// the Approval class. The approval does, since its role may name a
+	// class that is defined next (ADR-0116). The two go in together.
+	if diags := db.ValidateClass(set[0]); len(diags) == 0 {
+		t.Error("the purchase validates alone; the README says it names the Approval class")
+	}
+	if diags := db.ValidateClass(set[1]); len(diags) != 0 {
+		t.Errorf("the approval alone: %v", diags)
 	}
 	if _, err := db.DefineClasses(ctx, set, setup); err != nil {
 		t.Fatal(err)
@@ -131,8 +134,19 @@ func TestExampleApprovals(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n, err := db.Drain(ctx, setup); err != nil || n != 4 {
-		t.Fatalf("submitting two purchases asked %d approvers: %v", n, err)
+	// Each submit asks two approvers, and each approval made checks the
+	// purchase it names: four documents and four checks.
+	if n, err := db.Drain(ctx, setup); err != nil || n != 8 {
+		t.Fatalf("submitting two purchases ran %d actions: %v", n, err)
+	}
+	for _, id := range []string{"P-1-ann", "P-1-bob", "P-2-ann", "P-2-bob"} {
+		doc, err := db.Get(ctx, "Approval", id, ann)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "Purchase:" + id[:3]; doc.Values["purchase"] != want {
+			t.Errorf("%s names %v, not %s", id, doc.Values["purchase"], want)
+		}
 	}
 	// Only the approver answers their own approval.
 	if _, err := db.Transition(ctx, "Approval", "P-1-ann", "grant", nil, bob); err == nil {

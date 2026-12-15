@@ -16,16 +16,18 @@ receipt points at its invoice with a `ref`, which the rule sets to
 `REF()`, never the invoice's id written as text.
 `purchase.json` and `approval.json` are parallel approvals: submitting a
 purchase creates one approval for each approver, each approver answers
-their own, and the purchase counts them with a `LOOKUP` over the
-Approval class and moves by its own guards; it is sent only once it
-names at least as many approvers as it needs. The two name each other.
-The approval still holds its purchase's id as text: a rule's `refresh`
-names the document it refreshes by an id, a text, and no function
-gives the id a pointer holds (`TEXT` writes it as `Purchase:P-1`), so a
-`ref` there could be refreshed only by cutting the text apart. The purchase's two
+their own, and the purchase moves by itself; it is sent only once it
+names at least as many approvers as it needs. Each approval names its
+purchase in its role `purchase`, a pointer the purchase's rule gives
+it with `"purchase": "REF()"` (ADR-0116, proposed). The purchase's two
 moves out of waiting, `one_refused` and `all_granted`, are automatic:
-the engine takes them by itself when the counts of the approvals say
-so, and nobody takes them by name.
+their guards count the approvals that name it,
+`LOOKUP(Approval, COUNT(id), purchase = REF() AND state = "granted") >= needed`,
+and the engine checks them after every commit of such an approval, so
+nobody refreshes the purchase and nobody takes those moves by name. The
+counts a person reads, `granted` and `refused`, are live variables with
+the same `LOOKUP`. The purchase names the Approval class, so the two are
+defined together with `DefineClasses`.
 An approval is answered by its approver or by whoever acts for them
 with a substitution (ADR-0053): `approver = USER() OR approver =
 ACTINGFOR()`. `TestExampleApprovals` walks them through.
