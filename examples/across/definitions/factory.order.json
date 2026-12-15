@@ -1,0 +1,19 @@
+{
+  "name": "factory.order",
+  "label": "Send an order to the factory",
+  "params": {
+    "order": {"type": "text", "required": true},
+    "item":  {"type": "text", "required": true},
+    "qty":   {"type": "number", "required": true}
+  },
+  "returns": {"job": "text"},
+  "connection": {"name": "factory", "secrets": ["key"]},
+  "request": {
+    "method": "POST",
+    "url": "\"https://factory.example/v1/jobs\"",
+    "headers": {"X-Api-Key": "SECRET(\"key\")"},
+    "body": {"order": "order", "item": "item", "qty": "qty"}
+  },
+  "ok": "STATUS = 201",
+  "result": {"job": "JSONVALUE(BODY, \"job\")"}
+}

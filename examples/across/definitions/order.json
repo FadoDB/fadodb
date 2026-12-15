@@ -1,0 +1,51 @@
+{
+  "name": "Order",
+  "title": "customer & \": \" & qty & \" \" & item",
+  "variables": {
+    "customer":    {"type": "text", "required": true},
+    "item":        {"type": "text", "required": true},
+    "qty":         {"type": "int", "required": true},
+    "total":       {"type": "money", "scale": 2, "required": true},
+    "credit_free": {"type": "money", "scale": 2},
+    "job":         {"type": "text"},
+    "tracking":    {"type": "text"},
+    "reminders":   {"type": "int", "default": "0"},
+    "paid_on":     {"type": "date"},
+    "bank_ref":    {"type": "text"}
+  },
+  "states": {
+    "initial": "placed",
+    "list": ["placed", "confirmed", "made", "shipped", "paid"],
+    "final": ["paid"]
+  },
+  "transitions": [
+    {"name": "confirm", "from": "placed",    "to": "confirmed", "guard": "credit_free >= total"},
+    {"name": "finish",  "from": "confirmed", "to": "made"},
+    {"name": "ship",    "from": "made",      "to": "shipped",   "guard": "NOT ISBLANK(tracking)"},
+    {"name": "remind",  "from": "shipped",   "to": "shipped",   "after": "14d"},
+    {"name": "pay",     "from": "shipped",   "to": "paid"}
+  ],
+  "rules": [
+    {"on": "create",
+     "do": [{"action": "erp.credit", "args": {"customer": "customer"}, "into": {"credit_free": "free"}}]},
+    {"on": "enter", "state": "confirmed",
+     "do": [{"action": "factory.order", "args": {"order": "ID()", "item": "item", "qty": "NUMBER(qty)"}, "into": {"job": "job"}}]},
+    {"on": "enter", "state": "made",
+     "do": [{"action": "carrier.book", "args": {"order": "ID()"}, "into": {"tracking": "tracking"}}]},
+    {"on": "transition", "name": "remind",
+     "do": [{"action": "set", "values": {"reminders": "reminders + 1"}}]}
+  ],
+  "access": {
+    "read":   "INGROUP(\"sales\") OR INGROUP(\"factory\") OR INGROUP(\"carrier\") OR INGROUP(\"bank\")",
+    "create": "INGROUP(\"sales\")",
+    "update": "FALSE",
+    "delete": "FALSE",
+    "transition": {
+      "confirm": "INGROUP(\"sales\") AND (USERKIND() = \"person\" OR total <= MONEY(5000, \"EUR\"))",
+      "finish":  "INGROUP(\"factory\")",
+      "ship":    "INGROUP(\"carrier\")",
+      "remind":  "FALSE",
+      "pay":     "INGROUP(\"bank\")"
+    }
+  }
+}

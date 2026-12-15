@@ -1,0 +1,15 @@
+{
+  "name": "carrier.collected",
+  "label": "The carrier says that it has collected an order",
+  "as": "carrier-in",
+  "connection": {"name": "carrier", "secrets": ["inbound_key"]},
+  "proof": {"form": "shown", "header": "Authorization", "secret": "inbound_key", "prefix": "Key "},
+  "when": "JSONVALUE(BODY, \"status\") = \"collected\"",
+  "key": "JSONVALUE(BODY, \"tracking\") & \":collected\"",
+  "command": "transition",
+  "object": {
+    "class": "Order",
+    "id": "JSONVALUE(BODY, \"reference\")",
+    "transition": "ship"
+  }
+}
