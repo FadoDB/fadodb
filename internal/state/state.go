@@ -50,12 +50,13 @@ func From(t *model.Transition, state string) bool {
 	return false
 }
 
-// Leaving lists the named transitions whose sources include the state,
-// in definition order: what Transitions and Preview list (ADR-0040).
+// Leaving lists the transitions a command may take out of the state, in
+// definition order: those with a name that are not automatic (ADR-0040,
+// ADR-0116 item 9).
 func Leaving(cls *model.Class, state string) []*model.Transition {
 	var out []*model.Transition
 	for _, t := range cls.Transitions {
-		if t.Name != "" && From(t, state) {
+		if t.Name != "" && !t.Automatic && From(t, state) {
 			out = append(out, t)
 		}
 	}

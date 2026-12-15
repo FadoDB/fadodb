@@ -374,7 +374,7 @@ func TestRules_Into(t *testing.T) {
    "paid_at": {"type": "datetime"}, "failed_with": {"type": "text"}, "ok": {"type": "bool"}, "child": {"type": "text"}, "child_state": {"type": "text"},
    "n": {"type": "number"}, "net": {"formula": "total - fee"}, "tags": {"type": "array<text>"}, "who": {"type": "object", "schema": "Person"}},
  "states": {"initial": "new", "list": ["new", "charging", "paid", "gone"], "final": ["gone"]},
- "transitions": [{"name": "charge", "from": "new", "to": "charging"}, {"from": "charging", "to": "paid", "guard": "NOT ISBLANK(payment_id)"},
+ "transitions": [{"name": "charge", "from": "new", "to": "charging"}, {"name": "charging_to_paid", "automatic": true, "from": "charging", "to": "paid", "guard": "NOT ISBLANK(payment_id)"},
                  {"name": "drop", "from": ["new", "charging", "paid"], "to": "gone"}],
  "rules": [` + rules + `]}`
 	}

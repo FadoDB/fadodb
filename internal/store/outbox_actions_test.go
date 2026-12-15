@@ -26,7 +26,7 @@ const (
 	jobClass = `{"name": "Job",
  "variables": {"crew": {"type": "array<text>"}, "parts": {"type": "rows", "schema": {"sku": "text", "qty": "number"}}, "big": {"type": "bool"}%s},
  "states": {"initial": "new", "list": ["new", "large", "done"]},
- "transitions": [{"from": "new", "to": "large", "guard": "big"}, {"name": "finish", "from": ["new", "large"], "to": "done"}],
+ "transitions": [{"name": "new_to_large", "automatic": true, "from": "new", "to": "large", "guard": "big"}, {"name": "finish", "from": ["new", "large"], "to": "done"}],
  "rules": [
    {"on": "create", "do": [{"action": "create", "class": "Task", "each": "crew", "as": "member", "values": {"job": "ID()", "who": "member", "why": "\"made\""}}]},
    {"on": "enter", "state": "large", "do": [{"action": "create", "class": "Task", "each": "parts", "as": "part", "values": {"job": "ID()", "who": "part.sku", "n": "part.qty", "why": "\"large\""}}]},
@@ -350,7 +350,7 @@ func TestOutbox_AChildWakesItsParent(t *testing.T) {
  "variables": {"number": {"type": "text"}, "approvers": {"type": "array<text>"},
                "granted": {"formula": "LOOKUP(Granted, approver, invoice = THIS.number) <> \"\"", "type": "bool", "mode": "triggered", "on": ["refresh"]}},
  "states": {"initial": "draft", "list": ["draft", "waiting", "approved"]},
- "transitions": [{"name": "submit", "from": "draft", "to": "waiting"}, {"from": "waiting", "to": "approved", "guard": "granted"}]` + rules + `}`
+ "transitions": [{"name": "submit", "from": "draft", "to": "waiting"}, {"name": "waiting_to_approved", "automatic": true, "from": "waiting", "to": "approved", "guard": "granted"}]` + rules + `}`
 	}
 	for _, def := range []string{
 		bill(""),

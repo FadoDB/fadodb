@@ -381,7 +381,7 @@ func TestAccess_RulesAndTimers(t *testing.T) {
  "access": {"read": "INGROUP(\"hr\")", "create": "INGROUP(\"hr\")"}}`,
 		`{"name": "Slip", "variables": {"vault": {"type": "text"}},
  "states": {"initial": "new", "list": ["new", "sent", "late"]},
- "transitions": [{"name": "send", "from": "new", "to": "sent"}, {"from": "sent", "to": "late", "after": "1h"}],
+ "transitions": [{"name": "send", "from": "new", "to": "sent"}, {"name": "sent_to_late", "automatic": true, "from": "sent", "to": "late", "after": "1h"}],
  "access": {"read": "INGROUP(\"hr\") OR STATE() = \"new\"", "update": "STATE() = \"new\""},
  "rules": [{"on": "transition", "name": "send",
             "do": [{"action": "create", "class": "Vault", "values": {}},
@@ -499,7 +499,7 @@ func TestAccess_Due(t *testing.T) {
 	const task = `{"name": "Task",
  "variables": {"owner": {"type": "text", "default": "USER()"}, "ready": {"type": "bool"}},
  "states": {"initial": "open", "list": ["open", "done"]},
- "transitions": [{"from": "open", "to": "done", "guard": "LOOKUP(Flags, on, name = \"go\")"}],
+ "transitions": [{"name": "open_to_done", "automatic": true, "from": "open", "to": "done", "guard": "LOOKUP(Flags, on, name = \"go\")"}],
  "access": {"read": "owner = USER()"}}`
 	if _, err := s.defineOpenTable(ctx, []byte(`{"name": "Flags", "columns": {"name": "text", "on": "bool"}, "key": ["name"]}`), asSetup); err != nil {
 		t.Fatal(err)
@@ -888,7 +888,7 @@ func TestAccess_Override(t *testing.T) {
 		`{"name": "Memo",
  "variables": {"owner": {"type": "text", "default": "USER()"}, "total": {"type": "number", "default": "0"}, "secret": {"type": "text"}},
  "states": {"initial": "draft", "list": ["draft", "sent", "filed"]},
- "transitions": [{"name": "send", "from": "draft", "to": "sent", "guard": "total > 0"}, {"from": "sent", "to": "filed", "guard": "total > 0"}],
+ "transitions": [{"name": "send", "from": "draft", "to": "sent", "guard": "total > 0"}, {"name": "sent_to_filed", "automatic": true, "from": "sent", "to": "filed", "guard": "total > 0"}],
  "rules": [{"on": "transition", "name": "send", "do": [{"action": "create", "class": "Log", "values": {"about": "ID()"}}]}],
  "access": {"read": "owner = USER()", "create": "INGROUP(\"everyone\")", "update": "owner = USER()", "delete": "FALSE",
             "transition": {"send": "owner = USER()"}},
@@ -968,7 +968,7 @@ func TestAccess_Override(t *testing.T) {
 		"created: ann []",
 		"set: cora [/access/read /access/update] the owner left the company",
 		"transition:send cora [/access/read /access/transition/send] the owner left the company",
-		"transition: cora []",
+		"transition:sent_to_filed cora []",
 	}
 	if got := marks("Memo", memo.ID); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the events of the memo:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

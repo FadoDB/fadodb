@@ -62,10 +62,10 @@ const dueInvoice = `{"name": "Invoice", "variables": {
   "due": {"type": "date", "index": true}, "amount": {"type": "number"}, "owner": {"type": "text"}, "customer": {"type": "text"}},
  "states": {"initial": "sent", "list": ["sent", "overdue", "chased", "lost", "held", "paid"], "final": ["paid"]},
  "transitions": [
-   {"from": "sent", "to": "lost", "guard": "TODAY() > ADDDAYS(due, 90)"},
-   {"from": "sent", "to": "overdue", "guard": "TODAY() > due"},
-   {"from": "overdue", "to": "chased", "guard": "DAYSIN(\"overdue\") >= 7"},
-   {"from": "chased", "to": "held", "guard": "LOOKUP(Holds, stop, customer = THIS.customer)"},
+   {"name": "sent_to_lost", "automatic": true, "from": "sent", "to": "lost", "guard": "TODAY() > ADDDAYS(due, 90)"},
+   {"name": "sent_to_overdue", "automatic": true, "from": "sent", "to": "overdue", "guard": "TODAY() > due"},
+   {"name": "overdue_to_chased", "automatic": true, "from": "overdue", "to": "chased", "guard": "DAYSIN(\"overdue\") >= 7"},
+   {"name": "chased_to_held", "automatic": true, "from": "chased", "to": "held", "guard": "LOOKUP(Holds, stop, customer = THIS.customer)"},
    {"name": "pay", "from": ["sent", "overdue", "chased", "held"], "to": "paid"}
  ]}`
 
@@ -161,7 +161,7 @@ func TestDue_Paths(t *testing.T) {
 	ctx := context.Background()
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Mixed", "variables": {"due": {"type": "date"}},
  "states": {"initial": "a", "list": ["a", "b", "c"]},
- "transitions": [{"from": "a", "to": "b", "guard": "ENTRIES(\"a\") > 5"}, {"from": "a", "to": "c", "guard": "TODAY() > due"}]}`), asSetup); err != nil {
+ "transitions": [{"name": "a_to_b", "automatic": true, "from": "a", "to": "b", "guard": "ENTRIES(\"a\") > 5"}, {"name": "a_to_c", "automatic": true, "from": "a", "to": "c", "guard": "TODAY() > due"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	m, _ := s.class("Mixed")
@@ -291,8 +291,8 @@ func TestDue_Principal(t *testing.T) {
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Task", "variables": {"due": {"type": "date"}, "owner": {"type": "text"}},
  "states": {"initial": "open", "list": ["open", "mine", "audit"]},
  "transitions": [
-   {"from": "open", "to": "mine", "guard": "owner = USER() AND TODAY() > due"},
-   {"from": "open", "to": "audit", "guard": "INGROUP(\"finance\") AND TODAY() > ADDDAYS(due, 5)"}]}`), asSetup); err != nil {
+   {"name": "open_to_mine", "automatic": true, "from": "open", "to": "mine", "guard": "owner = USER() AND TODAY() > due"},
+   {"name": "open_to_audit", "automatic": true, "from": "open", "to": "audit", "guard": "INGROUP(\"finance\") AND TODAY() > ADDDAYS(due, 5)"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	for i, owner := range []string{"ann", "bob", "ann", "carl"} {
@@ -343,7 +343,7 @@ func TestDue_OlderVersions(t *testing.T) {
 	const bill = `{"name": "Bill", "variables": {"due": {"type": "date"}, "amount": {"type": "number"},
   "grace": {"formula": "%s"}, "share": {"formula": "%s"}},
  "states": {"initial": "open", "list": ["open", "late"]},
- "transitions": [{"from": "open", "to": "late", "guard": "TODAY() > ADDDAYS(due, grace)"}]}`
+ "transitions": [{"name": "open_to_late", "automatic": true, "from": "open", "to": "late", "guard": "TODAY() > ADDDAYS(due, grace)"}]}`
 	if _, err := s.defineOpen(ctx, []byte(fmt.Sprintf(bill, "10", "amount")), asSetup); err != nil {
 		t.Fatal(err)
 	}
@@ -471,9 +471,9 @@ func TestDue_AtMost(t *testing.T) {
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Note", "variables": {"due": {"type": "date"}},
  "states": {"initial": "new", "list": ["kept", "new", "old", "stale"]},
  "transitions": [
-   {"from": "new", "to": "old", "guard": "TODAY() > ADDDAYS(due, 1)"},
-   {"from": "new", "to": "stale", "guard": "TODAY() > due"},
-   {"from": "kept", "to": "old", "guard": "TODAY() > due"},
+   {"name": "new_to_old", "automatic": true, "from": "new", "to": "old", "guard": "TODAY() > ADDDAYS(due, 1)"},
+   {"name": "new_to_stale", "automatic": true, "from": "new", "to": "stale", "guard": "TODAY() > due"},
+   {"name": "kept_to_old", "automatic": true, "from": "kept", "to": "old", "guard": "TODAY() > due"},
    {"name": "keep", "from": "new", "to": "kept"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
@@ -580,8 +580,8 @@ func TestDue_Rights(t *testing.T) {
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Claim", "variables": {"due": {"type": "date"}, "limit": {"type": "date"}},
  "states": {"initial": "open", "list": ["open", "late", "closed"]},
  "transitions": [
-   {"from": "open", "to": "closed", "guard": "TODAY() > limit"},
-   {"from": "open", "to": "late", "guard": "TODAY() > due"}],
+   {"name": "open_to_closed", "automatic": true, "from": "open", "to": "closed", "guard": "TODAY() > limit"},
+   {"name": "open_to_late", "automatic": true, "from": "open", "to": "late", "guard": "TODAY() > due"}],
  "rights": {"*": {"due": {"read": ["finance"]}, "limit": {"read": "INGROUP(\"finance\")"}}}}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
@@ -618,7 +618,7 @@ func TestDue_Who(t *testing.T) {
 	ctx := context.Background()
 	const def = `{"name": "%s", "variables": {"due": {"type": "date"}},
  "states": {"initial": "open", "list": ["open", "late"]},
- "transitions": [{"from": "open", "to": "late", "guard": "CREATEDBY() = \"ann\" AND ENTEREDFROM() = \"\" AND STATE() = \"open\" AND LEFT(ID(), 2) = \"W-\" AND TODAY() > due%s"}]}`
+ "transitions": [{"name": "open_to_late", "automatic": true, "from": "open", "to": "late", "guard": "CREATEDBY() = \"ann\" AND ENTEREDFROM() = \"\" AND STATE() = \"open\" AND LEFT(ID(), 2) = \"W-\" AND TODAY() > due%s"}]}`
 	for _, cls := range []struct{ name, more string }{{"Fast", ""}, {"Slow", ` AND ENTRIES(\"open\") = 1`}} {
 		if _, err := s.defineOpen(ctx, []byte(fmt.Sprintf(def, cls.name, cls.more)), asSetup); err != nil {
 			t.Fatal(err)

@@ -224,7 +224,7 @@ func TestOperatorSkill(t *testing.T) {
 	// 11. A guard that reads the clock does not move a document; due
 	// lists it and refresh touches it.
 	late := `{"name":"Loan","variables":{"due":{"type":"date"}},"states":{"initial":"out","list":["out","overdue"]},` +
-		`"transitions":[{"from":"out","to":"overdue","guard":"TODAY() > due"}],` +
+		`"transitions":[{"name": "out_to_overdue", "automatic": true, "from":"out","to":"overdue","guard":"TODAY() > due"}],` +
 		`"access":{"read":"TRUE","create":"TRUE","update":"TRUE","delete":"FALSE"}}`
 	if _, err := db.DefineClass(ctx, []byte(late), setup); err != nil {
 		t.Fatal(err)

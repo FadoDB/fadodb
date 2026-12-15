@@ -18,8 +18,8 @@ const (
  "variables": {"amount": {"type": "decimal", "scale": 2}, "payment_id": {"type": "text"}, "fee": {"type": "decimal", "scale": 2}, "failed_with": {"type": "text"}, "receipt": {"type": "text"}%s},
  "states": {"initial": "new", "list": ["new", "charging", "paid", "failed"]},
  "transitions": [{"name": "submit", "from": "new", "to": "charging"},
-                 {"from": "charging", "to": "paid", "guard": "NOT ISBLANK(payment_id)"},
-                 {"from": "charging", "to": "failed", "guard": "NOT ISBLANK(failed_with)"}],
+                 {"name": "charging_to_paid", "automatic": true, "from": "charging", "to": "paid", "guard": "NOT ISBLANK(payment_id)"},
+                 {"name": "charging_to_failed", "automatic": true, "from": "charging", "to": "failed", "guard": "NOT ISBLANK(failed_with)"}],
  "rights": {"*": {"payment_id": {"write": ["nobody"]}, "fee": {"write": ["nobody"]}}},
  "rules": [
    {"on": "enter", "state": "charging", "do": [{"action": "pay.charge", "args": {"amount": "amount"}, "into": %s}]},
@@ -95,7 +95,7 @@ func TestInto_TheCommitOfAResult(t *testing.T) {
 	}
 	// created, submitted, charged, the result set, moved by its own guard,
 	// the note made, its id set.
-	if got := strings.Join(line, " "); got != "created: transition:submit action_run:pay.charge set: transition: action_run:create set:" {
+	if got := strings.Join(line, " "); got != "created: transition:submit action_run:pay.charge set: transition:charging_to_paid action_run:create set:" {
 		t.Fatalf("the events: %s", got)
 	}
 	submitted, ran, set, hop, made, last := events[1], events[2], events[3], events[4], events[5], events[6]

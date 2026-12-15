@@ -32,7 +32,7 @@ const lkPurchase = `{"name": "Purchase",
    "sum":     {"type": "decimal(2)", "formula": "LOOKUP(Approval, SUM(amount), state = \"granted\" AND purchase = ID())",
                "mode": "triggered", "on": ["refresh"]}},
  "states": {"initial": "waiting", "list": ["waiting", "approved"]},
- "transitions": [{"from": "waiting", "to": "approved", "guard": "granted >= needed"}]}`
+ "transitions": [{"name": "waiting_to_approved", "automatic": true, "from": "waiting", "to": "approved", "guard": "granted >= needed"}]}`
 
 // defineApprovals defines the two classes that name each other: the
 // purchase without its count, the approval, whose rule names the

@@ -11,10 +11,10 @@
     },
     "states": {"initial": "sent", "list": ["sent", "overdue", "written_off", "paid", "archived"], "final": ["paid", "archived"]},
     "transitions": [
-      {"from": "sent", "to": "written_off", "guard": "TODAY() > ADDDAYS(due, 90)"},
-      {"from": "sent", "to": "overdue", "guard": "TODAY() > due"},
-      {"from": "overdue", "to": "written_off", "guard": "DAYSIN(\"overdue\") >= 60 AND amount < 1000"},
-      {"from": "paid", "to": "archived", "guard": "TODAY() > ADDDAYS(due, 365)"},
+      {"name": "sent_to_written_off", "automatic": true, "from": "sent", "to": "written_off", "guard": "TODAY() > ADDDAYS(due, 90)"},
+      {"name": "sent_to_overdue", "automatic": true, "from": "sent", "to": "overdue", "guard": "TODAY() > due"},
+      {"name": "overdue_to_written_off", "automatic": true, "from": "overdue", "to": "written_off", "guard": "DAYSIN(\"overdue\") >= 60 AND amount < 1000"},
+      {"name": "paid_to_archived", "automatic": true, "from": "paid", "to": "archived", "guard": "TODAY() > ADDDAYS(due, 365)"},
       {"name": "pay", "from": ["sent", "overdue"], "to": "paid"}
     ]
   },
@@ -43,7 +43,7 @@
     {"name": "now two are due at the clock", "do": "due", "as": "ann", "expect": {"due": [["b", "sent", "overdue"], ["c", "sent", "overdue"]]}},
     {"name": "the list moved nothing", "do": "get", "doc": "b", "as": "ann", "expect": {"state": "sent", "version": 1, "events": ["created"]}},
     {"name": "a refresh is a commit that touches the document, and it moves", "do": "refresh", "doc": "b", "as": "ann",
-     "expect": {"state": "overdue", "version": 3, "history": ["sent", "sent", "overdue"], "events": ["created", "refresh", "transition:"]}},
+     "expect": {"state": "overdue", "version": 3, "history": ["sent", "sent", "overdue"], "events": ["created", "refresh", "transition:sent_to_overdue"]}},
     {"name": "a set touches it too", "do": "set", "doc": "c", "as": "ann", "values": {"note": "called"}, "expect": {"state": "overdue", "version": 3}},
     {"name": "what moved is no longer due", "do": "due", "as": "ann", "expect": {"due": []}},
 

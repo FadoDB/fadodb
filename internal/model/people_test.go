@@ -47,13 +47,13 @@ func TestPeople_TheRecordsInvoice(t *testing.T) {
 	if v, _ := cls.Variable("net"); v.Def.Label != "Net amount" || !v.Def.List || v.Def.Format != "#,##0.00" {
 		t.Errorf("net as written: %+v", v.Def)
 	}
-	// A nameless transition is noted by where it goes.
+	// An automatic transition is noted by its name.
 	nameless := mustDefine(t, `{"name": "N", "variables": {"a": {"type": "number", "description": "A number."}},
 	  "states": {"initial": "s", "list": ["s", "t"], "descriptions": {"s": "First.", "t": "Last."}},
-	  "transitions": [{"from": "s", "to": "t", "guard": "a > 1"}],
+	  "transitions": [{"name": "s_to_t", "automatic": true, "from": "s", "to": "t", "guard": "a > 1"}],
 	  "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`)
-	if len(nameless.Notes) != 1 || nameless.Notes[0].Path != "/transitions/0/description" || !strings.Contains(nameless.Notes[0].Message, "the transition to t") {
-		t.Errorf("a nameless transition's note: %v", nameless.Notes)
+	if len(nameless.Notes) != 1 || nameless.Notes[0].Path != "/transitions/0/description" || !strings.Contains(nameless.Notes[0].Message, "transition s_to_t") {
+		t.Errorf("an automatic transition's note: %v", nameless.Notes)
 	}
 }
 

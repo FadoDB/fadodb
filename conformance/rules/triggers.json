@@ -7,7 +7,7 @@
     "states": {"initial": "draft", "list": ["draft", "review", "small", "done"]},
     "transitions": [
       {"name": "submit", "from": "draft", "to": "review"},
-      {"from": "review", "to": "small", "guard": "amount < 10"},
+      {"name": "review_to_small", "automatic": true, "from": "review", "to": "small", "guard": "amount < 10"},
       {"name": "finish", "from": ["review", "small"], "to": "done"}
     ],
     "rules": [
@@ -38,7 +38,7 @@
      "expect": {"state": "small", "version": 5, "history": ["draft", "draft", "draft", "review", "small"],
                 "events": ["created", "custom:order.created", "custom:draft.entered", "set", "custom:amount.changed", "custom:something.changed", "set", "custom:something.changed",
                            "transition:submit", "custom:amount.changed", "custom:something.changed", "custom:draft.left", "custom:submitted", "custom:review.entered",
-                           "transition:", "custom:review.left", "custom:small.entered"]}},
+                           "transition:review_to_small", "custom:review.left", "custom:small.entered"]}},
     {"name": "a transition with no rule on its triggers raises nothing", "do": "preview", "transition": "finish", "expect": {"state": "done", "rules": []}}
   ]
 }

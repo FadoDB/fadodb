@@ -308,7 +308,7 @@ func TestKeptList_ByItselfWhoSeesItAndItsSource(t *testing.T) {
    "count":  {"formula": "COUNT(found)"}
  },
  "states": {"initial": "open", "list": ["open", "done"]},
- "transitions": [{"from": "open", "to": "done", "guard": "ready"}],
+ "transitions": [{"name": "open_to_done", "automatic": true, "from": "open", "to": "done", "guard": "ready"}],
  "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"},
  "rights": {"*": {"found": {"read": ["finance"]}}}}`
 	if _, err := s.DefineClass(ctx, []byte(audit), asSetup); err != nil {

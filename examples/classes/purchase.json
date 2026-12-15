@@ -34,9 +34,9 @@
   "transitions": [
     {"name": "submit", "from": "draft", "to": "waiting", "guard": "needed > 0 AND COUNT(approvers) >= needed", "label": "Submit",
      "description": "The author sends the purchase for approval, once it names at least as many approvers as it needs, and one Approval is created for each approver."},
-    {"from": "waiting", "to": "rejected", "guard": "refused > 0",
+    {"name": "one_refused", "automatic": true, "from": "waiting", "to": "rejected", "guard": "refused > 0",
      "description": "Taken by itself at the first refusal."},
-    {"from": "waiting", "to": "approved", "guard": "granted >= needed",
+    {"name": "all_granted", "automatic": true, "from": "waiting", "to": "approved", "guard": "granted >= needed",
      "description": "Taken by itself when as many have granted it as it needs."}
   ],
   "access": {

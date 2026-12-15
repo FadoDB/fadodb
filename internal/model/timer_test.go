@@ -47,17 +47,17 @@ func TestDefine_Timers(t *testing.T) {
 		at               string
 		kind             formula.Kind
 	}{
-		{"after, without a name or a guard", `{"from": "waiting", "to": "late", "after": "30d"}`, 30 * 86400, "", 0},
-		{"after with a guard", `{"from": "waiting", "to": "late", "after": "12h", "guard": "n > 0"}`, 12 * 3600, "", 0},
+		{"after, without a name or a guard", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "30d"}`, 30 * 86400, "", 0},
+		{"after with a guard", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "12h", "guard": "n > 0"}`, 12 * 3600, "", 0},
 		{"a reminder: after into its own state, with a name", `{"name": "remind", "from": "waiting", "to": "waiting", "after": "3d"}`, 3 * 86400, "", 0},
-		{"at a date the document holds", `{"from": "waiting", "to": "late", "at": "due"}`, 0, "due", formula.KindDate},
-		{"at a date it computes", `{"from": "waiting", "to": "late", "at": "ADDDAYS(due, 1)"}`, 0, "ADDDAYS(due, 1)", formula.KindDate},
+		{"at a date the document holds", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "due"}`, 0, "due", formula.KindDate},
+		{"at a date it computes", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "ADDDAYS(due, 1)"}`, 0, "ADDDAYS(due, 1)", formula.KindDate},
 		{"at a datetime", `{"name": "ring", "from": "waiting", "to": "late", "at": "ring"}`, 0, "ring", formula.KindDateTime},
-		{"at a triggered variable", `{"from": "waiting", "to": "late", "at": "kept"}`, 0, "kept", formula.KindDate},
-		{"at a moment of the document's life", `{"from": "waiting", "to": "late", "at": "ADDDAYS(FIRSTENTERED(\"waiting\"), 14)"}`, 0, `ADDDAYS(FIRSTENTERED("waiting"), 14)`, formula.KindDateTime},
-		{"at the creation, which reads the row", `{"from": "waiting", "to": "late", "at": "ADDDAYS(CREATEDAT(), 2)", "guard": "STATE() = \"waiting\""}`, 0, "ADDDAYS(CREATEDAT(), 2)", formula.KindDateTime},
-		{"at, into a terminal state", `{"from": "waiting", "to": "closed", "at": "due"}`, 0, "due", formula.KindDate},
-		{"from several states", `{"from": ["waiting", "late"], "to": "dropped", "after": "90d"}`, 90 * 86400, "", 0},
+		{"at a triggered variable", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "kept"}`, 0, "kept", formula.KindDate},
+		{"at a moment of the document's life", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "ADDDAYS(FIRSTENTERED(\"waiting\"), 14)"}`, 0, `ADDDAYS(FIRSTENTERED("waiting"), 14)`, formula.KindDateTime},
+		{"at the creation, which reads the row", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "ADDDAYS(CREATEDAT(), 2)", "guard": "STATE() = \"waiting\""}`, 0, "ADDDAYS(CREATEDAT(), 2)", formula.KindDateTime},
+		{"at, into a terminal state", `{"name": "waiting_to_closed", "automatic": true, "from": "waiting", "to": "closed", "at": "due"}`, 0, "due", formula.KindDate},
+		{"from several states", `{"name": "waiting_or_late_to_dropped", "automatic": true, "from": ["waiting", "late"], "to": "dropped", "after": "90d"}`, 90 * 86400, "", 0},
 	} {
 		cls, diags := Define([]byte(timed(tc.transition)), nil)
 		if len(diags) > 0 {
@@ -73,7 +73,7 @@ func TestDefine_Timers(t *testing.T) {
 		}
 	}
 	// A transition without either is not timed.
-	cls := mustDefine(t, timed(`{"name": "close", "from": "waiting", "to": "closed"}, {"from": "waiting", "to": "late", "guard": "n > 0"}`))
+	cls := mustDefine(t, timed(`{"name": "close", "from": "waiting", "to": "closed"}, {"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "guard": "n > 0"}`))
 	for _, tr := range cls.Transitions {
 		if tr.Timed() || tr.After != 0 || tr.At != nil || tr.AtSrc != "" {
 			t.Errorf("%q is timed: %+v", tr.Name, tr)
@@ -89,32 +89,32 @@ func TestDefine_TimerDiagnostics(t *testing.T) {
 	}
 	env := Env{Sources: formula.NewSourceSet(tbl.Source())}
 	for _, tc := range []struct{ name, transition, code, path string }{
-		{"both", `{"from": "waiting", "to": "late", "after": "3d", "at": "due"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"both, the after wrong", `{"from": "waiting", "to": "late", "after": "soon", "at": "due"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"after is no length of time", `{"from": "waiting", "to": "late", "after": "soon"}`, CodeBadValue, "/transitions/0/after"},
-		{"after without a unit", `{"from": "waiting", "to": "late", "after": "30"}`, CodeBadValue, "/transitions/0/after"},
-		{"after of nothing", `{"from": "waiting", "to": "late", "after": "0d"}`, CodeBadValue, "/transitions/0/after"},
-		{"after in weeks", `{"from": "waiting", "to": "late", "after": "2w"}`, CodeBadValue, "/transitions/0/after"},
-		{"after past a thousand years", `{"from": "waiting", "to": "late", "after": "365001d"}`, CodeBadValue, "/transitions/0/after"},
-		{"after out of a terminal state", `{"from": "closed", "to": "dropped", "after": "3d"}`, CodeNotAllowed, "/transitions/0/from"},
+		{"both", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "3d", "at": "due"}`, CodeNotAllowed, "/transitions/0/at"},
+		{"both, the after wrong", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "soon", "at": "due"}`, CodeNotAllowed, "/transitions/0/at"},
+		{"after is no length of time", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "soon"}`, CodeBadValue, "/transitions/0/after"},
+		{"after without a unit", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "30"}`, CodeBadValue, "/transitions/0/after"},
+		{"after of nothing", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "0d"}`, CodeBadValue, "/transitions/0/after"},
+		{"after in weeks", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "2w"}`, CodeBadValue, "/transitions/0/after"},
+		{"after past a thousand years", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "365001d"}`, CodeBadValue, "/transitions/0/after"},
+		{"after out of a terminal state", `{"name": "closed_to_dropped", "automatic": true, "from": "closed", "to": "dropped", "after": "3d"}`, CodeNotAllowed, "/transitions/0/from"},
 		{"at out of a terminal state", `{"name": "drop", "from": ["waiting", "closed"], "to": "dropped", "at": "due"}`, CodeNotAllowed, "/transitions/0/from"},
 		{"at into its own state", `{"name": "remind", "from": "waiting", "to": "waiting", "at": "due"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"at into one of its own states", `{"from": ["waiting", "late"], "to": "late", "at": "due"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"at does not bind", `{"from": "waiting", "to": "late", "at": "due +"}`, CodeBadFormula, "/transitions/0/at"},
-		{"at of an unknown variable", `{"from": "waiting", "to": "late", "at": "deadline"}`, CodeBadFormula, "/transitions/0/at"},
-		{"at is a number", `{"from": "waiting", "to": "late", "at": "n"}`, CodeTypeMismatch, "/transitions/0/at"},
-		{"at is a text", `{"from": "waiting", "to": "late", "at": "\"2026-12-01\""}`, CodeTypeMismatch, "/transitions/0/at"},
-		{"at is a condition", `{"from": "waiting", "to": "late", "at": "TODAY() > due"}`, CodeTypeMismatch, "/transitions/0/at"},
-		{"at is always blank", `{"from": "waiting", "to": "late", "at": "BLANK"}`, CodeTypeMismatch, "/transitions/0/at"},
-		{"at reads the clock", `{"from": "waiting", "to": "late", "at": "ADDDAYS(TODAY(), 3)"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"at reads the instant", `{"from": "waiting", "to": "late", "at": "ADDDAYS(NOW(), 3)"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"at reads the clock deep inside", `{"from": "waiting", "to": "late", "at": "IF(n > 0, due, ADDDAYS(due, DAYS(due, TODAY())))"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"at reads the user", `{"from": "waiting", "to": "late", "at": "IF(USER() = owner, due, ADDDAYS(due, 1))"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"at reads the user's groups", `{"from": "waiting", "to": "late", "at": "IF(INGROUP(\"vip\"), due, ADDDAYS(due, 1))"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"at looks a table up", `{"from": "waiting", "to": "late", "at": "LOOKUP(Rates, since, code = THIS.owner)"}`, CodeNotAllowed, "/transitions/0/at"},
-		{"a guard beside an after looks a table up", `{"from": "waiting", "to": "late", "after": "3d", "guard": "LOOKUP(Rates, rate, code = THIS.owner) > 0"}`, CodeNotAllowed, "/transitions/0/guard"},
-		{"neither a name, a guard nor a timer", `{"from": "waiting", "to": "late"}`, CodeMissing, "/transitions/0/guard"},
-		{"the second transition", `{"name": "close", "from": "waiting", "to": "closed"}, {"from": "waiting", "to": "late", "after": "1"}`, CodeBadValue, "/transitions/1/after"},
+		{"at into one of its own states", `{"name": "waiting_or_late_to_late", "automatic": true, "from": ["waiting", "late"], "to": "late", "at": "due"}`, CodeNotAllowed, "/transitions/0/at"},
+		{"at does not bind", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "due +"}`, CodeBadFormula, "/transitions/0/at"},
+		{"at of an unknown variable", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "deadline"}`, CodeBadFormula, "/transitions/0/at"},
+		{"at is a number", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "n"}`, CodeTypeMismatch, "/transitions/0/at"},
+		{"at is a text", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "\"2026-12-01\""}`, CodeTypeMismatch, "/transitions/0/at"},
+		{"at is a condition", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "TODAY() > due"}`, CodeTypeMismatch, "/transitions/0/at"},
+		{"at is always blank", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "BLANK"}`, CodeTypeMismatch, "/transitions/0/at"},
+		{"at reads the clock", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "ADDDAYS(TODAY(), 3)"}`, CodeNotAllowed, "/transitions/0/at"},
+		{"at reads the instant", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "ADDDAYS(NOW(), 3)"}`, CodeNotAllowed, "/transitions/0/at"},
+		{"at reads the clock deep inside", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "IF(n > 0, due, ADDDAYS(due, DAYS(due, TODAY())))"}`, CodeNotAllowed, "/transitions/0/at"},
+		{"at reads the user", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "IF(USER() = owner, due, ADDDAYS(due, 1))"}`, CodeNotAllowed, "/transitions/0/at"},
+		{"at reads the user's groups", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "IF(INGROUP(\"vip\"), due, ADDDAYS(due, 1))"}`, CodeNotAllowed, "/transitions/0/at"},
+		{"at looks a table up", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "at": "LOOKUP(Rates, since, code = THIS.owner)"}`, CodeNotAllowed, "/transitions/0/at"},
+		{"a guard beside an after looks a table up", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "3d", "guard": "LOOKUP(Rates, rate, code = THIS.owner) > 0"}`, CodeNotAllowed, "/transitions/0/guard"},
+		{"neither a name, a guard nor a timer", `{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late"}`, CodeMissing, "/transitions/0/guard"},
+		{"the second transition", `{"name": "close", "from": "waiting", "to": "closed"}, {"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "1"}`, CodeBadValue, "/transitions/1/after"},
 	} {
 		_, diags := DefineIn([]byte(timed(tc.transition)), env)
 		if len(diags) != 1 || diags[0].Code != tc.code || diags[0].Path != tc.path {
@@ -124,7 +124,7 @@ func TestDefine_TimerDiagnostics(t *testing.T) {
 	// A guard may read the clock and the caller, which the moment may
 	// not; what is outside the document it may not read either
 	// (ADR-0078, item 4).
-	if _, diags := DefineIn([]byte(timed(`{"from": "waiting", "to": "late", "after": "3d", "guard": "TODAY() > due AND USER() = owner"}`)), env); len(diags) > 0 {
+	if _, diags := DefineIn([]byte(timed(`{"name": "waiting_to_late", "automatic": true, "from": "waiting", "to": "late", "after": "3d", "guard": "TODAY() > due AND USER() = owner"}`)), env); len(diags) > 0 {
 		t.Errorf("a guard beside an after: %v", diags)
 	}
 }

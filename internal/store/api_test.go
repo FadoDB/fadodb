@@ -291,7 +291,7 @@ func TestAPISchemas(t *testing.T) {
    "lines": {"type": "rows", "schema": {"sku": "text", "qty": "number"}}, "tags": {"type": "array<text>"}, "who": {"type": "object", "schema": "Person"},
    "stamp": {"formula": "NOW()", "mode": "triggered", "on": ["refresh"]}, "broken": {"formula": "1 / qty", "mode": "triggered", "on": ["refresh"]}},
  "states": {"initial": "open", "list": ["open", "busy", "done"]},
- "transitions": [{"name": "start", "from": "open", "to": "busy"}, {"from": "busy", "to": "done", "guard": "qty > 5"}],
+ "transitions": [{"name": "start", "from": "open", "to": "busy"}, {"name": "busy_to_done", "automatic": true, "from": "busy", "to": "done", "guard": "qty > 5"}],
  "rules": [
    {"on": "create", "do": [`+note("create")+`]},
    {"on": "values_change", "variables": ["memo", "stamp"], "do": [`+note("change")+`]},

@@ -21,8 +21,8 @@ const approval = `{"name": "Approval", "variables": {
    {"name": "submit",  "from": "draft",  "to": "review",   "guard": "amount > 0"},
    {"name": "approve", "from": "review", "to": "approved", "guard": "INGROUP(\"finance\")"},
    {"name": "reject",  "from": ["draft", "review"], "to": "rejected"},
-   {"from": "approved", "to": "booked", "guard": "NOT big"},
-   {"from": "review",   "to": "draft",  "guard": "amount <= 0"},
+   {"name": "approved_to_booked", "automatic": true, "from": "approved", "to": "booked", "guard": "NOT big"},
+   {"name": "review_to_draft", "automatic": true, "from": "review",   "to": "draft",  "guard": "amount <= 0"},
    {"name": "archive", "from": "rejected", "to": "archived"},
    {"name": "fail",    "from": "draft",  "to": "review",   "guard": "1 / amount > 0"}
  ]}`
@@ -153,7 +153,7 @@ func TestTransition(t *testing.T) {
 		t.Errorf("approved and booked: %s", dump(doc))
 	}
 	events, _ = s.Events(ctx, "Approval", doc.ID)
-	if len(events) != 4 || events[2].Name != "approve" || events[2].AfterVersion != 3 || events[3].Kind != EventTransition || events[3].Name != "" ||
+	if len(events) != 4 || events[2].Name != "approve" || events[2].AfterVersion != 3 || events[3].Kind != EventTransition || events[3].Name != "approved_to_booked" ||
 		events[3].FromState != "approved" || events[3].ToState != "booked" || events[3].BeforeVersion != 3 || events[3].AfterVersion != 4 ||
 		events[3].CauseEventID != events[2].ID || events[3].CommandKey != "" || events[3].ActorID != "fin" {
 		t.Errorf("events of the chain: %s", dump(events))
@@ -294,8 +294,8 @@ func TestTransition_ChainBound(t *testing.T) {
 	const pingpong = `{"name": "Pong", "variables": {"n": {"type": "number"}},
 	  "states": {"initial": "a", "list": ["a", "b", "c"]},
 	  "transitions": [
-	    {"from": "a", "to": "b", "guard": "n > 0"},
-	    {"from": "b", "to": "a", "guard": "n > 1"},
+	    {"name": "a_to_b", "automatic": true, "from": "a", "to": "b", "guard": "n > 0"},
+	    {"name": "b_to_a", "automatic": true, "from": "b", "to": "a", "guard": "n > 1"},
 	    {"name": "stop", "from": ["a", "b"], "to": "c"}
 	  ]}`
 	if _, err := s.defineOpen(ctx, []byte(pingpong), asSetup); err != nil {

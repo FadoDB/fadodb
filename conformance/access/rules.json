@@ -16,7 +16,7 @@
       {"name": "file",    "from": "draft", "to": "filed"},
       {"name": "approve", "from": ["filed", "late"], "to": "closed"},
       {"name": "back",    "from": "filed", "to": "draft"},
-      {"from": "filed", "to": "late", "guard": "TODAY() > deadline"}
+      {"name": "filed_to_late", "automatic": true, "from": "filed", "to": "late", "guard": "TODAY() > deadline"}
     ],
     "access": {
       "read":   "owner = USER() OR INGROUP(\"hr\")",

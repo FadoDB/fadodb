@@ -11,7 +11,7 @@
     },
     "states": {"initial": "new", "list": ["new", "hot", "cold"]},
     "transitions": [
-      {"from": "new", "to": "hot", "guard": "score >= 100"},
+      {"name": "new_to_hot", "automatic": true, "from": "new", "to": "hot", "guard": "score >= 100"},
       {"name": "cool", "from": "hot", "to": "cold"}
     ],
     "rules": [
@@ -30,6 +30,6 @@
      "expect": {"state": "hot", "version": 5, "path": ["new", "hot"], "rules": ["/rules/0", "/rules/2"], "values": {"score": 100, "level": "hot", "seen": 100}}},
     {"name": "the eventless transition reads what the rule left and is a commit with its own rules", "do": "set", "values": {"points": 10},
      "expect": {"state": "hot", "version": 5, "values": {"score": 100, "level": "hot", "seen": 100}, "history": ["new", "new", "new", "new", "hot"],
-                "events": ["created", "set", "set", "custom:score.changed", "set", "transition:", "custom:ticket.hot"]}}
+                "events": ["created", "set", "set", "custom:score.changed", "set", "transition:new_to_hot", "custom:ticket.hot"]}}
   ]
 }

@@ -17,7 +17,7 @@ const tripClass = `{"name": "Trip",
  "transitions": [
    {"name": "file", "from": "draft", "to": "filed"},
    {"name": "book", "from": "filed", "to": "booked"},
-   {"from": "booked", "to": "late", "after": "1h"}
+   {"name": "booked_to_late", "automatic": true, "from": "booked", "to": "late", "after": "1h"}
  ],
  "rules": [{"on": "transition", "name": "file", "do": [{"action": "create", "class": "Ticket", "values": {"trip": "ID()"}}]}]}`
 
@@ -89,7 +89,7 @@ func TestActor_OnEveryEvent(t *testing.T) {
 		`transition:book by "loader" "service" for ""`,
 		// The outcome of the action is the event of whoever caused it.
 		`action_run:create by "ann" "person" for ""`,
-		`transition: by "loader" "service" for ""`,
+		`transition:booked_to_late by "loader" "service" for ""`,
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the events of the trip:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

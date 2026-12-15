@@ -21,7 +21,7 @@
     "transitions": [
       {"name": "submit", "from": "draft", "to": "review"},
       {"name": "recheck", "from": "review", "to": "review"},
-      {"from": "review", "to": "small", "guard": "cost < 10"},
+      {"name": "review_to_small", "automatic": true, "from": "review", "to": "small", "guard": "cost < 10"},
       {"name": "finish", "from": ["review", "small"], "to": "done"}
     ],
     "rules": [
@@ -63,7 +63,7 @@
     {"do": "transition", "doc": "small", "transition": "submit",
      "expect": {"state": "small", "version": 3, "values": {"locked": 0.5, "cost": 8, "booked": 8},
                 "computed": {"locked": {"version": 2}, "left": {"version": 2}, "booked": {"version": 3}},
-                "events": ["created", "transition:submit", "custom:loan.rate_locked", "transition:"]}},
+                "events": ["created", "transition:submit", "custom:loan.rate_locked", "transition:review_to_small"]}},
     {"name": "a query returns the moments with the documents", "do": "query", "where": "state = \"small\"",
      "expect": {"docs": ["small"], "computed": {"booked": {"version": 3, "at": "2026-03-01 12:00:00"}, "locked": {"version": 2}, "share": {"error": "div_by_zero"}, "quota": null}}}
   ]

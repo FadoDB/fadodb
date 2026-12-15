@@ -22,10 +22,10 @@ names at least as many approvers as it needs. The two name each other.
 The approval still holds its purchase's id as text: a rule's `refresh`
 names the document it refreshes by an id, a text, and no function
 gives the id a pointer holds (`TEXT` writes it as `Purchase:P-1`), so a
-`ref` there could be refreshed only by cutting the text apart. The two moves of
-the purchase that have no name are the engine's present form for a move
-it takes by itself; they get names when the named automatic move with
-its mark is built.
+`ref` there could be refreshed only by cutting the text apart. The purchase's two
+moves out of waiting, `one_refused` and `all_granted`, are automatic:
+the engine takes them by itself when the counts of the approvals say
+so, and nobody takes them by name.
 An approval is answered by its approver or by whoever acts for them
 with a substitution (ADR-0053): `approver = USER() OR approver =
 ACTINGFOR()`. `TestExampleApprovals` walks them through.

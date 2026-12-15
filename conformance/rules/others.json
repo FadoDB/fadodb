@@ -12,7 +12,7 @@
     {"name": "Project",
      "variables": {"nudged": {"formula": "TRUE", "mode": "triggered", "on": ["refresh"]}, "other": {"formula": "NOW()", "mode": "triggered", "on": ["refresh"]}},
      "states": {"initial": "waiting", "list": ["waiting", "woken", "closed"], "final": ["closed"]},
-     "transitions": [{"from": "waiting", "to": "woken", "guard": "nudged"}, {"name": "close", "from": ["waiting", "woken"], "to": "closed"}]}
+     "transitions": [{"name": "waiting_to_woken", "automatic": true, "from": "waiting", "to": "woken", "guard": "nudged"}, {"name": "close", "from": ["waiting", "woken"], "to": "closed"}]}
   ],
   "class": {
     "name": "Order",
@@ -80,7 +80,7 @@
     {"do": "drain", "doc": "a",
      "expect": {"drained": 1, "events": ["created", "transition:pay", "action_run:transition", "transition:finish", "action_run:refresh"]}},
     {"do": "get", "class": "Project", "id": "P-1",
-     "expect": {"state": "woken", "version": 3, "values": {"nudged": true, "other": null}, "history": ["waiting", "waiting", "woken"], "events": ["created", "refresh", "transition:"]}},
+     "expect": {"state": "woken", "version": 3, "values": {"nudged": true, "other": null}, "history": ["waiting", "waiting", "woken"], "events": ["created", "refresh", "transition:waiting_to_woken"]}},
 
     {"name": "a project in a terminal state refuses: a child that reports to a closed parent is recorded, not retried", "do": "create", "doc": "f", "as": "fin", "values": {"project": "P-2"}, "expect": {"version": 1}},
     {"do": "transition", "doc": "f", "as": "fin", "transition": "finish", "expect": {"state": "done"}},

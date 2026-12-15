@@ -504,7 +504,7 @@ func Example_due() {
 	  "variables": {"due": {"type": "date", "index": true}},
 	  "states": {"initial": "sent", "list": ["sent", "overdue", "paid"], "final": ["paid"]},
 	  "transitions": [
-	    {"from": "sent", "to": "overdue", "guard": "TODAY() > due"},
+	    {"name": "sent_to_overdue", "automatic": true, "from": "sent", "to": "overdue", "guard": "TODAY() > due"},
 	    {"name": "pay", "from": ["sent", "overdue"], "to": "paid"}
 	  ]
 	}`), setup)
@@ -589,7 +589,7 @@ func Example_timed() {
 	  "states": {"initial": "waiting", "list": ["waiting", "expired", "closed"], "final": ["expired", "closed"]},
 	  "transitions": [
 	    {"name": "remind", "from": "waiting", "to": "waiting", "after": "3d"},
-	    {"from": "waiting", "to": "expired", "at": "deadline"},
+	    {"name": "waiting_to_expired", "automatic": true, "from": "waiting", "to": "expired", "at": "deadline"},
 	    {"name": "close", "from": "waiting", "to": "closed"}
 	  ],
 	  "rules": [{"on": "transition", "name": "remind", "do": [{"action": "set", "values": {"reminders": "reminders + 1", "reminded_by": "USER()"}}]}]

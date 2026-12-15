@@ -518,7 +518,7 @@ func exampleWebhook(t *testing.T, def []byte) {
 	if _, err := db.DefineClass(ctx, []byte(`{"name": "Invoice","access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "TRUE"},
  "variables": {"number": {"type": "text"}, "sent": {"type": "bool"}, "send_error": {"type": "text"}, "receipt": {"type": "text"}},
  "states": {"initial": "draft", "list": ["draft", "approved", "announced"]},
- "transitions": [{"name": "approve", "from": "draft", "to": "approved"}, {"from": "approved", "to": "announced", "guard": "sent"}],
+ "transitions": [{"name": "approve", "from": "draft", "to": "approved"}, {"name": "approved_to_announced", "automatic": true, "from": "approved", "to": "announced", "guard": "sent"}],
  "rules": [{"on": "enter", "state": "approved",
             "do": [{"action": "webhook.send", "args": {"topic": "\"invoice.approved\"", "data": {"number": "number"}},
                     "into": {"sent": "OK", "send_error": "ERROR", "receipt": "JSONVALUE(reply, \"id\")"}}]}]}`), setup); err != nil {

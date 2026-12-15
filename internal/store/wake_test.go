@@ -27,7 +27,7 @@ const wakeTicket = `{"name": "Ticket", "variables": {
  "states": {"initial": "open", "list": ["open", "late", "shut"], "final": ["shut"]},
  "transitions": [
    {"name": "ping", "from": "open", "to": "open", "after": "1h", "guard": "NOT quiet"},
-   {"from": "open", "to": "late", "at": "limit"},
+   {"name": "open_to_late", "automatic": true, "from": "open", "to": "late", "at": "limit"},
    {"name": "shut", "from": ["open", "late"], "to": "shut"},
    {"name": "bump", "from": "open", "to": "open"}],
  "rules": [
@@ -208,7 +208,7 @@ func TestWake_Rows(t *testing.T) {
 	// left to wait for. The commit that makes the guard hold moves it.
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Held", "variables": {"limit": {"type": "date"}, "ready": {"type": "bool"}},
 	  "states": {"initial": "open", "list": ["open", "late"]},
-	  "transitions": [{"from": "open", "to": "late", "at": "limit", "guard": "ready"}]}`), asSetup); err != nil {
+	  "transitions": [{"name": "open_to_late", "automatic": true, "from": "open", "to": "late", "at": "limit", "guard": "ready"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	if doc, err := s.Create(ctx, "Held", Values{"limit": day(-1)}, WithID("H-1"), As(ann)); err != nil || doc.State != "open" {
@@ -265,7 +265,7 @@ func TestWake_Evidence(t *testing.T) {
 		doc.UpdatedBy != "ann" || doc.StateEnteredBy != "ann" || doc.StateEnteredAt != cl.Now().Unix() {
 		t.Fatalf("after the wake-up: %+v %v", doc, err)
 	}
-	if got := kinds(t, s, "Ticket", "T-1"); got != before+" transition:ping transition action_run:create" {
+	if got := kinds(t, s, "Ticket", "T-1"); got != before+" transition:ping transition:open_to_late action_run:create" {
 		t.Fatalf("the events: %s", got)
 	}
 	events, _ := s.Events(ctx, "Ticket", "T-1")
@@ -293,7 +293,7 @@ func TestWake_Evidence(t *testing.T) {
 	}
 	// The second transition of the chain is caused by the first, as in
 	// any commit, and has no key of its own.
-	if late.Origin != OriginTimer || late.Name != "" || late.ActorID != "ann" || late.CauseEventID != ping.ID || late.CommandKey != "" || late.AfterVersion != 3 || late.BusinessDate != today {
+	if late.Origin != OriginTimer || late.Name != "open_to_late" || late.ActorID != "ann" || late.CauseEventID != ping.ID || late.CommandKey != "" || late.AfterVersion != 3 || late.BusinessDate != today {
 		t.Errorf("the event of the deadline: %+v", late)
 	}
 	if row.Status != ActionDone || row.Attempts != 1 || row.OutcomeEvent != ping.ID || row.FinishedAt != cl.Now().Unix() || row.ErrorCode != "" {
@@ -319,7 +319,7 @@ func TestWake_Evidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `[["open","ann",null,null,"command","ann","ping","timer"],["open","ann","open","ping","timer","ann",null,"timer"],["late","ann","open",null,"timer",null,null,null]]`
+	want := `[["open","ann",null,null,"command","ann","ping","timer"],["open","ann","open","ping","timer","ann","open_to_late","timer"],["late","ann","open","open_to_late","timer",null,null,null]]`
 	if !sameWire(got, []byte(want)) {
 		t.Errorf("the stays: %s", dump(got))
 	}
@@ -662,7 +662,7 @@ func TestWake_ClassVersions(t *testing.T) {
 	}
 	// The second version says a lead goes stale after two days, and
 	// computes a label.
-	if _, err := s.defineOpen(ctx, []byte(fmt.Sprintf(def, `, "label": {"formula": "\"lead \" & TEXT(n)"}`, `, {"from": "open", "to": "stale", "after": "2d"}`)), asSetup); err != nil {
+	if _, err := s.defineOpen(ctx, []byte(fmt.Sprintf(def, `, "label": {"formula": "\"lead \" & TEXT(n)"}`, `, {"name": "open_to_stale", "automatic": true, "from": "open", "to": "stale", "after": "2d"}`)), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	if rows, _ := s.Outbox(ctx, OutboxFilter{}, asSetup); len(rows) != 0 {
@@ -697,7 +697,7 @@ func TestWake_ClassVersions(t *testing.T) {
 	// A third version, defined while the wake-ups wait: a variable more.
 	// The wake-up of a lead no commit has touched since fires under it:
 	// the move adopts the lead, in the one version it writes.
-	if _, err := s.defineOpen(ctx, []byte(fmt.Sprintf(def, `, "label": {"formula": "\"lead \" & TEXT(n)"}, "twice": {"formula": "n * 2"}`, `, {"from": "open", "to": "stale", "after": "2d"}`)), asSetup); err != nil {
+	if _, err := s.defineOpen(ctx, []byte(fmt.Sprintf(def, `, "label": {"formula": "\"lead \" & TEXT(n)"}, "twice": {"formula": "n * 2"}`, `, {"name": "open_to_stale", "automatic": true, "from": "open", "to": "stale", "after": "2d"}`)), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	cl.days(1)
@@ -706,7 +706,7 @@ func TestWake_ClassVersions(t *testing.T) {
 	if err != nil || doc.State != "stale" || doc.ClassVersion != 3 || doc.Version != 3 || doc.Values["twice"] != float64(6) || doc.Values["label"] != "lead 3" {
 		t.Fatalf("the lead the wake-up adopted: %+v %v", doc, err)
 	}
-	if got := kinds(t, s, "Lead", "L-3"); got != "created migrated transition" {
+	if got := kinds(t, s, "Lead", "L-3"); got != "created migrated transition:open_to_stale" {
 		t.Errorf("its events: %s", got)
 	}
 	// A fourth version drops the timer. A wake-up queued for it finds
@@ -740,7 +740,7 @@ func TestWake_TheWorker(t *testing.T) {
 	ctx := context.Background()
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Egg", "variables": {"n": {"type": "number"}},
 	  "states": {"initial": "raw", "list": ["raw", "done"]},
-	  "transitions": [{"from": "raw", "to": "done", "after": "1s"}]}`), asSetup); err != nil {
+	  "transitions": [{"name": "raw_to_done", "automatic": true, "from": "raw", "to": "done", "after": "1s"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	doc, err := s.Create(ctx, "Egg", nil, As(ann))
@@ -768,7 +768,7 @@ func TestWake_TheWorker(t *testing.T) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := kinds(t, s, "Egg", doc.ID); got != "created transition" {
+	if got := kinds(t, s, "Egg", doc.ID); got != "created transition:raw_to_done" {
 		t.Errorf("the events: %s", got)
 	}
 }
@@ -784,14 +784,14 @@ func TestWake_TellsTheWorkerWhenItMatters(t *testing.T) {
 	defer s.Close()
 	ctx := context.Background()
 	for _, def := range []string{wakeLog,
-		`{"name": "Slow", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"from": "a", "to": "b", "after": "1d"}]}`,
-		`{"name": "Fast", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"from": "a", "to": "b", "after": "30s"}]}`,
+		`{"name": "Slow", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"name": "a_to_b", "automatic": true, "from": "a", "to": "b", "after": "1d"}]}`,
+		`{"name": "Fast", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"name": "a_to_b", "automatic": true, "from": "a", "to": "b", "after": "30s"}]}`,
 		`{"name": "Loud", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a"]},
 		  "rules": [{"on": "create", "do": [{"action": "create", "class": "Log", "values": {"of": "ID()"}}]}]}`,
 		// A far timer before a near one, in the order of the class.
 		`{"name": "Both", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]},
-		  "transitions": [{"from": "a", "to": "b", "after": "1d"}, {"from": "a", "to": "b", "after": "20s"}]}`,
-		`{"name": "Many", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"from": "a", "to": "b", "after": "12s"}]}`,
+		  "transitions": [{"name": "a_to_b", "automatic": true, "from": "a", "to": "b", "after": "1d"}, {"name": "a_to_b_soon", "automatic": true, "from": "a", "to": "b", "after": "20s"}]}`,
+		`{"name": "Many", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"name": "a_to_b", "automatic": true, "from": "a", "to": "b", "after": "12s"}]}`,
 		`{"name": "Old", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"name": "go", "from": "a", "to": "b"}]}`,
 	} {
 		if _, err := s.defineOpen(ctx, []byte(def), asSetup); err != nil {
@@ -868,7 +868,7 @@ func TestWake_TellsTheWorkerWhenItMatters(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Old", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]},
-	  "transitions": [{"name": "go", "from": "a", "to": "b"}, {"from": "a", "to": "b", "after": "6s"}]}`), asSetup); err != nil {
+	  "transitions": [{"name": "go", "from": "a", "to": "b"}, {"name": "a_to_b", "automatic": true, "from": "a", "to": "b", "after": "6s"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	if n := settled(); n != after {

@@ -124,7 +124,7 @@ func TestOutbox_EveryCommitQueues(t *testing.T) {
 	}
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Parcel", "variables": {"weight": {"type": "number"}},
  "states": {"initial": "new", "list": ["new", "heavy"]},
- "transitions": [{"from": "new", "to": "heavy", "guard": "weight > 10"}],
+ "transitions": [{"name": "new_to_heavy", "automatic": true, "from": "new", "to": "heavy", "guard": "weight > 10"}],
  "rules": [
    {"on": "create", "do": [{"action": "create", "class": "Note", "values": {"about": "ID()", "text": "\"made\""}}]},
    {"on": "enter", "state": "heavy", "do": [{"action": "create", "class": "Note", "values": {"about": "ID()", "text": "\"heavy\""}}]},

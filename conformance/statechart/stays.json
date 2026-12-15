@@ -15,7 +15,7 @@
       {"name": "back", "from": "review", "to": "draft"},
       {"name": "again", "from": "review", "to": "review"},
       {"name": "approve", "from": "review", "to": "approved", "guard": "ENTEREDBY() <> \"\" AND VERSION() > 1"},
-      {"from": "draft", "to": "review", "guard": "amount > 1000 AND ENTEREDFROM() = \"review\""}
+      {"name": "draft_to_review", "automatic": true, "from": "draft", "to": "review", "guard": "amount > 1000 AND ENTEREDFROM() = \"review\""}
     ],
     "access": {"transition": {"approve": "CREATEDBY() <> USER()"}}
   },
@@ -57,8 +57,8 @@
                 "visits": [["draft", 1, 1], ["review", 2, 2], ["draft", 3, 3], ["review", 4, null]],
                 "stays": [["draft", "ann", null, null, "command", "ann", "submit", "command"],
                           ["review", "ann", "draft", "submit", "command", "bob", "back", "command"],
-                          ["draft", "bob", "review", "back", "command", "bob", null, "guard"],
-                          ["review", "bob", "draft", null, "guard", null, null, null]]}},
+                          ["draft", "bob", "review", "back", "command", "bob", "draft_to_review", "guard"],
+                          ["review", "bob", "draft", "draft_to_review", "guard", null, null, null]]}},
     {"name": "a preview shows who would have moved it and writes nothing", "do": "preview", "doc": "b", "as": "ann", "transition": "again",
      "expect": {"state": "review", "version": 5, "life": {"updated_by": "ann", "state_entered_by": "ann", "state_entered_from": "review"}}},
     {"do": "get", "doc": "b", "expect": {"version": 4, "life": {"state_entered_by": "bob", "state_entered_from": "draft"}}},

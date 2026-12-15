@@ -244,7 +244,7 @@ func TestSeal_PiotrChangesALine(t *testing.T) {
 const sealTrip = `{"name": "Trip", "title": "number",
  "variables": {"number": {"type": "text"}, "lines": {"type": "rows", "schema": {"what": "text", "amount": "money(2)"}}},
  "states": {"initial": "filed", "list": ["filed", "approved", "booked"]},
- "transitions": [{"name": "approve", "from": "filed", "to": "approved"}, {"from": "approved", "to": "booked", "guard": "TRUE"}],
+ "transitions": [{"name": "approve", "from": "filed", "to": "approved"}, {"name": "approved_to_booked", "automatic": true, "from": "approved", "to": "booked", "guard": "TRUE"}],
  "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "TRUE"}}`
 
 func TestSeal_PiotrChangesACarriedLine(t *testing.T) {

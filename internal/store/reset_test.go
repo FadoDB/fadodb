@@ -92,7 +92,7 @@ func TestRefresh_MakesADocumentLookAtTheClock(t *testing.T) {
 	ctx := context.Background()
 	if _, err := s.defineOpen(ctx, []byte(`{"name": "Bill", "variables": {"due": {"type": "date"}},
  "states": {"initial": "sent", "list": ["sent", "late"]},
- "transitions": [{"from": "sent", "to": "late", "guard": "TODAY() > due"}]}`), asSetup); err != nil {
+ "transitions": [{"name": "sent_to_late", "automatic": true, "from": "sent", "to": "late", "guard": "TODAY() > due"}]}`), asSetup); err != nil {
 		t.Fatal(err)
 	}
 	doc, err := s.Create(ctx, "Bill", Values{"due": "2026-03-12"})

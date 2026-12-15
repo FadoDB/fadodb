@@ -206,9 +206,9 @@ func TestTheRowsBehindANumber(t *testing.T) {
 	if got, want := rows("stays", d, err), "B-9@3 135000s by ann, B-1@3 10800s by ann, B-4@5 10800s by ann, B-5@3 0s by ann, B-4@3 0s by ann, D-1@3 0s by dan"; got != want {
 		t.Errorf("the stays in review are %s, want %s", got, want)
 	}
-	d, err = s.FlowDocuments(ctx, "Invoice", FlowPeriod{}, DocumentsAsk{From: "review", To: "cancelled"}, flowAnn)
-	if got := rows("the move with no name", d, err); got != "D-1@3 by dan" {
-		t.Errorf("the moves along the transition with no name are %s", got)
+	d, err = s.FlowDocuments(ctx, "Invoice", FlowPeriod{}, DocumentsAsk{Transition: "review_to_cancelled"}, flowAnn)
+	if got := rows("the automatic move", d, err); got != "D-1@3 by dan" {
+		t.Errorf("the moves along the automatic transition are %s", got)
 	}
 	d, err = s.FlowDocuments(ctx, "Invoice", FlowPeriod{}, DocumentsAsk{State: "approved"}, flowAnn)
 	if got := rows("approved now", d, err); got != "B-1@3 by ann, B-4@5 by ann, B-9@3 by ann, B-5@3 by ann" {

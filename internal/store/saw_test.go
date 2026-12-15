@@ -40,7 +40,7 @@ const sawPurchase = `{
    {"name": "file",    "from": "draft",  "to": "review"},
    {"name": "return",  "from": "review", "to": "draft"},
    {"name": "approve", "from": "review", "to": "approved", "guard": "NOT ISBLANK(limit) AND amount <= limit"},
-   {"from": "approved", "to": "booked", "guard": "amount < 100"}
+   {"name": "approved_to_booked", "automatic": true, "from": "approved", "to": "booked", "guard": "amount < 100"}
  ],
  "access": {
    "read":   "INGROUP(\"everyone\") AND (grade <> \"S\" OR INGROUP(\"managers\"))",

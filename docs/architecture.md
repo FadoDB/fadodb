@@ -468,8 +468,10 @@ on commit is authoritative; the conformance suite guarantees the two agree.
   terminal state (ADR-0039). Hierarchical states in 1.x.
 - A transition has a name, source states, a target, an optional guard formula,
   and optional entry/exit effects. Transitions are the only way state changes.
-- **Eventless transitions** have a guard and no name, and are evaluated after
-  every value change with a per-commit bound of eight. Each one that fires
+- **Eventless transitions** are the ones the engine takes by itself:
+  marked `automatic`, with a name and a guard (ADR-0116), or, in a class
+  stored before every transition had a name, without one. They are
+  evaluated after every value change with a per-commit bound of eight. Each one that fires
   is a commit of its own in the same transaction, so every state visited
   has its history row (ADR-0040).
 - Exit and entry snapshots are the history rows before and after the

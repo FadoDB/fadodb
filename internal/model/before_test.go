@@ -48,8 +48,8 @@ func TestDefine_BeforeATransition(t *testing.T) {
 		{"before an unknown transition", beforePurchase(`"before:sign"`, reads, ""), CodeUnknownTransition, "/variables/limit/on/0", ""},
 		{"before a transition that leaves a terminal state", beforePurchase(`"before:close"`, reads, ""), CodeNotAllowed, "/variables/limit/on/0", "frozen"},
 		{"a guard looks in a table", beforePurchase(`"enter:review"`, looks, ""), CodeNotAllowed, "/transitions/1/guard", `"before:approve"`},
-		{"the guard of a transition without a name looks in a table", beforePurchase(`"enter:review"`, reads,
-			`, {"from": "review", "to": "approved", "guard": "amount * 2 <= LOOKUP(Limits, limit, grade = THIS.grade)"}`), CodeNotAllowed, "/transitions/3/guard", `"enter:<state>"`},
+		{"the guard of an automatic transition looks in a table", beforePurchase(`"enter:review"`, reads,
+			`, {"name": "review_to_approved", "automatic": true, "from": "review", "to": "approved", "guard": "amount * 2 <= LOOKUP(Limits, limit, grade = THIS.grade)"}`), CodeNotAllowed, "/transitions/3/guard", `"enter:<state>"`},
 	} {
 		_, diags := DefineIn([]byte(tc.def), env)
 		if len(diags) != 1 || diags[0].Code != tc.code || diags[0].Path != tc.path || !strings.Contains(diags[0].Message+" "+diags[0].Hint, tc.hint) {

@@ -22,7 +22,7 @@ const (
   "lines": {"type": "rows", "schema": {"item": "text", "amount": "money(2)"}},
   "shout": {"formula": "UPPER(what)"}},
  "states": {"initial": "filed", "list": ["filed", "paid", "late"], "final": ["paid"]},
- "transitions": [{"name": "pay", "from": "filed", "to": "paid"}, {"from": "filed", "to": "late", "after": "24h"}],
+ "transitions": [{"name": "pay", "from": "filed", "to": "paid"}, {"name": "filed_to_late", "automatic": true, "from": "filed", "to": "late", "after": "24h"}],
  "rules": [{"on": "transition", "name": "pay", "do": [{"action": "audit.note", "args": {"what": "what"}}]}],
  "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`
 	rates = `{"name": "Rates", "app": "Expenses", "columns": {"currency": "text", "rate": "decimal(4)"}, "key": ["currency"], "access": {"read": "TRUE", "write": "TRUE"}}`

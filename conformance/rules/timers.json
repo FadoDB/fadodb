@@ -18,8 +18,8 @@
     "transitions": [
       {"name": "ask", "from": "new", "to": "waiting"},
       {"name": "remind", "from": "waiting", "to": "waiting", "after": "3d", "guard": "NOT answered"},
-      {"from": "waiting", "to": "escalated", "at": "ADDDAYS(FIRSTENTERED(\"waiting\"), 7)"},
-      {"from": ["waiting", "escalated"], "to": "expired", "at": "deadline"},
+      {"name": "waiting_to_escalated", "automatic": true, "from": "waiting", "to": "escalated", "at": "ADDDAYS(FIRSTENTERED(\"waiting\"), 7)"},
+      {"name": "waiting_or_escalated_to_expired", "automatic": true, "from": ["waiting", "escalated"], "to": "expired", "at": "deadline"},
       {"name": "close", "from": ["waiting", "escalated"], "to": "closed"}
     ],
     "rules": [
@@ -36,8 +36,8 @@
     {"name": "asked, it waits: the commit queues a wake-up for each timed transition leaving the state, due at its moment, as ann", "do": "transition", "doc": "r", "transition": "ask", "as": "ann",
      "expect": {"state": "waiting", "version": 2, "outbox": [
        {"action": "timer", "status": "pending", "as": "ann", "depth": 0, "due": "2026-11-05 09:00:00", "args": {"state": "waiting", "to": "waiting", "name": "remind"}},
-       {"action": "timer", "status": "pending", "as": "ann", "depth": 0, "due": "2026-11-09 09:00:00", "args": {"state": "waiting", "to": "escalated"}},
-       {"action": "timer", "status": "pending", "as": "ann", "depth": 0, "due": "2026-11-20 00:00:00", "args": {"state": "waiting", "to": "expired"}}]}},
+       {"action": "timer", "status": "pending", "as": "ann", "depth": 0, "due": "2026-11-09 09:00:00", "args": {"state": "waiting", "to": "escalated", "name": "waiting_to_escalated"}},
+       {"action": "timer", "status": "pending", "as": "ann", "depth": 0, "due": "2026-11-20 00:00:00", "args": {"state": "waiting", "to": "expired", "name": "waiting_or_escalated_to_expired"}}]}},
     {"name": "nothing is due yet", "do": "drain", "expect": {"drained": 0}},
     {"name": "a second before the three days are over", "do": "wait", "seconds": 259199},
     {"do": "drain", "expect": {"drained": 0}},
@@ -56,8 +56,8 @@
        {"action": "timer", "status": "pending", "due": "2026-11-09 09:00:00"},
        {"action": "timer", "status": "pending", "due": "2026-11-20 00:00:00"},
        {"action": "timer", "status": "pending", "as": "ann", "due": "2026-11-08 09:00:00", "args": {"state": "waiting", "to": "waiting", "name": "remind"}},
-       {"action": "timer", "status": "pending", "as": "ann", "due": "2026-11-09 09:00:00", "args": {"state": "waiting", "to": "escalated"}},
-       {"action": "timer", "status": "pending", "as": "ann", "due": "2026-11-20 00:00:00", "args": {"state": "waiting", "to": "expired"}}]}},
+       {"action": "timer", "status": "pending", "as": "ann", "due": "2026-11-09 09:00:00", "args": {"state": "waiting", "to": "escalated", "name": "waiting_to_escalated"}},
+       {"action": "timer", "status": "pending", "as": "ann", "due": "2026-11-20 00:00:00", "args": {"state": "waiting", "to": "expired", "name": "waiting_or_escalated_to_expired"}}]}},
 
     {"name": "three days on the reminder repeats", "do": "wait", "seconds": 259200},
     {"do": "drain", "expect": {"drained": 1}},
@@ -66,7 +66,7 @@
     {"name": "a day on the escalation comes: seven days after the first entry, whatever the reminders did", "do": "wait", "seconds": 86400},
     {"name": "the wake-ups of the two stays that ended find a later stay and do nothing; the third fires; and the notice its rule asks for is created in the same drain, as ann", "do": "drain", "expect": {"drained": 4}},
     {"do": "get", "doc": "r", "as": "bob",
-     "expect": {"state": "escalated", "version": 5, "events": ["created", "transition:ask", "transition:remind", "transition:remind", "transition:", "action_run:create"],
+     "expect": {"state": "escalated", "version": 5, "events": ["created", "transition:ask", "transition:remind", "transition:remind", "transition:waiting_to_escalated", "action_run:create"],
                 "origins": ["command", "command", "timer", "timer", "timer"], "life": {"state_entered_by": "ann", "state_entered_from": "waiting"}}},
     {"name": "the notice says who the engine acted as", "do": "query", "class": "Notice", "expect": {"found": [{"state": "open", "values": {"about": "r", "by": "ann"}}]}},
 
@@ -79,12 +79,12 @@
        {"action": "timer", "status": "done"}, {"action": "timer", "status": "done"}, {"action": "timer", "status": "pending", "due": "2026-11-20 00:00:00"},
        {"action": "timer", "status": "pending", "due": "2026-11-11 09:00:00"}, {"action": "timer", "status": "done"}, {"action": "timer", "status": "pending", "due": "2026-11-20 00:00:00"},
        {"action": "create", "status": "done", "as": "ann", "depth": 1},
-       {"action": "timer", "status": "pending", "as": "ann", "due": "2026-11-20 00:00:00", "args": {"state": "escalated", "to": "expired"}},
-       {"action": "timer", "status": "pending", "as": "bob", "depth": 0, "due": "2026-11-12 00:00:00", "args": {"state": "escalated", "to": "expired"}},
-       {"action": "timer", "status": "pending", "as": "bob", "depth": 0, "due": "2026-11-15 00:00:00", "args": {"state": "escalated", "to": "expired"}}]}},
+       {"action": "timer", "status": "pending", "as": "ann", "due": "2026-11-20 00:00:00", "args": {"state": "escalated", "to": "expired", "name": "waiting_or_escalated_to_expired"}},
+       {"action": "timer", "status": "pending", "as": "bob", "depth": 0, "due": "2026-11-12 00:00:00", "args": {"state": "escalated", "to": "expired", "name": "waiting_or_escalated_to_expired"}},
+       {"action": "timer", "status": "pending", "as": "bob", "depth": 0, "due": "2026-11-15 00:00:00", "args": {"state": "escalated", "to": "expired", "name": "waiting_or_escalated_to_expired"}}]}},
     {"name": "the first of his wake-ups comes due on the 12th", "do": "wait", "seconds": 226800},
     {"name": "his wake-up finds that the moment has moved to later, and a reminder queued before the escalation finds the request in another state: both rows are done and nothing is written", "do": "drain", "expect": {"drained": 2}},
-    {"do": "get", "doc": "r", "as": "bob", "expect": {"state": "escalated", "version": 8, "events": ["created", "transition:ask", "transition:remind", "transition:remind", "transition:", "action_run:create", "set", "set", "set"]}},
+    {"do": "get", "doc": "r", "as": "bob", "expect": {"state": "escalated", "version": 8, "events": ["created", "transition:ask", "transition:remind", "transition:remind", "transition:waiting_to_escalated", "action_run:create", "set", "set", "set"]}},
     {"name": "on the 15th the second fires, as bob, who set the date", "do": "wait", "seconds": 259200},
     {"do": "drain", "expect": {"drained": 1}},
     {"do": "get", "doc": "r", "as": "ann",
@@ -98,7 +98,7 @@
     {"name": "it has no deadline: a blank at never comes, and no wake-up is queued for it", "do": "transition", "doc": "s", "transition": "ask", "as": "ann",
      "expect": {"state": "waiting", "version": 2, "outbox": [
        {"action": "timer", "status": "pending", "due": "2026-11-23 00:00:00", "args": {"state": "waiting", "to": "waiting", "name": "remind"}},
-       {"action": "timer", "status": "pending", "due": "2026-11-27 00:00:00", "args": {"state": "waiting", "to": "escalated"}}]}},
+       {"action": "timer", "status": "pending", "due": "2026-11-27 00:00:00", "args": {"state": "waiting", "to": "escalated", "name": "waiting_to_escalated"}}]}},
     {"do": "transition", "doc": "s", "transition": "close", "as": "ann", "expect": {"state": "closed", "version": 3}},
     {"name": "thirty days on its wake-ups find it closed", "do": "wait", "seconds": 2592000},
     {"do": "drain", "expect": {"drained": 2}},
@@ -112,7 +112,7 @@
     {"name": "the list says what is waiting to move, and since when", "do": "due", "as": "ann", "expect": {"due": [["t", "waiting", "waiting", "2026-12-23 00:00:00"]]}},
     {"name": "the worker runs again: one touch fires the reminder once, not once for every three days missed, and from the new stay the escalation, whose moment has come too; the other wake-up finds that done; the notice follows", "do": "drain", "expect": {"drained": 3}},
     {"do": "get", "doc": "t", "as": "bob",
-     "expect": {"state": "escalated", "version": 4, "events": ["created", "transition:ask", "transition:remind", "transition:", "action_run:create"], "origins": ["command", "command", "timer", "timer"], "values": {"reminders": 1, "said": "ann"}}},
+     "expect": {"state": "escalated", "version": 4, "events": ["created", "transition:ask", "transition:remind", "transition:waiting_to_escalated", "action_run:create"], "origins": ["command", "command", "timer", "timer"], "values": {"reminders": 1, "said": "ann"}}},
     {"name": "nothing is left to move", "do": "due", "as": "ann", "expect": {"due": []}},
 
     {"name": "a request the worker never reaches: a commit that touches it fires the timer itself", "do": "create", "doc": "u", "id": "u", "as": "ann", "values": {"subject": "lamp"}, "expect": {"state": "new", "version": 1}},
