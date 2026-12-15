@@ -134,15 +134,15 @@ func (s *Store) bringSystemApp(ctx context.Context) error {
 	}
 	now := s.now().Unix()
 	if _, err := w.ExecContext(ctx, "INSERT INTO apps (name, version, json, created_at, updated_at) VALUES (?, 1, ?, ?, ?)", def.Name, string(data), now, now); err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return storageErr("store the app "+def.Name, err)
 	}
 	if _, err := recordDefinition(ctx, w, DefinitionApp, def.Name, 1, engineActor, now); err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return err
 	}
 	if err := s.commitWriter(ctx); err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return storageErr("commit", err)
 	}
 	s.apps[strings.ToUpper(def.Name)] = &app{App: App{Name: def.Name, Version: 1, Def: def}, json: data}

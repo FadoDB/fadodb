@@ -324,7 +324,7 @@ func (s *Store) DefineInlet(ctx context.Context, data []byte, opts ...Option) (*
 		return nil, storageErr("begin", err)
 	}
 	rollback := func(err error) (*InletInfo, error) {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return nil, err
 	}
 	if _, err := w.ExecContext(ctx, "INSERT INTO inlets (name, version, json, removed, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)"+

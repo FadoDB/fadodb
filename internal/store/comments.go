@@ -326,13 +326,13 @@ func (s *Store) commentOnce(ctx context.Context, c *class, id, words, kind strin
 	}
 	made, again, moved, err := s.comment(ctx, c, id, words, kind, ask, threadPath, o, now, seen)
 	if err != nil || again || moved {
-		if _, rerr := s.writer.ExecContext(context.WithoutCancel(ctx), "ROLLBACK"); rerr != nil && err == nil {
+		if rerr := s.rollbackWriter(); rerr != nil && err == nil {
 			return nil, false, storageErr("rollback", rerr)
 		}
 		return made, moved, err
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = s.writer.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		_ = s.rollbackWriter()
 		return nil, false, storageErr("commit", err)
 	}
 	return made, false, nil

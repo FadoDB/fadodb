@@ -515,7 +515,7 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 		return plan, storageErr("begin the import; nothing was written", err)
 	}
 	undo := func(err error) (*ImportPreview, error) {
-		_, _ = s.writer.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		_ = s.rollbackWriter()
 		s.wakeAt = 0
 		// What failed is said as one refusal, with its code: a check that
 		// read the storage answers its findings.

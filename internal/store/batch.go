@@ -41,7 +41,7 @@ func (s *Store) CreateMany(ctx context.Context, class string, docs []Values, opt
 	}
 	defer s.aheadEnd()
 	if err := s.readAheadRefs(ctx, c, docs); err != nil {
-		_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return nil, err
 	}
 	out := make([]*Document, 0, len(docs))
@@ -49,7 +49,7 @@ func (s *Store) CreateMany(ctx context.Context, class string, docs []Values, opt
 	for i, values := range docs {
 		res, err := s.run(ctx, command{op: opCreate, c: c, values: values, o: o}, now)
 		if err != nil {
-			_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 			if se, ok := err.(*Error); ok {
 				at := fmt.Sprintf("[%d]", i)
 				if se.Variable != "" {
@@ -63,7 +63,7 @@ func (s *Store) CreateMany(ctx context.Context, class string, docs []Values, opt
 		queued += res.queued
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return nil, storageErr("commit", err)
 	}
 	s.wakeQueued(queued > 0, false)
@@ -179,7 +179,7 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 	// undo takes the whole batch back. The moment of the earliest wake-up
 	// its commits queued goes with it.
 	undo := func() {
-		_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		s.wakeAt = 0
 	}
 	defer s.aheadEnd()

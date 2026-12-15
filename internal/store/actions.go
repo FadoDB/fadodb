@@ -494,7 +494,7 @@ func (s *Store) defineActionIn(ctx context.Context, data []byte, by Principal, t
 	}
 	rollback := func(err error) (*ActionInfo, error) {
 		if tx == nil {
-			_, _ = w.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 		}
 		return nil, err
 	}
@@ -949,7 +949,7 @@ func (s *Store) runCall(ctx context.Context, row *outboxRow) (bool, error) {
 	var attempts int
 	err = w.QueryRowContext(ctx, `SELECT status, attempts FROM outbox WHERE event_id = ? AND idx = ?`, row.eventID, row.idx).Scan(&status, &attempts)
 	if err != nil || status != ActionPending {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		if err != nil && err != sql.ErrNoRows {
 			return false, storageErr("read the action", err)
 		}
@@ -971,11 +971,11 @@ func (s *Store) runCall(ctx context.Context, row *outboxRow) (bool, error) {
 		err = e
 	}
 	if err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return false, err
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return false, storageErr("commit", err)
 	}
 	if failure == nil {

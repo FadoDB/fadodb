@@ -1012,7 +1012,7 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 		return storageErr("begin", err)
 	}
 	rollback := func(err error) error {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return err
 	}
 	// A database on Postgres that holds the engine's own tables as this

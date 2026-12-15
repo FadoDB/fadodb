@@ -77,7 +77,7 @@ func (s *Store) DeleteRows(ctx context.Context, name string, keys []Values, opts
 		return 0, storageErr("begin", err)
 	}
 	rollback := func(err error) (int, error) {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return 0, err
 	}
 	// The change of the rows comes first (ADR-0099, step 3): the history
@@ -174,7 +174,7 @@ func (s *Store) RemoveTable(ctx context.Context, name string, opts ...Option) er
 		return storageErr("begin", err)
 	}
 	rollback := func(err error) error {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return err
 	}
 	// The history of its rows goes with them (ADR-0099, step 3); who

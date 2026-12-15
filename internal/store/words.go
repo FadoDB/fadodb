@@ -180,7 +180,7 @@ func (s *Store) DefineWords(ctx context.Context, data []byte, opts ...Option) (*
 		return nil, storageErr("begin", err)
 	}
 	rollback := func(err error) (*WordsInfo, error) {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return nil, err
 	}
 	if _, err := w.ExecContext(ctx, "INSERT INTO words (kind, target, language, version, json, removed, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)"+
@@ -275,7 +275,7 @@ func (s *Store) RemoveWords(ctx context.Context, of WordsOf, opts ...Option) err
 		return storageErr("begin", err)
 	}
 	rollback := func(err error) error {
-		_, _ = wr.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return err
 	}
 	if _, err := wr.ExecContext(ctx, "UPDATE words SET removed = 1, updated_at = ? WHERE kind = ? AND target = ? AND language = ?",

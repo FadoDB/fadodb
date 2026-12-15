@@ -101,9 +101,11 @@ func (s *Store) endQuietly(ctx context.Context) error { return s.commitWriter(ct
 
 // commitWriter is the one statement that commits the writer's
 // transaction. The last event it wrote is then the last of the log,
-// whose seal the next one is chained to (ADR-0103).
-func (s *Store) commitWriter(ctx context.Context) error {
-	if _, err := s.writer.ExecContext(ctx, "COMMIT"); err != nil {
+// whose seal the next one is chained to (ADR-0103). A commit that has
+// begun is made whether or not its caller still waits (toItsEnd): what the
+// store then says of it, made or failed, is what the database holds.
+func (s *Store) commitWriter(context.Context) error {
+	if _, err := s.writer.ExecContext(toItsEnd, "COMMIT"); err != nil {
 		return err
 	}
 	s.seal.commit()

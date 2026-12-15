@@ -309,7 +309,7 @@ func (s *Store) commit(ctx context.Context, cmd command) (*result, error) {
 		err = cmd.then(ctx, res, now)
 	}
 	if err != nil || cmd.preview || res.noop {
-		if _, rerr := s.writer.ExecContext(ctx, "ROLLBACK"); rerr != nil && err == nil {
+		if rerr := s.rollbackWriter(); rerr != nil && err == nil {
 			return nil, storageErr("rollback", rerr)
 		}
 		// What the answer shows past a rule, with no event to keep it, is
@@ -322,7 +322,7 @@ func (s *Store) commit(ctx context.Context, cmd command) (*result, error) {
 		return res, err
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return nil, storageErr("commit", err)
 	}
 	s.wakeQueued(res.queued > 0, false)
