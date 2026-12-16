@@ -176,6 +176,23 @@ func left(ctx context.Context, query string) (context.Context, error) {
 	return ctx, err
 }
 
+// stays answers what database/sql is told of a statement that failed.
+// pgx looks at the context of a statement once more before it sends
+// it, after the driver has (left). A caller that leaves between the
+// two looks is answered by pgx as a statement to try on another
+// connection, and database/sql closes the connection it was sent on:
+// the store lost its writer's connection there too, to a caller that
+// left in that instant. The statement was not sent and the connection
+// is whole, so the answer is that the caller left.
+func (c *conn) stays(ctx context.Context, err error) error {
+	if errors.Is(err, driver.ErrBadConn) && !c.pc.IsClosed() {
+		if gone := ended(ctx); gone != nil {
+			return gone
+		}
+	}
+	return err
+}
+
 // ended answers the error of a context that has ended, and nil for one
 // that goes on. It asks the context's Done, as pgx and database/sql
 // do, and asks Err only of one that is done.
@@ -267,7 +284,8 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 	if err != nil {
 		return nil, err
 	}
-	return c.Conn.(driver.ExecerContext).ExecContext(ctx, s.text, args)
+	done, err := c.Conn.(driver.ExecerContext).ExecContext(ctx, s.text, args)
+	return done, c.stays(ctx, err)
 }
 
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
@@ -285,7 +303,7 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 	}
 	found, err := c.Conn.(driver.QueryerContext).QueryContext(ctx, s.text, args)
 	if err != nil {
-		return nil, err
+		return nil, c.stays(ctx, err)
 	}
 	return rows{found}, nil
 }
@@ -297,7 +315,8 @@ func (c *conn) BeginTx(ctx context.Context, o driver.TxOptions) (driver.Tx, erro
 	if err := c.send(ctx, false); err != nil {
 		return nil, err
 	}
-	return c.Conn.(driver.ConnBeginTx).BeginTx(ctx, o)
+	tx, err := c.Conn.(driver.ConnBeginTx).BeginTx(ctx, o)
+	return tx, c.stays(ctx, err)
 }
 
 func (c *conn) Ping(ctx context.Context) error {
@@ -420,7 +439,8 @@ func (s *stmt) ExecContext(ctx context.Context, args []driver.NamedValue) (drive
 	if err := c.send(ctx, false); err != nil {
 		return nil, err
 	}
-	return c.Conn.(driver.ExecerContext).ExecContext(ctx, s.name, args)
+	done, err := c.Conn.(driver.ExecerContext).ExecContext(ctx, s.name, args)
+	return done, c.stays(ctx, err)
 }
 
 func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
@@ -444,7 +464,7 @@ func (s *stmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driv
 	}
 	found, err := s.c.Conn.(driver.QueryerContext).QueryContext(ctx, s.name, args)
 	if err != nil {
-		return nil, err
+		return nil, s.c.stays(ctx, err)
 	}
 	return rows{found}, nil
 }

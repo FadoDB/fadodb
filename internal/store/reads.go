@@ -251,13 +251,13 @@ func (s *Store) logReadHeld(ctx context.Context, o options, entries ...*readLog)
 	}
 	for _, r := range entries {
 		if err := s.insertRead(ctx, w, o, r); err != nil {
-			_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+			_ = s.rollbackWriter()
 			return err
 		}
 	}
 	// The log of events did not grow, so no stream is woken.
 	if err := s.endQuietly(ctx); err != nil {
-		_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		_ = s.rollbackWriter()
 		return storageErr("write the log of reads", err)
 	}
 	return nil

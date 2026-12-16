@@ -129,16 +129,16 @@ func (s *Store) openSchedules(ctx context.Context, rezoned bool) error {
 	if rezoned {
 		if _, err := w.ExecContext(ctx, `DELETE FROM outbox WHERE status = ? AND action = ? AND rule LIKE 'schedule:%' AND attempts = 0 AND due_at > ?`,
 			ActionPending, ActionFollow, now.Unix()); err != nil {
-			_, _ = w.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 			return storageErr("take the rows of the schedules away", err)
 		}
 	}
 	if err := s.scheduleRows(ctx, classes, now); err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return err
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return storageErr("commit", err)
 	}
 	// The worker is not started yet, and looks when it is.

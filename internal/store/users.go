@@ -415,11 +415,11 @@ func (s *Store) writeUsers(ctx context.Context, write func(w execer, now int64) 
 		return storageErr("begin", err)
 	}
 	if err := write(w, s.now().Unix()); err != nil {
-		_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		_ = s.rollbackWriter()
 		return err
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = w.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
+		_ = s.rollbackWriter()
 		return storageErr("commit", err)
 	}
 	s.people.mu.Lock()

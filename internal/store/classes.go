@@ -1165,7 +1165,6 @@ func (s *Store) defineClassesIn(ctx context.Context, datas [][]byte, set bool, b
 		return out, nil
 	}
 	now := s.now().Unix()
-	w := s.writer
 	if tx == nil {
 		if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
 			return nil, storageErr("begin", err)
@@ -1173,7 +1172,7 @@ func (s *Store) defineClassesIn(ctx context.Context, datas [][]byte, set bool, b
 	}
 	rollback := func(err error) ([]*model.Class, error) {
 		if tx == nil {
-			_, _ = w.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 		}
 		return nil, err
 	}

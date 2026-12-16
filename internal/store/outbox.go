@@ -858,7 +858,7 @@ func (s *Store) runAction(ctx context.Context, row *outboxRow, own bool) (bool, 
 	var day int64
 	err := w.QueryRowContext(ctx, `SELECT o.status, o.attempts, e.business_date FROM outbox o JOIN events e ON e.event_id = o.event_id WHERE o.event_id = ? AND o.idx = ?`, row.eventID, row.idx).Scan(&status, &attempts, &day)
 	if err != nil || status != ActionPending {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		if err != nil && err != sql.ErrNoRows {
 			return false, storageErr("read the action", err)
 		}
@@ -904,11 +904,11 @@ func (s *Store) runAction(ctx context.Context, row *outboxRow, own bool) (bool, 
 			err = e
 		}
 		if err != nil {
-			_, _ = w.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 			return false, err
 		}
 		if err := s.endTransaction(ctx); err != nil {
-			_, _ = w.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 			return false, storageErr("commit", err)
 		}
 		_ = s.at("committed", row)
@@ -917,7 +917,7 @@ func (s *Store) runAction(ctx context.Context, row *outboxRow, own bool) (bool, 
 	}
 	// The action's commit is undone; what became of the action is written
 	// in a transaction of its own.
-	if _, err := w.ExecContext(ctx, "ROLLBACK"); err != nil {
+	if err := s.rollbackWriter(); err != nil {
 		return false, storageErr("rollback", err)
 	}
 	if ctx.Err() != nil {
@@ -933,11 +933,11 @@ func (s *Store) runAction(ctx context.Context, row *outboxRow, own bool) (bool, 
 		queuedMore, err = s.applyInto(ctx, row, ended, outcome{failure: failure}, nil, day, now)
 	}
 	if err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return false, err
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return false, storageErr("commit", err)
 	}
 	s.wakeQueued(queuedMore, own)

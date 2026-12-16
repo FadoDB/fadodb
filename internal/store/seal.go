@@ -341,20 +341,41 @@ func (s *Store) loadSeal(ctx context.Context) error {
 	return nil
 }
 
+// toItsEnd is the context of the two statements that end a transaction of
+// the writer, COMMIT and ROLLBACK: they run to their end whether or not
+// the caller of the command still waits. A caller that leaves, and a
+// command whose time is up, end the context the command runs under, and
+// the driver runs no statement under a context that has ended, and says
+// of one that ended as the context did that it failed. A ROLLBACK that
+// is not run leaves the writer inside its transaction, and every write
+// after it refused. A COMMIT said to have failed that was made leaves
+// the caller told that nothing was written, and the next event chained
+// to the wrong seal (ADR-0103). It is one value, so that ending a
+// transaction allocates nothing.
+var toItsEnd = context.Background()
+
 // beginWriter begins a transaction on the writer: every write of the
 // store begins here, so that the seal knows that no event of the
 // transaction is written yet.
 func (s *Store) beginWriter(ctx context.Context, stmt string) error {
 	if _, err := s.writer.ExecContext(ctx, s.be.begin(stmt)); err != nil {
-		if s.be.postgres {
-			// The transaction began and its lock was not got: it is
-			// ended, so that the next write begins a new one.
-			_, _ = s.writer.ExecContext(context.WithoutCancel(ctx), "ROLLBACK")
-		}
+		// The transaction may have begun all the same: on Postgres when
+		// its lock was not got, and on either store when the caller left
+		// as it began. It is ended, so that the next write begins a new
+		// one; where none began there is nothing to end.
+		_ = s.rollbackWriter()
 		return err
 	}
 	s.seal.begin()
 	return nil
+}
+
+// rollbackWriter takes the transaction of the writer back: every write
+// that is taken back ends here, as every write that is kept ends in
+// commitWriter. It does not wait on the caller (toItsEnd).
+func (s *Store) rollbackWriter() error {
+	_, err := s.writer.ExecContext(toItsEnd, "ROLLBACK")
+	return err
 }
 
 // savepoint sets a savepoint on the writer, back to which the writer

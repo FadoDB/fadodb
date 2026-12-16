@@ -633,12 +633,12 @@ func (s *Store) migrateBatch(ctx context.Context, c *class, ids []string, o opti
 	}
 	for _, id := range ids {
 		if _, err := s.run(ctx, command{op: opMigrate, c: c, id: id, o: o}, now); err != nil {
-			_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 			return err
 		}
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return storageErr("commit", err)
 	}
 	// A migrated document may have gained a timer (ADR-0047).

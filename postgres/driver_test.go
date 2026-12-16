@@ -3,7 +3,10 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -90,6 +93,99 @@ func TestDriver_ACallerThatLeftLeavesTheConnection(t *testing.T) {
 	}
 	if now := backendOf(t, conn); now != was {
 		t.Errorf("the connection after a transaction that was stopped is another: %d, was %d", now, was)
+	}
+}
+
+// lookingCtx is the context of a caller that leaves at a look: it is
+// gone the n-th time anybody asks whether it is still there.
+type lookingCtx struct {
+	context.Context
+	at, looks int64
+	gone      chan struct{}
+	once      sync.Once
+}
+
+func (l *lookingCtx) look() {
+	if atomic.AddInt64(&l.looks, 1) >= l.at {
+		l.once.Do(func() { close(l.gone) })
+	}
+}
+
+func (l *lookingCtx) Done() <-chan struct{} {
+	l.look()
+	return l.gone
+}
+
+func (l *lookingCtx) Err() error {
+	l.look()
+	select {
+	case <-l.gone:
+		return context.Canceled
+	default:
+		return nil
+	}
+}
+
+// A caller that leaves between the look the driver takes at it and the
+// look pgx takes before it sends the statement does not cost the store
+// its connection either (ADR-0104, item 42): pgx answers that the
+// statement may be tried on another connection, and database/sql closed
+// the one it had. The caller here leaves at each look in turn.
+func TestDriver_ACallerThatLeavesBetweenTwoLooks(t *testing.T) {
+	db := openPostgres(t)
+	ctx := context.Background()
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	was := backendOf(t, conn)
+	prepared, err := conn.PrepareContext(ctx, `SELECT 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer prepared.Close()
+	asked := map[string]func(ctx context.Context) error{
+		"a statement": func(ctx context.Context) error {
+			_, err := conn.ExecContext(ctx, `SELECT 1`)
+			return err
+		},
+		"a question": func(ctx context.Context) error {
+			var one int
+			return conn.QueryRowContext(ctx, `SELECT 1`).Scan(&one)
+		},
+		"a prepared statement": func(ctx context.Context) error {
+			_, err := prepared.ExecContext(ctx)
+			return err
+		},
+		"a prepared question": func(ctx context.Context) error {
+			var one int
+			return prepared.QueryRowContext(ctx).Scan(&one)
+		},
+	}
+	for what, ask := range asked {
+		stopped := 0
+		for n := int64(1); n <= 200; n++ {
+			who := &lookingCtx{Context: ctx, at: n, gone: make(chan struct{})}
+			err := ask(who)
+			if err != nil {
+				stopped++
+			}
+			if errors.Is(err, driver.ErrBadConn) || errors.Is(err, sql.ErrConnDone) {
+				t.Fatalf("%s whose caller left at look %d: %v", what, n, err)
+			}
+			if now := backendOf(t, conn); now != was {
+				t.Fatalf("the connection after %s whose caller left at look %d is another: %d, was %d", what, n, now, was)
+			}
+			if atomic.LoadInt64(&who.looks) < n {
+				// It ended before its caller left: every look it
+				// takes has been the caller's last once.
+				break
+			}
+		}
+		if stopped == 0 {
+			t.Errorf("%s was never stopped by its caller leaving: the sweep proves nothing", what)
+		}
 	}
 }
 

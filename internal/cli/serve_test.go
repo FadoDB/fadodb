@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"io"
 	"math/big"
 	"net"
@@ -689,5 +690,63 @@ func TestAStatementWhoseCallerLeft(t *testing.T) {
 	// The chapter on serving shows such a line.
 	if shown := blockAfter(t, "<!-- a caller that left -->\n```jsonc\n", "\n```"); !strings.Contains(shown, line) {
 		t.Errorf("the chapter shows the line of a caller that left as %s", shown)
+	}
+}
+
+// A change whose caller leaves while it runs is made whole or not at
+// all, what the server writes of it in its log is what the database
+// holds, and the server goes on taking changes. A page loaded again
+// while its command ran once left a server otherwise: the change was
+// made and logged as stopped, and the log of the database no longer
+// matched its seals; a caller gone a moment earlier left every later
+// change refused until the server was started again.
+func TestAChangeWhoseCallerLeft(t *testing.T) {
+	path, key := fourInvoices(t)
+	addr, log, stop := serving(t, path, "--listen", "127.0.0.1:0")
+	base := "http://" + addr
+	client := &http.Client{Timeout: 30 * time.Second}
+
+	// Forty callers send an invoice and close the connection, each a
+	// little later than the one before; after each, somebody who stays
+	// sends one.
+	const callers = 40
+	for i := range callers {
+		body := fmt.Sprintf(`{"class": "Invoice", "values": {"supplier": "left %d"}}`, i)
+		conn, err := net.Dial("tcp", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fmt.Fprintf(conn, "POST /v1/create HTTP/1.1\r\nHost: %s\r\nAuthorization: Bearer %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s", addr, key, len(body), body); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Duration(i%20) * 100 * time.Microsecond)
+		conn.Close()
+		if status, body := ask(t, client, "POST", base+"/v1/create", key, fmt.Sprintf(`{"class": "Invoice", "values": {"supplier": "stayed %d"}}`, i)); status != 200 {
+			t.Fatalf("the change after one whose caller left, the %d. of them: %d %s", i+1, status, body)
+		}
+	}
+
+	// The server writes a line for every one of the eighty, answered or
+	// stopped; an invoice is there for each line that says answered, and
+	// for no other.
+	lines := func(status string) int {
+		return strings.Count(log.String(), `"command":"create","user":"olga","status":`+status)
+	}
+	for until := time.Now().Add(20 * time.Second); lines("200")+lines("499") < 2*callers; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(until) {
+			t.Fatalf("the log has %d lines of a create answered and %d of one whose caller left, of %d:\n%s", lines("200"), lines("499"), 2*callers, log)
+		}
+	}
+	status, body := ask(t, client, "POST", base+"/v1/sql", key, `{"statement": "SELECT count(*) AS n FROM Invoice"}`)
+	if want := fmt.Sprintf(`"rows":[[%d]]`, 4+lines("200")); status != 200 || !strings.Contains(body, want) {
+		t.Errorf("the log says %d creates were answered and %d stopped: with the four before, the invoices are %s, got %d %s", lines("200"), lines("499"), want, status, body)
+	}
+	stop()
+	if strings.Contains(log.String(), `"code":"storage"`) || strings.Contains(log.String(), `"status":500`) {
+		t.Errorf("the log names a failure where callers left:\n%s", log)
+	}
+	// And the log of the database matches its seals.
+	if code, out, said := tool("check", path); code != 0 || !strings.Contains(out, "every seal matches") {
+		t.Errorf("check after callers left: %d\n%s%s", code, out, said)
 	}
 }

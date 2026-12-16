@@ -365,7 +365,7 @@ func (s *Store) followBatch(ctx context.Context, row *outboxRow, args followArgs
 		}
 		var status string
 		if err := w.QueryRowContext(ctx, `SELECT status, attempts FROM outbox WHERE event_id = ? AND idx = ?`, row.eventID, row.idx).Scan(&status, &attempts); err != nil || status != ActionPending {
-			_, _ = w.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 			if err != nil && err != sql.ErrNoRows {
 				return false, false, storageErr("read the follow", err)
 			}
@@ -385,7 +385,7 @@ func (s *Store) followBatch(ctx context.Context, row *outboxRow, args followArgs
 		// earliest wake-up its commits queued, and its documents are
 		// brought again, each with a savepoint, as is every later one of
 		// the run.
-		if _, err := w.ExecContext(ctx, "ROLLBACK"); err != nil {
+		if err := s.rollbackWriter(); err != nil {
 			return false, false, storageErr("rollback", err)
 		}
 		s.wakeAt = 0
@@ -413,7 +413,7 @@ func (s *Store) followBatch(ctx context.Context, row *outboxRow, args followArgs
 	}
 	if failure == nil {
 		if err := s.endTransaction(ctx); err != nil {
-			_, _ = w.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 			return false, false, storageErr("commit", err)
 		}
 		_ = s.at("committed", row)
@@ -425,7 +425,7 @@ func (s *Store) followBatch(ctx context.Context, row *outboxRow, args followArgs
 	// what became of the row is written in a transaction of its own, and
 	// the next attempt begins at the start of the class.
 	s.wakeAt = 0
-	if _, err := w.ExecContext(ctx, "ROLLBACK"); err != nil {
+	if err := s.rollbackWriter(); err != nil {
 		return false, false, storageErr("rollback", err)
 	}
 	if ctx.Err() != nil {
@@ -435,11 +435,11 @@ func (s *Store) followBatch(ctx context.Context, row *outboxRow, args followArgs
 		return false, false, storageErr("begin", err)
 	}
 	if err := s.followFailed(ctx, row, attempts, failure, now); err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return false, false, err
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = w.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return false, false, storageErr("commit", err)
 	}
 	s.wakeQueued(false, own)
@@ -607,11 +607,11 @@ func (s *Store) followEnd(ctx context.Context, row *outboxRow, failure *Error) (
 	}
 	if _, err := s.writer.ExecContext(ctx, `UPDATE outbox SET status = ?, attempts = attempts + 1, finished_at = ?, error_code = ?, error_message = ? WHERE event_id = ? AND idx = ? AND status = ?`,
 		ActionDead, now.Unix(), failure.Code, failure.Message, row.eventID, row.idx, ActionPending); err != nil {
-		_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return false, storageErr("mark the follow", err)
 	}
 	if err := s.endTransaction(ctx); err != nil {
-		_, _ = s.writer.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return false, storageErr("commit", err)
 	}
 	return true, nil

@@ -434,13 +434,13 @@ func (s *Store) keepIndexes(ctx context.Context) error {
 	}
 	for _, stmt := range ddl {
 		if err := s.makes(ctx, s.writer, stmt); err != nil {
-			s.writer.ExecContext(ctx, "ROLLBACK")
+			_ = s.rollbackWriter()
 			return storageErr("make an index of a class", err)
 		}
 	}
 	// Nothing of it is an event: no stream of changes is told.
 	if err := s.endQuietly(ctx); err != nil {
-		s.writer.ExecContext(ctx, "ROLLBACK")
+		_ = s.rollbackWriter()
 		return storageErr("keep the indexes", err)
 	}
 	return nil

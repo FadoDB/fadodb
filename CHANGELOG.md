@@ -554,6 +554,27 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- A write whose caller leaves is made whole or taken back whole, and
+  the store goes on writing. A caller that closed its request while a
+  write ran, or a write whose time ran out, could leave a database two
+  ways. When it left in the instant of the commit, the commit was made,
+  the store answered that it had failed and the server wrote
+  `caller_left`, "wrote nothing": the next event was then sealed after
+  the wrong one, and `fadodb check` named it as changed from then on.
+  When it left a moment earlier, the transaction was not taken back:
+  every write after it, of anybody, was refused with `begin: cannot
+  start a transaction within a transaction` until the program was
+  started again; a preview did the same. The store now ends a
+  transaction, by `COMMIT` or by `ROLLBACK`, whether or not the caller
+  still waits, and takes back one whose beginning was answered as
+  failed. What the manual says of `timeout` and `caller_left` is now
+  what happens. A log that already holds an event sealed after the
+  wrong one keeps it: `check` goes on naming that one place. On
+  Postgres the store kept its transactions whole already (ADR-0104,
+  item 42); there a caller that left between the driver's look at it
+  and pgx's own cost the store its writer's connection, and no longer
+  does.
+
 - A sign-in ends in the product. A sign-in that no page asked to go
   back to (the sign-in page opened by hand, an invitation, a phone that
   signs a computer in, the company's sign-on) ended on the account page,
