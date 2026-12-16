@@ -185,6 +185,9 @@ type column struct {
 	// indexed says the column has an index: the id, the state, the two
 	// moments, and a variable the class keeps one for.
 	indexed bool
+	// view is, for a list of pointers, the view of its rows, which
+	// CONTAINS reads through their index (ADR-0116, item 17).
+	view string
 }
 
 // Compile binds a filter against a class and translates it for SQLite.
@@ -255,7 +258,7 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 	// REF() in a filter is the pointer to the document of the row, as
 	// ID() is its id, and a REF that names a class writes it as the
 	// class of the filter does (ADR-0076, item 10).
-	src, opts, notBlank := f.Where, formula.BindOptions{Sources: sources, Class: cls.Name, Classes: cls}, func(n formula.Node) bool { return isNamed(n) || p.named(n) }
+	src, opts, notBlank := f.Where, formula.BindOptions{Sources: sources, Class: cls.Name, Classes: cls, Rows: cls.Rows()}, func(n formula.Node) bool { return isNamed(n) || p.named(n) }
 	// bound gives the SQL of a slot of the caller's condition: a column
 	// of the class, or a value of the document a list is read on.
 	bound := quoted
@@ -1155,6 +1158,11 @@ func scopeOf(cls *model.Class) (*formula.Scope, map[string]column, error) {
 	}
 	for _, v := range cls.Variables {
 		vars = append(vars, formula.Variable{Name: v.Name, Type: v.Type})
+		if !v.Live() && v.Type.Kind == formula.KindArray && v.Type.Elem == formula.KindRef {
+			// A list of pointers, which CONTAINS asks through the index
+			// of its rows (ADR-0116, item 17).
+			cols[strings.ToUpper(v.Name)] = column{name: v.Name, typ: v.Type, view: formula.ListView(cls.Name, v.Name)}
+		}
 	}
 	for _, c := range cls.Columns {
 		if strings.HasSuffix(c.Name, formula.CurrencySuffix) && c.Type.Kind == formula.KindText {
@@ -1467,6 +1475,12 @@ func ofDocument(n formula.Node) bool {
 func prefilter(n formula.Node, src string, cols map[string]column, d formula.Dialect, constant func(formula.Node) (string, formula.Kind, bool), prefix string, notBlank func(formula.Node) bool) (terms []bare, args []any) {
 	var walk func(formula.Node)
 	walk = func(n formula.Node) {
+		if call, ok := n.(*formula.Call); ok {
+			if t, ok := holdTerm(call, cols, constant, len(args)); ok {
+				terms = append(terms, t)
+			}
+			return
+		}
 		b, ok := n.(*formula.Binary)
 		if !ok {
 			return
@@ -1564,6 +1578,32 @@ func prefilter(n formula.Node, src string, cols map[string]column, d formula.Dia
 		}
 	}
 	return terms, args
+}
+
+// holdTerm is CONTAINS(list, value) over a list of pointers of the
+// class with a value that is one for the whole statement, as the
+// comparison an index answers (ADR-0116, item 17): the documents whose
+// list holds the value, read through the index of the list's rows. It
+// is exact: a list holds no blank pointer, so a blank value finds no
+// document, as CONTAINS answers.
+func holdTerm(call *formula.Call, cols map[string]column, constant func(formula.Node) (string, formula.Kind, bool), at int) (bare, bool) {
+	if !strings.EqualFold(call.Name, "CONTAINS") || len(call.Args) != 2 {
+		return bare{}, false
+	}
+	id, ok := call.Args[0].(*formula.Ident)
+	if !ok {
+		return bare{}, false
+	}
+	c, ok := cols[strings.ToUpper(id.Name)]
+	if !ok || c.view == "" {
+		return bare{}, false
+	}
+	val, kind, ok := constant(call.Args[1])
+	if !ok || kind != formula.KindRef {
+		return bare{}, false
+	}
+	sql := quoteIdent("id") + " IN (SELECT " + quoteIdent("doc_id") + " FROM " + quoteIdent(c.view) + " WHERE " + quoteIdent(formula.HeldValue) + " = " + val + ")"
+	return bare{sql: sql, strict: true, col: c.name, indexed: true, fits: true, ofDoc: ofDocument(call.Args[1]), lo: at, hi: at}, true
 }
 
 var sargable = map[formula.TokenKind]string{

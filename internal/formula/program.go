@@ -64,6 +64,7 @@ const (
 	OpTry         // on an error before the matching end.try, restore the stack and pc = arg (IFERROR)
 	OpEndTry      // leave the innermost try
 	OpFold        // a function over a list the document holds, through fold slot arg (ADR-0081)
+	OpHolds       // whether the list of pointers Holds[arg] of the row holds the top (ADR-0116, item 17)
 )
 
 // The operand of the exact operations: the result's scale in the low byte
@@ -89,7 +90,7 @@ var opNames = [...]string{
 	OpToBool: "to.bool", OpCall: "call", OpLookup: "lookup", OpQuery: "query", OpReturn: "return",
 	OpConstDec: "const.dec", OpDecNeg: "dec.neg", OpDecPercent: "dec.percent", OpDecAdd: "dec.add",
 	OpDecSub: "dec.sub", OpDecMul: "dec.mul", OpDecDiv: "dec.div", OpDecScale: "dec.scale", OpTry: "try", OpEndTry: "end.try",
-	OpFold: "fold",
+	OpFold: "fold", OpHolds: "holds",
 }
 
 func (o Op) String() string {
@@ -110,6 +111,16 @@ type Instr struct {
 type Slot struct {
 	Name string
 	Type Type
+}
+
+// HoldSlot is one CONTAINS over a list of pointers of the documents a
+// condition runs over (ADR-0116, item 17): the class, the list, and
+// whether the rows are the documents as they are now, a filter, or rows
+// that carry their version, a LOOKUP over the class, which lineage asks
+// as the documents were at a moment.
+type HoldSlot struct {
+	Source, List string
+	Current      bool
 }
 
 // QuerySlot is a compiled LOOKUP call (ADR-0020): the source and the
@@ -223,6 +234,11 @@ type Program struct {
 	// and is no part of an encoded program yet: a program with a fold is
 	// the server's.
 	Folds []QuerySlot
+	// Holds are the lists of pointers a condition over the documents of
+	// a class asks of each row by CONTAINS(list, value) (ADR-0116, item
+	// 17): the store answers each through the index of the list, inside
+	// its statement. No VM runs such a program.
+	Holds []HoldSlot
 	// ReadsLife says the program, or a program nested in one of its
 	// lookups, calls a function of the document's life (ADR-0047), so
 	// that whoever runs it knows to give the context that life. It is
@@ -512,6 +528,10 @@ func (p *Program) validate() error {
 			if in.Arg < 0 || int(in.Arg) >= len(p.Folds) {
 				return fmt.Errorf("instruction %d: fold slot %d out of range", i, in.Arg)
 			}
+		case OpHolds:
+			if in.Arg < 0 || int(in.Arg) >= len(p.Holds) {
+				return fmt.Errorf("instruction %d: holds slot %d out of range", i, in.Arg)
+			}
 		case OpLookup, OpQuery:
 			if in.Arg < 0 || int(in.Arg) >= len(p.Queries) {
 				return fmt.Errorf("instruction %d: query slot %d out of range", i, in.Arg)
@@ -678,7 +698,7 @@ func (p *Program) describe(i int, in Instr) string {
 		return fmt.Sprintf("%03d %s %d (%s)", i, in.Op, in.Arg, p.Slots[in.Arg].Name)
 	case OpCall:
 		return fmt.Sprintf("%03d %s %d (%s/%d)", i, in.Op, in.Arg, builtins[in.Arg>>8].name, in.Arg&0xff)
-	case OpJump, OpJumpIfFalse, OpAndJump, OpOrJump, OpLookup, OpQuery, OpTry, OpFold:
+	case OpJump, OpJumpIfFalse, OpAndJump, OpOrJump, OpLookup, OpQuery, OpTry, OpFold, OpHolds:
 		return fmt.Sprintf("%03d %s %d", i, in.Op, in.Arg)
 	case OpDecNeg, OpDecPercent, OpDecAdd, OpDecSub, OpDecMul, OpDecDiv, OpDecScale:
 		kind := "decimal"

@@ -1404,7 +1404,7 @@ func compileWhere(c *collector, path, src string, cls, target *Class, scope *for
 		return nil
 	}
 	for _, role := range comparedWithRef(cond) {
-		if v, ok := target.Variable(role); ok && v.Type.Kind == formula.KindRef && !accepts(v, cls.Name) {
+		if v, ok := target.Variable(role); ok && holdsRole(v) && !accepts(v, cls.Name) {
 			c.hint(CodeTypeMismatch, path, role+" of "+target.Name+" takes one of "+strings.Join(v.Accepts, ", ")+", so it never names a document of "+cls.Name,
 				"compare the role that names "+cls.Name+", or add "+cls.Name+" to the classes of "+role)
 			return nil
@@ -1414,7 +1414,8 @@ func compileWhere(c *collector, path, src string, cls, target *Class, scope *for
 }
 
 // comparedWithRef names the variables a condition compares for equality
-// with REF(), the document whose rule runs: role = REF().
+// with REF(), the document whose rule runs: role = REF(), and the lists
+// of pointers it asks whether they hold it: CONTAINS(role, REF()).
 func comparedWithRef(n formula.Node) []string {
 	var names []string
 	isRef := func(n formula.Node) bool {
@@ -1433,7 +1434,24 @@ func comparedWithRef(n formula.Node) []string {
 			names = append(names, id.Name)
 		}
 	})
+	// A role of many holds REF() among its pointers: CONTAINS(pays,
+	// REF()) (item 17).
+	walkNodes(n, func(n formula.Node) {
+		call, ok := n.(*formula.Call)
+		if !ok || upper(call.Name) != "CONTAINS" || len(call.Args) != 2 || !isRef(call.Args[1]) {
+			return
+		}
+		if id, ok := call.Args[0].(*formula.Ident); ok {
+			names = append(names, id.Name)
+		}
+	})
 	return names
+}
+
+// holdsRole says the variable is a role a condition may compare with
+// REF(): a pointer, or a list of them (ADR-0116, items 4 and 17).
+func holdsRole(v *Variable) bool {
+	return v.Type.Kind == formula.KindRef || v.Type.Kind == formula.KindArray && v.Type.Elem == formula.KindRef
 }
 
 // compileRefreshOther reads a refresh that carries an id (ADR-0044,

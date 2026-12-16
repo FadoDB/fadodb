@@ -8,6 +8,19 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A role of many is asked (record 0116, item 17; the record is still
+  proposed). The documents that hold a document in a list of pointers,
+  `"pays": {"type": "array<ref>", "class": "Invoice"}`, are found by
+  `CONTAINS(pays, REF())`, as those of a role of one are by
+  `invoice = REF()`: in a `QUERY` list, in a `LOOKUP` of a guard or of
+  a live variable, in the `where` of a `transition` action and in a
+  filter of the query command. The engine keeps an index on the
+  pointers of every such list, made when a database laid out before is
+  opened, so each is one read of it. An automatic transition whose
+  guard asks a role of many is checked after each commit of a document
+  that holds it, or held it before the commit, and lineage tells what
+  such a guard saw at the move. A value that reads the documents looked
+  into, or a text in place of a pointer, is refused with `bad_formula`.
 - A guide that plays one process across other systems, [Run one process
   across other systems](docs/manual/guides/run-a-process-across-systems.md),
   with its program, `examples/across`. An agent files an order and

@@ -374,8 +374,17 @@ pointer variable."; "3. yes"; "yes, many."; "5. B."; "6, yes,";
   taken as a pointer of one class is today, not refused, since a
   class is often defined before the class it names, which lists it;
   and a role given other classes is accepted while documents hold it,
-  the documents keeping what they hold (ADR-0039). The index of item 17 on a list of pointers comes
-  with the step that reads it, a guard or a `"where"`. The manual's
+  the documents keeping what they hold (ADR-0039). Item 17 is built: the engine
+  keeps an index on the pointers of every list of them, and a
+  condition over the documents of a class asks such a list through it,
+  in a list, a guard and a `"where"`, and lineage replays such a guard
+  over the documents as they were. Different from the text above, for
+  the owner to strike: a role of many is asked by `CONTAINS(pays,
+  REF())`, the function a formula has for whether a list holds a value,
+  where a role of one is compared with `=`, so that a pointer and a
+  list of them are not one comparison; an automatic transition that
+  asks one is checked for each document the list holds before and
+  after a commit. The manual's
   guide "Ask several people and go on when all have agreed" shows
   roles, automatic transitions and `"where"` together, played by a
   test.

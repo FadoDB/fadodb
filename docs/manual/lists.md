@@ -372,6 +372,7 @@ pointer; the class above still says it, and that changes nothing.
 | The engine keeps an index on | For |
 |---|---|
 | every pointer, a `ref` | the documents that point at a document: its list |
+| the pointers of every list of them, an `array<ref>` | the documents whose list holds a document, `CONTAINS(pays, REF())` |
 | the state of every class | the documents that wait in a state, and how many |
 | the moment a document was made, and the moment it last changed | the newest documents, and what changed last |
 | a text the read rule compares with the caller, `owner = USER()` | everything a caller asks who reads only their own |

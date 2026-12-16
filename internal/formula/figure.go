@@ -94,6 +94,11 @@ func (b *binder) figure(n *Call) (t Type, handled bool, err error) {
 		t, err = b.anyAll(n)
 		return t, true, err
 	}
+	if n.Name == "CONTAINS" {
+		if t, ok, err := b.holds(n); ok {
+			return t, true, err
+		}
+	}
 	form, ok := figureForms[n.Name]
 	if !ok {
 		return Type{}, false, nil
@@ -117,6 +122,48 @@ func (b *binder) figure(n *Call) (t Type, handled bool, err error) {
 	}
 	t, err = b.figureSlot(n, form)
 	return t, true, err
+}
+
+// holds binds CONTAINS(list, value) where the list is a list of pointers
+// of the documents a condition runs over (ADR-0116, item 17): inside a
+// LOOKUP over a class, a list of the documents of that class, and in a
+// condition over the documents of one (BindOptions.Rows), one of
+// theirs. The value is one for every document alike: the pointer to the
+// document the formula belongs to, one of its variables, or a literal.
+// handled is false for any other CONTAINS, which is a figure.
+func (b *binder) holds(n *Call) (t Type, handled bool, err error) {
+	if len(n.Args) != 2 {
+		return Type{}, false, nil
+	}
+	id, ok := n.Args[0].(*Ident)
+	if !ok {
+		return Type{}, false, nil
+	}
+	rows, current := b.source, false
+	switch {
+	case rows != nil && rows.Class:
+	case rows == nil && b.lift == "" && b.opts.Rows != nil:
+		rows, current = b.opts.Rows, true
+	default:
+		return Type{}, false, nil
+	}
+	list, ok := rows.List(id.Name)
+	if !ok {
+		return Type{}, false, nil
+	}
+	if mentionsColumn(n.Args[1]) {
+		return Type{}, true, b.errAt(n.Args[1].Pos(), "CONTAINS: the value is asked of every document of %s alike, so it reads none of their variables: the pointer to this document, REF(), one of its variables, THIS.name, or REF(\"%s\", \"id\")", rows.Name, list.Name)
+	}
+	vt, err := b.expr(n.Args[1])
+	if err != nil {
+		return Type{}, true, err
+	}
+	if vt.Kind != KindRef && vt.Kind != KindNull {
+		return Type{}, true, b.errAt(n.Args[1].Pos(), "CONTAINS: %s of %s holds pointers, and the value is %s; REF makes a pointer: REF(\"Order\", \"ORD-17\") is the pointer to that document", list.Name, rows.Name, vt)
+	}
+	b.prog.Holds = append(b.prog.Holds, HoldSlot{Source: rows.Name, List: list.Name, Current: current})
+	b.emit(OpHolds, int32(len(b.prog.Holds)-1), n.P)
+	return Scalar(KindBool), true, nil
 }
 
 // figureSlot makes the query slot of one figure and the instruction that

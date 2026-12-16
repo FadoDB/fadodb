@@ -160,6 +160,29 @@ checked as a single pointer is. A role may name a class the database
 does not have yet: the class it names is often defined next, and
 until it is, nothing can be set in the role.
 
+The document named finds those that hold it in a role of many by
+`CONTAINS`, where it finds those of a role of one by `=`. A remittance
+pays a list of invoices, `"pays": {"type": "array<ref>", "class":
+"Invoice"}`, and the invoice reaches the remittances that pay it in the
+three places it would reach them if each paid one invoice, `"invoice":
+{"type": "ref", "class": "Invoice"}`:
+
+| Where | A role of one | A role of many |
+|---|---|---|
+| a list | `QUERY(Remittance, {number, state}, invoice = REF(), {number})` | `QUERY(Remittance, {number, state}, CONTAINS(pays, REF()), {number})` |
+| a guard | `LOOKUP(Remittance, COUNT(id), invoice = REF() AND state = "sent") > 0` | `LOOKUP(Remittance, COUNT(id), CONTAINS(pays, REF()) AND state = "sent") > 0` |
+| the `where` of a `transition` action | `"where": "invoice = REF()"` | `"where": "CONTAINS(pays, REF())"` |
+
+The value looked for is one for every document alike: `REF()`, a
+pointer of the document, `THIS.customer`, or a named one,
+`REF("Invoice", "I-3")`, which a filter of the query command takes
+too. One that reads a variable of the documents looked into, or a
+text in place of a pointer, is refused with `bad_formula`. The engine
+keeps an index on the pointers of every list, so each of these is one
+read of it, as for a role of one. An automatic transition whose guard
+asks a role of many is checked after every commit of a document that
+holds the document, or held it before the commit.
+
 **A pointer is checked when it is set.** A `ref` names a document of
 a class it points at, as `"Customer:C-17"`. The document must be
 there, and whoever sets the pointer must be able to read it; otherwise

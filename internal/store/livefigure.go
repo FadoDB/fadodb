@@ -200,7 +200,10 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 	var code sql.NullString
 	// tried says the copy was asked already and did not answer.
 	answered, tried := false, false
-	if s.feeder != nil && !plan.Narrowed && !(q.Key != nil && query.Indexed(src.cls, q.IndexColumn)) {
+	// One whose condition asks a list of pointers, CONTAINS(pays, REF()),
+	// is narrowed by the index of the list (ADR-0116, item 17), which the
+	// copy does not keep.
+	if s.feeder != nil && !plan.Narrowed && !(q.Key != nil && query.Indexed(src.cls, q.IndexColumn)) && len(q.Cond.Holds) == 0 {
 		v, c, code, answered = s.figureFromCopy(ctx, src, q, args, &read, o, of)
 		tried = true
 	}
