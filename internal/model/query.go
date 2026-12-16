@@ -637,7 +637,7 @@ func checkQueryCond(c *collector, cls, src *Class, q *Query, path string, scope 
 		c.at(CodeBadFormula, path, q.Cond, err.Error(), "")
 		return false
 	}
-	prog, err := formula.BindNode(q.Src, q.Cond, srcScope, formula.BindOptions{Sources: &envSources{c: c}, This: scope, Class: cls.Name, Classes: classNames{c}, Loose: c.env.Lenient})
+	prog, err := formula.BindNode(q.Src, q.Cond, srcScope, formula.BindOptions{Sources: &envSources{c: c}, This: scope, Class: cls.Name, Classes: classNames{c}, Loose: c.env.Lenient, Rows: src.Rows()})
 	if err != nil {
 		c.formulaErr(path, err)
 		return false

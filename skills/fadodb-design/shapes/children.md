@@ -140,7 +140,11 @@ Built from record 0116 (items 3 and 4; the record is still proposed):
   `bad_value` when it is set, by a person, an agent or a rule;
   `order:ORD-1` is kept as `Order:ORD-1`;
 - one role may hold many documents, `"type": "array<ref>", "class":
-  "Order"`, each pointer checked as a single one is;
+  "Order"`, each pointer checked as a single one is. The document
+  named finds those that hold it by `CONTAINS(orders, REF())` where a
+  role of one says `order = REF()`: in a list, a guard and a
+  `"where"`, each through an index the engine keeps on every list of
+  pointers (item 17);
 - a role may name a class the database does not have yet, as a
   single pointer may: the class it names is often defined next.
 

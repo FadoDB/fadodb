@@ -27,7 +27,32 @@ type Source struct {
 	// columns are the fields of a row, or the one column "value" of an
 	// array, and the rows are in the order of the list.
 	Held bool
+	// Lists are the lists of pointers a document of a class source holds
+	// (ADR-0116, item 17), each with its array type: a condition over the
+	// rows asks whether one of them holds a pointer by CONTAINS, which
+	// the store answers through the index of the list.
+	Lists []Field
 }
+
+// List finds a list of pointers of a class source by name,
+// case-insensitively.
+func (s *Source) List(name string) (Field, bool) {
+	for _, f := range s.Lists {
+		if strings.EqualFold(f.Name, name) {
+			return f, true
+		}
+	}
+	return Field{}, false
+}
+
+// ListView is the name of the view of the rows of a list of a class as
+// the documents hold it now, one row for each pointer: the class name,
+// an underscore and the list's (ADR-0014). ListHistory is the same rows
+// for every version of each document.
+func ListView(class, list string) string { return class + "_" + list }
+
+// ListHistory is the view of every version's rows of a list of a class.
+func ListHistory(class, list string) string { return class + "_" + list + "_history" }
 
 // HeldValue names the one column of a list that is an array: its
 // elements.

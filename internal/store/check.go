@@ -11,7 +11,8 @@ import (
 
 // Documents move the document they name (ADR-0116, item 10). The guard
 // of an automatic transition may look into another class, at the
-// documents that name this one in a role: role = REF(). The engine reads
+// documents that name this one in a role: role = REF(), or
+// CONTAINS(role, REF()) for a role of many (item 17). The engine reads
 // from the guard which class and which role (model.Watch). After every
 // commit of a document of that class, the same transaction queues a
 // check of the document the role named before the commit and of the one
@@ -91,6 +92,40 @@ func namedIn(c *class, row *docRow, w watcher) string {
 	return w.class + ":" + id
 }
 
+// heldIn is what a list of pointers that is the watcher's role holds in
+// the version of the row, each a document of the watcher's class, as
+// Class:id; nil for a role of one, and for no row. The rows of every
+// version stay in the table of the list, a deleted document's too.
+func (s *Store) heldIn(ctx context.Context, c *class, row *docRow, w watcher) ([]string, error) {
+	if c == nil || row == nil {
+		return nil, nil
+	}
+	cv := c.byName[w.role]
+	if cv == nil || cv.child == nil || !cv.child.pointers() {
+		return nil, nil
+	}
+	rows, err := s.writer.QueryContext(ctx, `SELECT DISTINCT "value" FROM `+quote(cv.child.table)+` WHERE "doc_id" = ? AND "version" = ?`, row.id, row.version)
+	if err != nil {
+		return nil, storageErr("read the list "+cv.v.Name, err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var ref sql.NullString
+		if err := rows.Scan(&ref); err != nil {
+			return nil, storageErr("read the list "+cv.v.Name, err)
+		}
+		class, id, ok := strings.Cut(ref.String, ":")
+		if ok && id != "" && strings.EqualFold(class, w.class) {
+			out = append(out, w.class+":"+id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, storageErr("read the list "+cv.v.Name, err)
+	}
+	return out, nil
+}
+
 // queueChecks writes, in the commit's transaction, a check of each
 // document whose automatic transitions look at the document committed:
 // the one its role named before (before, under beforeClass; nil for a
@@ -106,17 +141,32 @@ func (s *Store) queueChecks(ctx context.Context, c *class, cmd *command, beforeC
 		return 0, nil
 	}
 	var targets []string
+	add := func(ref string) {
+		if ref == "" {
+			return
+		}
+		for _, t := range targets {
+			if t == ref {
+				return
+			}
+		}
+		targets = append(targets, ref)
+	}
 	for _, w := range watchers {
-		for _, ref := range []string{namedIn(beforeClass, before, w), namedIn(c, final, w)} {
-			if ref == "" {
-				continue
+		add(namedIn(beforeClass, before, w))
+		add(namedIn(c, final, w))
+		// A role of many names each document its list holds, in the
+		// version before and in the one after (item 17).
+		for _, side := range []struct {
+			c   *class
+			row *docRow
+		}{{beforeClass, before}, {c, final}} {
+			held, err := s.heldIn(ctx, side.c, side.row, w)
+			if err != nil {
+				return 0, err
 			}
-			seen := false
-			for _, t := range targets {
-				seen = seen || t == ref
-			}
-			if !seen {
-				targets = append(targets, ref)
+			for _, ref := range held {
+				add(ref)
 			}
 		}
 	}

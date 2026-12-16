@@ -323,7 +323,7 @@
      "summary": "The value of a column in the last row of a list of the document: LAST(lines.what). Blank for a list with no rows. The rules are those of FIRST."},
     {"name": "CONTAINS", "class": "pure", "category": "composite", "returns": "bool",
      "params": [{"name": "column", "type": "column"}, {"name": "value", "type": "scalar"}],
-     "summary": "TRUE when some row of a list of the document has the value in the column, compared as the = operator does: CONTAINS(tags, \"urgent\"), CONTAINS(lines.what, \"ink\"). FALSE for a list with no rows. The value is a value of the document, the same for every row. The rules are those of FIRST."},
+     "summary": "TRUE when some row of a list of the document has the value in the column, compared as the = operator does: CONTAINS(tags, \"urgent\"), CONTAINS(lines.what, \"ink\"). FALSE for a list with no rows. The value is a value of the document, the same for every row. The rules are those of FIRST. Over the documents of a class, in the condition of a LOOKUP, of a QUERY or of a filter, it asks whether a list of pointers of each document holds a pointer: CONTAINS(pays, REF()) finds the documents that hold this one in their role pays, through the index the engine keeps on every list of pointers."},
     {"name": "JOIN", "class": "pure", "category": "composite", "returns": "text",
      "params": [{"name": "column", "type": "column"}, {"name": "separator", "type": "text"}],
      "summary": "The values of a column of a list of the document as one text, in the order of the list, each written as TEXT writes it, blanks skipped, the separator between them: JOIN(lines.what, \", \"). Blank when nothing is left; a text past the limit of a text is the error out_of_range. The rules are those of FIRST."},

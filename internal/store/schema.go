@@ -192,6 +192,9 @@ func (c *class) tableDDL() []string {
 	for _, ch := range c.children {
 		ddl = append(ddl, ch.tableDDL())
 	}
+	for _, ix := range c.listIndexes() {
+		ddl = append(ddl, ix.ddl)
+	}
 	return ddl
 }
 
@@ -239,6 +242,36 @@ func (c *class) indexes() []index {
 		}
 	}
 	return out
+}
+
+// listIndexes are the indexes the engine keeps on the tables of the
+// lists of a class: on the rows of a list of pointers by their value
+// (ADR-0116, item 17), so that the documents that hold a pointer among
+// theirs, CONTAINS(pays, REF()), are one read of the index, as those
+// that name it in a role of one are. The index goes on to the document
+// and its version, which is all such a read asks of a row.
+func (c *class) listIndexes() []listIndex {
+	var out []listIndex
+	for _, ch := range c.children {
+		if !ch.pointers() {
+			continue
+		}
+		name := ch.table + "_" + formula.HeldValue
+		out = append(out, listIndex{table: ch.table, index: index{name, "CREATE INDEX " + quote(name) + " ON " + quote(ch.table) +
+			" (" + quote(formula.HeldValue) + `, "doc_id", "version")`}})
+	}
+	return out
+}
+
+// listIndex is one index on the table of a list.
+type listIndex struct {
+	table string
+	index
+}
+
+// pointers says the list is one of pointers.
+func (ch *child) pointers() bool {
+	return ch.v.Type.Kind == formula.KindArray && ch.v.Type.Elem == formula.KindRef
 }
 
 // reask works out, from the classes defined now, which variables of
@@ -423,6 +456,25 @@ func (s *Store) keepIndexes(ctx context.Context) error {
 		for name := range have[c.table] {
 			if !wanted[name] && strings.HasPrefix(name, c.table+"_") {
 				ddl = append(ddl, "DROP INDEX "+quote(name))
+			}
+		}
+		// The tables of its lists, in the same way: the index of a list
+		// of pointers, which a database laid out before it had none of.
+		lists := map[string]bool{}
+		for _, ix := range c.listIndexes() {
+			lists[ix.name] = true
+			switch was, had := have[ix.table][ix.name]; {
+			case !had:
+				ddl = append(ddl, ix.ddl)
+			case was != ix.ddl:
+				ddl = append(ddl, "DROP INDEX "+quote(ix.name), ix.ddl)
+			}
+		}
+		for _, ch := range c.children {
+			for name := range have[ch.table] {
+				if !lists[name] && strings.HasPrefix(name, ch.table+"_") {
+					ddl = append(ddl, "DROP INDEX "+quote(name))
+				}
 			}
 		}
 	}

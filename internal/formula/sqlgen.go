@@ -329,6 +329,35 @@ type sqlTranslator struct {
 	params *Params
 }
 
+// holds is CONTAINS(list, value) over a list of pointers of the
+// documents the statement runs over (ADR-0116, item 17). The rows of
+// the list are read by their value, through the index of the list, and
+// give the documents that hold it: the row's id is among them. For the
+// documents as they are now, a filter, the view of the list's present
+// rows says it all. A LOOKUP's rows may be the documents as they were
+// at a moment, lineage's: there the list held the value in the row's
+// own version, which the history of the list says, one more read by
+// the key of its table.
+func (t *sqlTranslator) holds(h *HoldSlot, x SQLExpr) SQLExpr {
+	d := t.d
+	read := func(name string) string {
+		if t.row != nil {
+			return t.row(name)
+		}
+		return t.column(Slot{Name: name, Type: Scalar(KindText)})
+	}
+	v := d.Text(x)
+	if h.Current {
+		return SQLExpr{Val: "(" + read("id") + " IN (SELECT " + quoteIdent("doc_id") + " FROM " + quoteIdent(ListView(h.Source, h.List)) +
+			" WHERE " + quoteIdent(HeldValue) + " = " + v + "))", Err: x.Err, Kind: KindBool, Sure: true}
+	}
+	hist := quoteIdent(ListHistory(h.Source, h.List))
+	id, version := t.column(Slot{Name: "id", Type: Scalar(KindText)}), t.column(Slot{Name: "version", Type: Scalar(KindNumber)})
+	return SQLExpr{Val: "(" + id + " IN (SELECT " + quoteIdent("doc_id") + " FROM " + hist + " WHERE " + quoteIdent(HeldValue) + " = " + v + ")" +
+		" AND EXISTS (SELECT 1 FROM " + hist + " h_ WHERE h_." + quoteIdent("doc_id") + " = " + id + " AND h_." + quoteIdent("version") + " = " + version +
+		" AND h_." + quoteIdent(HeldValue) + " = " + v + "))", Err: x.Err, Kind: KindBool, Sure: true}
+}
+
 // block translates code[start:end), which must leave exactly one value on
 // the stack. Control flow is recovered from the binder's shapes:
 //
@@ -555,6 +584,11 @@ func (t *sqlTranslator) block(start, end int) (SQLExpr, error) {
 				return SQLExpr{}, err
 			}
 			push(e)
+		case OpHolds:
+			if err := need(1, pc); err != nil {
+				return SQLExpr{}, err
+			}
+			push(t.holds(&t.p.Holds[in.Arg], pop()))
 		case OpFold:
 			q := &t.p.Folds[in.Arg]
 			arg := func(i int, currency bool) string {

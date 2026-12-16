@@ -413,6 +413,10 @@ func (vm *VM) Run(p *Program, vars []Value, ctx *Context) (Value, error) {
 			}
 			stack[sp] = v
 			sp++
+		case OpHolds:
+			// Asked by the store inside its statement over the class,
+			// through the index of the list, and by nothing else.
+			err = errHolds
 		case OpFold:
 			q := &p.Folds[in.Arg]
 			if vm.Lists == nil {
@@ -472,6 +476,7 @@ var (
 	errDateRange   = &EvalError{Code: ErrOutOfRange, Msg: "the date is outside year 1 to year 9999"}
 	errCurrencyMix = &EvalError{Code: ErrCurrencyMismatch, Msg: "the currencies of one operation must agree"}
 	errNoExecutor  = &EvalError{Code: ErrQueryFailed, Msg: "no query executor: the formula reads a table and the VM has nothing to read it with"}
+	errHolds       = &EvalError{Code: ErrQueryFailed, Msg: "CONTAINS over a list of pointers of other documents is asked by the store, inside the question over their class"}
 	errNoLists     = &EvalError{Code: ErrQueryFailed, Msg: "the formula reads a list of its document, and the VM was given no document's lists"}
 )
 

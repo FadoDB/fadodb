@@ -170,6 +170,11 @@ type BindOptions struct {
 	// read, so nothing kept or decided may hold one.
 	Lists func(name string) (*Source, bool)
 	Live  bool
+	// Rows is set for a condition over the documents of a class, each row
+	// one document: a filter, or the condition of a QUERY (ADR-0116,
+	// item 17). CONTAINS over one of their lists of pointers is then
+	// asked of the store, through the index of the list.
+	Rows *Source
 	// Class is the name of the class the formula belongs to, for REF():
 	// the pointer to the document the formula runs over is the pointer
 	// to a document of that class (ADR-0076, item 10). "" is a formula

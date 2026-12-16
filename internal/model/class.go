@@ -144,12 +144,17 @@ var systemFields = []formula.Field{
 // Source is the documents of the class as a LOOKUP reads them
 // (ADR-0046): one row per document, the system columns and every scalar
 // variable whose type is known, inputs and computed alike, ordered by id.
-// The id and the indexed variables lead an index. Objects, rows and the
-// history are not read yet.
+// The id and the indexed variables lead an index. A list of pointers is
+// no column: a condition asks it by CONTAINS (ADR-0116, item 17).
+// Objects, rows, other lists and the history are not read yet.
 func (c *Class) Source() *formula.Source {
 	src := &formula.Source{Name: c.Name, Class: true, Key: []string{"id"}, Indexed: []string{"id"}}
 	src.Columns = append(src.Columns, systemFields...)
 	for _, v := range c.Variables {
+		if pointers(v) {
+			src.Lists = append(src.Lists, formula.Field{Name: v.Name, Type: v.Type})
+			continue
+		}
 		if v.Type.Kind == formula.KindNull || !v.Type.IsScalar() || v.Live() {
 			continue // a live variable is kept nowhere, so no row has it (ADR-0076, item 3)
 		}
@@ -159,6 +164,29 @@ func (c *Class) Source() *formula.Source {
 		}
 	}
 	return src
+}
+
+// Rows is the documents of the class as a condition over them reads
+// their lists of pointers (ADR-0116, item 17), for formula.BindOptions:
+// nil for a class that has none, which then costs nothing.
+func (c *Class) Rows() *formula.Source {
+	var lists []formula.Field
+	for _, v := range c.Variables {
+		if pointers(v) {
+			lists = append(lists, formula.Field{Name: v.Name, Type: v.Type})
+		}
+	}
+	if lists == nil {
+		return nil
+	}
+	return &formula.Source{Name: c.Name, Class: true, Lists: lists}
+}
+
+// pointers says the variable is a list of pointers the documents keep,
+// a role of many (ADR-0116, item 4), which a condition over them asks
+// by CONTAINS and the store keeps an index on (item 17).
+func pointers(v *Variable) bool {
+	return !v.Live() && v.Type.Kind == formula.KindArray && v.Type.Elem == formula.KindRef
 }
 
 // ClassName implements formula.ClassNames for a formula asked over the
@@ -2225,7 +2253,7 @@ func guardLooks(c *collector, cls *Class, t *Transition, d TransitionDef, path s
 		}
 		for _, arg := range call.Args[1:] {
 			for _, role := range comparedWithRef(arg) {
-				if v, ok := target.Variable(role); ok && v.Type.Kind == formula.KindRef && !accepts(v, cls.Name) {
+				if v, ok := target.Variable(role); ok && holdsRole(v) && !accepts(v, cls.Name) {
 					c.hint(CodeTypeMismatch, path, role+" of "+target.Name+" takes one of "+strings.Join(v.Accepts, ", ")+", so it never names a document of "+cls.Name,
 						"compare the role that names "+cls.Name+", or add "+cls.Name+" to the classes of "+role)
 				}
@@ -2236,8 +2264,9 @@ func guardLooks(c *collector, cls *Class, t *Transition, d TransitionDef, path s
 
 // guardWatches lists the classes the guard of an automatic transition
 // looks into by LOOKUP or QUERY, each with the role its condition
-// compares with REF(): role = REF(). A look that compares no role names
-// no document, and is left out.
+// compares with REF(): role = REF(), or CONTAINS(role, REF()) for a
+// role of many. A look that compares no role names no document, and is
+// left out.
 func guardWatches(src string) []Watch {
 	n, err := formula.Parse(src)
 	if err != nil {
