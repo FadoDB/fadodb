@@ -1,6 +1,8 @@
 # ADR-0126: A connector, told and tried
 
-- Status: Proposed
+- Status: Proposed. Its three open questions ruled by the owner on
+  2026-12-17: "keep the file, 30 days, one Test button" (see "Ruled by
+  the owner").
 - Date: 2026-12-16
 
 ## Context
@@ -97,13 +99,16 @@ What holds already, and stays:
      it away.
 
 5. **A connector whose sender is a mail service is tested with an
-   email.** The server sends one email through its own mail (the
-   settings' `notify.mail`) to an address the inlet takes:
-   `send_test_mail {"inlet": "mailersend.crm", "to": "test@novi.in.fadodb.com"}`.
+   email, by the same `test_inlet`** (one Test, the owner's ruling).
+   Where the inlet's connection is a mail service, `test_inlet` sends
+   one email through the server's own mail (the settings'
+   `notify.mail`) to an address the inlet takes, in place of a signed
+   message: `test_inlet {"inlet": "mailersend.crm", "to": "test@novi.in.fadodb.com"}`.
    It sends only to an address under a domain the server's settings
    list for its inlets (`inbound.mail_domains`), so that it is never a
    way to send mail anywhere. The steps are those of item 4, with the
-   mail service's time between sent and taken.
+   mail service's time between sent and taken. There is no second
+   command.
 
 6. **Setting up a route at a mail service when a connector is
    installed is not the engine's.** The console or FadoConnect makes
@@ -120,11 +125,19 @@ What holds already, and stays:
   server behind a door that will not let it in answers with the step
   that failed.
 
-## Open, for the owner
+## Ruled by the owner
 
-1. `set_secret` writes a file the operator's tools also write. Or the
-   database keeps secrets, encrypted, which is the 2.0 work on
-   encryption at rest.
-2. 30 days for the messages, or another number.
-3. Items 4 and 5 as two commands, or one `test_inlet` that sends an
-   email when the inlet's connection is a mail service.
+On 2026-12-17, after the three questions were told to him in plain
+words, the owner answered: "keep the file, 30 days, one Test button".
+
+1. **Where a secret is kept: the file.** `set_secret` writes the file
+   in the secrets folder that the operator's tools also write (item 2).
+   The database keeps no secret; secrets encrypted in the database stay
+   with the 2.0 work on encryption at rest.
+2. **How long the messages are kept: 30 days** (item 3,
+   `inbound.keep_days`).
+3. **Testing: one command.** `test_inlet` sends an email where the
+   inlet's connection is a mail service, and a signed message
+   otherwise (items 4 and 5). There is no `send_test_mail`.
+
+The record itself stays Proposed until he accepts it.
