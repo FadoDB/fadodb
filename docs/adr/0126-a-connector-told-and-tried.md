@@ -2,7 +2,8 @@
 
 - Status: Accepted (the owner, 2026-12-17: "accept ADR-0126"), after
   he ruled its three open questions the same day: "keep the file, 30
-  days, one Test button" (see "Ruled by the owner"). Not built.
+  days, one Test button" (see "Ruled by the owner"). Built on
+  2026-12-17, on his "build ADR-0126" (see "Built").
 - Date: 2026-12-16
 
 ## Context
@@ -141,3 +142,38 @@ words, the owner answered: "keep the file, 30 days, one Test button".
    otherwise (items 4 and 5). There is no `send_test_mail`.
 
 He accepted the record the same day: "accept ADR-0126".
+
+## Built
+
+On 2026-12-17, on the owner's "build ADR-0126", in four steps: items 1,
+2, 3, and 4 with 5. What was settled while building is mine, for the
+owner to strike:
+
+1. **`secrets_there`, beside `secrets`.** Item 1 wrote the secrets of an
+   action as objects. An action's `secrets` was a list of names, which
+   Studio's Connectors reads, so the names stay and `secrets_there`
+   comes beside them, on inlets and actions alike.
+2. **`set_secret` asks an administrator who keeps users.** A database
+   without users has no administrator, and refuses it.
+3. **The connection's changes are kept and not yet read.** Who set which
+   secret and when is in the table `fado_connection_changes`; no command
+   lists it yet.
+4. **The messages are written together**, once a second or at 256, so
+   that a message waits for no write of its own. Up to 4,096 wait; past
+   that, and when a write fails, they are counted as lost and not kept.
+   A server that stops writes those that wait.
+5. **A mail service is told by the address.** Nothing marks a connection
+   as a mail service, so `test_inlet` sends an email when it is given
+   `to`, and a signed message otherwise. It waits 25 seconds for the
+   email to come back, and says `waited` with `no_message` when it does
+   not.
+6. **The server sends its own test message past the outbound rules**,
+   which keep its own addresses out, with a client of its own, to the
+   settings' `url`.
+7. **New options**: `SetSecret`, `InletKeepDays`, `SendToSelf`,
+   `SendTestMail` and `InletMailDomains`; new settings:
+   `inbound.keep_days` and `inbound.mail_domains`; new code: `conflict`.
+
+Not built: a command that lists a connection's changes; Studio's Test,
+Activity by day and *Waiting for its secret*, which read these commands.
+
