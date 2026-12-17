@@ -802,6 +802,7 @@ It answers:
 | [`remove_inlet`](#remove_inlet) | Closes an inlet: its messages are answered as those of a name that is no inlet. Its versions stay. For a database administrator. | writes |
 | [`get_inlet`](#get_inlet) | Reads an inlet back as it was defined. | reads |
 | [`list_inlets`](#list_inlets) | Lists the inlets. | reads |
+| [`set_secret`](#set_secret) | Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent. | writes |
 
 ### define_class
 
@@ -1366,7 +1367,21 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `inlets` | the inlets, each with its address, the user it acts as, the command its messages become and whether this server acts on them |
+| `inlets` | the inlets, each with its address, the user it acts as, the command its messages become, whether this server acts on them and whether it can read the secret of its proof now |
+
+### set_secret
+
+Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent. It writes; in Go it is the call `SetSecret`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `connection` | text | needed | the connection, as a definition names it |
+| `secret` | text | needed | the name of the secret |
+| `value` | text | needed | the secret itself |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers `{}`.
 
 ## Tables, actions and the queue
 
@@ -2239,7 +2254,7 @@ Authorization: Bearer …
   | 401 | `sign_in_refused`, `unauthenticated` |
   | 403 | `forbidden`, `reason_required` |
   | 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |
-  | 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `words_gone` |
+  | 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `conflict`, `words_gone` |
   | 413 | `blob_too_large`, `too_large` |
   | 422 | every other refusal |
   | 429 | `too_many_attempts` |

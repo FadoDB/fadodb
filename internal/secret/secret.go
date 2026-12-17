@@ -116,3 +116,58 @@ func plain(err error) error {
 	}
 	return err
 }
+
+// ErrHeldInEnvironment is the refusal of Write's caller when the
+// environment already gives the secret: it is the operator's there, and
+// a file would shadow it, since the directory is read first (ADR-0126,
+// item 2).
+var ErrHeldInEnvironment = errors.New("the secret is given in the environment, which is the operator's")
+
+// Write puts the secret of a connection into the directory of secrets,
+// whole, as Find reads it: the connection's directory is made when there
+// is none, readable by the process's own user alone, and the file is
+// written beside it and moved into its place, so a request never reads
+// half a secret (ADR-0126, item 2). The error names no directory of the
+// machine and never the value.
+func Write(dir, connection, name, value string) error {
+	if dir == "" {
+		return errors.New("there is no secrets directory")
+	}
+	if model.NameReason(connection) != "" || model.NameReason(name) != "" {
+		return errors.New("it has no name a secret is kept under")
+	}
+	if value == "" || len(value) > Max {
+		return fmt.Errorf("a secret is from 1 to %d bytes", Max)
+	}
+	folder := filepath.Join(dir, strings.ToLower(connection))
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return plain(err)
+	}
+	temp, err := os.CreateTemp(folder, "."+strings.ToLower(name)+".*")
+	if err != nil {
+		return plain(err)
+	}
+	gone := func(err error) error {
+		temp.Close()
+		os.Remove(temp.Name())
+		return plain(err)
+	}
+	if err := temp.Chmod(0o600); err != nil && !errors.Is(err, errors.ErrUnsupported) {
+		return gone(err)
+	}
+	if _, err := temp.WriteString(value); err != nil {
+		return gone(err)
+	}
+	if err := temp.Sync(); err != nil {
+		return gone(err)
+	}
+	if err := temp.Close(); err != nil {
+		os.Remove(temp.Name())
+		return plain(err)
+	}
+	if err := os.Rename(temp.Name(), filepath.Join(folder, strings.ToLower(name))); err != nil {
+		os.Remove(temp.Name())
+		return plain(err)
+	}
+	return nil
+}

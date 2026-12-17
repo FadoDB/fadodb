@@ -534,7 +534,10 @@ var commands = []*Command{
 		Fields: []Field{req("name", Text, "the name of the inlet"), opt("version", Integer, "an earlier version; the current one when left out")},
 		Answer: answer("inlet", theStored), run: runGetInlet},
 	{Group: Definitions, Name: "list_inlets", Mark: Reads, Call: "Inlets", Does: "Lists the inlets.", takes: asNobody,
-		Answer: answer("inlets", "the inlets, each with its address, the user it acts as, the command its messages become and whether this server acts on them"), run: runListInlets},
+		Answer: answer("inlets", "the inlets, each with its address, the user it acts as, the command its messages become, whether this server acts on them and whether it can read the secret of its proof now"), run: runListInlets},
+	{Group: Definitions, Users: true, Name: "set_secret", Mark: Writes, Call: "SetSecret", Does: "Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent.",
+		Fields: []Field{req("connection", Text, "the connection, as a definition names it"), req("secret", Text, "the name of the secret"), req("value", Text, "the secret itself")},
+		takes:  asWriter, run: runSetSecret},
 
 	// Tables, actions and the queue.
 	{Group: Operations, Name: "table_rows", Mark: Reads, Call: "TableRows", Does: "Reads every row of a table, in the order of its key.",

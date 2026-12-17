@@ -183,6 +183,7 @@ An option is one of two kinds.
 | `Actions` | the Go functions that carry out actions | the program's | none | |
 | `Outbound` | which hosts an action may call | the program's | none: no call leaves the program | |
 | `Secrets` | a function that gives the secret of a connection when a call needs it | the program's | none | |
+| `SetSecret` | a function that writes the secret of a connection where `Secrets` reads it, for `set_secret` (ADR-0126); it answers `secret.ErrHeldInEnvironment` for a secret the operator gives in the environment | the program's | none: `set_secret` is refused with `not_supported` | |
 | `HostAnswersFor` | the program itself keeps who may act for whom | the program's | the engine asks its substitutions | |
 | `Users` | the database keeps its own users, groups and keys, and answers who a key belongs to | the program's | the program says itself who is calling, and the database keeps no users | |
 | `Inbound` | the program takes messages from outside at the inlets of the database (ADR-0065) | the program's | it takes none: an inlet cannot be defined, and a message is answered as one for a name that is no inlet | |

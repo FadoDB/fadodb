@@ -1102,6 +1102,13 @@ func (db *DB) RemoveInlet(ctx context.Context, name string, opts ...Option) erro
 	return db.s.RemoveInlet(ctx, name, opts...)
 }
 
+// SetSecret sets one secret of a connection an inlet or an action names,
+// through Options.SetSecret, for a database administrator (ADR-0126,
+// item 2). The database keeps who set it and when, never the value.
+func (db *DB) SetSecret(ctx context.Context, connection, name, value string, opts ...Option) error {
+	return db.s.SetSecret(ctx, connection, name, value, opts...)
+}
+
 // DefineWords stores the words of a class, a table or a schema in
 // another language (ADR-0068, item 6): the label and the description of
 // each thing that has one, named by its path, checked against the

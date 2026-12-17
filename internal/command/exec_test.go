@@ -1328,8 +1328,8 @@ func TestTheCommandsOfUsersAndKeys(t *testing.T) {
 			marked++
 		}
 	}
-	if marked != 35 {
-		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088 and the five of ADR-0118", marked)
+	if marked != 36 {
+		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118 and set_secret of ADR-0126", marked)
 	}
 }
 
@@ -1337,8 +1337,13 @@ func TestTheCommandsOfUsersAndKeys(t *testing.T) {
 // the inlet of the bank, has the engine check it and tries it with a
 // message; Olga, an administrator, defines it and removes it.
 func TestTheCommandsOfTheInlets(t *testing.T) {
+	var setTo string
 	o := store.Options{Users: true, Inbound: true, Now: func() time.Time { return clock },
-		Secrets: func(context.Context, string, string) (string, error) { return "the secret of the bank", nil }}
+		Secrets: func(context.Context, string, string) (string, error) { return "the secret of the bank", nil },
+		SetSecret: func(_ context.Context, connection, name, value string) error {
+			setTo = connection + "/" + name + "=" + value
+			return nil
+		}}
 	o.Outbox.Manual = true
 	s, err := store.Open(filepath.Join(t.TempDir(), "acme.fado"), o)
 	if err != nil {
@@ -1424,6 +1429,14 @@ func TestTheCommandsOfTheInlets(t *testing.T) {
 		Headers: map[string]string{"Bank-Signature": "t=" + ts + ",v1=" + store.Sign("the secret of the bank", ts, body), "X-Note": "by the bank"}})
 	if err != nil || receipt.Document.State != "approved" || receipt.Document.Values["note"] != "by the bank" || receipt.Document.UpdatedBy != "bank-in" {
 		t.Errorf("the message of the bank: %+v %v", receipt, err)
+	}
+	// set_secret sets a secret of its connection, for an administrator,
+	// and answers nothing of it (ADR-0126, item 2).
+	if e := refused(t, s, dan, "set_secret", `{"connection": "bank", "secret": "signing_key", "value": "whsec_new"}`); e.Code != store.CodeForbidden {
+		t.Errorf("set_secret by a designer: %+v", e)
+	}
+	if got := run(t, s, olga, "set_secret", `{"connection": "bank", "secret": "signing_key", "value": "whsec_new"}`); len(got) != 0 || setTo != "bank/signing_key=whsec_new" {
+		t.Errorf("set_secret answers %v and set %q", got, setTo)
 	}
 	// remove_inlet closes it, and is an administrator's.
 	if e := refused(t, s, dan, "remove_inlet", `{"name": "bank.approved"}`); e.Code != store.CodeForbidden {

@@ -40,3 +40,13 @@ func (s *secrets) find(ctx context.Context, connection, name string) (string, er
 	f := secret.Finder{Dir: s.dir, Env: s.env, Holder: "server"}
 	return f.Find(ctx, connection, name)
 }
+
+// set writes a secret of a connection into the directory of secrets, for
+// set_secret (ADR-0126, item 2): never one the environment gives, which
+// is the operator's and which the file would shadow.
+func (s *secrets) set(_ context.Context, connection, name, value string) error {
+	if value, held := s.env(secret.Variable(connection, name)); held && value != "" {
+		return secret.ErrHeldInEnvironment
+	}
+	return secret.Write(s.dir, connection, name, value)
+}

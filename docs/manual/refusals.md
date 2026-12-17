@@ -70,6 +70,7 @@ What a call is answered with when the engine does not carry it out: a create, a 
 | `bad_result` | What an action returned does not fit what its definition declares under returns. |
 | `outbound_off` | The action is sent as an HTTP request and this process sends none: it was opened without Options.Outbound (ADR-0045, item 7). |
 | `unknown_connection` | The host program gave this process no connection of that name. |
+| `conflict` | What is asked would override what the operator of the server keeps elsewhere: set_secret of a secret the environment gives (ADR-0126, item 2). |
 | `host_not_allowed` | The outbound rules of this process do not let a request go to that host, over that scheme or port, or to the address it resolves to; or the host is not one of the request's connection. |
 | `secret_unavailable` | The host program did not supply a secret a request reads. No answer: the request is tried again. |
 | `no_reply` | A request got no reply: the receiver was not reached, or did not answer in time. Tried again. |

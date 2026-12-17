@@ -306,6 +306,38 @@ a definition or on the command line. The server finds the secret
   sends it again once the secret is there.
 - **A secret is in no line the server writes**, and in no answer: a
   preview of a request shows a mask where a secret goes.
+- **Whether a secret is there** is in `list_inlets` and `list_actions`:
+  `"secrets_there": [{"name": "token", "there": true}]` for each secret
+  a part reads, asked again at every list, never with its value
+  (ADR-0126).
+
+### An administrator sets a secret
+
+A server started with `--secrets-dir` lets a database administrator set
+a secret with `set_secret`, so that a client who replaces a key at the
+other system needs no operator:
+
+```jsonc
+{"connection": "books", "secret": "token", "value": "…"}
+```
+
+- **It writes the file** `books/token` in the directory, whole and in
+  place of the old one, readable by the server's own user alone. The
+  next request reads it.
+- **The answer is `{}`.** No command answers a secret back.
+- **The database keeps who set which secret and when**, never the
+  value.
+- **The connection is one an inlet or an action names**: another is
+  refused with `unknown_connection`.
+- **A secret the environment gives is the operator's**, and is refused
+  with `conflict`: the file would shadow it, since the file is read
+  first.
+- **A directory the server cannot write**, such as one a container
+  mounts read-only, refuses it with `storage`; the operator sets the
+  secret there.
+- **It is no tool of an agent.** The secret would stay in the agent's
+  conversation; an agent reads whether a secret is there.
+- A server without `--secrets-dir` refuses it with `not_supported`.
 
 ## Actions that need a Go function
 

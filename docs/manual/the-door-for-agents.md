@@ -1023,6 +1023,7 @@ program reads it with its own tools.
 | `create_key` | its answer holds the secret of a key, which would stay in the conversation of an agent; a key is made at a terminal |
 | `create_password_link` | its answer holds the secret of a link that sets a password, which would stay in the conversation of an agent; a link is made at a terminal and given to the person |
 | `create_invitation` | its answer holds the secret of an invitation, which lets a person in and would stay in the conversation of an agent; an invitation is made at a terminal and given to the person |
+| `set_secret` | it takes the secret of a connection, which would stay in the conversation of an agent; a person sets it in Studio or at a terminal, and an agent reads whether it is there in list_inlets and list_actions (ADR-0126) |
 
 The bytes of a file are in no tool's arguments or answer: they go
 through a folder ([files from a folder](#files-from-a-folder)).

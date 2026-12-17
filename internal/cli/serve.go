@@ -345,6 +345,11 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		// connection (ADR-0065, item 3).
 		opened.Secrets = kept.find
 	}
+	if *secretsDir != "" && opened.Secrets != nil {
+		// An administrator sets a secret of a connection with set_secret,
+		// into the directory the server reads (ADR-0126, item 2).
+		opened.SetSecret = kept.set
+	}
 	// The server tells people what waits for them (ADR-0118): it carries
 	// out Send to the phone, through the push services alone, unless the
 	// settings turn it off. These are the server's own functions, the

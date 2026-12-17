@@ -61,7 +61,7 @@ func Status(code string) int {
 		store.CodeUnknownBlob, store.CodeUnknownRow, store.CodeUnknownUser, store.CodeUnknownGroup, store.CodeUnknownKey, store.CodeUnknownInlet, store.CodeUnknownSession,
 		store.CodeUnknownClient, store.CodeUnknownGrant, store.CodeUnknownApp, store.CodeUnknownInvitation, store.CodeUnknownPasskey, store.CodeUnknownComment:
 		return http.StatusNotFound
-	case store.CodeKeyReused, store.CodeDuplicate, store.CodeWrongState,
+	case store.CodeKeyReused, store.CodeDuplicate, store.CodeWrongState, store.CodeConflict,
 		store.CodeTerminal, store.CodeGuardFalse, store.CodeStaleVersion, store.CodeWordsGone:
 		return http.StatusConflict
 	case CodeTooLarge, store.CodeBlobTooLarge:

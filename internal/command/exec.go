@@ -1231,6 +1231,10 @@ func runDefineInlet(c *call) error {
 	return c.stored("inlet", store.DefinitionInlet, in.Name, in.Version, nil)
 }
 
+func runSetSecret(c *call) error {
+	return c.empty(c.s.SetSecret(c.ctx, c.text("connection"), c.text("secret"), c.text("value"), c.opts...))
+}
+
 func runRemoveInlet(c *call) error {
 	return c.empty(c.s.RemoveInlet(c.ctx, c.text("name"), c.opts...))
 }
