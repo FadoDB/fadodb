@@ -1231,6 +1231,27 @@ func runDefineInlet(c *call) error {
 	return c.stored("inlet", store.DefinitionInlet, in.Name, in.Version, nil)
 }
 
+func runInletMessages(c *call) error {
+	since, e := c.moment("since")
+	if e != nil {
+		return e
+	}
+	limit, e := c.integer("limit")
+	if e != nil {
+		return e
+	}
+	got, err := c.s.InletMessages(c.ctx, c.text("inlet"), since, c.text("status"), int(limit), c.opts...)
+	if err != nil {
+		return err
+	}
+	text, err := Marshal(got)
+	if err != nil {
+		return err
+	}
+	c.out = append(c.out, text...)
+	return nil
+}
+
 func runSetSecret(c *call) error {
 	return c.empty(c.s.SetSecret(c.ctx, c.text("connection"), c.text("secret"), c.text("value"), c.opts...))
 }

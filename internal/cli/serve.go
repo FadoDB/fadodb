@@ -103,7 +103,8 @@ list the hosts they may call:
     },
     "inbound": {
       "message_bytes": 1048576,
-      "messages": 16
+      "messages": 16,
+      "keep_days": 30
     },
     "url": "https://fado.acme.example",
     "proxies": ["127.0.0.1"],
@@ -323,7 +324,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// The database is opened with no Go function: the server runs none
 	// (item 6). It sends requests only when the settings list a host,
 	// and only to the hosts they list (items 2 and 4).
-	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, TimeZone: told.timezone}
+	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, InletKeepDays: told.keepDays, TimeZone: told.timezone}
 	// Where a document opens for people (ADR-0111): the folder of pages
 	// says it, and the settings say the server's address.
 	links, linked, err := documentLinks(*pagesDir, told.url)

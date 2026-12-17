@@ -179,6 +179,9 @@ type Options struct {
 	// operator gives that secret in the environment. nil: no secret can
 	// be set by a command, and set_secret is refused.
 	SetSecret func(ctx context.Context, connection, name, value string) error
+	// InletKeepDays is how many days the messages of the inlets are kept
+	// (ADR-0126, item 3); 0 keeps DefaultInletKeepDays.
+	InletKeepDays int
 	// HostAnswersFor says the host program keeps who may act for whom
 	// itself and answers for Principal.For (ADR-0053, item 8): the engine
 	// records the "for" it is told, as ADR-0050 built, and asks no
@@ -377,6 +380,8 @@ type Store struct {
 	// setSecretFn writes a secret of a connection (ADR-0126, item 2); nil
 	// when the host program gives no way to.
 	setSecretFn func(ctx context.Context, connection, name, value string) error
+	// ilog keeps the messages of the inlets (ADR-0126, item 3).
+	ilog *inletLog
 	// inlets are the inlets by upper-cased name (ADR-0065), and inbound
 	// says that this process takes their messages, which is the host
 	// program's to say.
@@ -871,6 +876,8 @@ func open(path string, o Options) (*Store, error) {
 	}
 	// The copy in the analytical engine, when the program gave one.
 	s.startCopy(ctx, o.Analytics, o.CopyEvery)
+	// The writer of the messages of the inlets.
+	s.startInletLog(o.InletKeepDays)
 	return s, nil
 }
 
@@ -976,7 +983,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a
@@ -1776,6 +1783,9 @@ func (s *Store) Close() error {
 		}
 	})
 	<-s.workDone
+	// The messages of the inlets that wait are written, while the
+	// database is open.
+	s.stopInletLog()
 	// The copy is brought up to the database a last time, while the
 	// database is open, and closed.
 	s.stopCopy()

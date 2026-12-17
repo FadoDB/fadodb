@@ -803,6 +803,7 @@ It answers:
 | [`get_inlet`](#get_inlet) | Reads an inlet back as it was defined. | reads |
 | [`list_inlets`](#list_inlets) | Lists the inlets. | reads |
 | [`set_secret`](#set_secret) | Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent. | writes |
+| [`inlet_messages`](#inlet_messages) | Lists the messages the inlets were sent, newest first, and how many came each day: when, the inlet, whether it was taken, ignored or refused, the code of a refusal, the document it made or changed, and how long it took. Never a body, a header or a secret. A server keeps them for the days its settings say, 30 when they say nothing. It is a database administrator's. | reads |
 
 ### define_class
 
@@ -1382,6 +1383,26 @@ Sets one secret of a connection an inlet or an action names, where the server re
 And, of the members that mean the same everywhere: `for`.
 
 It answers `{}`.
+
+### inlet_messages
+
+Lists the messages the inlets were sent, newest first, and how many came each day: when, the inlet, whether it was taken, ignored or refused, the code of a refusal, the document it made or changed, and how long it took. Never a body, a header or a secret. A server keeps them for the days its settings say, 30 when they say nothing. It is a database administrator's. It reads; in Go it is the call `InletMessages`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `inlet` | text |  | only the messages of this inlet; every inlet's when left out |
+| `since` | moment |  | the first moment of the period; the start of the days kept when left out |
+| `status` | text |  | only the messages that were taken, ignored or refused; the counts by day are of every message |
+| `limit` | whole number |  | the most messages to answer: 50 when left out, at most 1,000 |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `messages` | the messages, newest first: seq, at in milliseconds, the inlet, the status, the code of a refusal, the document as Class/id, and took_ms |
+| `days` | for each day of the period, in the database's time zone, how many messages were taken, ignored and refused |
 
 ## Tables, actions and the queue
 
@@ -2368,6 +2389,7 @@ A few calls of the Go package have no command.
 | `MaxQuestion` | the limit is set by the program that opens the database, with the option of that name, and read by it |
 | `MaxText` | the text limit is the database's, set by the program that makes it, with the option of that name, and read by it |
 | `MembersOf` | it is for the program that tells people; list_users with a group answers a caller |
+| `NoteInletMessage` | the door of a server tells the database what became of a message an inlet was sent (ADR-0126, item 3); inlet_messages reads them |
 | `OpenBlob` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `OpenFile` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `OutboxCounts` | it counts what of the queue is still to do, for whoever watches a server, which answers it at GET /v1/metrics; outbox lists the actions themselves |

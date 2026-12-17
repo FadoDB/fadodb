@@ -538,6 +538,14 @@ var commands = []*Command{
 	{Group: Definitions, Users: true, Name: "set_secret", Mark: Writes, Call: "SetSecret", Does: "Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent.",
 		Fields: []Field{req("connection", Text, "the connection, as a definition names it"), req("secret", Text, "the name of the secret"), req("value", Text, "the secret itself")},
 		takes:  asWriter, run: runSetSecret},
+	{Group: Definitions, Users: true, Name: "inlet_messages", Mark: Reads, Call: "InletMessages", Does: "Lists the messages the inlets were sent, newest first, and how many came each day: when, the inlet, whether it was taken, ignored or refused, the code of a refusal, the document it made or changed, and how long it took. Never a body, a header or a secret. A server keeps them for the days its settings say, 30 when they say nothing. It is a database administrator's.",
+		Fields: []Field{opt("inlet", Text, "only the messages of this inlet; every inlet's when left out"),
+			opt("since", Moment, "the first moment of the period; the start of the days kept when left out"),
+			opt("status", Text, "only the messages that were taken, ignored or refused; the counts by day are of every message"),
+			opt("limit", Integer, "the most messages to answer: 50 when left out, at most 1,000")},
+		Answer: answer("messages", "the messages, newest first: seq, at in milliseconds, the inlet, the status, the code of a refusal, the document as Class/id, and took_ms",
+			"days", "for each day of the period, in the database's time zone, how many messages were taken, ignored and refused"),
+		takes: asCaller, run: runInletMessages},
 
 	// Tables, actions and the queue.
 	{Group: Operations, Name: "table_rows", Mark: Reads, Call: "TableRows", Does: "Reads every row of a table, in the order of its key.",
@@ -746,6 +754,7 @@ var NotCommands = map[string]string{
 	"Table":               "it answers the engine's compiled form to a Go program; get_table answers the definition",
 	"Action":              "it answers one entry of the catalogue that list_actions answers whole",
 	"Inlet":               "it answers one entry of the list that list_inlets answers whole",
+	"NoteInletMessage":    "the door of a server tells the database what became of a message an inlet was sent (ADR-0126, item 3); inlet_messages reads them",
 	"Receive":             "it takes a message from outside, which proves itself and carries no key of a user: a server answers it at POST /v1/in/<inlet>",
 	// Signing in (ADR-0071): a password, a code and a session's token
 	// never travel in a command, where they would stay in a log or in an

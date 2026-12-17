@@ -3676,6 +3676,81 @@
         ]
       }
     },
+    "/v1/inlet_messages": {
+      "post": {
+        "description": "It reads. In Go it is the call `InletMessages`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "inlet_messages",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "inlet": {
+                    "description": "only the messages of this inlet; every inlet's when left out",
+                    "type": "string"
+                  },
+                  "limit": {
+                    "description": "the most messages to answer: 50 when left out, at most 1,000",
+                    "type": "integer"
+                  },
+                  "since": {
+                    "description": "the first moment of the period; the start of the days kept when left out",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "status": {
+                    "description": "only the messages that were taken, ignored or refused; the counts by day are of every message",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "days": {
+                      "description": "for each day of the period, in the database's time zone, how many messages were taken, ignored and refused"
+                    },
+                    "messages": {
+                      "description": "the messages, newest first: seq, at in milliseconds, the inlet, the status, the code of a refusal, the document as Class/id, and took_ms"
+                    }
+                  },
+                  "required": [
+                    "messages",
+                    "days"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the messages the inlets were sent, newest first, and how many came each day: when, the inlet, whether it was taken, ignored or refused, the code of a refusal, the document it made or changed, and how long it took. Never a body, a header or a secret. A server keeps them for the days its settings say, 30 when they say nothing. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "InletMessages",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/lineage": {
       "post": {
         "description": "It reads. In Go it is the call `Lineage`.",

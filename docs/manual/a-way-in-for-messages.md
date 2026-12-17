@@ -388,8 +388,10 @@ a rule and no hint.
 - **A message the inlet does not act on is answered 200**, since a
   sender that is answered with a failure sends again and, after enough
   of them, stops sending.
-- **Nothing of a message is kept** beyond what its command writes. A
-  message the database refused is the sender's to send again.
+- **Nothing of a message is kept** beyond what its command writes, and
+  one row in the list of the messages: what became of it, never its
+  body (see below). A message the database refused is the sender's to
+  send again.
 - **The words of a refusal are Tomek's to read**, in the line the
   server writes.
 
@@ -424,6 +426,33 @@ fadodb_requests_total{command="in/bank.paid",status="409"} 1
 A message for a name that is no inlet is counted as `other`, so that a
 stranger cannot make the page grow by sending names.
 
+### The list of the messages
+
+The counts start again when the server does. The database keeps a list
+as well, one row for every message one of its inlets was sent, for 30
+days or the days of `inbound.keep_days` (ADR-0126): when, the inlet,
+whether it was `taken`, `ignored` or `refused`, the code of a refusal,
+the document it made or changed, and how long it took. Never the body,
+a header or a secret. An administrator reads it with `inlet_messages`:
+
+```jsonc
+{"inlet": "bank.paid", "since": "2026-12-01", "status": "refused", "limit": 50}
+```
+
+The answer holds the messages, newest first, and how many came each
+day, in the database's time zone, whatever became of them:
+
+```jsonc
+{"messages": [{"seq": 41, "at": 1765894825754, "inlet": "bank.paid", "status": "refused", "code": "wrong_state", "took_ms": 0}],
+ "days": [{"day": "2026-12-16", "taken": 3, "ignored": 1, "refused": 2}]}
+```
+
+- **A name that is no inlet is kept nowhere**, as it is counted as
+  `other`.
+- **The rows are written together**, once a second, so that a message
+  waits for no write of its own; a server that stops writes those that
+  wait. Those older than the days kept go, once an hour.
+
 When it starts, the server says which inlets it takes messages at, and
 names each one it cannot act on as it was started: an inlet whose
 secret is in neither place, or whose user is disabled.
@@ -443,6 +472,8 @@ fadodb serve: it takes messages from outside at /v1/in/<inlet>, for bank.paid
 | `define_inlet` | stores a definition as a new version | an administrator |
 | `remove_inlet` | closes the address; the versions stay | an administrator |
 | `get_inlet`, `list_inlets` | read one, list them, each with its address | every caller |
+| `inlet_messages` | lists the messages the inlets were sent, and how many came each day | an administrator |
+| `set_secret` | sets the secret of a connection, where the server reads it ([The secrets](serving-a-database.md#an-administrator-sets-a-secret)) | an administrator |
 
 - **An inlet does what its user may do, and no more.** The rules of
   the class judge `bank-in` as they judge anybody: it takes `pay`,
@@ -462,6 +493,7 @@ fadodb serve: it takes messages from outside at /v1/in/<inlet>, for bank.paid
 | `inbound` | the server takes messages from outside at the inlets of its database | it takes none: every address under `/v1/in/` answers `unknown_inlet`, and an inlet cannot be defined |
 | `inbound.message_bytes` | the largest message, in bytes | 1048576, which is 1 MiB |
 | `inbound.messages` | how many messages are worked at once | 16 |
+| `inbound.keep_days` | how many days the server keeps the list of the messages its inlets were sent | 30 |
 
 - **A message has a place of its own**, apart from the 64 of the
   commands, so that a stranger who floods an inlet keeps no caller
@@ -492,6 +524,4 @@ lists the options.
   question and expect its text back before they trust an address; they
   cannot be joined to an inlet yet.
 - **Several commands from one message**, and a message for a table.
-- **A list of the messages the database refused.** The sender has it,
-  and the lines of the server.
 - **Limits for each sender**, such as messages a minute.

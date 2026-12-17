@@ -1328,8 +1328,8 @@ func TestTheCommandsOfUsersAndKeys(t *testing.T) {
 			marked++
 		}
 	}
-	if marked != 36 {
-		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118 and set_secret of ADR-0126", marked)
+	if marked != 37 {
+		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118 and the two of ADR-0126", marked)
 	}
 }
 
@@ -1437,6 +1437,14 @@ func TestTheCommandsOfTheInlets(t *testing.T) {
 	}
 	if got := run(t, s, olga, "set_secret", `{"connection": "bank", "secret": "signing_key", "value": "whsec_new"}`); len(got) != 0 || setTo != "bank/signing_key=whsec_new" {
 		t.Errorf("set_secret answers %v and set %q", got, setTo)
+	}
+	// inlet_messages lists what became of the messages, for an
+	// administrator (ADR-0126, item 3); a store opened here took none.
+	if e := refused(t, s, dan, "inlet_messages", `{}`); e.Code != store.CodeForbidden {
+		t.Errorf("inlet_messages by a designer: %+v", e)
+	}
+	if got := run(t, s, olga, "inlet_messages", `{"inlet": "bank.approved", "status": "refused"}`); fmt.Sprint(got) != "map[days:[] messages:[]]" {
+		t.Errorf("inlet_messages answers %v", got)
 	}
 	// remove_inlet closes it, and is an administrator's.
 	if e := refused(t, s, dan, "remove_inlet", `{"name": "bank.approved"}`); e.Code != store.CodeForbidden {

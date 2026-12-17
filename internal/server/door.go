@@ -35,6 +35,12 @@ type Database interface {
 	Receive(ctx context.Context, inlet string, m *store.Message) (*store.Receipt, error)
 }
 
+// messageNoter is a database that keeps what became of every message its
+// inlets were sent (ADR-0126, item 3). A *fado.DB is one.
+type messageNoter interface {
+	NoteInletMessage(m store.InletMessage)
+}
+
 // Who says who sends a request (ADR-0027; ADR-0057, item 9): the
 // principal the command runs as, or an error when the request does not
 // say, or says it with a credential the function does not know. The door

@@ -1102,6 +1102,17 @@ func (db *DB) RemoveInlet(ctx context.Context, name string, opts ...Option) erro
 	return db.s.RemoveInlet(ctx, name, opts...)
 }
 
+// NoteInletMessage keeps what became of a message an inlet was sent: the
+// door of a server calls it for every message (ADR-0126, item 3). It
+// never blocks; a name that is no inlet of the database is kept nowhere.
+func (db *DB) NoteInletMessage(m InletMessage) { db.s.NoteInletMessage(m) }
+
+// InletMessages answers the messages the inlets were sent, newest first,
+// and the counts by day, for a database administrator (ADR-0126, item 3).
+func (db *DB) InletMessages(ctx context.Context, inlet string, since time.Time, status string, limit int, opts ...Option) (*InletMessages, error) {
+	return db.s.InletMessages(ctx, inlet, since, status, limit, opts...)
+}
+
 // SetSecret sets one secret of a connection an inlet or an action names,
 // through Options.SetSecret, for a database administrator (ADR-0126,
 // item 2). The database keeps who set it and when, never the value.
@@ -1512,6 +1523,18 @@ var ErrNoGrant = store.ErrNoGrant
 // does not hold, whatever is wrong with it, so that a guess learns
 // nothing (ADR-0065, item 3).
 var ErrNotProven = store.ErrNotProven
+
+// InletMessage is what became of one message an inlet was sent, and
+// InletMessages the answer of inlet_messages (ADR-0126, item 3).
+// DefaultInletKeepDays is how many days the messages of the inlets are
+// kept when Options.InletKeepDays is 0.
+const DefaultInletKeepDays = store.DefaultInletKeepDays
+
+type (
+	InletMessage  = store.InletMessage
+	InletMessages = store.InletMessages
+	InletDay      = store.InletDay
+)
 
 // The calls below keep the users, groups and keys of a database
 // (ADR-0057). They are for a database opened with Options.Users, which
