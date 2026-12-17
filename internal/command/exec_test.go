@@ -1406,7 +1406,7 @@ func TestTheCommandsOfTheInlets(t *testing.T) {
 	listed := run(t, s, ann, "list_inlets", `{}`)["inlets"].([]any)
 	if got, want := string(mustJSON(listed)), `[{"address":"/v1/in/bank.approved","as":"bank-in","available":true,"class":"Invoice","command":"transition","connection":"bank",`+
 		`"defined":{"at":`+fmt.Sprint(clock.Unix())+`,"by":"olga","kind":"person"},"label":"The bank approves","name":"bank.approved",`+
-		`"proof":{"form":"timestamp.body","header":"Bank-Signature","secret":"signing_key"},"transition":"approve","version":1}]`; got != want {
+		`"proof":{"form":"timestamp.body","header":"Bank-Signature","secret":"signing_key"},"secrets_there":[{"name":"signing_key","there":true}],"transition":"approve","version":1}]`; got != want {
 		t.Errorf("list_inlets answers\n%s\nwant\n%s", got, want)
 	}
 	if versions := run(t, s, ann, "definitions", `{"what": "inlet", "name": "bank.approved"}`)["versions"].([]any); len(versions) != 1 {

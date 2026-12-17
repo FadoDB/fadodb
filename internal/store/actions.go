@@ -148,6 +148,9 @@ type ActionInfo struct {
 	// when it has none.
 	Connection string   `json:"connection,omitempty"`
 	Secrets    []string `json:"secrets,omitempty"`
+	// SecretsThere says, for each of Secrets, whether this process can
+	// read it now (ADR-0126, item 1): never its value.
+	SecretsThere []SecretSeen `json:"secrets_there,omitempty"`
 	// Sync is true for an action that runs inside the commit, on the
 	// rule's own document; every other action is queued and runs after it.
 	Sync bool `json:"sync,omitempty"`
@@ -329,7 +332,6 @@ func (s *Store) actionNamed(name string) *action {
 // it.
 func (s *Store) Actions() []ActionInfo {
 	s.cmu.RLock()
-	defer s.cmu.RUnlock()
 	out := make([]ActionInfo, 0, len(engineCatalogue)+1+len(s.actionOrder))
 	out = append(out, engineCatalogue...)
 	out = append(out, *s.info(s.actions[strings.ToUpper(model.ActionHTTPCall)]))
@@ -338,6 +340,10 @@ func (s *Store) Actions() []ActionInfo {
 	}
 	for _, name := range s.actionOrder {
 		out = append(out, *s.info(s.actions[strings.ToUpper(name)]))
+	}
+	s.cmu.RUnlock()
+	for i := range out {
+		out[i].SecretsThere = s.secretsSeen(out[i].Connection, out[i].Secrets)
 	}
 	return out
 }
@@ -353,7 +359,9 @@ func (s *Store) Action(name string) (*ActionInfo, bool) {
 		}
 	}
 	if a := s.actionNamed(name); a != nil {
-		return s.info(a), true
+		info := s.info(a)
+		info.SecretsThere = s.secretsSeen(info.Connection, info.Secrets)
+		return info, true
 	}
 	return nil, false
 }
