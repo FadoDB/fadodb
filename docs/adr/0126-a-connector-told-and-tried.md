@@ -1,8 +1,8 @@
 # ADR-0126: A connector, told and tried
 
-- Status: Proposed. Its three open questions ruled by the owner on
-  2026-12-17: "keep the file, 30 days, one Test button" (see "Ruled by
-  the owner").
+- Status: Accepted (the owner, 2026-12-17: "accept ADR-0126"), after
+  he ruled its three open questions the same day: "keep the file, 30
+  days, one Test button" (see "Ruled by the owner"). Not built.
 - Date: 2026-12-16
 
 ## Context
@@ -140,4 +140,4 @@ words, the owner answered: "keep the file, 30 days, one Test button".
    inlet's connection is a mail service, and a signed message
    otherwise (items 4 and 5). There is no `send_test_mail`.
 
-The record itself stays Proposed until he accepts it.
+He accepted the record the same day: "accept ADR-0126".
