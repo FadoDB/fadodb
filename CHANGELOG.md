@@ -8,6 +8,29 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A connector, told and tried (ADR-0126, accepted, with the owner's
+  rulings of 2026-12-17: the file, 30 days, one test).
+  - `list_inlets`, `get_inlet` and the catalogue of actions say for each
+    secret a part reads whether the server can read it now:
+    `"secrets_there": [{"name": "token", "there": true}]`, never its
+    value. The existing `secrets` of an action keeps its names.
+  - `set_secret` sets one secret of a connection an inlet or an action
+    names, for an administrator: `fadodb serve --secrets-dir` writes the
+    file whole, readable by its user alone, and the database keeps who
+    set it and when, never the value. A secret the environment gives is
+    the operator's, refused with the new code `conflict` (409). It is no
+    tool of an agent (the owner: people only). New `Options.SetSecret`.
+  - The database keeps what became of every message of its inlets, one
+    row each and never a body, for 30 days or `inbound.keep_days`
+    (`Options.InletKeepDays`); `inlet_messages` reads them, newest
+    first, with counts by day.
+  - `test_inlet` sends a real message through the real way: signed with
+    the inlet's secret to the server's own `url`, or, with `to`, an
+    email through the server's mail to an address under
+    `inbound.mail_domains`; it answers each step with its time. New
+    `Options.SendToSelf`, `Options.SendTestMail`,
+    `Options.InletMailDomains`.
+
 - A role of many is asked (record 0116, item 17; the record is still
   proposed). The documents that hold a document in a list of pointers,
   `"pays": {"type": "array<ref>", "class": "Invoice"}`, are found by

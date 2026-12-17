@@ -1,7 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"net/http"
+	"strings"
+	"time"
 
 	"github.com/FadoDB/fadodb/internal/secret"
 )
@@ -49,4 +54,33 @@ func (s *secrets) set(_ context.Context, connection, name, value string) error {
 		return secret.ErrHeldInEnvironment
 	}
 	return secret.Write(s.dir, connection, name, value)
+}
+
+// sendToSelf sends the message of a test of an inlet to the server's own
+// public address (ADR-0126, item 4), and answers the status and the body
+// of the answer. It is the server calling itself through the way a
+// sender comes in, so the outbound rules, which keep the server's own
+// addresses out, are not asked.
+func sendToSelf(base string, timeout time.Duration) func(ctx context.Context, path string, headers map[string]string, body []byte) (int, []byte, error) {
+	if timeout <= 0 {
+		timeout = 15 * time.Second
+	}
+	client := &http.Client{Timeout: timeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	base = strings.TrimRight(base, "/")
+	return func(ctx context.Context, path string, headers map[string]string, body []byte) (int, []byte, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(body))
+		if err != nil {
+			return 0, nil, err
+		}
+		for k, v := range headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := client.Do(req)
+		if err != nil {
+			return 0, nil, err
+		}
+		defer resp.Body.Close()
+		answer, err := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		return resp.StatusCode, answer, err
+	}
 }

@@ -1231,6 +1231,15 @@ func runDefineInlet(c *call) error {
 	return c.stored("inlet", store.DefinitionInlet, in.Name, in.Version, nil)
 }
 
+func runTestInlet(c *call) error {
+	m, e := c.message()
+	if e != nil {
+		return e
+	}
+	got, err := c.s.TestInlet(c.ctx, c.text("inlet"), m, c.text("to"), c.opts...)
+	return c.answer("test", got, err)
+}
+
 func runInletMessages(c *call) error {
 	since, e := c.moment("since")
 	if e != nil {

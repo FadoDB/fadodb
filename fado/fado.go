@@ -1113,6 +1113,13 @@ func (db *DB) InletMessages(ctx context.Context, inlet string, since time.Time, 
 	return db.s.InletMessages(ctx, inlet, since, status, limit, opts...)
 }
 
+// TestInlet sends a real message to an inlet through the real way, for
+// a database administrator (ADR-0126, items 4 and 5): signed with its
+// secret to the server's own address, or, given to, as an email.
+func (db *DB) TestInlet(ctx context.Context, inlet string, m *Message, to string, opts ...Option) (*InletTest, error) {
+	return db.s.TestInlet(ctx, inlet, m, to, opts...)
+}
+
 // SetSecret sets one secret of a connection an inlet or an action names,
 // through Options.SetSecret, for a database administrator (ADR-0126,
 // item 2). The database keeps who set it and when, never the value.
@@ -1534,6 +1541,8 @@ type (
 	InletMessage  = store.InletMessage
 	InletMessages = store.InletMessages
 	InletDay      = store.InletDay
+	InletTest     = store.InletTest
+	InletTestStep = store.InletTestStep
 )
 
 // The calls below keep the users, groups and keys of a database

@@ -104,7 +104,8 @@ list the hosts they may call:
     "inbound": {
       "message_bytes": 1048576,
       "messages": 16,
-      "keep_days": 30
+      "keep_days": 30,
+      "mail_domains": ["in.acme.example"]
     },
     "url": "https://fado.acme.example",
     "proxies": ["127.0.0.1"],
@@ -324,7 +325,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// The database is opened with no Go function: the server runs none
 	// (item 6). It sends requests only when the settings list a host,
 	// and only to the hosts they list (items 2 and 4).
-	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, InletKeepDays: told.keepDays, TimeZone: told.timezone}
+	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, InletKeepDays: told.keepDays, InletMailDomains: told.mailDomains, TimeZone: told.timezone}
 	// Where a document opens for people (ADR-0111): the folder of pages
 	// says it, and the settings say the server's address.
 	links, linked, err := documentLinks(*pagesDir, told.url)
@@ -392,6 +393,20 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 			}
 			sends.Mail = notify.SMTP(o)
 		}
+	}
+	if told.inbound && sends.Mail != nil {
+		// A test of an inlet sends its email through the server's own
+		// mail (ADR-0126, item 5).
+		mailer := sends.Mail
+		opened.SendTestMail = func(ctx context.Context, to, subject, text string) error {
+			return mailer.Send(ctx, &notify.Letter{To: to, Subject: subject, Text: text})
+		}
+	}
+	if told.inbound && told.url != "" {
+		// A test of an inlet sends its message to the server's own
+		// public address, through everything a sender's passes
+		// (ADR-0126, item 4).
+		opened.SendToSelf = sendToSelf(told.url, told.requestTime)
 	}
 	if sends.Push != nil || sends.Mail != nil {
 		tells = notify.New(sends)

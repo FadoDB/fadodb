@@ -7398,6 +7398,73 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/test_inlet": {
+      "post": {
+        "description": "It writes. In Go it is the call `TestInlet`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "test_inlet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "inlet": {
+                    "description": "the name of an inlet of the database",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "the message: headers and params, each an object of texts; body, the body as JSON or as one text; and form, true when the body holds the fields of a form; {\"test\": true} when left out",
+                    "type": "object"
+                  },
+                  "to": {
+                    "description": "an email address the inlet takes mail at: the test is sent as an email",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "inlet"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "test": {
+                      "description": "the inlet, by message or mail, whether it was taken, and the steps, each with the milliseconds since the test began, the status of the answer, the code of a refusal and the document"
+                    }
+                  },
+                  "required": [
+                    "test"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Sends a real message to an inlet through the real way, and answers each step with its time: sent, taken, ignored or refused, and the document. Without to, the message is signed with the inlet's own secret and sent to the server's own public address; with to, one email goes through the server's own mail to that address, under a domain the server takes mail at for its inlets, and the test waits for it to come back. The document is real and stays. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "TestInlet",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/throughput": {
       "post": {
         "description": "It reads. In Go it is the call `Throughput`.",

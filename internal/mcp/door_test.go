@@ -219,7 +219,7 @@ func TestEveryCommandIsATool(t *testing.T) {
 				t.Errorf("%s: member %s, refused %v, in the schema %v", c.Name, f.Name, f.Refused, has)
 			}
 		}
-		want := hints{ReadOnly: c.Mark == command.Reads, Destructive: c.Mark == command.Destroys, OpenWorld: c.Name == "try_action" || c.Name == "drain"}
+		want := hints{ReadOnly: c.Mark == command.Reads, Destructive: c.Mark == command.Destroys, OpenWorld: c.Name == "try_action" || c.Name == "drain" || c.Name == "test_inlet"}
 		if tl.Annotations != want {
 			t.Errorf("%s: marks %+v, want %+v", c.Name, tl.Annotations, want)
 		}

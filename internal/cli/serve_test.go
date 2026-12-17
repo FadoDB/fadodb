@@ -406,6 +406,7 @@ func TestTheChapterOnServing(t *testing.T) {
 		"inbound.message_bytes":      strconv.Itoa(server.DefaultMessageBytes),
 		"inbound.messages":           strconv.Itoa(server.DefaultMessages),
 		"inbound.keep_days":          strconv.Itoa(fado.DefaultInletKeepDays),
+		"inbound.mail_domains":       "none",
 		"url":                        "people sign in on this machine only",
 		"proxies":                    "none: the caller is the address of the connection",
 		"sessions.idle_hours":        "8",

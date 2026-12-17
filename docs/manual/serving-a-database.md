@@ -128,6 +128,7 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `inbound` | the server takes [messages from outside](a-way-in-for-messages.md), at the inlets of its database | it takes none |
 | `inbound.message_bytes` | the largest message from outside, in bytes | 1048576, which is 1 MiB |
 | `inbound.messages` | how many messages from outside are worked at once | 16 |
+| `inbound.mail_domains` | the domains the server takes mail at for its inlets: a test email goes only to them ([Testing an inlet](a-way-in-for-messages.md#testing-an-inlet)) | none |
 | `inbound.keep_days` | how many days the database keeps the list of the messages its inlets were sent ([The list of the messages](a-way-in-for-messages.md#the-list-of-the-messages)) | 30 |
 | `url` | the address people reach the server at, from which its pages and their sessions are named ([Signing in](signing-in.md)) | people sign in on this machine only |
 | `proxies` | the addresses of the proxies in front of the server, each an address or a range such as `10.0.0.0/8`: from them, a sign-in's address is read in `X-Forwarded-For` ([Signing in](signing-in.md#the-settings)) | none: the caller is the address of the connection |

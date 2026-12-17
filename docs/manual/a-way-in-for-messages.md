@@ -453,6 +453,49 @@ day, in the database's time zone, whatever became of them:
   waits for no write of its own; a server that stops writes those that
   wait. Those older than the days kept go, once an hour.
 
+### Testing an inlet
+
+`test_inlet` sends a real message through the real way, for an
+administrator (ADR-0126): one test, two ways.
+
+- **Without `to`**, the server signs a message with the inlet's own
+  secret, as its proof says, and sends it to its own public address,
+  the settings' `url`. It passes everything a sender's message passes:
+  the address, the proof, `when`, the key, the user, the rules.
+
+  ```jsonc
+  {"inlet": "bank.paid", "message": {"body": {"id": "test-1", "type": "payment.received", "payment": {"reference": "FV/2026/11/0043", "booked": "2026-11-16"}}}}
+  ```
+
+- **With `to`**, the server sends one email through its own mail, the
+  settings' `notify.mail`, to an address the inlet takes mail at, and
+  waits up to 25 seconds for it to come back as a message of the inlet:
+  the way through the mail service is tested too. The address must be
+  under a domain of `inbound.mail_domains`, so that a test is never a
+  way to send mail anywhere.
+
+  ```jsonc
+  {"inlet": "mailersend.crm", "to": "test@novi.in.fadodb.com"}
+  ```
+
+The answer gives each step, with the milliseconds since the test
+began:
+
+```jsonc
+{"test": {"inlet": "bank.paid", "by": "message", "taken": true,
+          "steps": [{"step": "sent", "ms": 41, "status": 200}, {"step": "taken", "ms": 44},
+                    {"step": "document", "ms": 44, "document": "Invoice/FV/2026/11/0043"}]}}
+```
+
+- **The document is real and stays.** Its class's own transitions file
+  it away.
+- **A refusal is a step**: `refused` with its code, as the sender would
+  have been answered. A test whose email never came back ends with
+  `waited` and `no_message`.
+- **A server that cannot reach its own address** answers with the step
+  that failed. One without `url` refuses a test by message, and one
+  without `notify.mail` a test by email, with `not_supported`.
+
 When it starts, the server says which inlets it takes messages at, and
 names each one it cannot act on as it was started: an inlet whose
 secret is in neither place, or whose user is disabled.
@@ -473,6 +516,7 @@ fadodb serve: it takes messages from outside at /v1/in/<inlet>, for bank.paid
 | `remove_inlet` | closes the address; the versions stay | an administrator |
 | `get_inlet`, `list_inlets` | read one, list them, each with its address | every caller |
 | `inlet_messages` | lists the messages the inlets were sent, and how many came each day | an administrator |
+| `test_inlet` | sends a real message through the real way, and answers each step | an administrator |
 | `set_secret` | sets the secret of a connection, where the server reads it ([The secrets](serving-a-database.md#an-administrator-sets-a-secret)) | an administrator |
 
 - **An inlet does what its user may do, and no more.** The rules of
@@ -494,6 +538,7 @@ fadodb serve: it takes messages from outside at /v1/in/<inlet>, for bank.paid
 | `inbound.message_bytes` | the largest message, in bytes | 1048576, which is 1 MiB |
 | `inbound.messages` | how many messages are worked at once | 16 |
 | `inbound.keep_days` | how many days the server keeps the list of the messages its inlets were sent | 30 |
+| `inbound.mail_domains` | the domains the server takes mail at for its inlets, such as `["in.acme.example"]`: a test email goes only to an address under one of them | none: a test by email is refused |
 
 - **A message has a place of its own**, apart from the 64 of the
   commands, so that a stranger who floods an inlet keeps no caller

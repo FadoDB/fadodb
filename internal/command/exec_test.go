@@ -1328,8 +1328,8 @@ func TestTheCommandsOfUsersAndKeys(t *testing.T) {
 			marked++
 		}
 	}
-	if marked != 37 {
-		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118 and the two of ADR-0126", marked)
+	if marked != 38 {
+		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118 and the three of ADR-0126", marked)
 	}
 }
 
@@ -1338,7 +1338,26 @@ func TestTheCommandsOfUsersAndKeys(t *testing.T) {
 // message; Olga, an administrator, defines it and removes it.
 func TestTheCommandsOfTheInlets(t *testing.T) {
 	var setTo string
-	o := store.Options{Users: true, Inbound: true, Now: func() time.Time { return clock },
+	var s *store.Store
+	// The server's own address: the message goes through the database
+	// and is kept, as the door does (ADR-0126, item 4).
+	self := func(ctx context.Context, path string, headers map[string]string, body []byte) (int, []byte, error) {
+		name := strings.TrimPrefix(path, store.InletAddress)
+		receipt, err := s.Receive(ctx, name, &store.Message{Headers: headers, Body: body})
+		m := store.InletMessage{At: time.Now().UnixMilli(), Inlet: name, Status: store.MessageRefused}
+		if err != nil {
+			m.Code = Code(err)
+			s.NoteInletMessage(m)
+			return 422, []byte(`{"error":{"code":"` + m.Code + `"}}`), nil
+		}
+		m.Status = store.MessageTaken
+		if receipt.Ignored {
+			m.Status = store.MessageIgnored
+		}
+		s.NoteInletMessage(m)
+		return 200, []byte(`{"ok":true}`), nil
+	}
+	o := store.Options{Users: true, Inbound: true, Now: func() time.Time { return clock }, SendToSelf: self,
 		Secrets: func(context.Context, string, string) (string, error) { return "the secret of the bank", nil },
 		SetSecret: func(_ context.Context, connection, name, value string) error {
 			setTo = connection + "/" + name + "=" + value
@@ -1445,6 +1464,14 @@ func TestTheCommandsOfTheInlets(t *testing.T) {
 	}
 	if got := run(t, s, olga, "inlet_messages", `{"inlet": "bank.approved", "status": "refused"}`); fmt.Sprint(got) != "map[days:[] messages:[]]" {
 		t.Errorf("inlet_messages answers %v", got)
+	}
+	// test_inlet is an administrator's; a store opened here knows no
+	// address of its own (ADR-0126, item 4).
+	if e := refused(t, s, dan, "test_inlet", `{"inlet": "bank.approved"}`); e.Code != store.CodeForbidden {
+		t.Errorf("test_inlet by a designer: %+v", e)
+	}
+	if got := run(t, s, olga, "test_inlet", `{"inlet": "bank.approved"}`)["test"].(map[string]any); got["by"] != "message" || len(got["steps"].([]any)) < 2 {
+		t.Errorf("test_inlet answers %v", got)
 	}
 	// remove_inlet closes it, and is an administrator's.
 	if e := refused(t, s, dan, "remove_inlet", `{"name": "bank.approved"}`); e.Code != store.CodeForbidden {

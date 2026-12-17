@@ -183,6 +183,9 @@ An option is one of two kinds.
 | `Actions` | the Go functions that carry out actions | the program's | none | |
 | `Outbound` | which hosts an action may call | the program's | none: no call leaves the program | |
 | `Secrets` | a function that gives the secret of a connection when a call needs it | the program's | none | |
+| `SendToSelf` | a function that sends a message to the server's own public address, for `test_inlet` (ADR-0126) | the program's | none: a test by message is refused | |
+| `SendTestMail` | a function that sends one email through the program's own mail, for `test_inlet` (ADR-0126) | the program's | none: a test by email is refused | |
+| `InletMailDomains` | the domains the program takes mail at for its inlets: a test email goes only to an address under one of them | the program's | none | |
 | `InletKeepDays` | how many days the list of the messages of the inlets is kept (ADR-0126) | the program's | 30 | |
 | `SetSecret` | a function that writes the secret of a connection where `Secrets` reads it, for `set_secret` (ADR-0126); it answers `secret.ErrHeldInEnvironment` for a secret the operator gives in the environment | the program's | none: `set_secret` is refused with `not_supported` | |
 | `HostAnswersFor` | the program itself keeps who may act for whom | the program's | the engine asks its substitutions | |

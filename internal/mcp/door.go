@@ -73,7 +73,9 @@ func Withheld(name string) string {
 // reachesOut says a command itself sends a request to a host outside
 // the database: the two that run an action now. Every other command
 // reads or changes the database and nothing else.
-func reachesOut(name string) bool { return name == "try_action" || name == "drain" }
+func reachesOut(name string) bool {
+	return name == "try_action" || name == "drain" || name == "test_inlet"
+}
 
 // builds says a command makes a thing the database keeps one list of: a
 // class, a table or a schema. An agent looks at what is already kept

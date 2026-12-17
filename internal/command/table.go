@@ -546,6 +546,12 @@ var commands = []*Command{
 		Answer: answer("messages", "the messages, newest first: seq, at in milliseconds, the inlet, the status, the code of a refusal, the document as Class/id, and took_ms",
 			"days", "for each day of the period, in the database's time zone, how many messages were taken, ignored and refused"),
 		takes: asCaller, run: runInletMessages},
+	{Group: Definitions, Users: true, Name: "test_inlet", Mark: Writes, Call: "TestInlet", Does: "Sends a real message to an inlet through the real way, and answers each step with its time: sent, taken, ignored or refused, and the document. Without to, the message is signed with the inlet's own secret and sent to the server's own public address; with to, one email goes through the server's own mail to that address, under a domain the server takes mail at for its inlets, and the test waits for it to come back. The document is real and stays. It is a database administrator's.",
+		Fields: []Field{req("inlet", Text, "the name of an inlet of the database"),
+			opt("message", Object, "the message: headers and params, each an object of texts; body, the body as JSON or as one text; and form, true when the body holds the fields of a form; {\"test\": true} when left out"),
+			opt("to", Text, "an email address the inlet takes mail at: the test is sent as an email")},
+		Answer: answer("test", "the inlet, by message or mail, whether it was taken, and the steps, each with the milliseconds since the test began, the status of the answer, the code of a refusal and the document"),
+		takes:  asWriter, run: runTestInlet},
 
 	// Tables, actions and the queue.
 	{Group: Operations, Name: "table_rows", Mark: Reads, Call: "TableRows", Does: "Reads every row of a table, in the order of its key.",
