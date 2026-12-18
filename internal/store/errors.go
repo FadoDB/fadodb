@@ -195,6 +195,10 @@ const (
 	// CodeUnknownConnection: the host program gave this process no
 	// connection of that name.
 	CodeUnknownConnection = "unknown_connection"
+	// CodeConflict: what is asked would override what the operator of the
+	// server keeps elsewhere: set_secret of a secret the environment gives
+	// (ADR-0126, item 2).
+	CodeConflict = "conflict"
 	// CodeHostNotAllowed: the outbound rules of this process do not let a
 	// request go to that host, over that scheme or port, or to the address
 	// it resolves to; or the host is not one of the request's connection.

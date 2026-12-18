@@ -64,6 +64,8 @@ func Withheld(name string) string {
 		return "its answer holds the secret of a link that sets a password, which would stay in the conversation of an agent; a link is made at a terminal and given to the person"
 	case "create_invitation":
 		return "its answer holds the secret of an invitation, which lets a person in and would stay in the conversation of an agent; an invitation is made at a terminal and given to the person"
+	case "set_secret":
+		return "it takes the secret of a connection, which would stay in the conversation of an agent; a person sets it in Studio or at a terminal, and an agent reads whether it is there in list_inlets and list_actions (ADR-0126)"
 	}
 	return ""
 }
@@ -71,7 +73,9 @@ func Withheld(name string) string {
 // reachesOut says a command itself sends a request to a host outside
 // the database: the two that run an action now. Every other command
 // reads or changes the database and nothing else.
-func reachesOut(name string) bool { return name == "try_action" || name == "drain" }
+func reachesOut(name string) bool {
+	return name == "try_action" || name == "drain" || name == "test_inlet"
+}
 
 // builds says a command makes a thing the database keeps one list of: a
 // class, a table or a schema. An agent looks at what is already kept

@@ -172,6 +172,27 @@ type Options struct {
 	// nowhere. nil supplies none: only definitions that read no secret can
 	// be defined.
 	Secrets func(ctx context.Context, connection, name string) (string, error)
+	// SetSecret writes one secret of a connection where Secrets will find
+	// it, for set_secret (ADR-0126, item 2). It is the host program's: a
+	// server started with a directory of secrets writes the file there.
+	// It answers secret.ErrHeldInEnvironment, wrapped or not, when the
+	// operator gives that secret in the environment. nil: no secret can
+	// be set by a command, and set_secret is refused.
+	SetSecret func(ctx context.Context, connection, name, value string) error
+	// SendToSelf sends a message to the server's own public address, for
+	// test_inlet (ADR-0126, item 4): the path, such as /v1/in/bank.paid,
+	// the headers and the body. It answers the status and the body of the
+	// answer. nil: a test by message is refused.
+	SendToSelf func(ctx context.Context, path string, headers map[string]string, body []byte) (int, []byte, error)
+	// SendTestMail sends one email through the server's own mail, for
+	// test_inlet (ADR-0126, item 5). nil: a test by email is refused.
+	SendTestMail func(ctx context.Context, to, subject, text string) error
+	// InletMailDomains are the domains the server takes mail at for its
+	// inlets: a test email goes only to an address under one of them.
+	InletMailDomains []string
+	// InletKeepDays is how many days the messages of the inlets are kept
+	// (ADR-0126, item 3); 0 keeps DefaultInletKeepDays.
+	InletKeepDays int
 	// HostAnswersFor says the host program keeps who may act for whom
 	// itself and answers for Principal.For (ADR-0053, item 8): the engine
 	// records the "for" it is told, as ADR-0050 built, and asks no
@@ -367,6 +388,16 @@ type Store struct {
 	// nil when it gave none.
 	outbound Outbound
 	secretFn func(ctx context.Context, connection, name string) (string, error)
+	// setSecretFn writes a secret of a connection (ADR-0126, item 2); nil
+	// when the host program gives no way to.
+	setSecretFn func(ctx context.Context, connection, name, value string) error
+	// selfFn, testMailFn and mailDomains serve test_inlet (ADR-0126,
+	// items 4 and 5).
+	selfFn      func(ctx context.Context, path string, headers map[string]string, body []byte) (int, []byte, error)
+	testMailFn  func(ctx context.Context, to, subject, text string) error
+	mailDomains []string
+	// ilog keeps the messages of the inlets (ADR-0126, item 3).
+	ilog *inletLog
 	// inlets are the inlets by upper-cased name (ADR-0065), and inbound
 	// says that this process takes their messages, which is the host
 	// program's to say.
@@ -680,7 +711,7 @@ func open(path string, o Options) (*Store, error) {
 		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{},
 		tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
 		actions: map[string]*action{}, funcs: funcs, pushServices: pushServices, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
-		outbound: o.Outbound, secretFn: o.Secrets, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
+		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
 		stop: make(chan struct{}), done: make(chan struct{}),
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
 	}
@@ -861,6 +892,8 @@ func open(path string, o Options) (*Store, error) {
 	}
 	// The copy in the analytical engine, when the program gave one.
 	s.startCopy(ctx, o.Analytics, o.CopyEvery)
+	// The writer of the messages of the inlets.
+	s.startInletLog(o.InletKeepDays)
 	return s, nil
 }
 
@@ -966,7 +999,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a
@@ -1766,6 +1799,9 @@ func (s *Store) Close() error {
 		}
 	})
 	<-s.workDone
+	// The messages of the inlets that wait are written, while the
+	// database is open.
+	s.stopInletLog()
 	// The copy is brought up to the database a last time, while the
 	// database is open, and closed.
 	s.stopCopy()

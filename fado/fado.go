@@ -1102,6 +1102,31 @@ func (db *DB) RemoveInlet(ctx context.Context, name string, opts ...Option) erro
 	return db.s.RemoveInlet(ctx, name, opts...)
 }
 
+// NoteInletMessage keeps what became of a message an inlet was sent: the
+// door of a server calls it for every message (ADR-0126, item 3). It
+// never blocks; a name that is no inlet of the database is kept nowhere.
+func (db *DB) NoteInletMessage(m InletMessage) { db.s.NoteInletMessage(m) }
+
+// InletMessages answers the messages the inlets were sent, newest first,
+// and the counts by day, for a database administrator (ADR-0126, item 3).
+func (db *DB) InletMessages(ctx context.Context, inlet string, since time.Time, status string, limit int, opts ...Option) (*InletMessages, error) {
+	return db.s.InletMessages(ctx, inlet, since, status, limit, opts...)
+}
+
+// TestInlet sends a real message to an inlet through the real way, for
+// a database administrator (ADR-0126, items 4 and 5): signed with its
+// secret to the server's own address, or, given to, as an email.
+func (db *DB) TestInlet(ctx context.Context, inlet string, m *Message, to string, opts ...Option) (*InletTest, error) {
+	return db.s.TestInlet(ctx, inlet, m, to, opts...)
+}
+
+// SetSecret sets one secret of a connection an inlet or an action names,
+// through Options.SetSecret, for a database administrator (ADR-0126,
+// item 2). The database keeps who set it and when, never the value.
+func (db *DB) SetSecret(ctx context.Context, connection, name, value string, opts ...Option) error {
+	return db.s.SetSecret(ctx, connection, name, value, opts...)
+}
+
 // DefineWords stores the words of a class, a table or a schema in
 // another language (ADR-0068, item 6): the label and the description of
 // each thing that has one, named by its path, checked against the
@@ -1505,6 +1530,20 @@ var ErrNoGrant = store.ErrNoGrant
 // does not hold, whatever is wrong with it, so that a guess learns
 // nothing (ADR-0065, item 3).
 var ErrNotProven = store.ErrNotProven
+
+// InletMessage is what became of one message an inlet was sent, and
+// InletMessages the answer of inlet_messages (ADR-0126, item 3).
+// DefaultInletKeepDays is how many days the messages of the inlets are
+// kept when Options.InletKeepDays is 0.
+const DefaultInletKeepDays = store.DefaultInletKeepDays
+
+type (
+	InletMessage  = store.InletMessage
+	InletMessages = store.InletMessages
+	InletDay      = store.InletDay
+	InletTest     = store.InletTest
+	InletTestStep = store.InletTestStep
+)
 
 // The calls below keep the users, groups and keys of a database
 // (ADR-0057). They are for a database opened with Options.Users, which

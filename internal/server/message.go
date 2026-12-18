@@ -63,6 +63,28 @@ func (d *Door) message(out *reply, r *http.Request, told *Request, name string) 
 		out.answerCode(Status(told.Code), told.Code)
 		return
 	}
+	// What became of the message is kept by the database, whatever it
+	// was (ADR-0126, item 3): one row, with no body, header or secret.
+	var received *store.Receipt
+	if noter, ok := d.db.(messageNoter); ok {
+		start := time.Now()
+		defer func() {
+			m := store.InletMessage{At: start.UnixMilli(), Inlet: name, Status: store.MessageRefused, Code: told.Code, TookMs: time.Since(start).Milliseconds()}
+			if told.Inlet != "" {
+				m.Inlet = told.Inlet
+			}
+			switch {
+			case told.Ignored:
+				m.Status, m.Code = store.MessageIgnored, ""
+			case told.Code == "":
+				m.Status = store.MessageTaken
+				if received != nil && received.Document != nil {
+					m.Document = received.Document.Class + "/" + received.Document.ID
+				}
+			}
+			noter.NoteInletMessage(m)
+		}()
+	}
 	if r.Method != http.MethodPost {
 		told.Code = command.CodeBadJSON
 		out.w.Header().Set("Allow", http.MethodPost)
@@ -108,6 +130,7 @@ func (d *Door) message(out *reply, r *http.Request, told *Request, name string) 
 
 	ctx, cancel := context.WithTimeout(r.Context(), d.limits.CommandTime)
 	receipt, err := d.db.Receive(ctx, name, m)
+	received = receipt
 	why := ctx.Err()
 	cancel()
 	if receipt != nil {

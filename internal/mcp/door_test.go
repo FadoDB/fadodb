@@ -219,15 +219,15 @@ func TestEveryCommandIsATool(t *testing.T) {
 				t.Errorf("%s: member %s, refused %v, in the schema %v", c.Name, f.Name, f.Refused, has)
 			}
 		}
-		want := hints{ReadOnly: c.Mark == command.Reads, Destructive: c.Mark == command.Destroys, OpenWorld: c.Name == "try_action" || c.Name == "drain"}
+		want := hints{ReadOnly: c.Mark == command.Reads, Destructive: c.Mark == command.Destroys, OpenWorld: c.Name == "try_action" || c.Name == "drain" || c.Name == "test_inlet"}
 		if tl.Annotations != want {
 			t.Errorf("%s: marks %+v, want %+v", c.Name, tl.Annotations, want)
 		}
 	}
-	// Every command but the four withheld, and the guide, which is no
+	// Every command but the five withheld, and the guide, which is no
 	// command.
-	if len(tools) != len(command.Commands())-4+1 || tools[ToolGuide].Name != ToolGuide {
-		t.Errorf("%d tools for %d commands, four of them withheld, and the guide", len(tools), len(command.Commands()))
+	if len(tools) != len(command.Commands())-5+1 || tools[ToolGuide].Name != ToolGuide {
+		t.Errorf("%d tools for %d commands, five of them withheld, and the guide", len(tools), len(command.Commands()))
 	}
 	// The names the door knows by heart are commands still.
 	for _, known := range []string{"subscribe", "create_key", "try_action", "drain", "whoami", "list_classes", "preview", "sql"} {
@@ -285,7 +285,7 @@ func TestTheModernForm(t *testing.T) {
 	if list["resultType"] != "complete" || list["cacheScope"] != "private" || list["ttlMs"] != float64(3_600_000) || list["nextCursor"] != nil {
 		t.Errorf("the list of the tools carries %v", keysOf(list))
 	}
-	if n := len(list["tools"].([]any)); n != len(command.Commands())-4+1 {
+	if n := len(list["tools"].([]any)); n != len(command.Commands())-5+1 {
 		t.Errorf("%d tools listed", n)
 	}
 

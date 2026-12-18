@@ -97,6 +97,12 @@ type settings struct {
 	// member inbound, whatever is in it. The limits of the messages are
 	// among the limits of the door.
 	inbound bool
+	// keepDays is how many days the messages of the inlets are kept
+	// (ADR-0126, item 3); 0 is the engine's 30.
+	keepDays int
+	// mailDomains are the domains the server takes mail at for its
+	// inlets: a test email goes only to them (ADR-0126, item 5).
+	mailDomains []string
 	// url is the address people and clients reach the server at, from
 	// which its pages, its sessions and their cookie are named (ADR-0071,
 	// item 12); empty, the pages answer this machine alone. sessions is
@@ -196,7 +202,7 @@ var (
 	signonMembers   = []string{"label", "issuer", "client_id", "company_emails"}
 	outboundMembers = []string{"hosts", "connections", "request_seconds"}
 	limitMembers    = []string{"request_bytes", "command_seconds", "commands", "streams"}
-	inboundMembers  = []string{"message_bytes", "messages"}
+	inboundMembers  = []string{"message_bytes", "messages", "keep_days", "mail_domains"}
 )
 
 // longestCommand is the longest a command may be given to run.
@@ -310,6 +316,18 @@ func parseSettings(data []byte) (*settings, error) {
 				return nil, err
 			}
 			s.limits.Messages = int(n)
+		}
+		if raw, given := in["keep_days"]; given {
+			n, err := countOf(raw, "inbound.keep_days")
+			if err != nil {
+				return nil, err
+			}
+			s.keepDays = int(n)
+		}
+		if raw, given := in["mail_domains"]; given {
+			if s.mailDomains, err = hostList(raw, "inbound.mail_domains"); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if raw, given := top["url"]; given {

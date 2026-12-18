@@ -323,6 +323,13 @@ func TestTheChapterOnTheWayIn(t *testing.T) {
 		t.Errorf("a refused message moved the other invoice: %v", got)
 	}
 
+	// The database kept what became of each message, and never a body
+	// (ADR-0126, item 3).
+	if status, body := send("olga", "inlet_messages", `{"inlet": "bank.paid"}`); status != 200 ||
+		!strings.Contains(body, `"status":"taken"`) || !strings.Contains(body, `"code":"unauthenticated"`) || !strings.Contains(body, `"document":"Invoice/FV/2026/11/0043"`) ||
+		!strings.Contains(body, `"days":[{"day":`) || strings.Contains(body, "ntc_8841") {
+		t.Errorf("inlet_messages: %d %s", status, body)
+	}
 	// Who may: every row of the chapter's table.
 	def := `{"definition": ` + wayIn(t, "the inlet") + `}`
 	message := `"message": ` + wayIn(t, "the sample")
@@ -334,7 +341,7 @@ func TestTheChapterOnTheWayIn(t *testing.T) {
 	}
 	for _, c := range []struct{ name, object string }{
 		{"validate_inlet", def}, {"try_inlet", `{"inlet": "bank.paid", ` + message + `}`}, {"define_inlet", def},
-		{"get_inlet", `{"name": "bank.paid"}`}, {"list_inlets", `{}`}, {"remove_inlet", `{"name": "bank.paid"}`},
+		{"get_inlet", `{"name": "bank.paid"}`}, {"list_inlets", `{}`}, {"inlet_messages", `{"inlet": "bank.paid"}`}, {"remove_inlet", `{"name": "bank.paid"}`},
 	} {
 		allowed := map[string]bool{"olga": true, "dan": who[c.name] != "an administrator", "ann": who[c.name] == "every caller"}
 		if who[c.name] == "" {

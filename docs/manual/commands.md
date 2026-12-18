@@ -802,6 +802,9 @@ It answers:
 | [`remove_inlet`](#remove_inlet) | Closes an inlet: its messages are answered as those of a name that is no inlet. Its versions stay. For a database administrator. | writes |
 | [`get_inlet`](#get_inlet) | Reads an inlet back as it was defined. | reads |
 | [`list_inlets`](#list_inlets) | Lists the inlets. | reads |
+| [`set_secret`](#set_secret) | Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent. | writes |
+| [`inlet_messages`](#inlet_messages) | Lists the messages the inlets were sent, newest first, and how many came each day: when, the inlet, whether it was taken, ignored or refused, the code of a refusal, the document it made or changed, and how long it took. Never a body, a header or a secret. A server keeps them for the days its settings say, 30 when they say nothing. It is a database administrator's. | reads |
+| [`test_inlet`](#test_inlet) | Sends a real message to an inlet through the real way, and answers each step with its time: sent, taken, ignored or refused, and the document. Without to, the message is signed with the inlet's own secret and sent to the server's own public address; with to, one email goes through the server's own mail to that address, under a domain the server takes mail at for its inlets, and the test waits for it to come back. The document is real and stays. It is a database administrator's. | writes |
 
 ### define_class
 
@@ -1366,7 +1369,59 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `inlets` | the inlets, each with its address, the user it acts as, the command its messages become and whether this server acts on them |
+| `inlets` | the inlets, each with its address, the user it acts as, the command its messages become, whether this server acts on them and whether it can read the secret of its proof now |
+
+### set_secret
+
+Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent. It writes; in Go it is the call `SetSecret`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `connection` | text | needed | the connection, as a definition names it |
+| `secret` | text | needed | the name of the secret |
+| `value` | text | needed | the secret itself |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers `{}`.
+
+### inlet_messages
+
+Lists the messages the inlets were sent, newest first, and how many came each day: when, the inlet, whether it was taken, ignored or refused, the code of a refusal, the document it made or changed, and how long it took. Never a body, a header or a secret. A server keeps them for the days its settings say, 30 when they say nothing. It is a database administrator's. It reads; in Go it is the call `InletMessages`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `inlet` | text |  | only the messages of this inlet; every inlet's when left out |
+| `since` | moment |  | the first moment of the period; the start of the days kept when left out |
+| `status` | text |  | only the messages that were taken, ignored or refused; the counts by day are of every message |
+| `limit` | whole number |  | the most messages to answer: 50 when left out, at most 1,000 |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `messages` | the messages, newest first: seq, at in milliseconds, the inlet, the status, the code of a refusal, the document as Class/id, and took_ms |
+| `days` | for each day of the period, in the database's time zone, how many messages were taken, ignored and refused |
+
+### test_inlet
+
+Sends a real message to an inlet through the real way, and answers each step with its time: sent, taken, ignored or refused, and the document. Without to, the message is signed with the inlet's own secret and sent to the server's own public address; with to, one email goes through the server's own mail to that address, under a domain the server takes mail at for its inlets, and the test waits for it to come back. The document is real and stays. It is a database administrator's. It writes; in Go it is the call `TestInlet`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `inlet` | text | needed | the name of an inlet of the database |
+| `message` | object |  | the message: headers and params, each an object of texts; body, the body as JSON or as one text; and form, true when the body holds the fields of a form; {"test": true} when left out |
+| `to` | text |  | an email address the inlet takes mail at: the test is sent as an email |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `test` | the inlet, by message or mail, whether it was taken, and the steps, each with the milliseconds since the test began, the status of the answer, the code of a refusal and the document |
 
 ## Tables, actions and the queue
 
@@ -2239,7 +2294,7 @@ Authorization: Bearer …
   | 401 | `sign_in_refused`, `unauthenticated` |
   | 403 | `forbidden`, `reason_required` |
   | 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |
-  | 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `words_gone` |
+  | 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `conflict`, `words_gone` |
   | 413 | `blob_too_large`, `too_large` |
   | 422 | every other refusal |
   | 429 | `too_many_attempts` |
@@ -2353,6 +2408,7 @@ A few calls of the Go package have no command.
 | `MaxQuestion` | the limit is set by the program that opens the database, with the option of that name, and read by it |
 | `MaxText` | the text limit is the database's, set by the program that makes it, with the option of that name, and read by it |
 | `MembersOf` | it is for the program that tells people; list_users with a group answers a caller |
+| `NoteInletMessage` | the door of a server tells the database what became of a message an inlet was sent (ADR-0126, item 3); inlet_messages reads them |
 | `OpenBlob` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `OpenFile` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `OutboxCounts` | it counts what of the queue is still to do, for whoever watches a server, which answers it at GET /v1/metrics; outbox lists the actions themselves |

@@ -109,8 +109,45 @@ type InletInfo struct {
 	// now, and Why, when it does not, what it lacks.
 	Available bool   `json:"available"`
 	Why       string `json:"why,omitempty"`
+	// SecretsThere says, for the secret its proof reads, whether this
+	// process can read it now (ADR-0126, item 1): never its value.
+	SecretsThere []SecretSeen `json:"secrets_there,omitempty"`
 	// Defined says who defined this version, and when.
 	Defined *Defined `json:"defined,omitempty"`
+}
+
+// SecretSeen is one secret a part reads, and whether the process can read
+// it now (ADR-0126, item 1). It never holds the value, its length or where
+// it was found.
+type SecretSeen struct {
+	Name  string `json:"name"`
+	There bool   `json:"there"`
+}
+
+// secretsSeen asks the host program for each secret of a connection and
+// says whether it gave one. It is called with no lock held: a secret is
+// read from a file or the environment, every time.
+func (s *Store) secretsSeen(connection string, names []string) []SecretSeen {
+	if len(names) == 0 {
+		return nil
+	}
+	out := make([]SecretSeen, 0, len(names))
+	for _, name := range names {
+		there := false
+		if s.secretFn != nil && connection != "" {
+			value, err := s.secretFn(context.Background(), connection, name)
+			there = err == nil && value != ""
+		}
+		out = append(out, SecretSeen{Name: name, There: there})
+	}
+	return out
+}
+
+// inletSecrets fills SecretsThere of an inlet the list shows.
+func (s *Store) inletSecrets(info *InletInfo) {
+	if info.Proof.Secret != "" {
+		info.SecretsThere = s.secretsSeen(info.Connection, []string{info.Proof.Secret})
+	}
 }
 
 // InletTrial is what an inlet would do with a message (ADR-0065, item
@@ -212,12 +249,15 @@ func (s *Store) inletInfo(in *inlet) *InletInfo {
 // only the name of one.
 func (s *Store) Inlets() []InletInfo {
 	s.cmu.RLock()
-	defer s.cmu.RUnlock()
 	out := make([]InletInfo, 0, len(s.inletOrder))
 	for _, name := range s.inletOrder {
 		if in := s.inlets[strings.ToUpper(name)]; !in.removed {
 			out = append(out, *s.inletInfo(in))
 		}
+	}
+	s.cmu.RUnlock()
+	for i := range out {
+		s.inletSecrets(&out[i])
 	}
 	return out
 }
@@ -225,7 +265,9 @@ func (s *Store) Inlets() []InletInfo {
 // Inlet returns one inlet by name.
 func (s *Store) Inlet(name string) (*InletInfo, bool) {
 	if in := s.inletNamed(name); in != nil {
-		return s.inletInfo(in), true
+		info := s.inletInfo(in)
+		s.inletSecrets(info)
+		return info, true
 	}
 	return nil, false
 }

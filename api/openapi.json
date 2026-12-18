@@ -9,7 +9,7 @@
             }
           }
         },
-        "description": "The command was not carried out. The body holds the refusal under `error`, with its code; a caller reads the code, and the status is worked out from it:\n\n| Status | Codes |\n|---|---|\n| 400 | `bad_json` |\n| 401 | `sign_in_refused`, `unauthenticated` |\n| 403 | `forbidden`, `reason_required` |\n| 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |\n| 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `words_gone` |\n| 413 | `blob_too_large`, `too_large` |\n| 429 | `too_many_attempts` |\n| 499 | `caller_left` |\n| 500 | `storage`, `internal` |\n| 503 | `closed`, `busy` |\n| 504 | `timeout` |\n| 422 | every other refusal |\n"
+        "description": "The command was not carried out. The body holds the refusal under `error`, with its code; a caller reads the code, and the status is worked out from it:\n\n| Status | Codes |\n|---|---|\n| 400 | `bad_json` |\n| 401 | `sign_in_refused`, `unauthenticated` |\n| 403 | `forbidden`, `reason_required` |\n| 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |\n| 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `conflict`, `words_gone` |\n| 413 | `blob_too_large`, `too_large` |\n| 429 | `too_many_attempts` |\n| 499 | `caller_left` |\n| 500 | `storage`, `internal` |\n| 503 | `closed`, `busy` |\n| 504 | `timeout` |\n| 422 | every other refusal |\n"
       }
     },
     "schemas": {
@@ -3676,6 +3676,81 @@
         ]
       }
     },
+    "/v1/inlet_messages": {
+      "post": {
+        "description": "It reads. In Go it is the call `InletMessages`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "inlet_messages",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "inlet": {
+                    "description": "only the messages of this inlet; every inlet's when left out",
+                    "type": "string"
+                  },
+                  "limit": {
+                    "description": "the most messages to answer: 50 when left out, at most 1,000",
+                    "type": "integer"
+                  },
+                  "since": {
+                    "description": "the first moment of the period; the start of the days kept when left out",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "status": {
+                    "description": "only the messages that were taken, ignored or refused; the counts by day are of every message",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "days": {
+                      "description": "for each day of the period, in the database's time zone, how many messages were taken, ignored and refused"
+                    },
+                    "messages": {
+                      "description": "the messages, newest first: seq, at in milliseconds, the inlet, the status, the code of a refusal, the document as Class/id, and took_ms"
+                    }
+                  },
+                  "required": [
+                    "messages",
+                    "days"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the messages the inlets were sent, newest first, and how many came each day: when, the inlet, whether it was taken, ignored or refused, the code of a refusal, the document it made or changed, and how long it took. Never a body, a header or a secret. A server keeps them for the days its settings say, 30 when they say nothing. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "InletMessages",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/lineage": {
       "post": {
         "description": "It reads. In Go it is the call `Lineage`.",
@@ -4151,7 +4226,7 @@
                 "schema": {
                   "properties": {
                     "inlets": {
-                      "description": "the inlets, each with its address, the user it acts as, the command its messages become and whether this server acts on them"
+                      "description": "the inlets, each with its address, the user it acts as, the command its messages become, whether this server acts on them and whether it can read the secret of its proof now"
                     }
                   },
                   "required": [
@@ -6870,6 +6945,68 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/set_secret": {
+      "post": {
+        "description": "It writes. In Go it is the call `SetSecret`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "set_secret",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "connection": {
+                    "description": "the connection, as a definition names it",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "secret": {
+                    "description": "the name of the secret",
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "the secret itself",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "secret",
+                  "value"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "SetSecret",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/set_user": {
       "post": {
         "description": "It writes. In Go it is the call `SetUser`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -7259,6 +7396,73 @@
         ],
         "x-fado-call": "TableRows",
         "x-fado-mark": "reads"
+      }
+    },
+    "/v1/test_inlet": {
+      "post": {
+        "description": "It writes. In Go it is the call `TestInlet`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "test_inlet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "inlet": {
+                    "description": "the name of an inlet of the database",
+                    "type": "string"
+                  },
+                  "message": {
+                    "description": "the message: headers and params, each an object of texts; body, the body as JSON or as one text; and form, true when the body holds the fields of a form; {\"test\": true} when left out",
+                    "type": "object"
+                  },
+                  "to": {
+                    "description": "an email address the inlet takes mail at: the test is sent as an email",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "inlet"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "test": {
+                      "description": "the inlet, by message or mail, whether it was taken, and the steps, each with the milliseconds since the test began, the status of the answer, the code of a refusal and the document"
+                    }
+                  },
+                  "required": [
+                    "test"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Sends a real message to an inlet through the real way, and answers each step with its time: sent, taken, ignored or refused, and the document. Without to, the message is signed with the inlet's own secret and sent to the server's own public address; with to, one email goes through the server's own mail to that address, under a domain the server takes mail at for its inlets, and the test waits for it to come back. The document is real and stays. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "TestInlet",
+        "x-fado-mark": "writes"
       }
     },
     "/v1/throughput": {

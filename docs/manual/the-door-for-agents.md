@@ -616,13 +616,15 @@ before one that removes:
 <!-- the marks -->
 | The command | Tools | `readOnlyHint` | `destructiveHint` | `openWorldHint` |
 |---|---|---|---|---|
-| reads, and the guide | 68 | true | false | false |
+| reads, and the guide | 69 | true | false | false |
 | writes | 43 | false | false | false |
-| writes, and runs an action now: `try_action`, `drain` | 2 | false | false | true |
+| writes, and reaches outside now: `test_inlet`, `try_action`, `drain` | 3 | false | false | true |
 | removes: `delete` | 1 | false | true | false |
 
 An action is a request to a host outside the database, so the two
-commands that run one now are the ones marked as reaching out.
+commands that run one now are marked as reaching out, and so is
+`test_inlet`, which sends a message through the server's own address or
+an email through its mail.
 
 ## What an agent reads
 
@@ -1023,6 +1025,7 @@ program reads it with its own tools.
 | `create_key` | its answer holds the secret of a key, which would stay in the conversation of an agent; a key is made at a terminal |
 | `create_password_link` | its answer holds the secret of a link that sets a password, which would stay in the conversation of an agent; a link is made at a terminal and given to the person |
 | `create_invitation` | its answer holds the secret of an invitation, which lets a person in and would stay in the conversation of an agent; an invitation is made at a terminal and given to the person |
+| `set_secret` | it takes the secret of a connection, which would stay in the conversation of an agent; a person sets it in Studio or at a terminal, and an agent reads whether it is there in list_inlets and list_actions (ADR-0126) |
 
 The bytes of a file are in no tool's arguments or answer: they go
 through a folder ([files from a folder](#files-from-a-folder)).

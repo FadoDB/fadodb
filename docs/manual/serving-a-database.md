@@ -128,6 +128,8 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `inbound` | the server takes [messages from outside](a-way-in-for-messages.md), at the inlets of its database | it takes none |
 | `inbound.message_bytes` | the largest message from outside, in bytes | 1048576, which is 1 MiB |
 | `inbound.messages` | how many messages from outside are worked at once | 16 |
+| `inbound.mail_domains` | the domains the server takes mail at for its inlets: a test email goes only to them ([Testing an inlet](a-way-in-for-messages.md#testing-an-inlet)) | none |
+| `inbound.keep_days` | how many days the database keeps the list of the messages its inlets were sent ([The list of the messages](a-way-in-for-messages.md#the-list-of-the-messages)) | 30 |
 | `url` | the address people reach the server at, from which its pages and their sessions are named ([Signing in](signing-in.md)) | people sign in on this machine only |
 | `proxies` | the addresses of the proxies in front of the server, each an address or a range such as `10.0.0.0/8`: from them, a sign-in's address is read in `X-Forwarded-For` ([Signing in](signing-in.md#the-settings)) | none: the caller is the address of the connection |
 | `sessions.idle_hours` | how long a session holds unused, in hours, at most 8 | 8 |
@@ -306,6 +308,38 @@ a definition or on the command line. The server finds the secret
   sends it again once the secret is there.
 - **A secret is in no line the server writes**, and in no answer: a
   preview of a request shows a mask where a secret goes.
+- **Whether a secret is there** is in `list_inlets` and `list_actions`:
+  `"secrets_there": [{"name": "token", "there": true}]` for each secret
+  a part reads, asked again at every list, never with its value
+  (ADR-0126).
+
+### An administrator sets a secret
+
+A server started with `--secrets-dir` lets a database administrator set
+a secret with `set_secret`, so that a client who replaces a key at the
+other system needs no operator:
+
+```jsonc
+{"connection": "books", "secret": "token", "value": "…"}
+```
+
+- **It writes the file** `books/token` in the directory, whole and in
+  place of the old one, readable by the server's own user alone. The
+  next request reads it.
+- **The answer is `{}`.** No command answers a secret back.
+- **The database keeps who set which secret and when**, never the
+  value.
+- **The connection is one an inlet or an action names**: another is
+  refused with `unknown_connection`.
+- **A secret the environment gives is the operator's**, and is refused
+  with `conflict`: the file would shadow it, since the file is read
+  first.
+- **A directory the server cannot write**, such as one a container
+  mounts read-only, refuses it with `storage`; the operator sets the
+  secret there.
+- **It is no tool of an agent.** The secret would stay in the agent's
+  conversation; an agent reads whether a secret is there.
+- A server without `--secrets-dir` refuses it with `not_supported`.
 
 ## Actions that need a Go function
 
