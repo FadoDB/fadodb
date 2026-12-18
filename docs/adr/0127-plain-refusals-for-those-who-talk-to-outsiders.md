@@ -1,0 +1,242 @@
+# ADR-0127: Plain refusals for those who talk to outsiders
+
+- Status: Proposed
+- Date: 2026-12-18
+
+## Context
+
+On 2026-12-18 a voice agent of ElevenLabs was connected to a test
+server through the door for agents (ADR-0064) as a user of its own,
+`elevenlabs`, in the group `service_desk`. It took a customer's
+complaint through four steps. Asked to close it, it tried `resolve`,
+which only `managers` may take, and the engine refused:
+
+```json
+{"error": {"code": "forbidden",
+           "message": "elevenlabs may not take resolve from escalated",
+           "hint": "the rule of resolve: INGROUP(\"managers\")",
+           "path": "/access/transition/resolve"}}
+```
+
+The agent passed this on to the customer, and at one point explained
+what `INGROUP()` does. The owner, the same day: "At some point, Agent
+started explaining Fado's INGROUP() function - that is ok for designer
+or internal, but not ok for external clients." He placed plain
+refusals for outsiders before 1.0, because the words of a refusal are
+part of the command set that 1.0 promises to keep.
+
+What exists:
+
+- **A refusal names its fix.** Every refusal has a stable `code`, the
+  `variable` it is about, a `message`, and, when the engine knows the
+  fix, a `hint` and a `path` (ADR-0055, item 1). For `forbidden` and
+  `guard_false` the hint is the text of the line or the guard:
+  `the rule of resolve: INGROUP("managers")`, `the write right of
+  total, from the cell ...: ...`, `the guard: total <= 10000`. An agent
+  inside the company learns from it, and so does a designer.
+- **The message names the caller and the class's names:** "elevenlabs
+  may not take resolve from escalated".
+- **A class has words for people** (ADR-0068): a label for the class,
+  each variable, state and transition, and a description of each, in
+  other languages too (`define_words`).
+- **Reading a definition is open to every caller** (ADR-0051, item 4):
+  "An agent has to read a class to work with its documents, and a
+  class holds no secret." So an agent that talks to customers can read
+  every line of every class, and repeat it.
+- **A user** has an id, a kind, a name, groups, system groups, its
+  channels and whether it is disabled (ADR-0057, ADR-0118). `whoami`
+  answers them (ADR-0106).
+
+A prompt that tells the agent "never read out rules" is advice, and a
+caller can talk a model round. The engine has to hand such an agent
+nothing it should not repeat.
+
+## Decision
+
+1. **One word on a user: `outside`.** `true` says that the user talks
+   to people outside the company: a voice or chat agent that customers
+   call, a form on the company's site. It is `false` when left out. A
+   database administrator sets it with `create_user` and `set_user`,
+   as every other member of a user. An outside user may hold no system
+   group: a designer, an administrator, a content administrator and an
+   analyst work with the rules. `create_user` or `set_user` that would
+   make such a user is refused with `bad_value`.
+
+2. **A refusal to an outside user keeps its code and its variable, and
+   loses the lines.** For `forbidden` and `guard_false`, the `hint` and
+   the `path` are left out, because they carry the text of a line or
+   a guard. `brought` stays (ADR-0078, item 4): it holds values the
+   caller may read. Every other refusal is answered as today. Its hint
+   names a command or a part of the class, not a rule, and an agent
+   corrects itself by it: on 2026-12-18 the same agent made two
+   documents with variables the class does not have, was refused
+   `unknown_variable`, and got the third right.
+
+3. **Its message is said in the class's words.** Labels take the place
+   of names, and the caller's id is left out. Where the transition has
+   a description, the description follows:
+
+   | Refusal | Message to an outside user |
+   |---|---|
+   | `forbidden`, a transition | Resolve is not open to this caller while the Complaint is Escalated. The senior handler closes it. |
+   | `forbidden`, a variable | Resolution cannot be changed by this caller while the Complaint is Escalated. |
+   | `forbidden`, making a document | A Complaint cannot be made by this caller. |
+   | `guard_false` | Resolve cannot be taken now: its condition does not hold. The senior handler closes it. |
+
+   A thing without a label is named by its name (ADR-0068). The same
+   words stand wherever such a message appears: in a refusal, and in
+   the transitions that `transitions`, `preview` and `waiting` answer.
+
+4. **An outside user reads a class without its lines.** `get_class`
+   answers an outside user with what it needs to work
+   with documents: the class's name, label and description; each
+   variable's name, type, label, description, whether it is required
+   and its list of values; each state with its label and description;
+   and each transition with its name, label, description, from and to.
+   It leaves out `access`, every guard, `rules`, the formulas of
+   computed variables and the design records, and `definitions` answers
+   an outside user the same for each version. `get_table` answers a
+   table's columns without its rules. `get_action`,
+   `list_actions`, `get_inlet` and `list_inlets` refuse an outside user
+   with `forbidden`. This amends ADR-0051, item 4, for outside users
+   alone. A class still holds no secret from the company.
+
+5. **`whoami` says it.** The user carries `outside: true`, and the
+   answer says in words what that means: "answers people outside the
+   company: refusals in the class's words, classes without their
+   lines". So an agent knows to speak plainly too.
+
+6. **Nobody else hears anything new.** A user that is not outside gets
+   every refusal and every definition as today. The server's log keeps
+   the code of every refusal, as today. Whoever must know why an
+   outside user was refused is a designer, who reads the line in the
+   class.
+
+The worked case, whole. The class:
+
+```json
+{
+  "name": "Complaint",
+  "label": "Complaint",
+  "description": "A customer's complaint, from its arrival to its close.",
+  "variables": {
+    "customer":   {"type": "text", "label": "Customer", "required": true},
+    "subject":    {"type": "text", "label": "Subject", "required": true},
+    "resolution": {"type": "text", "label": "Resolution"}
+  },
+  "states": {
+    "initial": "received",
+    "list": ["received", "escalated", "closed"],
+    "final": ["closed"],
+    "labels": {"received": "Received", "escalated": "Escalated", "closed": "Closed"}
+  },
+  "transitions": [
+    {"name": "escalate", "from": "received", "to": "escalated", "label": "Escalate",
+     "description": "Hands it to a senior handler."},
+    {"name": "resolve", "from": "escalated", "to": "closed", "label": "Resolve",
+     "description": "The senior handler closes it."}
+  ],
+  "access": {
+    "read":   "INGROUP(\"everyone\")",
+    "create": "INGROUP(\"everyone\")",
+    "update": "INGROUP(\"service_desk\") AND STATE() = \"received\"",
+    "transition": {
+      "escalate": "INGROUP(\"service_desk\")",
+      "resolve":  "INGROUP(\"managers\")"
+    }
+  }
+}
+```
+
+The users: `desk-agent`, in `service_desk`, and `phone-agent`, in
+`service_desk` with `outside: true`. Each sends the same command for
+an escalated complaint:
+
+```json
+{"command": "transition", "class": "Complaint", "id": "C-7", "transition": "resolve"}
+```
+
+`desk-agent` is answered as today:
+
+```json
+{"error": {"code": "forbidden",
+           "message": "desk-agent may not take resolve from escalated",
+           "hint": "the rule of resolve: INGROUP(\"managers\")",
+           "path": "/access/transition/resolve"}}
+```
+
+`phone-agent` is answered:
+
+```json
+{"error": {"code": "forbidden",
+           "message": "Resolve is not open to this caller while the Complaint is Escalated. The senior handler closes it."}}
+```
+
+## The owner's words, and what is the writer's
+
+The owner's: that an agent talking to external clients must not hand
+them Fado's internals such as `INGROUP()`, which is fine for designers
+and internal users; that this comes before 1.0; and, for later, that
+the call and not the agent carries the right to a customer's data,
+with Fado verifying and the channel starting the check.
+
+The writer's, each his to strike:
+
+- item 1: the word `outside`, on the user and not on a key; that an
+  outside user holds no system group;
+- item 2: which refusals lose their hint (`forbidden`, `guard_false`)
+  and that every other hint stays;
+- item 3: the words, the caller's id left out, the description added;
+- item 4: that an outside user reads classes and tables without their
+  lines and is refused actions and inlets, which amends ADR-0051;
+- item 5: the member in `whoami` and its words.
+
+## Ways not taken
+
+- **Hints only for designers and administrators, for every user.** An
+  agent inside the company learns its fix from the hint, which is what
+  a refusal is for. One kind of caller needs plain words, not all.
+- **A member each command sends, `plain: true`.** The model would
+  choose it. An administrator decides once, on the user.
+- **On the key.** Each key speaks for its user. An outside agent is a
+  user of its own already, as `elevenlabs` was.
+- **The prompt alone.** It is advice; the engine is the guarantee.
+
+## Consequences
+
+- **Storage:** the users table gains one column, `outside`, false for
+  every user there is.
+- **The command set:** `create_user` and `set_user` take `outside`;
+  `whoami`, `get_user` and `list_users` answer it. A refusal's members
+  are unchanged: `hint` and `path` were already left out when empty,
+  so a client that branches on `code` and `variable` sees no change.
+- **The class format and the bytecode are unchanged.**
+- **Studio's users screen** shows and sets the word, in Studio's own
+  pull request.
+- **The manual's chapters** on refusals and on users say it, and the
+  agent's skill tells an outside agent to use the message as it comes.
+
+## Left out
+
+- **The right carried by the call.** A request made for a verified
+  outsider, with a pass the channel carries in the door's `_meta`, is
+  for a later record, after 1.0. A request made with such a pass will
+  be answered plainly too, whatever its user.
+- **What an outside user may read.** That is the class's read lines.
+  A class that serves outsiders reads `customer_id = ACTINGFOR() OR
+  INGROUP("sales")`, which is a way of writing classes and needs no
+  record.
+- **A sentence of the class's own for a refusal**, a word such as
+  `refused` on a transition. It comes if descriptions prove not
+  enough.
+- **The caller's language.** A class's words in other languages exist
+  (`define_words`, ADR-0068); which language an outside caller hears
+  them in is for a later record.
+- **`flow`, `count` and the other reads** stay as the class's lines
+  make them.
+
+## Performance
+
+Nothing measured: nothing is built. The words are made only when an
+outside user is refused, which is not a hot path. A class read by an
+outside user is a copy of the definition without its lines.
