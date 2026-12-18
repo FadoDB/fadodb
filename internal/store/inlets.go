@@ -207,7 +207,7 @@ func (s *Store) actor(id string) (Principal, string) {
 	case u.Disabled:
 		return Principal{}, "the user " + id + " is disabled"
 	}
-	return Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System}, ""
+	return Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside}, ""
 }
 
 // article puts a or an before a word.

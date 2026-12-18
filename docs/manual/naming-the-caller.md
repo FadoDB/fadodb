@@ -161,6 +161,7 @@ A caller is a `Principal`.
 | `Kind` | `person`, `agent` or `service`, or nothing | `USERKIND()`; kept on every event | that it is one of the three, or empty |
 | `For` | the id of whoever the caller acts for, or nothing | `ACTINGFOR()`; kept on every event | that a substitution of the database says so |
 | `Today` | the caller's business day, or nothing | the business day of the caller's commits | nothing |
+| `Outside` | whether the caller talks to people outside the company, such as an agent customers call | its refusals of a class's lines keep their code and are said in the class's words, without the line; it reads classes and tables without their lines, and no action or inlet ([ADR-0127](../adr/0127-plain-refusals-for-those-who-talk-to-outsiders.md)) | nothing |
 
 - **An id is any text**, and the engine never looks inside it. Use the
   id your program already has for the caller, and keep it stable: it

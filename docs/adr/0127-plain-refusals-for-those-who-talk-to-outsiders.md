@@ -1,6 +1,6 @@
 # ADR-0127: Plain refusals for those who talk to outsiders
 
-- Status: Accepted (the owner, 2026-12-18: "accept ADR-0127 and merge 382 when green"); not built yet
+- Status: Accepted (the owner, 2026-12-18: "accept ADR-0127 and merge 382 when green"); built on 2026-12-18 (the owner: "build ADR-0127")
 - Date: 2026-12-18
 
 ## Context
@@ -195,6 +195,38 @@ The writer's, each his to strike:
 
 On 2026-12-18 the owner accepted the record whole: no item was struck.
 
+## Details settled while building
+
+- **The word is kept in a table of its own**, `fado_user_outside`, one
+  row for each user that talks to outsiders, beside the users' tables
+  and made when a database is opened. Consequences said one column on
+  the users table; a table of its own changes no table there is, so a
+  database made before opens as it is, as the addresses of ADR-0118
+  are kept.
+- **Who carries it.** `Principal.Outside` comes from the user's record
+  for a key, a pass, a session on the server's pages and an inlet. An
+  agent a person connected acts with that person's word, as it acts
+  with the person's groups (ADR-0071, item 5). A host program that says
+  itself who is calling may set it too, and the engine words the
+  refusals of the class's lines for it alike.
+- **Where the words are made.** A refusal by the class's lines is made
+  plain where it is made: the rule to make, change, delete or see a
+  document, a transition's rule, a variable's write right, bringing a
+  value again, a guard, and a transition the engine takes by itself
+  ("Escalate is taken by the engine by itself, not by a caller.").
+  Under every other `forbidden` and `guard_false` the command set takes
+  the hint and the place away for an outside caller, which is item 2
+  for every door. In the transitions that `transitions`, `preview` and
+  `waiting` answer, a refused transition carries the plain message; one
+  that is not refused carries none, as before.
+- **What an outsider reads of a class.** A transition nobody takes by
+  name, a timed one without a name and an automatic one, is left out
+  with the rest of the engine's work. `definitions` answers each
+  version's number and when it was made; who made it, the import and
+  who removed it go.
+- **A command holds 13 members**, one more, for `create_user`: 24 bytes
+  more on each command, no allocation more.
+
 ## Ways not taken
 
 - **Hints only for designers and administrators, for every user.** An
@@ -208,15 +240,15 @@ On 2026-12-18 the owner accepted the record whole: no item was struck.
 
 ## Consequences
 
-- **Storage:** the users table gains one column, `outside`, false for
-  every user there is.
+- **Storage:** one table more, `fado_user_outside`, empty in every
+  database there is (see Details settled while building).
 - **The command set:** `create_user` and `set_user` take `outside`;
   `whoami`, `get_user` and `list_users` answer it. A refusal's members
   are unchanged: `hint` and `path` were already left out when empty,
   so a client that branches on `code` and `variable` sees no change.
 - **The class format and the bytecode are unchanged.**
 - **Studio's users screen** shows and sets the word, in Studio's own
-  pull request.
+  pull request: not done with this build.
 - **The manual's chapters** on refusals and on users say it, and the
   agent's skill tells an outside agent to use the message as it comes.
 
@@ -241,6 +273,21 @@ On 2026-12-18 the owner accepted the record whole: no item was struck.
 
 ## Performance
 
-Nothing measured: nothing is built. The words are made only when an
-outside user is refused, which is not a hot path. A class read by an
-outside user is a copy of the definition without its lines.
+The words are made only when an outside user is refused, which is not
+a hot path, and a class read by an outside user is a copy of the
+definition without its lines. The transition commit passes one more
+argument to its guard and asks one word on a refusal.
+
+Measured on 2026-12-18 with the full gate (`make benchgate`, five
+placements, five rounds) against main: no allocation more, bytes and
+time within the limits. Medians, main and this build:
+
+| Benchmark | main | built | |
+|---|---|---|---|
+| `Transition` | 50.74 µs | 50.70 µs | -0.1% |
+| `ExecTransition` | 52.52 µs | 52.54 µs | +0.0% |
+| `DoorTransition` | 59.62 µs | 59.75 µs | +0.2% |
+| `TransitionAccess` | 51.36 µs | 51.34 µs | -0.0% |
+| `Transitions10` | 4.55 µs | 4.55 µs | +0.1% |
+| `WriteCheck` | 246.9 ns | 245.1 ns | -0.7% |
+| `WhoIsCalling` | 102.0 ns | 98.1 ns | -3.8% |

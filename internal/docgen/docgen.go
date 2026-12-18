@@ -136,6 +136,11 @@ func Refusals(root string) (string, error) {
 	b.WriteString("| the hint | often, what to do about it |\n\n")
 	b.WriteString("One refusal has a fifth. `guard_false` says under `brought` each value that was\nbrought for the guard when the transition was asked for, by its variable,\nas the guard saw it; see [Before a transition](triggered-variables.md#before-a-transition).\n\n")
 	b.WriteString("The same word can appear in more than one list: `forbidden` is always\nabout who may, wherever it comes from.\n\n")
+	b.WriteString("A user that talks to people outside the company, such as an agent\ncustomers call, is marked `outside` ([`create_user`](commands.md#create_user),\n[`set_user`](commands.md#set_user)). Its `forbidden` and `guard_false` keep\ntheir code and their variable, and leave out the hint and the place,\nwhich carry the text of a line or a guard. The message of a refusal by\nthe class's lines is said in the class's words, with the description of\nthe transition after it:\n\n")
+	b.WriteString("| To | The message |\n|---|---|\n")
+	b.WriteString("| a caller inside the company | `desk-agent may not take resolve from escalated`, with the hint `the rule of resolve: INGROUP(\"managers\")` |\n")
+	b.WriteString("| a caller that talks to outsiders | `Resolve is not open to this caller while the Complaint is Escalated. The senior handler closes it.` |\n\n")
+	b.WriteString("Such a user reads a class and a table without their lines, and does\nnot read actions and inlets (ADR-0127).\n\n")
 	for _, src := range sources {
 		codes, err := codesOf(filepath.Join(root, filepath.FromSlash(src.file)), src.prefix)
 		if err != nil {

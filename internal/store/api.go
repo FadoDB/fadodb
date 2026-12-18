@@ -36,6 +36,12 @@ type Principal struct {
 	// USERKIND() and ACTINGFOR().
 	Kind string
 	For  string
+	// Outside says the caller talks to people outside the company
+	// (ADR-0127): its refusals of the class's lines keep their code and
+	// their variable, lose the hint and the place, and are said in the
+	// class's words. A server gives it from the user's record; a host
+	// program that says itself who is calling may give it too.
+	Outside bool
 }
 
 // What a caller is, as Principal.Kind says it (ADR-0050): a person who

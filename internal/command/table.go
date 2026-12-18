@@ -238,7 +238,7 @@ const (
 	theDefinition = "the definition, as JSON"
 	thePreview    = "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run"
 	theStored     = "the definition as it was given, with its name, its version and who defined it"
-	theUser       = "the user: its id, its kind, its name, its groups, its system groups and whether it is disabled"
+	theUser       = "the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders"
 	theGroup      = "the group: its name, its label, what it is for, when and by whom it was made, and how many users are in it"
 )
 
@@ -610,7 +610,8 @@ var commands = []*Command{
 			opt("slack", Text, "the person's id in the company's Slack; left out, they are found there by their e-mail"),
 			opt("teams", Text, "the person's id in the company's Teams; left out, they are found there by their e-mail"),
 			opt("google_chat", Text, "the person's id in the company's Google Chat; left out, they are found there by their e-mail"),
-			opt("groups", Texts, "the groups of the user, which INGROUP answers"), opt("system_groups", Texts, "the system groups of the user: administrators, designers, content-administrators, analysts")},
+			opt("groups", Texts, "the groups of the user, which INGROUP answers"), opt("system_groups", Texts, "the system groups of the user: administrators, designers, content-administrators, analysts"),
+			opt("outside", Flag, "true for a user that talks to people outside the company, such as an agent customers call: its refusals keep their code and are said in the class's words, without the line, and it reads classes without their lines; such a user holds no system group")},
 		Answer: answer("user", theUser), takes: asWriter, run: runCreateUser},
 	{Group: Users, Users: true, Name: "set_user", Mark: Writes, Call: "SetUser", Does: "Changes a user: the members given, and no other. It is a database administrator's, who may change their own groups too.",
 		Fields: []Field{req("id", Text, "the id of the user"), opt("name", Text, "how a screen shows the user"),
@@ -620,7 +621,8 @@ var commands = []*Command{
 			opt("teams", Text, "the person's id in the company's Teams, in place of the one they have; empty takes it away"),
 			opt("google_chat", Text, "the person's id in the company's Google Chat, in place of the one they have; empty takes it away"),
 			opt("groups", Texts, "the groups of the user, in place of the ones it has"), opt("system_groups", Texts, "the system groups of the user, in place of the ones it has"),
-			opt("disabled", Flag, "true stops every key of the user at the next command; false lets them through again")},
+			opt("disabled", Flag, "true stops every key of the user at the next command; false lets them through again"),
+			opt("outside", Flag, "true for a user that talks to people outside the company, false for one that does not; such a user holds no system group")},
 		Answer: answer("user", theUser+", after the change"), takes: asWriter, run: runSetUser},
 	{Group: Users, Users: true, Name: "get_user", Mark: Reads, Call: "GetUser", Does: "Reads one user. Every user may ask.",
 		Fields: []Field{req("id", Text, "the id of the user")},
@@ -720,7 +722,8 @@ var commands = []*Command{
 	{Group: Users, Users: true, Name: "whoami", Mark: Reads, Call: "Whoami", Does: "Answers who the database takes the caller for.",
 		Answer: answer("user", theUser, "for", "the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client",
 			"acts_with", "when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means",
-			"sandbox", "when the database is a sandbox, of: the database it was made from (ADR-0110)"), takes: asCaller, run: runWhoami},
+			"sandbox", "when the database is a sandbox, of: the database it was made from (ADR-0110)",
+			"outside", "when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, and it reads classes without their lines (ADR-0127)"), takes: asCaller, run: runWhoami},
 }
 
 // NotCommands are the methods of fado.DB that are not commands, each

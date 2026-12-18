@@ -8,6 +8,28 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Plain refusals for those who talk to outsiders (ADR-0127, accepted).
+  - A user gains `outside`, set with `create_user` and `set_user` and
+    answered by `get_user`, `list_users` and `whoami`, for an agent
+    customers call or a form on the company's site. Such a user holds
+    no system group (`bad_value` at `/outside`). The word is kept in a
+    table of its own, `fado_user_outside`, so a database made before
+    opens as it is. `Principal.Outside` carries it from a key, a pass,
+    a session and an inlet.
+  - Its `forbidden` and `guard_false` keep their code and their
+    variable and leave out the hint and the place. A refusal by the
+    class's lines is said in the class's words, with the transition's
+    description after it: "Resolve is not open to this caller while the
+    Complaint is Escalated. The senior handler closes it." The same
+    words stand in the transitions of `transitions`, `preview` and
+    `waiting`.
+  - It reads a class and a table without their lines, guards, rules,
+    formulas, who defined them and the design records (`get_class`,
+    `get_table`, `definitions`), and is refused `list_actions`,
+    `get_action`, `list_inlets`, `get_inlet` and their versions.
+  - `whoami` says `outside` in words. Everybody else is answered as
+    before. A command holds 13 members, one more, for `create_user`.
+
 - A connector, told and tried (ADR-0126, accepted, with the owner's
   rulings of 2026-12-17: the file, 30 days, one test).
   - `list_inlets`, `get_inlet` and the catalogue of actions say for each

@@ -22,6 +22,22 @@ as the guard saw it; see [Before a transition](triggered-variables.md#before-a-t
 The same word can appear in more than one list: `forbidden` is always
 about who may, wherever it comes from.
 
+A user that talks to people outside the company, such as an agent
+customers call, is marked `outside` ([`create_user`](commands.md#create_user),
+[`set_user`](commands.md#set_user)). Its `forbidden` and `guard_false` keep
+their code and their variable, and leave out the hint and the place,
+which carry the text of a line or a guard. The message of a refusal by
+the class's lines is said in the class's words, with the description of
+the transition after it:
+
+| To | The message |
+|---|---|
+| a caller inside the company | `desk-agent may not take resolve from escalated`, with the hint `the rule of resolve: INGROUP("managers")` |
+| a caller that talks to outsiders | `Resolve is not open to this caller while the Complaint is Escalated. The senior handler closes it.` |
+
+Such a user reads a class and a table without their lines, and does
+not read actions and inlets (ADR-0127).
+
 ## Refusals of a call
 
 What a call is answered with when the engine does not carry it out: a create, a set, a transition, a read. Nothing is written when a command is refused.

@@ -12,8 +12,9 @@ import (
 	"github.com/FadoDB/fadodb/internal/store"
 )
 
-// maxFields is the most members the object of a command has.
-const maxFields = 12
+// maxFields is the most members the object of a command has: 13 since
+// create_user took outside (ADR-0127).
+const maxFields = 13
 
 // call is one command while it runs: who sent it, its members as they
 // were given, the options made of them and the answer being written.
@@ -75,6 +76,13 @@ func Exec(ctx context.Context, s *store.Store, p store.Principal, name string, o
 	}
 	c.out = make([]byte, 0, 512)
 	if err := cmd.run(c); err != nil {
+		if p.Outside {
+			// An outside caller hears no line of the class (ADR-0127,
+			// item 2): the refusals of the lines were worded for it where
+			// they were made, and this takes the hint and the place from
+			// every other forbidden and guard_false.
+			err = store.ForOutside(err)
+		}
 		return refuse(err)
 	}
 	return c.out, nil
@@ -1019,6 +1027,11 @@ func (c *call) designed(member, what, name string, version int) error {
 	if err != nil {
 		return c.answer(member, def, err)
 	}
+	if c.caller.Outside && (what == store.DefinitionClass || what == store.DefinitionTable) {
+		// An outside caller reads a class and a table without their lines
+		// (ADR-0127, item 4), and no design record.
+		return c.answer(member, store.OutsideDefinition(what, def), nil)
+	}
 	if def.Design, err = c.s.DesignCounts(c.ctx, what, def.Name, store.As(c.caller)); err != nil {
 		return err
 	}
@@ -1038,6 +1051,9 @@ func runGetTable(c *call) error {
 }
 
 func runGetAction(c *call) error {
+	if e := c.notOutside("an action"); e != nil {
+		return e
+	}
 	version, e := c.integer("version")
 	if e != nil {
 		return e
@@ -1072,7 +1088,22 @@ func runListTables(c *call) error {
 func runListApps(c *call) error    { return c.answer("apps", list(c.s.Apps()), nil) }
 func runListSchemas(c *call) error { return c.answer("schemas", list(c.s.SchemaNames()), nil) }
 
-func runListActions(c *call) error { return c.answer("actions", list(c.s.Actions()), nil) }
+func runListActions(c *call) error {
+	if e := c.notOutside("the actions"); e != nil {
+		return e
+	}
+	return c.answer("actions", list(c.s.Actions()), nil)
+}
+
+// notOutside refuses a caller that talks to outsiders what it may not
+// read: the actions and the inlets, which say where the company's
+// systems are and what is sent to them (ADR-0127, item 4).
+func (c *call) notOutside(what string) error {
+	if !c.caller.Outside {
+		return nil
+	}
+	return &store.Error{Code: store.CodeForbidden, Message: "a caller that talks to outsiders does not read " + what}
+}
 
 // runListFunctions answers the engine's list of functions (ADR-0074).
 func runListFunctions(c *call) error {
@@ -1094,7 +1125,20 @@ func runListFunctions(c *call) error {
 }
 
 func runDefinitions(c *call) error {
+	if what := c.text("what"); what == store.DefinitionAction || what == store.DefinitionInlet {
+		if e := c.notOutside("the versions of " + what + "s"); e != nil {
+			return e
+		}
+	}
 	versions, err := c.s.Definitions(c.ctx, c.text("what"), c.text("name"), c.opts...)
+	if err == nil && c.caller.Outside {
+		// When each version was made stays; who made it is the company's
+		// (ADR-0127, item 4).
+		for i := range versions {
+			versions[i].Defined = store.Defined{At: versions[i].At}
+			versions[i].Removed, versions[i].Imported = nil, nil
+		}
+	}
 	return c.answer("versions", list(versions), err)
 }
 
@@ -1270,6 +1314,9 @@ func runRemoveInlet(c *call) error {
 }
 
 func runGetInlet(c *call) error {
+	if e := c.notOutside("an inlet"); e != nil {
+		return e
+	}
 	version, e := c.integer("version")
 	if e != nil {
 		return e
@@ -1277,7 +1324,12 @@ func runGetInlet(c *call) error {
 	return c.stored("inlet", store.DefinitionInlet, c.text("name"), int(version), nil)
 }
 
-func runListInlets(c *call) error { return c.answer("inlets", list(c.s.Inlets()), nil) }
+func runListInlets(c *call) error {
+	if e := c.notOutside("the inlets"); e != nil {
+		return e
+	}
+	return c.answer("inlets", list(c.s.Inlets()), nil)
+}
 
 // wordsOf reads the class, the table or the schema and the language a
 // command about words names.
@@ -1432,7 +1484,7 @@ func runCreateUser(c *call) error {
 		return e
 	}
 	u, err := c.s.CreateUser(c.ctx, store.User{ID: c.text("id"), Kind: c.text("kind"), Name: c.text("name"), Email: c.text("email"), Groups: groups, System: system,
-		Mobile: c.text("mobile"), Slack: c.text("slack"), Teams: c.text("teams"), GoogleChat: c.text("google_chat")}, c.opts...)
+		Mobile: c.text("mobile"), Slack: c.text("slack"), Teams: c.text("teams"), GoogleChat: c.text("google_chat"), Outside: c.flag("outside")}, c.opts...)
 	return c.answer("user", u, err)
 }
 
@@ -1465,6 +1517,10 @@ func runSetUser(c *call) error {
 	if c.given("disabled") != nil {
 		disabled := c.flag("disabled")
 		edit.Disabled = &disabled
+	}
+	if c.given("outside") != nil {
+		outside := c.flag("outside")
+		edit.Outside = &outside
 	}
 	for name, into := range map[string]**string{"mobile": &edit.Mobile, "slack": &edit.Slack, "teams": &edit.Teams, "google_chat": &edit.GoogleChat} {
 		if c.given(name) != nil {
@@ -1716,9 +1772,19 @@ func runWhoami(c *call) error {
 		c.next("sandbox")
 		c.out = append(c.out, text...)
 	}
+	if c.caller.Outside {
+		// The caller answers people outside the company (ADR-0127, item
+		// 5), and is told so, so that it speaks plainly too.
+		c.next("outside")
+		c.out = strconv.AppendQuote(c.out, OutsideMeaning)
+	}
 	c.close()
 	return nil
 }
+
+// OutsideMeaning is what whoami tells a caller that talks to people
+// outside the company (ADR-0127, item 5).
+const OutsideMeaning = "answers people outside the company: refusals in the class's words, classes without their lines"
 
 // thePackage reads the package a command names by its facts (ADR-0108,
 // item 8).
