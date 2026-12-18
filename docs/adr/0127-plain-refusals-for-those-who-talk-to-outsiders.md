@@ -1,6 +1,6 @@
 # ADR-0127: Plain refusals for those who talk to outsiders
 
-- Status: Proposed
+- Status: Accepted (the owner, 2026-12-18: "accept ADR-0127 and merge 382 when green"); not built yet
 - Date: 2026-12-18
 
 ## Context
@@ -190,6 +190,10 @@ The writer's, each his to strike:
 - item 4: that an outside user reads classes and tables without their
   lines and is refused actions and inlets, which amends ADR-0051;
 - item 5: the member in `whoami` and its words.
+
+## Ruled by the owner
+
+On 2026-12-18 the owner accepted the record whole: no item was struck.
 
 ## Ways not taken
 
