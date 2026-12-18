@@ -131,3 +131,4 @@ line says so. Copy `0000-template.md` to start.
 | [0124](0124-in-person.md) | In person: one word on the class, a state and a transition keeps a step for the person the lines name, and refuses whoever acts for them | Accepted |
 | [0125](0125-a-rules-otherwise.md) | A rule's otherwise: one word on a rule that has a condition, a list of actions that run when the condition does not hold, decided by the one asking of it | Accepted |
 | [0126](0126-a-connector-told-and-tried.md) | A connector, told and tried: whether a secret is there, `set_secret` for an administrator, the messages of an inlet kept for 30 days, and a real test message through the real way | Accepted |
+| [0127](0127-plain-refusals-for-those-who-talk-to-outsiders.md) | Plain refusals for those who talk to outsiders: one word on a user, `outside`; its refusals keep their code and lose the line, in the class's words; it reads classes without their lines | Accepted |
