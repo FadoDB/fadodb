@@ -1050,9 +1050,11 @@ func (s *Store) PassCaller(ctx context.Context, token, address string) (Principa
 	u := s.people.users[gr.User]
 	s.people.mu.RUnlock()
 	if gr.Agent == "" {
-		return Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System}, nil
+		return Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside}, nil
 	}
-	return Principal{ID: gr.Agent, Kind: ActorAgent, Groups: u.Groups, System: u.System, For: u.ID}, nil
+	// An agent a person connected acts with the person's word too
+	// (ADR-0127): it answers whoever the person answers.
+	return Principal{ID: gr.Agent, Kind: ActorAgent, Groups: u.Groups, System: u.System, For: u.ID, Outside: u.Outside}, nil
 }
 
 // Revoke ends the grant of a pass its client gives back (RFC

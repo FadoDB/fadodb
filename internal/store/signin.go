@@ -774,7 +774,7 @@ func (s *Store) SessionCaller(ctx context.Context, token string) (Principal, *Se
 			return err
 		}, func() {})
 	}
-	return Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System}, &shown, nil
+	return Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside}, &shown, nil
 }
 
 // SignOut ends the session of a token. A token that holds nothing ends

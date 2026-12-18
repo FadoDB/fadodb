@@ -817,7 +817,7 @@ not see them:
   cannot move an invoice.
 - `--tools get,query,transitions,transition` offers these tools and no
   other. A short list also costs an agent less to read: the whole list
-  is about 105,000 characters.
+  is about 110,000 characters.
 
 An agent that calls a tool the door does not offer is told why:
 

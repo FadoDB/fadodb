@@ -60,6 +60,12 @@ type User struct {
 	Teams      string   `json:"teams,omitempty"`
 	GoogleChat string   `json:"google_chat,omitempty"`
 	Quiet      []string `json:"quiet,omitempty"`
+	// Outside says the user talks to people outside the company: a voice
+	// or chat agent customers call, a form on the company's site
+	// (ADR-0127, item 1). Its refusals keep their code and lose the
+	// lines, in the class's words, and it reads a class without its
+	// lines. An outside user holds no system group.
+	Outside bool `json:"outside,omitempty"`
 }
 
 // UserEdit is what SetUser changes: the members that are set, and no
@@ -76,6 +82,9 @@ type UserEdit struct {
 	Slack      *string
 	Teams      *string
 	GoogleChat *string
+	// Outside says whether the user talks to people outside the company
+	// (ADR-0127, item 1).
+	Outside *bool
 }
 
 // UserKey is a key of a user, as the database lists it. The database keeps
@@ -168,6 +177,9 @@ var usersDDL = []string{
 	`CREATE TABLE IF NOT EXISTS fado_keys (id TEXT PRIMARY KEY, user TEXT NOT NULL, label TEXT NOT NULL, hash BLOB NOT NULL, created_at INTEGER NOT NULL, created_by TEXT NOT NULL, ends INTEGER NOT NULL, revoked_at INTEGER NOT NULL, revoked_by TEXT NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS fado_user_changes (seq INTEGER PRIMARY KEY AUTOINCREMENT, user TEXT NOT NULL, what TEXT NOT NULL, at INTEGER NOT NULL, by_id TEXT NOT NULL, by_kind TEXT NOT NULL, by_for TEXT NOT NULL, detail TEXT NOT NULL)`,
 	`CREATE INDEX IF NOT EXISTS fado_user_changes_user ON fado_user_changes (user, seq)`,
+	// A row for each user that talks to outsiders (ADR-0127, item 1), in
+	// a table of its own, so that a database made before opens as it is.
+	`CREATE TABLE IF NOT EXISTS fado_user_outside (user TEXT PRIMARY KEY)`,
 }
 
 // KeepsUsers reports whether the database keeps its own users, groups
@@ -216,6 +228,9 @@ func (s *Store) loadPeople(ctx context.Context) error {
 		return storageErr("read the e-mails of the users", err)
 	}
 	if err := s.loadReach(ctx, users); err != nil {
+		return err
+	}
+	if err := s.loadOutside(ctx, users); err != nil {
 		return err
 	}
 	keys := map[string]*heldKey{}
@@ -300,7 +315,7 @@ func (s *Store) Authenticate(key string) (Principal, error) {
 	if k.RevokedAt != 0 || u.Disabled || (k.ends != 0 && s.now().Unix() >= k.ends) {
 		return Principal{}, ErrUnknownKey
 	}
-	return Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System}, nil
+	return Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside}, nil
 }
 
 // hashSecret is the hash the database keeps of the secret of a key.
@@ -478,8 +493,11 @@ func (s *Store) CreateUser(ctx context.Context, u User, opts ...Option) (*User, 
 	if e != nil {
 		return nil, e
 	}
-	made := &User{ID: u.ID, Kind: u.Kind, Name: u.Name, Groups: groups, System: system, Mobile: u.Mobile, Slack: u.Slack, Teams: u.Teams, GoogleChat: u.GoogleChat}
+	made := &User{ID: u.ID, Kind: u.Kind, Name: u.Name, Groups: groups, System: system, Mobile: u.Mobile, Slack: u.Slack, Teams: u.Teams, GoogleChat: u.GoogleChat, Outside: u.Outside}
 	if e := checkReach(made); e != nil {
+		return nil, e
+	}
+	if e := checkOutside(made); e != nil {
 		return nil, e
 	}
 	if u.Email != "" {
@@ -503,6 +521,9 @@ func (s *Store) CreateUser(ctx context.Context, u User, opts ...Option) (*User, 
 			return err
 		}
 		if err := writeReach(ctx, s.be, w, made); err != nil {
+			return err
+		}
+		if err := writeOutside(ctx, s.be, w, made); err != nil {
 			return err
 		}
 		var err error
@@ -531,8 +552,8 @@ func (s *Store) SetUser(ctx context.Context, id string, edit UserEdit, opts ...O
 		return nil, e
 	}
 	if edit.Name == nil && edit.Email == nil && edit.Groups == nil && edit.System == nil && edit.Disabled == nil &&
-		edit.Mobile == nil && edit.Slack == nil && edit.Teams == nil && edit.GoogleChat == nil {
-		return nil, hintf(CodeBadValue, "", "set_user was given nothing to change", "give any of name, email, groups, system_groups, disabled, mobile, slack, teams and google_chat")
+		edit.Mobile == nil && edit.Slack == nil && edit.Teams == nil && edit.GoogleChat == nil && edit.Outside == nil {
+		return nil, hintf(CodeBadValue, "", "set_user was given nothing to change", "give any of name, email, groups, system_groups, disabled, mobile, slack, teams, google_chat and outside")
 	}
 	s.people.mu.RLock()
 	old := s.people.users[id]
@@ -574,6 +595,12 @@ func (s *Store) SetUser(ctx context.Context, id string, edit UserEdit, opts ...O
 	if e := checkReach(&changed); e != nil {
 		return nil, e
 	}
+	if edit.Outside != nil {
+		changed.Outside = *edit.Outside
+	}
+	if e := checkOutside(&changed); e != nil {
+		return nil, e
+	}
 	if administers(old) && !administers(&changed) && admins == 1 {
 		e := hintf(CodeNotAllowed, "", "the change would leave the database without an administrator",
 			strconv.Quote(id)+" is the only administrator who is not disabled; make another user an administrator first")
@@ -593,6 +620,11 @@ func (s *Store) SetUser(ctx context.Context, id string, edit UserEdit, opts ...O
 		}
 		if !sameReach(&changed, old) {
 			if err := writeReach(ctx, s.be, w, &changed); err != nil {
+				return err
+			}
+		}
+		if changed.Outside != old.Outside {
+			if err := writeOutside(ctx, s.be, w, &changed); err != nil {
 				return err
 			}
 		}

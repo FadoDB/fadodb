@@ -134,6 +134,9 @@ func (s *Store) listTransitions(c *class, row *docRow, evalCtx *formula.Context,
 				if err != nil {
 					info.Message = "the rule failed: " + guardFailure(err)
 				}
+				if p.Outside {
+					info.Message = plainTransition(c, t, row.state)
+				}
 				out = append(out, info)
 				continue
 			}
@@ -178,6 +181,9 @@ func (s *Store) listTransitions(c *class, row *docRow, evalCtx *formula.Context,
 			info.Code, info.Message = CodeGuardFalse, "the guard failed: "+guardFailure(err)
 		default:
 			info.Code = CodeGuardFalse
+		}
+		if !held && p.Outside {
+			info.Message = plainGuard(c, t)
 		}
 		out = append(out, info)
 	}
@@ -250,7 +256,7 @@ func (s *Store) fires(c *class, t *model.Transition, row *docRow, evalCtx *formu
 // the guard (ADR-0078, item 4): the refusal says what each was, for a
 // caller who may read it, since the document on the caller's screen may
 // still show the value of an earlier version.
-func (s *Store) guard(c *class, t *model.Transition, row *docRow, evalCtx *formula.Context, brought []*cvar) *Error {
+func (s *Store) guard(c *class, t *model.Transition, row *docRow, evalCtx *formula.Context, brought []*cvar, p Principal) *Error {
 	held, err := s.holds(c, t, row, evalCtx)
 	if held {
 		return nil
@@ -260,6 +266,10 @@ func (s *Store) guard(c *class, t *model.Transition, row *docRow, evalCtx *formu
 		msg = fmt.Sprintf("the guard of %s failed for the document in %s: %s", t.Name, evalCtx.State, guardFailure(err))
 	}
 	e := hintf(CodeGuardFalse, "", msg, "the guard: "+t.GuardSrc)
+	if p.Outside {
+		// The guard's text stays with the class (ADR-0127, item 2).
+		e = plainRefusal(CodeGuardFalse, "", plainGuard(c, t))
+	}
 	if len(brought) > 0 {
 		cells := c.cells(row.state)
 		for _, cv := range brought {
@@ -322,7 +332,7 @@ func namedTransition(c *class, name string) (*model.Transition, *Error) {
 
 // resolveTransition finds the named transition a command means and
 // checks that it leaves the document's state (ADR-0040).
-func resolveTransition(c *class, name, from string) (*model.Transition, *Error) {
+func resolveTransition(c *class, name, from string, p Principal) (*model.Transition, *Error) {
 	cls := c.cls
 	t, e := namedTransition(c, name)
 	if e != nil {
@@ -330,6 +340,10 @@ func resolveTransition(c *class, name, from string) (*model.Transition, *Error) 
 	}
 	if t.Automatic {
 		// Nobody takes it by name (ADR-0116, item 9).
+		if p.Outside {
+			label, _ := c.transitionWords(t)
+			return nil, plainRefusal(CodeForbidden, "", label+" is taken by the engine by itself, not by a caller.")
+		}
 		return nil, hintf(CodeForbidden, "", t.Name+" is automatic: the engine takes it by itself when its guard holds", "the guard: "+t.GuardSrc)
 	}
 	if !state.From(t, from) {

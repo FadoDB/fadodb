@@ -475,7 +475,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		}
 		if cmd.op == opTransition {
 			var e *Error
-			if trans, e = resolveTransition(c, cmd.transition, before.state); e != nil {
+			if trans, e = resolveTransition(c, cmd.transition, before.state, cmd.o.principal); e != nil {
 				return nil, e
 			}
 		}
@@ -882,7 +882,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			}
 		}
 		s.takeKept(kids)
-		if err := s.guard(c, trans, after, evalCtx, brought); err != nil {
+		if err := s.guard(c, trans, after, evalCtx, brought, cmd.o.principal); err != nil {
 			return nil, err
 		}
 		ev = eventInfo{kind: EventTransition, name: trans.Name, from: from, to: trans.To, cause: cmd.cause}

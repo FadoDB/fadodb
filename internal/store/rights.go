@@ -240,7 +240,7 @@ func (s *Store) checkWrites(c *class, cmd *command, row *docRow, evalCtx *formul
 			cmd.lift("/rights/" + row.state + "/" + cv.v.Name + "/write")
 			continue
 		}
-		e := forbiddenWrite(cmd.o.principal, cv.v.Name, row.state, cells[i].write, err)
+		e := forbiddenWrite(c, cmd.o.principal, cv.v.Name, row.state, cells[i].write, err)
 		if !cmd.preview {
 			return e
 		}
@@ -293,7 +293,7 @@ func (s *Store) checkBrings(c *class, cmd *command, row *docRow, targets []*cvar
 			kept = append(kept, cv)
 			continue
 		}
-		e := forbiddenBring(cmd.o.principal, cv.v.Name, row.state, rule, err)
+		e := forbiddenBring(c, cmd.o.principal, cv.v.Name, row.state, rule, err)
 		if named {
 			return nil, e
 		}
@@ -309,13 +309,19 @@ func (s *Store) checkBrings(c *class, cmd *command, row *docRow, targets []*cvar
 	if len(closed) > 1 {
 		first.Variable = ""
 		first.Message = who(cmd.o.principal) + " may bring none of " + strings.Join(closed, ", ") + " again while the document is in " + row.state
+		if cmd.o.principal.Outside {
+			first.Message = plainWrite(c, closed, row.state, true)
+		}
 	}
 	return nil, first
 }
 
 // forbiddenBring refuses a refresh of a variable whose write right does
 // not let the caller bring its value again.
-func forbiddenBring(p Principal, variable, state string, rule *model.RightRule, err error) *Error {
+func forbiddenBring(c *class, p Principal, variable, state string, rule *model.RightRule, err error) *Error {
+	if p.Outside {
+		return plainRefusal(CodeForbidden, variable, plainWrite(c, []string{variable}, state, true))
+	}
 	msg := fmt.Sprintf("%s may not bring %s again", who(p), variable)
 	if state != "" {
 		msg += " while the document is in " + state
@@ -382,11 +388,14 @@ func (s *Store) checkTransition(c *class, t *model.Transition, row *docRow, eval
 	}
 	if transitionRule(c, t) == nil {
 		// The update rule answered for a transition that has none.
+		if p.Outside {
+			return plainRefusal(CodeForbidden, "", plainTransition(c, t, row.state))
+		}
 		e := forbiddenBy(c, ruleUpdate, p, row.id, err)
 		e.Message = fmt.Sprintf("%s may not take %s from %s: the transition has no rule of its own, and %s", who(p), t.Name, row.state, e.Message)
 		return e
 	}
-	return forbiddenTransition(p, t, row.state, c.cls.Def.Access.Transition[t.Name], err)
+	return forbiddenTransition(c, p, t, row.state, c.cls.Def.Access.Transition[t.Name], err)
 }
 
 // transitionRulePath is the place of the rule a transition asks: its own,
@@ -406,7 +415,10 @@ func who(p Principal) string {
 	return p.ID
 }
 
-func forbiddenWrite(p Principal, variable, state string, rule *model.RightRule, err error) *Error {
+func forbiddenWrite(c *class, p Principal, variable, state string, rule *model.RightRule, err error) *Error {
+	if p.Outside {
+		return plainRefusal(CodeForbidden, variable, plainWrite(c, []string{variable}, state, false))
+	}
 	msg := fmt.Sprintf("%s may not set %s", who(p), variable)
 	if state != "" {
 		msg += " while the document is in " + state
@@ -417,7 +429,10 @@ func forbiddenWrite(p Principal, variable, state string, rule *model.RightRule, 
 	return hintf(CodeForbidden, variable, msg, "the write right of "+variable+", from the cell "+rule.Cell()+": "+ruleText(rule))
 }
 
-func forbiddenTransition(p Principal, t *model.Transition, state, src string, err error) *Error {
+func forbiddenTransition(c *class, p Principal, t *model.Transition, state, src string, err error) *Error {
+	if p.Outside {
+		return plainRefusal(CodeForbidden, "", plainTransition(c, t, state))
+	}
 	msg := fmt.Sprintf("%s may not take %s from %s", who(p), t.Name, state)
 	if err != nil {
 		msg += ": the rule failed, " + guardFailure(err)

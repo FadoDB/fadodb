@@ -1707,6 +1707,7 @@ Makes a user: a person, an agent or a service the database knows by its id. It i
 | `google_chat` | text |  | the person's id in the company's Google Chat; left out, they are found there by their e-mail |
 | `groups` | list of texts |  | the groups of the user, which INGROUP answers |
 | `system_groups` | list of texts |  | the system groups of the user: administrators, designers, content-administrators, analysts |
+| `outside` | true or false |  | true for a user that talks to people outside the company, such as an agent customers call: its refusals keep their code and are said in the class's words, without the line, and it reads classes without their lines; such a user holds no system group |
 
 And, of the members that mean the same everywhere: `for`.
 
@@ -1714,7 +1715,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `user` | the user: its id, its kind, its name, its groups, its system groups and whether it is disabled |
+| `user` | the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders |
 
 ### set_user
 
@@ -1732,6 +1733,7 @@ Changes a user: the members given, and no other. It is a database administrator'
 | `groups` | list of texts |  | the groups of the user, in place of the ones it has |
 | `system_groups` | list of texts |  | the system groups of the user, in place of the ones it has |
 | `disabled` | true or false |  | true stops every key of the user at the next command; false lets them through again |
+| `outside` | true or false |  | true for a user that talks to people outside the company, false for one that does not; such a user holds no system group |
 
 And, of the members that mean the same everywhere: `for`.
 
@@ -1739,7 +1741,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `user` | the user: its id, its kind, its name, its groups, its system groups and whether it is disabled, after the change |
+| `user` | the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders, after the change |
 
 ### get_user
 
@@ -1755,7 +1757,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `user` | the user: its id, its kind, its name, its groups, its system groups and whether it is disabled |
+| `user` | the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders |
 
 ### list_users
 
@@ -2087,7 +2089,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `user` | the user: its id, its kind, its name, its groups, its system groups and whether it is disabled, after the change |
+| `user` | the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders, after the change |
 
 ### list_sessions
 
@@ -2229,10 +2231,11 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `user` | the user: its id, its kind, its name, its groups, its system groups and whether it is disabled |
+| `user` | the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders |
 | `for` | the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client |
 | `acts_with` | when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means |
 | `sandbox` | when the database is a sandbox, of: the database it was made from (ADR-0110) |
+| `outside` | when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, and it reads classes without their lines (ADR-0127) |
 
 ## Over HTTP
 

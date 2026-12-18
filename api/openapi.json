@@ -1362,6 +1362,10 @@
                     "description": "how a screen shows the user",
                     "type": "string"
                   },
+                  "outside": {
+                    "description": "true for a user that talks to people outside the company, such as an agent customers call: its refusals keep their code and are said in the class's words, without the line, and it reads classes without their lines; such a user holds no system group",
+                    "type": "boolean"
+                  },
                   "slack": {
                     "description": "the person's id in the company's Slack; left out, they are found there by their e-mail",
                     "type": "string"
@@ -1395,7 +1399,7 @@
                 "schema": {
                   "properties": {
                     "user": {
-                      "description": "the user: its id, its kind, its name, its groups, its system groups and whether it is disabled"
+                      "description": "the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders"
                     }
                   },
                   "required": [
@@ -3195,7 +3199,7 @@
                 "schema": {
                   "properties": {
                     "user": {
-                      "description": "the user: its id, its kind, its name, its groups, its system groups and whether it is disabled"
+                      "description": "the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders"
                     }
                   },
                   "required": [
@@ -6854,7 +6858,7 @@
                 "schema": {
                   "properties": {
                     "user": {
-                      "description": "the user: its id, its kind, its name, its groups, its system groups and whether it is disabled, after the change"
+                      "description": "the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders, after the change"
                     }
                   },
                   "required": [
@@ -7052,6 +7056,10 @@
                     "description": "how a screen shows the user",
                     "type": "string"
                   },
+                  "outside": {
+                    "description": "true for a user that talks to people outside the company, false for one that does not; such a user holds no system group",
+                    "type": "boolean"
+                  },
                   "slack": {
                     "description": "the person's id in the company's Slack, in place of the one they have; empty takes it away",
                     "type": "string"
@@ -7084,7 +7092,7 @@
                 "schema": {
                   "properties": {
                     "user": {
-                      "description": "the user: its id, its kind, its name, its groups, its system groups and whether it is disabled, after the change"
+                      "description": "the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders, after the change"
                     }
                   },
                   "required": [
@@ -8504,18 +8512,22 @@
                     "for": {
                       "description": "the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client"
                     },
+                    "outside": {
+                      "description": "when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, and it reads classes without their lines (ADR-0127)"
+                    },
                     "sandbox": {
                       "description": "when the database is a sandbox, of: the database it was made from (ADR-0110)"
                     },
                     "user": {
-                      "description": "the user: its id, its kind, its name, its groups, its system groups and whether it is disabled"
+                      "description": "the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders"
                     }
                   },
                   "required": [
                     "user",
                     "for",
                     "acts_with",
-                    "sandbox"
+                    "sandbox",
+                    "outside"
                   ],
                   "type": "object"
                 }
