@@ -26,10 +26,10 @@ release is built for, and a test holds it to them:
 | github.com/mattn/go-isatty | v0.0.24 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | github.com/ncruces/go-strftime | v1.1.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | fadodb, fadodb-core, libfadodb, libfadodb-core |
-| golang.org/x/image | v0.48.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
+| golang.org/x/image | v0.49.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | golang.org/x/sync | v0.25.0 | fadodb, libfadodb |
-| golang.org/x/sys | v0.50.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
-| golang.org/x/text | v0.44.0 | fadodb, libfadodb |
+| golang.org/x/sys | v0.51.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
+| golang.org/x/text | v0.45.0 | fadodb, libfadodb |
 | modernc.org/libc | v1.80.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | modernc.org/mathutil | v1.7.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | modernc.org/memory | v1.12.1 | fadodb, fadodb-core, libfadodb, libfadodb-core |
@@ -423,7 +423,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ````
 
-## golang.org/x/image v0.48.0
+## golang.org/x/image v0.49.0
 
 LICENSE:
 
@@ -545,7 +545,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 ````
 
-## golang.org/x/sys v0.50.0
+## golang.org/x/sys v0.51.0
 
 LICENSE:
 
@@ -606,7 +606,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 ````
 
-## golang.org/x/text v0.44.0
+## golang.org/x/text v0.45.0
 
 LICENSE:
 
