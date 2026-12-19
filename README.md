@@ -10,71 +10,14 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 [how it works](docs/manual/how-it-works.md) and
 [your first application](docs/manual/first-application.md).
 
-> **Status: Phase 10, Postgres, is done and released as v0.10.0
-> (2026-11-30), and Phase 11, the AI layer, is in progress. A FadoDB database can be kept on Postgres: `fadodb`
-> makes, serves and checks a database that is one schema of a Postgres
-> database, by its address
-> ([A database on Postgres](docs/manual/a-database-on-postgres.md)),
-> and the library of C with DuckDB, `libfadodb`, opens one too; the
-> small program and the small library open files only. Every case of
-> the conformance suite gives on Postgres 17 and later what it gives
-> everywhere else, and every test of the store that is not of SQLite's
-> own passes there, on Postgres 17, 18 and 19 (ADR-0104). Each store is
-> measured ([docs/perf/v0.10.0.md](docs/perf/v0.10.0.md)): beside the
-> program a transition takes 0.28 ms on Postgres where SQLite takes
-> 0.06 ms, when a commit is not waited for on disk. The phase began
-> with the seal of the log (ADR-0103): every event is sealed, chained
-> to the one before, and `fadodb check` finds a change made to a
-> database behind the engine's back
-> ([checking](docs/manual/running-it.md#checking)). Not there for a
-> database on Postgres: files kept in a directory, which is planned. Every budget of Phase 8 holds; one of Phase 5, a read rule that reads the
-> row in an indexed filter, does not, and is open
-> ([docs/perf/v0.8.0.md](docs/perf/v0.8.0.md)). With Phase 9 a program
-> in any language holds a database in its own process through the
-> library of C, with or without DuckDB, and carries out its own
-> actions; Python reaches a database in the same process or over HTTP
-> ([cabi/](cabi/README.md), [clients/py](clients/py/README.md), [in a
-> program of another language](docs/manual/other-languages.md)).** The Go API stores
-> documents of typed classes as commits with recalculation, history and
-> an event log,
-> with attachments, lookups into reference tables, filters and read-only
-> SQL; moves them through their statecharts with guards and eventless
-> transitions; enforces field rights and transition rules for the
-> principal; previews any change at a moment the caller chooses; runs
-> the rules of a class inside the commit, with the actions `set`,
-> `reset`, `refresh` and `emit`; and computes triggered variables at
-> their triggers, each with the moment it was computed. What a rule
-> does beyond its own document runs through the outbox, exactly once
-> and as the person who caused it: it creates a document, or one for
-> each element of a list, moves or refreshes another document, and
-> changes a row of a table. A rule can also call an action that
-> somebody else defined: a definition with typed parameters, stored in
-> the database, implemented by a Go function of the host program or sent
-> by the engine as an HTTP request, to the hosts the host program allows
-> and with secrets it supplies, and what the action returns is written
-> back to the document, so a process goes on from the answer. A formula
-> can read the documents of another class: one value of one document,
-> or a count, a sum, the smallest or the largest over those that match,
-> which is how a purchase counts its approvals. A formula reads the
-> life of its document too: when and by whom it was created, changed
-> and moved into and out of each state. A transition may carry its
-> time, `"after": "30d"` or `"at"` a date the document holds, and the
-> engine moves the document by itself when that time comes, as the
-> person whose commit set the timer; `Due` lists the documents that a
-> guard on time would move, so the host program can touch them. One
-> call, `TransitionMany`, moves many documents, a commit each: those
-> that cannot move are reported with their reason, and the others
-> move. The access rules of a class are enforced, who may see, create,
-> change and delete a document, and four system groups hold the work
-> that is not about one document: who runs the database, who designs,
-> who acts on any document and who runs SQL. A rule a class leaves out
-> lets nobody through, so a class says who may. A content administrator
-> who acts or reads past a rule gives a reason: the event keeps the
-> reason of a change, and the log of reads that of a read, with every
-> SQL statement, for database administrators to read. A caller
-> may act for somebody only while a substitution says so, a document
-> the person gives and withdraws. The server is built. Every call of the Go API is also a command, a name and one JSON object answered by one JSON object, which `Exec` runs ([the commands](docs/manual/commands.md)); and a program that has opened a database can let it answer the commands over HTTP, as `POST /v1/<command>`, through the package `fado/httpdoor`, with the files beside them. A database can keep its own users, groups and keys, so that a request proves who sends it with a key. And `fadodb serve` puts these together: `fadodb init` makes a database, `fadodb user add` and `fadodb key new` its first administrator, and `fadodb serve` serves it, on this machine only unless it is given a certificate ([serving a database](docs/manual/serving-a-database.md)). The operator's settings say which hosts the actions of a served database may call and how much the server takes on, and the secrets of its connections are kept beside it, never in the database. An administrator reads the counts of the server, in the form Prometheus reads, at `GET /v1/metrics`. The stream of changes tells a caller of every event it may read of, in the order of the commits, without polling: in a Go program with `Subscribe`, and on the server at `POST /v1/subscribe`, a reply that stays open ([the stream of changes](docs/manual/the-stream-of-changes.md)). The commands are described for other languages in [api/openapi.json](api/openapi.json), written from the engine's own table. A class or an action in a file is checked before it reaches a database, with `fadodb class check` and `fadodb action check`. And the tool is a caller of a server from a terminal, with the key of a user: `fadodb exec` sends any command and prints the answer, or writes a query as an Excel file, in which a number is a number so that the reader's program shows it the reader's way, or as CSV for a program; `fadodb file put` and `fadodb file get` put a file on a document and read one ([commands from a terminal](docs/manual/commands-from-a-terminal.md)). The flow of a class is one command, `flow`: the documents in each state now, how long they stay there and how many moved along each transition, for the documents the caller may read ([see where documents wait](docs/manual/guides/see-where-documents-wait.md)). The door for agents is `fadodb mcp`: an agent's program starts it and finds each command as a tool, in the Model Context Protocol, sent to a server with the key of a user, so an agent works under the rules of the classes and the log says what it did ([the door for agents](docs/manual/the-door-for-agents.md)). The server runs in a container: the repository builds an image of `fadodb`, with the libraries the analytical engine needs and no shell, and a small one of `fadodb-core`, which holds the tool and no other program, and a compose file keeps a served database running ([in a container](docs/manual/in-a-container.md)); a release publishes the image at `ghcr.io/fadodb/fadodb`, under its version. And a system that speaks only its own language, such as a bank that tells of a payment, has a way in (ADR-0065): an inlet, a definition like an action's, says how its message proves who sent it and which one command it becomes; the server takes the message at `POST /v1/in/<inlet>`, with no key, once the operator turned that on, and carries the command out as a service user, once however often the message comes ([a way in for messages](docs/manual/a-way-in-for-messages.md)). Phase 7 has built what a page needs to show a document and work it out as the server does. The browser VM runs the same compiled formulas in a browser, from one plain JavaScript file published on npm as `fadodb-vm` ([the browser VM](web/vm/README.md)). A class says what it is to people: labels, descriptions, the columns of its list, formats, words in other languages, and sections, an outline whose rights stand for every variable in it ([a class](docs/manual/class.md)); and the bundle gives a page a class in the person's words with its formulas compiled, in one call ([the bundle](docs/manual/the-bundle.md)). `fadodb serve` signs people in itself, with a password and a second step or with a company's sign-on, and gives a client such as Claude a pass by OAuth, as an agent acting for the person ([signing in](docs/manual/signing-in.md)); it hands out the pages of a face from a folder and has none of its own ([the pages of a face](docs/manual/serving-a-database.md#the-pages-of-a-face)). The door for agents stands at the server itself too, at `/mcp`: Claude connects there with the pass a person gives it, and an agent's program that sets a header sends a key ([the door at the server](docs/manual/the-door-for-agents.md#at-the-server-itself)). An agent waits for a change with the tool `wait_for_changes`: it is answered the events after its place, or waits for the first, and is told where to ask from next ([waiting for a change](docs/manual/the-door-for-agents.md#waiting-for-a-change)). An app names the classes and tables that belong together ([apps](docs/manual/apps.md)). A live variable is worked out when it is read, for its reader, and kept nowhere ([live variables](docs/manual/live-variables.md)); one whose formula is a `QUERY` is a list of other documents, the invoices of an order, read a page at a time and filtered by the read rule, and a count, a sum, an average and the other functions over a list are worked out over it in one SQL statement ([lists of other documents](docs/manual/lists.md)). A table that holds rows takes a new column, has its columns changed and its rows removed by their keys, and a removed table says who removed it ([tables](docs/manual/tables.md)). An agent puts a file from a folder that whoever starts its door names, and writes one into it, with `put_file` and `get_file`, and nothing outside the folder is read or written ([files from a folder](docs/manual/the-door-for-agents.md#files-from-a-folder)). A command that changes a document may say which version of it its sender read, and is refused with `stale_version` when the document has moved on, so that nobody, a person or an agent, acts on numbers they did not see ([act only on the version you read](docs/manual/guides/act-on-what-you-read.md)); a database that v0.7.0 made is brought to the new layout when it is opened. Phase 8 has built the rest: the engine keeps its own indexes and stops a question no index serves with `too_wide` (ADR-0075); what a guard needs from outside its document is brought onto it `before:` the transition, and a list may be kept with the document, list the rows of a table or give totals by group (ADR-0076, ADR-0078, ADR-0090); a kept value follows its table or the clock, in the database's time zone ([triggered variables](docs/manual/triggered-variables.md)); `throughput` and `paths` join `flow`, and each of their numbers opens to the documents behind it; `lineage` says where a value comes from, and every table keeps the history of its rows ([where a value comes from](docs/manual/guides/where-a-value-comes-from.md)); a document takes [comments](docs/manual/comments.md); the app `System` holds tables of the database's apps, classes, users and groups ([system tables](docs/manual/system-tables.md)); and a person signs in with a passkey, invited by a link. The program `fadodb` answers the questions that read a whole class from a copy in DuckDB ([which program](#which-program)). The numbers are in
-> [docs/perf/](docs/perf/), the plan in [ROADMAP.md](ROADMAP.md).
+> **Status:** v0.10.0 (30 November 2026) is the last release: Phases 0
+> to 10, with a database kept in a file or on Postgres. Phase 11, the AI
+> layer, is in progress on `main`. What works today is in the
+> [manual](docs/README.md), chapter by chapter. What each phase built is
+> in [ROADMAP.md](ROADMAP.md), and the measurements are in
+> [docs/perf/](docs/perf/). Two things are open: one budget of Phase 5
+> (a read rule that reads the row in an indexed filter), and files kept
+> in a directory for a database on Postgres, which is planned.
 
 ## What it is
 
@@ -129,6 +72,38 @@ defined first. Formulas over `lines` arrive with composites:
   "rights": {"*": {"discount": {"write": ["sales"]}}, "approved": {"discount": {"read": ["finance"]}}}
 }
 ```
+
+## The ways in
+
+A program, a person and an agent reach the same commands, under the
+same rules of the class, and the log says who did what.
+
+- **A Go program** holds the database in its own process through the
+  package `fado`. Every call is also a command, a name and one JSON
+  object answered by one JSON object
+  ([the commands](docs/manual/commands.md)).
+- **A server**: `fadodb serve` answers the commands over HTTP, keeps
+  its own users, groups and keys, and signs people in
+  ([serving a database](docs/manual/serving-a-database.md),
+  [signing in](docs/manual/signing-in.md)).
+- **An agent** finds each command as a tool, in the Model Context
+  Protocol, at the server's `/mcp` or through `fadodb mcp`
+  ([the door for agents](docs/manual/the-door-for-agents.md)).
+- **A program in another language**: Python, in the same process or
+  over HTTP, and any language through the library of C
+  ([clients/py](clients/py/README.md), [cabi/](cabi/README.md),
+  [in a program of another language](docs/manual/other-languages.md)).
+- **A page in a browser** runs the same compiled formulas with the
+  browser VM, `fadodb-vm` on npm ([the browser VM](web/vm/README.md)).
+- **Another system**: an inlet turns its message into one command, and
+  an action sends an HTTP request out
+  ([a way in for messages](docs/manual/a-way-in-for-messages.md),
+  [do something outside](docs/manual/guides/act-outside.md)).
+
+A database is a file, or one schema of a Postgres database
+([a database on Postgres](docs/manual/a-database-on-postgres.md)), and
+the server runs in a container
+([in a container](docs/manual/in-a-container.md)).
 
 ## Try the document store
 
