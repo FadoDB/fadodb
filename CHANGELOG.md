@@ -543,7 +543,10 @@ All notable changes to FadoDB are recorded here. The format follows
 
 - The README opens with a short status, where a paragraph that listed
   what every phase built stood. That list is in the roadmap and in the
-  manual's contents.
+  manual's contents. A new section, "The ways in", names what reaches
+  a database, each with its chapter: a Go program, the server, the
+  door for agents, Python and the library of C, the browser VM, and
+  the inlets and actions for other systems.
 - The Purchase and Approval samples (`examples/classes`) use a role
   (ADR-0116, proposed). An approval names its purchase in the role
   `purchase`, a pointer the purchase's rule gives it with `REF()`, in

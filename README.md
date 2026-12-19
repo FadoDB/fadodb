@@ -73,6 +73,38 @@ defined first. Formulas over `lines` arrive with composites:
 }
 ```
 
+## The ways in
+
+A program, a person and an agent reach the same commands, under the
+same rules of the class, and the log says who did what.
+
+- **A Go program** holds the database in its own process through the
+  package `fado`. Every call is also a command, a name and one JSON
+  object answered by one JSON object
+  ([the commands](docs/manual/commands.md)).
+- **A server**: `fadodb serve` answers the commands over HTTP, keeps
+  its own users, groups and keys, and signs people in
+  ([serving a database](docs/manual/serving-a-database.md),
+  [signing in](docs/manual/signing-in.md)).
+- **An agent** finds each command as a tool, in the Model Context
+  Protocol, at the server's `/mcp` or through `fadodb mcp`
+  ([the door for agents](docs/manual/the-door-for-agents.md)).
+- **A program in another language**: Python, in the same process or
+  over HTTP, and any language through the library of C
+  ([clients/py](clients/py/README.md), [cabi/](cabi/README.md),
+  [in a program of another language](docs/manual/other-languages.md)).
+- **A page in a browser** runs the same compiled formulas with the
+  browser VM, `fadodb-vm` on npm ([the browser VM](web/vm/README.md)).
+- **Another system**: an inlet turns its message into one command, and
+  an action sends an HTTP request out
+  ([a way in for messages](docs/manual/a-way-in-for-messages.md),
+  [do something outside](docs/manual/guides/act-outside.md)).
+
+A database is a file, or one schema of a Postgres database
+([a database on Postgres](docs/manual/a-database-on-postgres.md)), and
+the server runs in a container
+([in a container](docs/manual/in-a-container.md)).
+
 ## Try the document store
 
 ```go
