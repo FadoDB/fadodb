@@ -541,6 +541,9 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- The README opens with a short status, where a paragraph that listed
+  what every phase built stood. That list is in the roadmap and in the
+  manual's contents.
 - The Purchase and Approval samples (`examples/classes`) use a role
   (ADR-0116, proposed). An approval names its purchase in the role
   `purchase`, a pointer the purchase's rule gives it with `REF()`, in
