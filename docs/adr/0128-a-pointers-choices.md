@@ -1,6 +1,7 @@
 # ADR-0128: A pointer's choices
 
-- Status: Proposed
+- Status: Accepted (the owner, 2026-12-20: "accept ADR-0128"); built
+  on 2026-12-20 (#387, and FadoDB Studio's people's page beside it)
 - Date: 2026-12-20
 
 ## Context
