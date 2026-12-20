@@ -105,6 +105,10 @@ type VariableDef struct {
 	On      []string `json:"on,omitempty"`
 	// Values makes a text variable an enum (ADR-0023).
 	Values []string `json:"values,omitempty"`
+	// Choices names a live list of the same class whose documents are
+	// the ones a ref may point at (ADR-0128): a pick outside it is
+	// refused, and a page offers its rows.
+	Choices string `json:"choices,omitempty"`
 	// Min and Max bound a numeric variable (ADR-0034), as literals of its
 	// type: a number, or text for an exact value.
 	Min json.RawMessage `json:"min,omitempty"`

@@ -97,6 +97,10 @@ type command struct {
 	// whose command caused the action, for the record and for the actions
 	// the write queues in its turn.
 	engine bool
+	// choices are the pointers the command set to a document that their
+	// variable's list must hold (ADR-0128), asked once the values are
+	// worked out, before the guard.
+	choices []choiceDue
 	// follow is the trigger the command follows, table:<name> or
 	// schedule:<when> (ADR-0091, ADR-0093): a refresh of the engine's own
 	// that brings the variables listing it which follow it in the
@@ -868,6 +872,11 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		ev.name = cmd.follow
 	}
 	from := after.state
+	if trans == nil {
+		if err := s.askChoices(ctx, c, &cmd, after, res); err != nil {
+			return nil, err
+		}
+	}
 	if trans != nil {
 		evalCtx.State = from
 		// What the guard needs from outside the document is brought onto
@@ -882,6 +891,9 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			}
 		}
 		s.takeKept(kids)
+		if err := s.askChoices(ctx, c, &cmd, after, res); err != nil {
+			return nil, err
+		}
 		if err := s.guard(c, trans, after, evalCtx, brought, cmd.o.principal); err != nil {
 			return nil, err
 		}
