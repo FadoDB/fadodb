@@ -288,6 +288,10 @@ type Variable struct {
 	Triggers []Trigger
 	// Values is the enum list of a text variable (ADR-0023).
 	Values []string
+	// Choices is the live list of the class, by its declared name, whose
+	// documents a ref may point at (ADR-0128); "" when any document of
+	// its class may be chosen.
+	Choices string
 	// Min and Max bound a numeric variable (ADR-0034); HasMin and HasMax
 	// say which are set.
 	Min, Max       formula.Value
@@ -821,6 +825,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 			}
 		}
 	}
+	compileChoices(c, cls)
 	if def.Title != "" {
 		prog, err := c.bind(def.Title, scope, formula.ModePure)
 		switch {
@@ -2349,5 +2354,55 @@ func nameTransitions(c *collector, cls *Class, defs []TransitionDef) {
 		c.wide = append(c.wide, Diagnostic{Code: CodeNamed, Path: path, Pos: -1, Note: true,
 			Message: "the transition from " + strings.Join(from, " or ") + " to " + d.To + " had no name: the engine named it " + name + " and marked it automatic, since it takes it by itself",
 			Hint:    "keep the name, or write another in its place"})
+	}
+}
+
+// compileChoices holds the word choices of a ref to what it may name
+// (ADR-0128, item 2): a live list of the same class, of documents of the
+// one class the ref points at. The lists are compiled by now; one that
+// failed was told where it failed, and is not told again here.
+func compileChoices(c *collector, cls *Class) {
+	for _, v := range cls.Variables {
+		name := v.Def.Choices
+		if name == "" {
+			continue
+		}
+		path := "/variables/" + v.Name + "/choices"
+		switch {
+		case v.Computed:
+			c.hint(CodeNotAllowed, path, "a computed pointer is worked out, never picked, so it has no choices", `remove "choices"`)
+			continue
+		case v.Type.Kind != formula.KindRef:
+			c.hint(CodeNotAllowed, path, "only a ref has choices", `remove "choices"; a text that takes one of a fixed list says "values"`)
+			continue
+		case v.RefClass == "":
+			c.hint(CodeNotAllowed, path, "a pointer with choices points at one class", `name the one class in "class", the source of the list`)
+			continue
+		}
+		lv, ok := cls.Variable(name)
+		if !ok {
+			c.hint(CodeUnknownVariable, path, "the class has no variable "+quote(name), "name a live list of "+cls.Name+" whose QUERY lists documents of "+v.RefClass)
+			continue
+		}
+		if !lv.Live() || lv.queryCall == nil {
+			c.hint(CodeNotAllowed, path, lv.Name+" is no live list", "name a live variable whose formula is a QUERY of documents of "+v.RefClass+`, "mode": "live"`)
+			continue
+		}
+		q := lv.Query
+		switch {
+		case q == nil:
+			// The list failed, and was told so.
+			continue
+		case q.Table:
+			c.hint(CodeNotAllowed, path, lv.Name+" lists the rows of the table "+q.Source+", which are no documents", "name a list of documents of "+v.RefClass)
+			continue
+		case q.Totals != nil:
+			c.hint(CodeNotAllowed, path, lv.Name+" is a list of totals, whose lines are no documents", "name a list of documents of "+v.RefClass)
+			continue
+		case upper(q.Source) != upper(v.RefClass):
+			c.hint(CodeNotAllowed, path, lv.Name+" lists documents of "+q.Source+", and "+v.Name+" points at "+v.RefClass, "name a list of documents of "+v.RefClass)
+			continue
+		}
+		v.Choices = lv.Name
 	}
 }

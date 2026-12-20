@@ -903,6 +903,106 @@ variable: `count > 1` in a filter works. A page does not work such a
 figure out by itself yet: it asks the server, as it does for a
 `LOOKUP`.
 
+## A list as a pointer's choices
+
+A `ref` may point at any document of its class that its caller may
+read. A list can narrow that. The word `choices` on the `ref` names a
+live list of the same class, and the pointer may then point only at a
+document of that list (ADR-0128). The people's page offers the rows of
+the list in place of every document of the class.
+
+Acme's factories make pieces in weeks. Each week of a factory is a
+document of the class Week:
+
+```json
+{
+  "name": "Week",
+  "title": "name",
+  "variables": {
+    "name":    {"type": "text", "required": true, "label": "Week",
+                "description": "The factory and the week, as F2 week 1."},
+    "factory": {"type": "text", "required": true, "label": "Factory",
+                "description": "The factory's code."}
+  },
+  "states": {"initial": "open", "list": ["open"]},
+  "access": {"read": "TRUE", "create": "INGROUP(\"finance\")", "update": "FALSE", "delete": "FALSE"}
+}
+```
+
+A piece is made in one factory, and planning picks one of that
+factory's weeks for it:
+
+```json
+{
+  "name": "Piece",
+  "title": "number",
+  "variables": {
+    "number":  {"type": "text", "required": true, "label": "Number"},
+    "factory": {"type": "text", "required": true, "label": "Factory",
+                "description": "The factory that makes it."},
+    "weeks":   {"label": "Weeks it can take", "mode": "live",
+                "formula": "QUERY(Week, {title, factory}, factory = THIS.factory, {name})",
+                "description": "The weeks of its factory."},
+    "week":    {"type": "ref", "class": "Week", "choices": "weeks", "label": "Week",
+                "description": "The week it is made in: one of the weeks of its factory."}
+  },
+  "states": {"initial": "open", "list": ["open"]},
+  "access": {"read": "TRUE", "create": "INGROUP(\"finance\")", "update": "INGROUP(\"finance\")", "delete": "FALSE"}
+}
+```
+
+Ewa defines the weeks F1 week 1, F2 week 1 and F2 week 2, with the
+ids F1-1, F2-1 and F2-2, and the pieces P-1, made in F2, and P-2,
+made in F1. Each piece offers the weeks of its factory:
+
+<!-- the choices -->
+| The piece | Its factory | Its `weeks` |
+|---|---|---|
+| P-1 | F2 | F2-1, F2-2 |
+| P-2 | F1 | F1-1 |
+
+Then she sets the week of P-1, one change after the other:
+
+<!-- picked -->
+| Ewa sets on P-1 | `factory` | `week` | The engine answers |
+|---|---|---|---|
+| a week of its factory | | Week:F2-1 | kept |
+| a week of another factory | | Week:F1-1 | `not_in_values` |
+| no week | | blank | kept |
+| another factory and a week of it, in one change | F1 | Week:F1-1 | kept |
+| the factory back, the week left as it is | F2 | | kept |
+
+- **The list is asked as its reader would read it.** The engine asks
+  the list's own question, for whoever sets the pointer, narrowed to
+  the document chosen. A document that is not a row of the list is
+  refused with `not_in_values`, the code a text outside its `values`
+  gets.
+- **It is asked over the new values.** In the fourth change the factory
+  and the week change together, and the week is asked of the weeks of
+  F1, the new factory.
+- **A pointer is asked when it is set.** In the last change the week
+  stays F1-1, though F1-1 is no week of F2: a pointer the document
+  already holds is not asked again when other values change.
+- **Blank is always allowed:** a pick taken back.
+- **A preview** answers the refusal beside what the change would do,
+  and the change is not made.
+- **The choices are read with `live`,** as any list: a page or an
+  agent asks for `weeks` of P-1 and offers its rows. A list that names
+  `title` gives a page what to show for each row. A piece not yet
+  created has no list to read, so a page offers the choices from the
+  first save on; the engine holds the create all the same.
+
+<!-- choices refused -->
+| Written on the pointer | The class is refused with |
+|---|---|
+| `choices` on a variable that is no `ref` | `not_allowed` |
+| `choices` on a computed `ref` | `not_allowed` |
+| `choices` on a `ref` that names no class, or several | `not_allowed` |
+| `choices` naming a variable the class has not | `unknown_variable` |
+| `choices` naming a variable that is no live list | `not_allowed` |
+| `choices` naming a list of the documents of another class | `not_allowed` |
+| `choices` naming a list of the rows of a table | `not_allowed` |
+
 ## What is refused
 
 A list that is wrong is refused when its class is defined, with the

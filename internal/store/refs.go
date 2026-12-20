@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // checkRefs refuses a commit that sets a ref to a document which is not
@@ -40,6 +41,9 @@ func (s *Store) checkRefs(ctx context.Context, c *class, cmd *command, before, a
 		as, e := s.pointsAtOne(ctx, cmd, c.leaves[rl.leaf].path, v.Str(), evalCtx)
 		if e := tell(e); e != nil {
 			return e
+		}
+		if e == nil && rl.cv.v.Choices != "" && !cmd.engine {
+			cmd.choices = append(cmd.choices, choiceDue{v: rl.cv.v, ref: v.Str()})
 		}
 		if as != "" {
 			after.vals[rl.leaf] = formula.Ref(as)
@@ -138,4 +142,75 @@ func (s *Store) pointsAtOne(ctx context.Context, cmd *command, variable, ref str
 		return gone()
 	}
 	return as, nil
+}
+
+// choiceDue is a pointer a command set, to be asked of its variable's
+// list once the values of the document are worked out (ADR-0128).
+type choiceDue struct {
+	v   *model.Variable
+	ref string
+}
+
+// askChoices asks each pointer the command set whether its document is
+// one of its variable's choices, over the document with the values the
+// command gave and the ones worked out from them, before the guard of a
+// transition (ADR-0128, item 3). A preview records a refusal and goes
+// on.
+func (s *Store) askChoices(ctx context.Context, c *class, cmd *command, after *docRow, res *result) *Error {
+	for _, due := range cmd.choices {
+		e := s.isChoice(ctx, c, cmd, due.v, after, due.ref)
+		if e == nil {
+			continue
+		}
+		if !cmd.preview {
+			return e
+		}
+		res.errs = append(res.errs, e)
+	}
+	cmd.choices = cmd.choices[:0]
+	return nil
+}
+
+// isChoice refuses a pointer set to a document that is not a row of the
+// list its variable names as its choices (ADR-0128, item 3). The list
+// is asked as the command live asks it, for the caller and over the
+// document as the commit leaves it, with the chosen id on top: so the
+// read rule of the source and the caller's rights decide here as they
+// decide what the list shows. The answer for a document outside the
+// list is not_in_values, the one a text outside its values gets.
+func (s *Store) isChoice(ctx context.Context, c *class, cmd *command, v *model.Variable, after *docRow, ref string) *Error {
+	lv, ok := c.cls.Variable(v.Choices)
+	if !ok || lv.Query == nil {
+		return nil
+	}
+	q := lv.Query
+	_, id, _ := strings.Cut(ref, ":")
+	out := func() *Error {
+		return hintf(CodeNotInValues, v.Name, fmt.Sprintf("%s is not one of the choices of %s", ref, v.Name),
+			"the choices are the documents of the list "+lv.Name+", read with the command live")
+	}
+	src, e := s.class(q.Source)
+	if e != nil {
+		return out()
+	}
+	on, err := listOn(c, q, after)
+	if err != nil {
+		return &Error{Code: CodeStorage, Variable: v.Name, Message: "read the choices of " + v.Name + ": " + err.Error()}
+	}
+	f := Filter{Class: src.cls.Name, Where: `ID() = "` + strings.ReplaceAll(id, `"`, `""`) + `"`, Limit: 1}
+	plan, err := s.compileOn(f, on, src.cls, s.sources(), caller(cmd.o, src))
+	if err != nil {
+		return &Error{Code: CodeStorage, Variable: v.Name, Message: "ask the choices of " + v.Name + ": " + err.Error()}
+	}
+	if plan.Fields == nil {
+		plan.Fields = []string{}
+	}
+	found, _, err := s.find(ctx, src, cmd.o, plan, "live", false)
+	if err != nil {
+		return &Error{Code: CodeStorage, Variable: v.Name, Message: "ask the choices of " + v.Name + ": " + err.Error()}
+	}
+	if len(found) == 0 {
+		return out()
+	}
+	return nil
 }

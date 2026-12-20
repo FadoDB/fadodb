@@ -8,6 +8,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A pointer's choices (ADR-0128, proposed). A `ref` takes `choices`,
+  the name of a live list of the same class whose `QUERY` lists
+  documents of the class the `ref` names. A commit that sets the
+  pointer to another document asks that list, for the caller, once the
+  values are worked out and before a transition's guard; a document
+  outside it is refused with `not_in_values` at the variable, and a
+  preview says so. Blank is always allowed, and a pointer the document
+  holds is not asked again. A class whose `choices` names anything else
+  is refused when it is defined. The manual says it in the chapter on
+  lists, played by `TestAPointersChoices`.
+
 - Plain refusals for those who talk to outsiders (ADR-0127, accepted).
   - A user gains `outside`, set with `create_user` and `set_user` and
     answered by `get_user`, `list_users` and `whoami`, for an agent
