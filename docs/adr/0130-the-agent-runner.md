@@ -1,6 +1,7 @@
 # ADR-0130: The agent runner
 
-- Status: Proposed. Nothing of it is built.
+- Status: Accepted (the owner, 2026-12-21: "accept ADR-0130"). Nothing
+  of it is built.
 - Date: 2026-12-21
 
 ## Context
