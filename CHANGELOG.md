@@ -8,7 +8,7 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
-- A pointer's choices (ADR-0128, proposed). A `ref` takes `choices`,
+- A pointer's choices (ADR-0128, accepted). A `ref` takes `choices`,
   the name of a live list of the same class whose `QUERY` lists
   documents of the class the `ref` names. A commit that sets the
   pointer to another document asks that list, for the caller, once the
