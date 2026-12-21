@@ -8,6 +8,35 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- The agent runner (ADR-0130, accepted): `fadodb agent --settings FILE`
+  runs the commands a document asks for, beside a server. A class asks
+  a model in a rule and gives the answer a state to wait in; the runner
+  hears of the document, claims it by a transition, runs the commands
+  the answer asks for in blocks of the kind `do`, writes two rows into
+  the document, the model's words and what each command answered, and
+  moves it on, so that the rule asks the model again.
+  - It reaches the server only through the door for agents, `/mcp`,
+    holds no key of a model and calls none. For a person it acts as
+    that person's agent, with a pass the person gives it once on the
+    server's own page, and never as more; for work nobody asks for it
+    acts as itself, with a key.
+  - By itself it writes only where `whoami` says the server is a
+    sandbox; elsewhere it runs the commands the door marks as reading,
+    unless its settings say `"writes": "anywhere"`.
+  - The class holds the budget, as the guard of the transition that
+    asks the model again. The class format, the commands and the store
+    are not changed.
+  - The manual's chapter "The agent runner" is played against a server
+    by `TestTheChapterOnTheAgentRunner`, and the runner is stopped at
+    every step by `TestTheRunnerStoppedAtEveryStep`.
+  - Long work is costly in room: the turns are written whole at each
+    step and the history keeps every version, so an errand's room
+    grows with the square of its length. Measured: 100 steps that each
+    read a class took 125 MB of the database (the record's "Measured",
+    `TestALongPieceOfWorkMeasured`). The time a step adds is under 30
+    milliseconds. So the runner moves a document on 50 times for one
+    question when its settings say nothing.
+
 - A pointer's choices (ADR-0128, accepted). A `ref` takes `choices`,
   the name of a live list of the same class whose `QUERY` lists
   documents of the class the `ref` names. A commit that sets the
