@@ -167,7 +167,9 @@ to strike or to change.
 ## What is proposed, and the three choices in it
 
 Every item is proposed. Three of them hold a choice that could go the
-other way. The owner has ruled the first two; the third is open.
+other way. The owner has ruled all three, each as it is written here.
+His rulings are on the choices. Accepting the record is a word of its
+own, and he has not given it.
 
 1. **An action with no app stays allowed** (item 3). The other way:
    every defined action names an app, and a database made before this
@@ -185,6 +187,9 @@ other way. The owner has ruled the first two; the third is open.
    nobody else calls it** (item 8). The other way: always a numbered
    copy. With the copy, a server that defined `nbp.rate` by hand and
    then installs the connector holds `nbp.rate` and `nbp.rate_2`.
+   **Ruled by the owner on 2026-12-21.** Asked whether (a) the import
+   takes over an action of no app when no class of another app calls
+   it, or (b) it always makes a copy, his words were: "Answer a)".
 
 ## Consequences
 
