@@ -167,12 +167,14 @@ to strike or to change.
 ## What is proposed, and the three choices in it
 
 Every item is proposed. Three of them hold a choice that could go the
-other way.
+other way. The owner has ruled the first; the other two are open.
 
 1. **An action with no app stays allowed** (item 3). The other way:
    every defined action names an app, and a database made before this
    record is repaired before it opens. ADR-0077 let a class be of no
    app for the same reason.
+   **Ruled by the owner on 2026-12-21: "yes, an action may belong to no
+   app".**
 2. **An action of another app is left out of a package and named as
    needed** (item 7). The other way: the package carries a copy, as it
    does today. Left out, an app says which connector it needs, and one
