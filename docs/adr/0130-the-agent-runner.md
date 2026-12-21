@@ -1,7 +1,7 @@
 # ADR-0130: The agent runner
 
-- Status: Accepted (the owner, 2026-12-21: "accept ADR-0130"). Nothing
-  of it is built.
+- Status: Accepted (the owner, 2026-12-21: "accept ADR-0130"). Built
+  the same day, on his "build ADR-0130" (see "Built").
 - Date: 2026-12-21
 
 ## Context
@@ -366,6 +366,82 @@ reaches `budget`.
   a number is written anywhere.
 - **Many people at once.** The runner hears of changes once for each
   person who allowed it.
+
+## Built
+
+On 2026-12-21, on the owner's "build ADR-0130": the program
+`fadodb agent` (`internal/agent`, and its line in `internal/cli`), and
+the manual's chapter "The agent runner", which holds this record's
+action and class word for word.
+
+What holds it:
+
+- **The chapter is played against a server**, with a stand-in for the
+  model (`TestTheChapterOnTheAgentRunner`): an administrator adds the
+  runner, a person allows it on the server's own page, asks, and the
+  errand comes to rest with the turns the chapter shows.
+- **It writes by itself in a sandbox and not elsewhere**
+  (`TestTheRunnerWritesOnlyInASandbox`): on a served sandbox, on a
+  server that is none, and with `"writes": "anywhere"`.
+- **It rests at the budget** (`TestTheRunnerRestsAtTheBudget`).
+- **It is stopped at every step** (`TestTheRunnerStoppedAtEveryStep`):
+  after it heard, after it claimed, after it ran. No errand is lost,
+  and no command is run twice by the runner itself.
+- **It forgets a pass its person ended**
+  (`TestTheRunnerForgetsAPassItsPersonEnded`), and **works as itself**
+  with a key (`TestTheRunnerWorksAsItself`).
+
+What the building added to the decision, each small:
+
+- **Two flags of the program**, beside the settings: `--passes`, the
+  directory of item 6, and `--callback`, the address people reach a
+  runner at when it stands behind a proxy.
+- **`/agent/allow` takes `back`**, an address of the server to send
+  the person to afterwards. An address of anybody else is not
+  followed.
+- **When it starts, the runner works what waited before**, and then
+  what it hears of.
+- **A document a person's agent makes is the agent's**: its
+  `created_by` is `dan~agent`, and the log says for whom. That is the
+  engine's, not this record's; a class that wants such a document to
+  be the person's own says so, as the guide "Let somebody act for a
+  person" does with `ACTINGFOR()`.
+
+### Measured: a long piece of work
+
+The first thing under "To be tried before it is claimed" was tried the
+same day, and it does not hold for long work. One errand was run for
+a number of steps with a stand-in for the model, the database on a
+disk, three runs of each, which agreed to the byte
+(`TestALongPieceOfWorkMeasured`, which runs only when it is asked).
+Nobody had measured this before.
+
+| Steps | What each step reads | Words in the turns at the end | The database's file |
+|---|---|---|---|
+| 1 | a count | 170 bytes | 0.7 MB, which is the database with the class and nothing else |
+| 50 | a count | 6.6 KB | 2.4 MB |
+| 100 | a count | 13 KB | 6.9 MB |
+| 200 | a count | 26 KB | 24.3 MB |
+| 25 | the class, about 4.5 KB | 112 KB | 8.9 MB |
+| 50 | the class | 224 KB | 32.4 MB |
+| 100 | the class | 448 KB | 125.1 MB |
+
+- **The size grows with the square of the length.** Twice the steps
+  take nearly four times the room. The history keeps the whole
+  document as each commit left it, a step is five or six commits, and
+  `turns` is written whole at each (item 7).
+- **The time does not matter.** Beside the model's own time a step
+  took 5 to 8 milliseconds with a count, and 13 to 28 with the class
+  read at each step.
+
+So the runner as built is right for work of a few tens of steps, and
+too costly in room for work of hundreds with answers of a real size.
+What mends it is not decided here: the turns kept where a new one
+costs only itself, or a history that keeps of a list what was added.
+Either changes a contract of the engine, and needs a record of its
+own.
+
+Not measured: many people at once.
 
 ## Consequences
 

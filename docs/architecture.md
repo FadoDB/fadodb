@@ -1586,6 +1586,7 @@ about 4.1 s.
 fadodb/
   cmd/fadodb-core/       the program fadodb-core, in pure Go: a main that runs internal/cli
   internal/cli/          the command-line tool and server, built into both programs: init, user, key, serve, exec (any command sent to a server, a query as an Excel file or as CSV), file put and file get, class check, action check, formula, check today; bench to come
+  internal/agent/        the agent runner, fadodb agent: runs the commands a document asks for, through the door for agents (ADR-0130)
   fado/                  public Go API (small surface, see Go API)
   internal/formula/      lexer, parser, binder, bytecode, vm, sqlgen (dialects), catalog
   internal/model/        class definitions, sections, variables, defaults, validation, migrations
