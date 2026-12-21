@@ -167,7 +167,7 @@ to strike or to change.
 ## What is proposed, and the three choices in it
 
 Every item is proposed. Three of them hold a choice that could go the
-other way. The owner has ruled the first; the other two are open.
+other way. The owner has ruled the first two; the third is open.
 
 1. **An action with no app stays allowed** (item 3). The other way:
    every defined action names an app, and a database made before this
@@ -179,6 +179,8 @@ other way. The owner has ruled the first; the other two are open.
    needed** (item 7). The other way: the package carries a copy, as it
    does today. Left out, an app says which connector it needs, and one
    package alone gives the action its next version.
+   **Ruled by the owner on 2026-12-21: "yes, the package names what it
+   needs".**
 3. **An import gives an action of no app to the package's app when
    nobody else calls it** (item 8). The other way: always a numbered
    copy. With the copy, a server that defined `nbp.rate` by hand and
