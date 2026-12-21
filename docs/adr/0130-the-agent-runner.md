@@ -107,7 +107,7 @@ What the engine has, and this record adds nothing to:
          "rest": "rest",
          "for": "creator",
          "writes": "sandbox",
-         "most_steps": 200
+         "most_steps": 50
        }
      ]
    }
@@ -126,7 +126,7 @@ What the engine has, and this record adds nothing to:
    | `rest` | the transition it takes when the words asked for none |
    | `for` | `creator`: it acts for the person who made the document. `nobody`: it acts as itself, with a key |
    | `writes` | `sandbox` or `anywhere`; see item 9. `sandbox` when left out |
-   | `most_steps` | the most times it moves one document on for one question; 200 when left out |
+   | `most_steps` | the most times it moves one document on for one question; 50 when left out (200 as accepted; lowered by the owner, see "Measured") |
    | `commands` | the commands it runs, when it is to run fewer than the door offers |
 
 5. **It claims a document before it runs anything.** It hears of a
@@ -383,7 +383,8 @@ What holds it:
 - **It writes by itself in a sandbox and not elsewhere**
   (`TestTheRunnerWritesOnlyInASandbox`): on a served sandbox, on a
   server that is none, and with `"writes": "anywhere"`.
-- **It rests at the budget** (`TestTheRunnerRestsAtTheBudget`).
+- **It rests at the budget** (`TestTheRunnerRestsAtTheBudget`), and at
+  its own ceiling of steps (`TestTheRunnerRestsAtItsCeiling`).
 - **It is stopped at every step** (`TestTheRunnerStoppedAtEveryStep`):
   after it heard, after it claimed, after it ran. No errand is lost,
   and no command is run twice by the runner itself.
@@ -436,6 +437,9 @@ Nobody had measured this before.
 
 So the runner as built is right for work of a few tens of steps, and
 too costly in room for work of hundreds with answers of a real size.
+On these figures the owner lowered the ceiling of item 4 from 200
+steps to 50, until the room is mended ("16. yes, 50", 2026-12-21). A
+piece of work that needs more says so in its settings.
 What mends it is not decided here: the turns kept where a new one
 costs only itself, or a history that keeps of a list what was added.
 Either changes a contract of the engine, and needs a record of its

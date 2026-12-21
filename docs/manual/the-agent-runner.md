@@ -213,7 +213,7 @@ The runner is told what it works in a file:
 | `rest` | the transition it takes when the words asked for none | it is needed |
 | `for` | `creator`: it acts for the person who made the document. `nobody`: it acts as itself | `creator` |
 | `writes` | `sandbox`: by itself it writes only in a sandbox. `anywhere`: the operator lets it write on this server | `sandbox` |
-| `most_steps` | the most times it moves one document on for one question | 200 |
+| `most_steps` | the most times it moves one document on for one question | 50 |
 | `commands` | the commands it runs, when it is to run fewer than the door offers | every command the door offers the caller |
 
 It is started with the file, and runs until it is stopped:
@@ -406,5 +406,6 @@ long. Never an argument or an answer.
   length. Measured with a stand-in for the model: 25 steps that each
   read a class of about 4.5 KB took 8 MB of the database, 50 took 32
   MB, and 100 took 125 MB. The time a step adds is small, under 30
-  milliseconds. Until this is mended, keep `most_steps` to a few tens
-  for work whose answers are long.
+  milliseconds. That is why the runner moves a document on 50 times
+  for one question when its settings say nothing; raise `most_steps`
+  for a piece of work only knowing what it costs.

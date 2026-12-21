@@ -583,6 +583,38 @@ func TestTheRunnerRestsAtTheBudget(t *testing.T) {
 	}
 }
 
+// The runner's own ceiling: after most_steps rows of results for one
+// question, it runs nothing more of that question, says so in the
+// results, and lets the errand rest.
+func TestTheRunnerRestsAtItsCeiling(t *testing.T) {
+	chapter := runnerChapter(t)
+	counts := longBlockOf(t, chapter, "the model asks for a command")
+	c := errandsAt(t, modelSaying(t, 10, 10, counts, counts, counts), nil)
+	set := c.settings(func(text string) string {
+		return strings.Replace(text, `"rest": "rest"`, `"rest": "rest", "most_steps": 1`, 1)
+	})
+	at, _, _ := c.running(agent.Options{Settings: set})
+	c.allows(at)
+	c.asks()
+	got := c.until("E-1", "open, at the ceiling", restsWith(5))
+	if words := got.Values.Turns[2]["words"]; !strings.Contains(words, `"count":1`) {
+		t.Errorf("the first step did not run: %s", words)
+	}
+	if words := got.Values.Turns[4]["words"]; !strings.Contains(words, `"code":"no_more_steps"`) || strings.Contains(words, `"count"`) {
+		t.Errorf("past the ceiling the results are: %s", words)
+	}
+	if n := len(c.model.heardBodies()); n != 2 {
+		t.Errorf("the model was asked %d times; past the ceiling nobody asks it again", n)
+	}
+	// The settings that say nothing let 50 steps through, as the
+	// chapter's table says.
+	for _, row := range rowsOf(t, chapter, "the members of the settings") {
+		if strings.Trim(row[0], "`") == "most_steps" && row[2] != fmt.Sprint(agent.DefaultMostSteps) {
+			t.Errorf("the chapter says %s steps when the settings say nothing; the runner takes %d", row[2], agent.DefaultMostSteps)
+		}
+	}
+}
+
 // The runner is stopped at every step, as the outbox is tested: no
 // errand is lost, and no command is run twice by the runner itself.
 func TestTheRunnerStoppedAtEveryStep(t *testing.T) {

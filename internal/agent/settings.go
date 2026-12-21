@@ -25,8 +25,10 @@ const (
 )
 
 // DefaultMostSteps is how many times the runner moves one document on
-// for one question when the settings say nothing.
-const DefaultMostSteps = 200
+// for one question when the settings say nothing. It was 200 in the
+// record as accepted; the owner lowered it to 50 once a long piece of
+// work was measured (ADR-0130, "Measured").
+const DefaultMostSteps = 50
 
 // Settings say what a runner works (ADR-0130, item 4).
 type Settings struct {

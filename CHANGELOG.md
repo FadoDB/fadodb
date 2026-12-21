@@ -34,7 +34,8 @@ All notable changes to FadoDB are recorded here. The format follows
     grows with the square of its length. Measured: 100 steps that each
     read a class took 125 MB of the database (the record's "Measured",
     `TestALongPieceOfWorkMeasured`). The time a step adds is under 30
-    milliseconds.
+    milliseconds. So the runner moves a document on 50 times for one
+    question when its settings say nothing.
 
 - A pointer's choices (ADR-0128, accepted). A `ref` takes `choices`,
   the name of a live list of the same class whose `QUERY` lists
