@@ -89,6 +89,11 @@ same rules of the class, and the log says who did what.
 - **An agent** finds each command as a tool, in the Model Context
   Protocol, at the server's `/mcp` or through `fadodb mcp`
   ([the door for agents](docs/manual/the-door-for-agents.md)).
+- **A model a class asks in a rule** has its commands run by
+  `fadodb agent`, beside the server, so that the work goes on with
+  nobody at its side
+  ([the agent runner](docs/manual/the-agent-runner.md); on main, not
+  yet in a release).
 - **A program in another language**: Python, in the same process or
   over HTTP, and any language through the library of C
   ([clients/py](clients/py/README.md), [cabi/](cabi/README.md),
@@ -358,6 +363,7 @@ make gates    # what CI runs
 cmd/fadodb-core/   the program fadodb-core, in pure Go: a main that runs internal/cli
 analytics/         the module with DuckDB; analytics/cmd/fadodb is the program fadodb, the same with the analytical engine
 internal/cli/      command-line tool and server: init, user add, key new, serve; exec, file put, file get; class check, action check, formula eval, check
+internal/agent/    the agent runner, `fadodb agent`: runs the commands a document asks for, through the door for agents (ADR-0130)
 fado/              public Go API
 internal/formula/  lexer, parser, binder, bytecode, VM, SQL generator
 internal/model/    document classes, schemas, tables, rules, validation, the diff between class versions
