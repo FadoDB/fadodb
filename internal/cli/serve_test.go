@@ -403,6 +403,9 @@ func TestTheChapterOnServing(t *testing.T) {
 		"outbound.hosts":             "none",
 		"outbound.connections":       "none",
 		"outbound.request_seconds":   strconv.Itoa(int(outbound.DefaultTimeout.Seconds())),
+		"outbound.lent":              "none",
+		"outbound.usage.NAME.what":   "what was used has no name",
+		"outbound.usage.NAME.counts": "the replies on NAME are not counted",
 		"inbound.message_bytes":      strconv.Itoa(server.DefaultMessageBytes),
 		"inbound.messages":           strconv.Itoa(server.DefaultMessages),
 		"inbound.keep_days":          strconv.Itoa(fado.DefaultInletKeepDays),
@@ -429,7 +432,13 @@ func TestTheChapterOnServing(t *testing.T) {
 	}
 	var all []string
 	for _, m := range outboundMembers {
-		all = append(all, "outbound."+m)
+		if m != "usage" {
+			all = append(all, "outbound."+m)
+			continue
+		}
+		for _, um := range usageMembers {
+			all = append(all, "outbound.usage.NAME."+um)
+		}
 	}
 	for _, m := range limitMembers {
 		all = append(all, "limits."+m)

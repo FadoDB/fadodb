@@ -74,6 +74,13 @@ func TestTheSettings(t *testing.T) {
 		s.requestTime != 90*time.Second || s.mayCall() != "its actions may call over the connection claude, api.anthropic.com; a request waits at most 90 seconds for its answer" {
 		t.Errorf("a request that may wait a minute and a half: %v, %+v", err, s)
 	}
+	// What the operator lends and what is counted (ADR-0134, items 1 and 6).
+	if s, err := parseSettings([]byte(`{"outbound": {"connections": {"claude": ["api.anthropic.com"], "slack": ["slack.com"]}, "lent": ["claude"],
+ "usage": {"claude": {"what": "model", "counts": {"tokens_in": "usage.input_tokens", "tokens_out": "usage.output_tokens"}}}}}`)); err != nil ||
+		fmt.Sprint(s.lent, s.usage) != "[claude] map[claude:{model map[tokens_in:usage.input_tokens tokens_out:usage.output_tokens]}]" ||
+		!strings.HasSuffix(s.mayCall(), "slack.com; its secrets are lent for claude; what is used is counted over claude") {
+		t.Errorf("a connection lent and counted: %v, %+v", err, s)
+	}
 	// The proxies in front of the server (ADR-0088, item 8): addresses
 	// and ranges, each kept as a range; an address written as IPv6 that
 	// is IPv4 is IPv4; a range is cut to its bits.
@@ -95,6 +102,17 @@ func TestTheSettings(t *testing.T) {
 		"something after the settings":            {`{} {}`, "it is not JSON"},
 		"outbound that is no object":              {`{"outbound": ["slack.com"]}`, "outbound is an object"},
 		"a member outbound does not have":         {`{"outbound": {"timeout": 5}}`, `outbound has "timeout", which is no setting: it may have hosts, connections, request_seconds`},
+		"lent that is no list":                    {`{"outbound": {"connections": {"claude": []}, "lent": "claude"}}`, `outbound.lent is a list of connections, such as ["claude"], and here it is "claude"`},
+		"lent that is no connection":              {`{"outbound": {"connections": {"claude": []}, "lent": ["openai"]}}`, `outbound.lent has "openai", which is none of outbound.connections`},
+		"lent twice":                              {`{"outbound": {"connections": {"claude": []}, "lent": ["claude", "claude"]}}`, `outbound.lent has "claude" twice`},
+		"usage of no connection":                  {`{"outbound": {"usage": {"claude": {"counts": {"n": "n"}}}}}`, `outbound.usage has "claude", which is none of outbound.connections`},
+		"usage that counts nothing":               {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"what": "model"}}}}`, "outbound.usage.claude needs counts"},
+		"usage with an empty count":               {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {}}}}}`, "counts 0 numbers"},
+		"usage with a member it does not have":    {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"model": "model"}}}}`, `outbound.usage.claude has "model", which is no setting: it may have what, counts`},
+		"usage whose what is no text":             {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"what": 1, "counts": {"n": "n"}}}}}`, "outbound.usage.claude.what is the path"},
+		"a count that is no text":                 {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {"n": 1}}}}}`, "outbound.usage.claude.counts.n is the path to a number"},
+		"a count at no path":                      {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {"n": "usage."}}}}}`, `"usage.", which is no path`},
+		"a count twice":                           {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {"n": "a", "n": "b"}}}}}`, `outbound.usage.claude.counts has "n" twice`},
 		"a request waiting no time":               {`{"outbound": {"request_seconds": 0}}`, "outbound.request_seconds is a number of seconds above zero and at most 600"},
 		"a request waiting past ten minutes":      {`{"outbound": {"request_seconds": 601}}`, "outbound.request_seconds is a number of seconds above zero and at most 600"},
 		"hosts that are no list":                  {`{"outbound": {"hosts": "slack.com"}}`, "outbound.hosts is a list of hosts"},
@@ -150,6 +168,7 @@ func TestTheSettings(t *testing.T) {
 		"a setting the file should not have":   {[]string{"--settings", write("a.json", `{"listen": ":8443"}`)}, `a.json: the file has "listen", which is no setting`},
 		"a host that is none":                  {[]string{"--settings", write("b.json", `{"outbound": {"hosts": ["https://slack.com/api"]}}`)}, "is not a host: write a name, .suffix, name:port or http://name:port"},
 		"a host of a connection that is none":  {[]string{"--settings", write("c.json", `{"outbound": {"connections": {"slack": ["slack.com:https"]}}}`)}, "connection slack:"},
+		"secrets lent with no place for own":   {[]string{"--settings", write("d.json", `{"outbound": {"connections": {"slack": ["slack.com"]}, "lent": ["slack"]}}`)}, "name one with --secrets-dir"},
 		"a directory of secrets that is none":  {[]string{"--secrets-dir", filepath.Join(dir, "none")}, "there is no directory of secrets at"},
 		"a file given as the directory":        {[]string{"--secrets-dir", path}, "there is no directory of secrets at"},
 	} {

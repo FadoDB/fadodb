@@ -121,6 +121,9 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `outbound.hosts` | the hosts a request without a connection may go to | none |
 | `outbound.connections` | the connections a definition may name, each with the hosts its requests, and so its secrets, may go to | none |
 | `outbound.request_seconds` | how long one request of an action may wait for its answer, in seconds, at most 600; it may have a fraction. A model asked a question often needs a minute ([Asking a model](../actions.md#asking-a-model)) | 10 |
+| `outbound.lent` | the connections [the server's secrets are lent for](#a-connection-whose-secrets-you-lend), each one of `outbound.connections`; it needs `--secrets-dir` | none |
+| `outbound.usage.NAME.what` | on the connection NAME, the path in a reply to the name of what was used, such as the model ([What the requests used](#what-the-requests-used)) | what was used has no name |
+| `outbound.usage.NAME.counts` | on the connection NAME, the path in a reply to each number to count, by the name it is counted under; from 1 to 20 | the replies on NAME are not counted |
 | `limits.request_bytes` | the largest request, in bytes | 16777216, which is 16 MiB |
 | `limits.command_seconds` | how long one command may run, in seconds; it may have a fraction | 30 |
 | `limits.commands` | how many commands run at once | 64 |
@@ -340,6 +343,115 @@ other system needs no operator:
 - **It is no tool of an agent.** The secret would stay in the agent's
   conversation; an agent reads whether a secret is there.
 - A server without `--secrets-dir` refuses it with `not_supported`.
+
+### A connection whose secrets you lend
+
+You may run a server for an organisation and give it a key of your own,
+for a model for example, so that its people start at once. Later the
+organisation may want its own key, on its own account. Name the
+connection under `outbound.lent`:
+
+<!-- a connection lent -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"claude": ["api.anthropic.com"]},
+    "lent": ["claude"]
+  }
+}
+```
+
+The connection now has two sets of secrets, kept apart:
+
+| Whose | Who sets it | Where |
+|---|---|---|
+| the server's | you, as any secret | `claude/key` in the directory of secrets, or the environment |
+| the organisation's own | its administrator, with `set_secret` | `.own/claude/key` in the directory of secrets |
+
+An administrator sets the own secret, then chooses it:
+
+```jsonc
+// set_secret
+{"connection": "claude", "secret": "key", "value": "…"}
+// set_connection
+{"connection": "claude", "secrets": "own"}
+```
+
+- **The next request goes with the secrets chosen.** The server is not
+  restarted. `{"secrets": "server"}` goes back to yours, at any time.
+- **Yours is never written over.** On a lent connection `set_secret`
+  sets the own secret, also when the environment gives yours.
+- **The own secret is chosen once it is there.** Until then
+  `set_connection` is refused with `secret_unavailable`.
+- **A request never turns from one to the other by itself.** When the
+  own secret is missing, or the service refuses it, the action fails
+  and says so. Your key does not pay for it. This holds when you take
+  the connection off `outbound.lent` too.
+- **`list_connections` tells an administrator** which secrets each
+  connection goes with, who chose them and when, and whether they are
+  there. The database keeps every change.
+- **The own secrets are files.** A copy of the database does not hold
+  them. If you copy the directory of secrets to the server whole, leave
+  `.own` as it is.
+
+## What the requests used
+
+A service such as a model says in its reply what the answer used. Say
+where, under `outbound.usage`, and the database counts it:
+
+<!-- what is counted -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"claude": ["api.anthropic.com"]},
+    "usage": {
+      "claude": {
+        "what": "model",
+        "counts": {
+          "tokens_in": "usage.input_tokens",
+          "tokens_out": "usage.output_tokens"
+        }
+      }
+    }
+  }
+}
+```
+
+`what` and each of `counts` is a path into the body of the reply, as
+`JSONVALUE` reads one. The names are yours. An administrator asks with
+the command `usage`:
+
+```jsonc
+{"since": "2026-12-01", "until": "2027-01-01", "by": ["what", "user"]}
+```
+
+<!-- what usage answers -->
+```jsonc
+{"usage": [
+  {"by": {"user": "ann", "what": "claude-opus-5-5"}, "calls": 12, "counts": {"tokens_in": 48210, "tokens_out": 6120}},
+  {"by": {"user": "bob", "what": "claude-opus-5-5"}, "calls": 3, "counts": {"tokens_in": 9100, "tokens_out": 1045}}
+]}
+```
+
+- **`by`** is any of `day`, `what`, `user`, `app`, `class`, `document`,
+  `action`, `connection` and `secrets`, which is `own` or `server`.
+  Without it there is one row for everything.
+- **`since` is the first day** and `until` the day the period ends
+  before, both in the time zone of the database.
+- **Every reply is counted**, whichever action asked, in whichever
+  class, and a trial with `try_action` too. An action needs nothing in
+  its definition, so one that somebody adds tomorrow is counted.
+- **`user` is the person.** What an agent asked for somebody is that
+  person's. A step the clock takes is of whoever's change set the clock.
+- **A reply with a status of 2xx is counted, and no other.** A request
+  that is sent again is counted again, since it is used again. A reply
+  whose answer the action refuses (`ok`) is counted.
+- **A reply without the numbers is a call without counts.** You see it
+  in `calls`. A batch, which is asked for in one request and answered
+  later, is counted this way.
+- **A server that is killed** between a reply and the row for it has
+  one call it did not count.
+- **The rows are kept.** The engine deletes none.
 
 ## Actions that need a Go function
 

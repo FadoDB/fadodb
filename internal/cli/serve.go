@@ -92,8 +92,17 @@ list the hosts they may call:
   {
     "outbound": {
       "hosts": ["hooks.acme.example"],
-      "connections": {"slack": ["slack.com"]},
-      "request_seconds": 60
+      "connections": {"slack": ["slack.com"],
+                      "claude": ["api.anthropic.com"]},
+      "request_seconds": 60,
+      "lent": ["claude"],
+      "usage": {
+        "claude": {
+          "what": "model",
+          "counts": {"tokens_in": "usage.input_tokens",
+                     "tokens_out": "usage.output_tokens"}
+        }
+      }
     },
     "limits": {
       "request_bytes": 16777216,
@@ -148,6 +157,14 @@ A secret is never in the settings. Without --secrets-dir, or when the
 file is not there, the secret token of the connection slack is read
 from the environment, as FADODB_SECRET_SLACK__TOKEN. A secret is read
 again for every request, so it is changed without a restart.
+
+The member lent names the connections you lend the server's secrets
+for. An administrator may then set the organisation's own secret, which
+is kept apart in DIR/.own, and say with set_connection which of the two
+the requests go with. It needs --secrets-dir. The member usage says
+what to count in the replies on a connection: the path to the name of
+what was used, and the path to each number. The database then keeps a
+row for every reply, and the command usage adds them up.
 
 The member analytics is for the program with the analytical engine,
 fadodb, which keeps a copy of the documents beside the database for
@@ -352,6 +369,21 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		// into the directory the server reads (ADR-0126, item 2).
 		opened.SetSecret = kept.set
 	}
+	if len(told.lent) > 0 {
+		// The organisation's own secrets of a lent connection are kept in
+		// the directory, beside the operator's (ADR-0134, item 1).
+		if *secretsDir == "" {
+			fmt.Fprintf(stderr, "%s: the settings %s lend the secrets of %s, and the organisation's own are kept in the directory of secrets: name one with --secrets-dir\n", name, *settingsFile, strings.Join(told.lent, ", "))
+			return 2
+		}
+		opened.Lent = told.lent
+	}
+	if *secretsDir != "" {
+		// Given with no lent connection too: what an administrator chose
+		// stays chosen when the operator lends no more (item 4).
+		opened.OwnSecret, opened.SetOwnSecret = kept.own, kept.setOwn
+	}
+	opened.Usage = told.usage
 	// The server tells people what waits for them (ADR-0118): it carries
 	// out Send to the phone, through the push services alone, unless the
 	// settings turn it off. These are the server's own functions, the
@@ -577,10 +609,15 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		}
 	}
 	fmt.Fprintf(stderr, "%s: %s\n", name, told.mayCall())
-	for _, line := range waiting(db.Actions(), kept) {
+	connections, err := db.Connections(ctx, onTheMachine)
+	if err != nil {
+		fmt.Fprintf(stderr, "%s: whose secrets the connections go with does not read: %v\n", name, err)
+	}
+	find := reader(connections, kept)
+	for _, line := range waiting(db.Actions(), find) {
 		fmt.Fprintf(stderr, "%s: %s\n", name, line)
 	}
-	for _, line := range taking(db.Inlets(), told.inbound, kept) {
+	for _, line := range taking(db.Inlets(), told.inbound, find) {
 		fmt.Fprintf(stderr, "%s: %s\n", name, line)
 	}
 	if ready != nil {
@@ -645,6 +682,17 @@ func (s *settings) mayCall() string {
 	if s.requestTime > 0 {
 		said += "; a request waits at most " + strconv.FormatFloat(s.requestTime.Seconds(), 'f', -1, 64) + " seconds for its answer"
 	}
+	if len(s.lent) > 0 {
+		said += "; its secrets are lent for " + strings.Join(s.lent, ", ")
+	}
+	if len(s.usage) > 0 {
+		counted := make([]string, 0, len(s.usage))
+		for name := range s.usage {
+			counted = append(counted, name)
+		}
+		sort.Strings(counted)
+		said += "; what is used is counted over " + strings.Join(counted, ", ")
+	}
 	return said
 }
 
@@ -653,7 +701,7 @@ func (s *settings) mayCall() string {
 // database has no inlet; which inlets it takes them at; and, a line
 // each, the inlets it cannot act on as it was started, so that the
 // operator learns it now and not from a sender that was turned away.
-func taking(inlets []fado.InletInfo, inbound bool, kept *secrets) []string {
+func taking(inlets []fado.InletInfo, inbound bool, find secretReader) []string {
 	if len(inlets) == 0 {
 		if inbound {
 			return []string{"it takes messages from outside, and the database has no inlet yet; an administrator defines one with define_inlet"}
@@ -674,7 +722,7 @@ func taking(inlets []fado.InletInfo, inbound bool, kept *secrets) []string {
 		case !in.Available:
 			lines = append(lines, "the inlet "+in.Name+" takes no message: "+in.Why)
 		default:
-			if _, err := kept.find(context.Background(), in.Connection, in.Proof.Secret); err != nil {
+			if _, err := find(context.Background(), in.Connection, in.Proof.Secret); err != nil {
 				lines = append(lines, "the inlet "+in.Name+" proves its messages with the secret "+in.Proof.Secret+" of the connection "+in.Connection+", and "+err.Error()+": no message is taken until the secret is there")
 			}
 		}
@@ -687,7 +735,7 @@ func taking(inlets []fado.InletInfo, inbound bool, kept *secrets) []string {
 // it now and not from an action that died: an action that is a Go
 // function (ADR-0059, item 6), one whose connection the settings do
 // not have, and one whose secret is in neither place.
-func waiting(actions []fado.ActionInfo, kept *secrets) []string {
+func waiting(actions []fado.ActionInfo, find secretReader) []string {
 	var functions, lines []string
 	for _, a := range actions {
 		switch {
@@ -704,7 +752,7 @@ func waiting(actions []fado.ActionInfo, kept *secrets) []string {
 			lines = append(lines, "the action "+a.Name+" sends a request, and the settings list no host: it does not run")
 		default:
 			for _, name := range a.Secrets {
-				if _, err := kept.find(context.Background(), a.Connection, name); err != nil {
+				if _, err := find(context.Background(), a.Connection, name); err != nil {
 					lines = append(lines, "the action "+a.Name+" reads the secret "+name+" of the connection "+a.Connection+", and "+err.Error()+": it does not run until the secret is there")
 				}
 			}
@@ -715,6 +763,25 @@ func waiting(actions []fado.ActionInfo, kept *secrets) []string {
 			". They do not run here; they run in a program of your own that opens the database with the functions"}, lines...)
 	}
 	return lines
+}
+
+// secretReader answers a secret of a connection, or why there is none.
+type secretReader = func(ctx context.Context, connection, name string) (string, error)
+
+// reader answers how the secrets of the connections are read: the own
+// ones of the organisation for a connection an administrator chose them
+// for, and the server's for every other (ADR-0134, item 3).
+func reader(connections []fado.ConnectionInfo, kept *secrets) secretReader {
+	own := map[string]bool{}
+	for _, c := range connections {
+		own[strings.ToLower(c.Name)] = c.Secrets == fado.SecretsOwn
+	}
+	return func(ctx context.Context, connection, name string) (string, error) {
+		if own[strings.ToLower(connection)] {
+			return kept.own(ctx, connection, name)
+		}
+		return kept.find(ctx, connection, name)
+	}
 }
 
 // thisMachineOnly reports whether an address to listen at can be

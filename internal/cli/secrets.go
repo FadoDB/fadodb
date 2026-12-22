@@ -56,6 +56,18 @@ func (s *secrets) set(_ context.Context, connection, name, value string) error {
 	return secret.Write(s.dir, connection, name, value)
 }
 
+// own answers the organisation's own secret of a connection the operator
+// lends its secrets for, and setOwn writes it, for set_secret (ADR-0134,
+// items 1 and 2). It is apart from what find gives, so neither shadows
+// the other.
+func (s *secrets) own(_ context.Context, connection, name string) (string, error) {
+	return secret.ReadOwn(s.dir, connection, name)
+}
+
+func (s *secrets) setOwn(_ context.Context, connection, name, value string) error {
+	return secret.WriteOwn(s.dir, connection, name, value)
+}
+
 // sendToSelf sends the message of a test of an inlet to the server's own
 // public address (ADR-0126, item 4), and answers the status and the body
 // of the answer. It is the server calling itself through the way a

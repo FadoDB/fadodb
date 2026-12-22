@@ -493,6 +493,14 @@ Claude through Anthropic's Messages API:
   `fadodb serve` the settings say `"outbound": {"connections":
   {"claude": ["api.anthropic.com"]}}`, and the key is the file
   `claude/key` of `--secrets-dir`, or `FADODB_SECRET_CLAUDE__KEY`.
+- **What the answers use** is counted when the settings say where a
+  reply tells it. For Claude, `what` is `model`, and the counts are
+  `usage.input_tokens`, `usage.output_tokens`,
+  `usage.cache_creation_input_tokens` and
+  `usage.cache_read_input_tokens`; in OpenAI's form they are
+  `usage.prompt_tokens` and `usage.completion_tokens`. The command
+  `usage` adds them up by person, model or app
+  ([What the requests used](manual/serving-a-database.md#what-the-requests-used)).
 - **The model** is `claude-opus-5-5` unless the rule names another, and
   it works at the effort `low`, which answers a short question soonest.
 - **`fallbacks`**, with its `anthropic-beta` header: when Claude

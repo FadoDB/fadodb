@@ -34,9 +34,20 @@ import (
 //	    "hosts": ["hooks.acme.example"],
 //	    "connections": {
 //	      "slack": ["slack.com"],
-//	      "books": ["books.acme.internal:8443"]
+//	      "books": ["books.acme.internal:8443"],
+//	      "claude": ["api.anthropic.com"]
 //	    },
-//	    "request_seconds": 60
+//	    "request_seconds": 60,
+//	    "lent": ["claude"],
+//	    "usage": {
+//	      "claude": {
+//	        "what": "model",
+//	        "counts": {
+//	          "tokens_in": "usage.input_tokens",
+//	          "tokens_out": "usage.output_tokens"
+//	        }
+//	      }
+//	    }
 //	  },
 //	  "limits": {
 //	    "request_bytes": 16777216,
@@ -89,6 +100,11 @@ type settings struct {
 	// reply included; zero is the usual of package fado/outbound, ten
 	// seconds. A model asked a question often needs a minute.
 	requestTime time.Duration
+	// lent are the connections the operator lends its secrets for, and
+	// usage what is counted in the replies on a connection, each a
+	// connection of connections (ADR-0134, items 1 and 6).
+	lent  []string
+	usage map[string]store.UsageOf
 	// limits are the limits of the door; a limit the file does not give
 	// is zero, which is the door's own.
 	limits httpdoor.Limits
@@ -200,7 +216,8 @@ var (
 	sessionMembers  = []string{"idle_hours", "days"}
 	grantMembers    = []string{"idle_days"}
 	signonMembers   = []string{"label", "issuer", "client_id", "company_emails"}
-	outboundMembers = []string{"hosts", "connections", "request_seconds"}
+	outboundMembers = []string{"hosts", "connections", "request_seconds", "lent", "usage"}
+	usageMembers    = []string{"what", "counts"}
 	limitMembers    = []string{"request_bytes", "command_seconds", "commands", "streams"}
 	inboundMembers  = []string{"message_bytes", "messages", "keep_days", "mail_domains"}
 )
@@ -263,6 +280,16 @@ func parseSettings(data []byte) (*settings, error) {
 		}
 		if raw, given := out["request_seconds"]; given {
 			if s.requestTime, err = secondsUpTo(raw, "outbound.request_seconds", longestRequest); err != nil {
+				return nil, err
+			}
+		}
+		if raw, given := out["lent"]; given {
+			if s.lent, err = lentList(raw, s.connections); err != nil {
+				return nil, err
+			}
+		}
+		if raw, given := out["usage"]; given {
+			if s.usage, err = usageOf(raw, s.connections); err != nil {
 				return nil, err
 			}
 		}
@@ -631,6 +658,72 @@ func connections(raw []byte) (map[string][]string, error) {
 		if out[name], err = hostList(named[name], "outbound.connections."+name); err != nil {
 			return nil, err
 		}
+	}
+	return out, nil
+}
+
+// lentList reads the connections the operator lends its secrets for
+// (ADR-0134, item 1): each one of the connections, none twice.
+func lentList(raw []byte, connections map[string][]string) ([]string, error) {
+	var list []string
+	if err := json.Unmarshal(raw, &list); err != nil || list == nil {
+		return nil, fmt.Errorf(`outbound.lent is a list of connections, such as ["claude"], and here it is %s`, shown(raw))
+	}
+	for i, name := range list {
+		if _, known := connections[name]; !known {
+			return nil, fmt.Errorf("outbound.lent has %q, which is none of outbound.connections", name)
+		}
+		if contains(list[:i], name) {
+			return nil, fmt.Errorf("outbound.lent has %q twice", name)
+		}
+	}
+	return list, nil
+}
+
+// usageOf reads what is counted in the replies on a connection (ADR-0134,
+// item 6): by connection, the path to the name of what was used and the
+// path to each number. What a path is, the store says.
+func usageOf(raw []byte, connections map[string][]string) (map[string]store.UsageOf, error) {
+	named, err := members(raw, "outbound.usage", nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]store.UsageOf, len(named))
+	for name, raw := range named {
+		where := "outbound.usage." + name
+		if _, known := connections[name]; !known {
+			return nil, fmt.Errorf("outbound.usage has %q, which is none of outbound.connections", name)
+		}
+		given, err := members(raw, where, usageMembers)
+		if err != nil {
+			return nil, err
+		}
+		var u store.UsageOf
+		if raw, has := given["what"]; has {
+			if err := json.Unmarshal(raw, &u.What); err != nil || u.What == "" {
+				return nil, fmt.Errorf(`%s.what is the path to the name of what was used, such as "model", and here it is %s`, where, shown(raw))
+			}
+		}
+		raw, has := given["counts"]
+		if !has {
+			return nil, fmt.Errorf(`%s needs counts, the path to each number by its name, such as {"tokens_in": "usage.input_tokens"}`, where)
+		}
+		paths, err := members(raw, where+".counts", nil)
+		if err != nil {
+			return nil, err
+		}
+		u.Counts = make(map[string]string, len(paths))
+		for count, raw := range paths {
+			var path string
+			if err := json.Unmarshal(raw, &path); err != nil {
+				return nil, fmt.Errorf(`%s.counts.%s is the path to a number, such as "usage.input_tokens", and here it is %s`, where, count, shown(raw))
+			}
+			u.Counts[count] = path
+		}
+		out[name] = u
+	}
+	if err := store.CheckUsage(out); err != nil {
+		return nil, fmt.Errorf("outbound.usage: %v", err)
 	}
 	return out, nil
 }

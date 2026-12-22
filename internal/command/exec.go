@@ -1323,6 +1323,25 @@ func runSetSecret(c *call) error {
 	return c.empty(c.s.SetSecret(c.ctx, c.text("connection"), c.text("secret"), c.text("value"), c.opts...))
 }
 
+func runListConnections(c *call) error {
+	got, err := c.s.Connections(c.ctx, c.opts...)
+	return c.answer("connections", list(got), err)
+}
+
+func runSetConnection(c *call) error {
+	got, err := c.s.SetConnection(c.ctx, c.text("connection"), c.text("secrets"), c.opts...)
+	return c.answer("connection", got, err)
+}
+
+func runUsage(c *call) error {
+	by, e := c.texts("by")
+	if e != nil {
+		return e
+	}
+	got, err := c.s.Usage(c.ctx, store.UsageAsk{Since: c.text("since"), Until: c.text("until"), By: by}, c.opts...)
+	return c.answer("usage", list(got), err)
+}
+
 func runRemoveInlet(c *call) error {
 	return c.empty(c.s.RemoveInlet(c.ctx, c.text("name"), c.opts...))
 }

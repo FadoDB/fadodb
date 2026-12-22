@@ -1,0 +1,335 @@
+package store
+
+import (
+	"context"
+	"math"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
+)
+
+// What the requests over a connection used (ADR-0134, items 6 to 8). The
+// host program says, by connection, where a reply names what was used and
+// where its numbers are; the store keeps a row for every reply, whichever
+// action sent the request, and usage adds them up. It is said for the
+// connection and not in an action, so that an action somebody writes
+// tomorrow is counted too.
+
+// UsageOf says what to count in the replies to the requests over a
+// connection: What is the path to the name of what was used, such as the
+// model, "" when there is none, and Counts gives the path to each number
+// by the name it is kept under. A path goes into the body of the reply as
+// JSONVALUE's does.
+type UsageOf struct {
+	What   string            `json:"what,omitempty"`
+	Counts map[string]string `json:"counts"`
+}
+
+// usageOf is a UsageOf as checked, its counts by name.
+type usageOf struct {
+	connection string
+	what       string
+	counts     []usageCount
+}
+
+type usageCount struct{ name, path string }
+
+// The most numbers counted on a connection, the longest name of what was
+// used that is kept, in characters, and the most rows usage answers.
+const (
+	maxUsageCounts = 20
+	maxUsageName   = 200
+	maxUsageRows   = 10_000
+)
+
+// usageDDL makes the table of the replies counted, a row each, and the
+// table of their numbers, each with the seq of its reply. day is the day in the database's time zone, in
+// days since the epoch; document is "Class/id".
+var usageDDL = []string{
+	`CREATE TABLE IF NOT EXISTS fado_usage (seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, day INTEGER NOT NULL, connection TEXT NOT NULL, secrets TEXT NOT NULL, what TEXT NOT NULL, action TEXT NOT NULL, app TEXT NOT NULL, class TEXT NOT NULL, document TEXT NOT NULL, by_id TEXT NOT NULL, by_kind TEXT NOT NULL, by_for TEXT NOT NULL)`,
+	`CREATE INDEX IF NOT EXISTS fado_usage_day ON fado_usage (day)`,
+	`CREATE TABLE IF NOT EXISTS fado_usage_counts (reply INTEGER NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, PRIMARY KEY (reply, name))`,
+}
+
+// cutTo is a text with at most n characters of it.
+func cutTo(text string, n int) string {
+	for i := range text {
+		if n == 0 {
+			return text[:i]
+		}
+		n--
+	}
+	return text
+}
+
+// CheckUsage says what is wrong with what a host program says to count,
+// before a database is opened with it as Options.Usage; nil for nothing.
+func CheckUsage(given map[string]UsageOf) error {
+	if _, e := readUsage(given); e != nil {
+		return e
+	}
+	return nil
+}
+
+// readUsage checks what the host program says to count.
+func readUsage(given map[string]UsageOf) (map[string]*usageOf, *Error) {
+	if len(given) == 0 {
+		return nil, nil
+	}
+	out := make(map[string]*usageOf, len(given))
+	for connection, u := range given {
+		if reason := model.NameReason(connection); reason != "" {
+			return nil, errf(CodeBadValue, "", "Usage has %q, which no definition can name: %s", connection, reason)
+		}
+		key := strings.ToLower(connection)
+		if out[key] != nil {
+			return nil, errf(CodeBadValue, "", "Usage has %s twice; names differ in case only", connection)
+		}
+		if u.What != "" && !isPath(u.What) {
+			return nil, errf(CodeBadValue, "", "what of the usage of %s is %q, which is no path: names and numbers joined by dots, such as usage.input_tokens", connection, u.What)
+		}
+		if len(u.Counts) == 0 || len(u.Counts) > maxUsageCounts {
+			return nil, errf(CodeBadValue, "", "the usage of %s counts %d numbers; it counts from 1 to %d", connection, len(u.Counts), maxUsageCounts)
+		}
+		kept, seen := &usageOf{connection: connection, what: u.What}, map[string]bool{}
+		for name, path := range u.Counts {
+			if reason := model.NameReason(name); reason != "" {
+				return nil, errf(CodeBadValue, "", "the usage of %s counts %q: %s", connection, name, reason)
+			}
+			if seen[strings.ToLower(name)] {
+				return nil, errf(CodeBadValue, "", "the usage of %s counts %s twice; names differ in case only", connection, name)
+			}
+			seen[strings.ToLower(name)] = true
+			if !isPath(path) {
+				return nil, errf(CodeBadValue, "", "%s of the usage of %s is at %q, which is no path: names and numbers joined by dots, such as usage.input_tokens", name, connection, path)
+			}
+			kept.counts = append(kept.counts, usageCount{name, path})
+		}
+		sort.Slice(kept.counts, func(i, j int) bool { return kept.counts[i].name < kept.counts[j].name })
+		out[key] = kept
+	}
+	return out, nil
+}
+
+// isPath says whether a text is a path into a json value.
+func isPath(path string) bool {
+	for _, seg := range strings.Split(path, ".") {
+		if strings.TrimSpace(seg) == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// countUse keeps a reply of 2xx to a request over a connection that is
+// counted (ADR-0134, item 7). It is called as soon as the reply is there, before anything is made of it: the use
+// is had, whatever becomes of the action. A row that cannot be written is
+// lost and the action goes on, since asking again would use as much
+// again.
+func (x *sending) countUse(ctx context.Context, body formula.Value) {
+	s := x.s
+	u := s.uses[strings.ToLower(x.spec.Connection)]
+	if u == nil {
+		return
+	}
+	what, amounts := "", make([]float64, len(u.counts))
+	for i := range amounts {
+		amounts[i] = -1
+	}
+	if !body.IsBlank() {
+		if u.what != "" {
+			at, _, _ := x.e.vm.JSONAt(body.Str(), u.what)
+			name, _ := at.(string)
+			what = cutTo(name, maxUsageName)
+		}
+		for i, c := range u.counts {
+			at, _, err := x.e.vm.JSONAt(body.Str(), c.path)
+			if n, is := at.(float64); err == nil && is && n >= 0 && !math.IsInf(n, 0) {
+				amounts[i] = n
+			}
+		}
+	}
+	now := s.now()
+	var class, app, document string
+	if ev := x.call.Event; ev != nil {
+		class, document = ev.Class, ev.Class+"/"+ev.DocID
+		if cls, e := s.class(ev.Class); e == nil {
+			app = cls.cls.App
+		}
+	}
+	by := x.call.by
+	// The caller may have given up, as a server that stops does; what was
+	// used was used all the same.
+	ctx = context.WithoutCancel(ctx)
+	_ = s.writeUsers(ctx, func(w execer, _ int64) error {
+		if _, err := w.ExecContext(ctx, "INSERT INTO fado_usage (at, day, connection, secrets, what, action, app, class, document, by_id, by_kind, by_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+			now.Unix(), s.dayIn(now), u.connection, x.whose, what, x.spec.Name, app, class, document, by.ID, by.Kind, by.For); err != nil {
+			return storageErr("keep what a request used", err)
+		}
+		for i, c := range u.counts {
+			if amounts[i] < 0 {
+				continue
+			}
+			// The reply is the last row: one transaction writes at a time.
+			if _, err := w.ExecContext(ctx, "INSERT INTO fado_usage_counts (reply, name, amount) VALUES ((SELECT max(seq) FROM fado_usage), ?, ?)", c.name, amounts[i]); err != nil {
+				return storageErr("keep what a request used", err)
+			}
+		}
+		return nil
+	}, func() {})
+}
+
+// dayIn is the day of a moment in the database's time zone, in days
+// since the epoch.
+func (s *Store) dayIn(t time.Time) int64 {
+	y, m, d := t.In(s.zone).Date()
+	return formula.Day(y, int(m), d).Days()
+}
+
+// UsageAsk is a question about what was used: Since, the first day, and
+// Until, the day the period ends before, each as YYYY-MM-DD in the
+// database's time zone and "" for no bound; and By, what the rows are
+// added up by, each a name of UsageBy.
+type UsageAsk struct {
+	Since, Until string
+	By           []string
+}
+
+// UsageBy are the names a question about what was used may add up by.
+var UsageBy = []string{"day", "what", "user", "app", "class", "document", "action", "connection", "secrets"}
+
+// usageColumns are the names of UsageBy as the table has them. The user
+// is the person: the one the caller acted for, when it acted for
+// somebody.
+var usageColumns = map[string]string{
+	"day": "u.day", "what": "u.what", "user": "CASE WHEN u.by_for <> '' THEN u.by_for ELSE u.by_id END", "app": "u.app", "class": "u.class",
+	"document": "u.document", "action": "u.action", "connection": "u.connection", "secrets": "u.secrets",
+}
+
+// UsageRow is what was used by one combination of what the question adds
+// up by: By gives the value of each, "" where there is none, such as the
+// app of a class that belongs to none; Calls is how many replies there
+// were, and Counts the sum of each number they gave.
+type UsageRow struct {
+	By     map[string]string  `json:"by,omitempty"`
+	Calls  int64              `json:"calls"`
+	Counts map[string]float64 `json:"counts"`
+}
+
+// Usage adds up what the requests over the counted connections used, for
+// a database administrator (ADR-0134, item 8). The rows are in the order
+// of what they are added up by. A question that adds up by nothing has
+// one row.
+func (s *Store) Usage(ctx context.Context, ask UsageAsk, opts ...Option) ([]UsageRow, error) {
+	if _, e := s.keeper(ctx, opts, "read what the requests used"); e != nil {
+		return nil, e
+	}
+	where, args := "", []any{}
+	var bounds [2]int64
+	for i, b := range []struct{ name, day, is string }{{"since", ask.Since, ">="}, {"until", ask.Until, "<"}} {
+		if b.day == "" {
+			continue
+		}
+		t, err := time.Parse(time.DateOnly, b.day)
+		if err != nil {
+			return nil, &Error{Code: CodeBadValue, Path: "/" + b.name, Message: b.name + " is a day, got " + strconv.Quote(b.day), Hint: `write a day as "2026-12-01"; the period ends before the day of until`}
+		}
+		bounds[i] = formula.Day(t.Year(), int(t.Month()), t.Day()).Days()
+		where, args = where+" AND u.day "+b.is+" ?", append(args, bounds[i])
+	}
+	if ask.Since != "" && ask.Until != "" && bounds[1] <= bounds[0] {
+		return nil, hintf(CodeBadValue, "", "the period ends before it begins", "give an until that is after since: a month is from its first day until the first day of the next")
+	}
+	columns, seen := "", map[string]bool{}
+	for i, name := range ask.By {
+		column, known := usageColumns[name]
+		switch path := "/by/" + strconv.Itoa(i); {
+		case !known:
+			return nil, &Error{Code: CodeNotInValues, Path: path, Message: "what was used is not added up by " + strconv.Quote(name), Hint: "one of " + strings.Join(UsageBy, ", ")}
+		case seen[name]:
+			return nil, &Error{Code: CodeDuplicate, Path: path, Message: name + " is given twice"}
+		}
+		seen[name] = true
+		columns += ", " + column
+	}
+	group := strings.TrimPrefix(columns, ", ")
+	calls, sums := "", " GROUP BY c.name"+columns
+	if group != "" {
+		calls = " GROUP BY " + group
+	}
+	// One statement, so that the calls and the sums are of the same
+	// replies: the calls of each combination, then the sums of each.
+	rows, err := s.db.QueryContext(ctx, "SELECT CAST('' AS TEXT), COUNT(*)"+columns+" FROM fado_usage u WHERE 1 = 1"+where+calls+
+		" UNION ALL SELECT c.name, SUM(c.amount)"+columns+" FROM fado_usage u JOIN fado_usage_counts c ON c.reply = u.seq WHERE 1 = 1"+where+sums, append(args, args...)...)
+	if err != nil {
+		return nil, storageErr("read what the requests used", err)
+	}
+	defer rows.Close()
+	type added struct {
+		key []string
+		row UsageRow
+	}
+	list, byKey := []*added{}, map[string]*added{}
+	values, day := make([]string, len(ask.By)), int64(0)
+	var name string
+	var amount float64
+	into := []any{&name, &amount}
+	for i := range ask.By {
+		if ask.By[i] == "day" {
+			into = append(into, &day)
+			continue
+		}
+		into = append(into, &values[i])
+	}
+	for rows.Next() {
+		if err := rows.Scan(into...); err != nil {
+			return nil, storageErr("read what the requests used", err)
+		}
+		for i := range ask.By {
+			if ask.By[i] == "day" {
+				values[i] = formula.Render(formula.Date(day))
+			}
+		}
+		key := strings.Join(values, "\x00")
+		a := byKey[key]
+		if a == nil {
+			if len(list) == maxUsageRows {
+				return nil, hintf(CodeOutOfRange, "", "the answer has more than "+strconv.Itoa(maxUsageRows)+" rows", "ask for a shorter period, or add up by less")
+			}
+			a = &added{key: append([]string(nil), values...), row: UsageRow{Counts: map[string]float64{}}}
+			for i, by := range ask.By {
+				if a.row.By == nil {
+					a.row.By = make(map[string]string, len(ask.By))
+				}
+				a.row.By[by] = values[i]
+			}
+			byKey[key] = a
+			list = append(list, a)
+		}
+		if name == "" {
+			a.row.Calls = int64(amount)
+			continue
+		}
+		a.row.Counts[name] = amount
+	}
+	if err := rows.Err(); err != nil {
+		return nil, storageErr("read what the requests used", err)
+	}
+	sort.Slice(list, func(i, j int) bool {
+		for k := range list[i].key {
+			if list[i].key[k] != list[j].key[k] {
+				return list[i].key[k] < list[j].key[k]
+			}
+		}
+		return false
+	})
+	out := make([]UsageRow, len(list))
+	for i, a := range list {
+		out[i] = a.row
+	}
+	return out, nil
+}
