@@ -4059,6 +4059,58 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/list_connections": {
+      "post": {
+        "description": "It reads. In Go it is the call `Connections`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "list_connections",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "connections": {
+                      "description": "the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, and counts, the names of the numbers usage adds up"
+                    }
+                  },
+                  "required": [
+                    "connections"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, and what is counted in its replies. Never a secret. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "Connections",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/list_functions": {
       "post": {
         "description": "It reads. In Go it is the call `Functions`.",
@@ -7075,6 +7127,70 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/set_connection": {
+      "post": {
+        "description": "It writes. In Go it is the call `SetConnection`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "set_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "connection": {
+                    "description": "the connection, as a definition names it",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "secrets": {
+                    "description": "own or server",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "secrets"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "connection": {
+                      "description": "the connection as list_connections lists it"
+                    }
+                  },
+                  "required": [
+                    "connection"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. It holds from the next request, and the database keeps who chose and when. The own ones are refused while one is not set; a request never turns from one to the other by itself. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "SetConnection",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/set_group": {
       "post": {
         "description": "It writes. In Go it is the call `SetGroup`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -7196,7 +7312,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent.",
+        "summary": "Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. On a connection the server lends its secrets for, it is the organisation's own, kept beside the server's, and set_connection chooses between them. It is a database administrator's, and no tool of an agent.",
         "tags": [
           "Definitions"
         ],
@@ -8142,6 +8258,73 @@
           "Definitions"
         ],
         "x-fado-call": "TryInlet",
+        "x-fado-mark": "reads"
+      }
+    },
+    "/v1/usage": {
+      "post": {
+        "description": "It reads. In Go it is the call `Usage`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "usage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "by": {
+                    "description": "what the rows are added up by, any of day, what, user, app, class, document, action, connection and secrets; one row for everything when left out",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "since": {
+                    "description": "the first day of the period, as 2026-12-01, in the database's time zone; the first day kept when left out",
+                    "type": "string"
+                  },
+                  "until": {
+                    "description": "the day the period ends before, as 2027-01-01; today is in it when left out",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "usage": {
+                      "description": "the rows, in the order of by: by, the value of each name asked for; calls, how many replies there were; and counts, the sum of each number by its name"
+                    }
+                  },
+                  "required": [
+                    "usage"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Adds up what the requests over the counted connections used, such as the tokens of a model: how many replies came and the sum of each number, by day, by what was used, by person, app, class, document, action or connection, or by whose secrets they went with. Every reply is counted, whichever action asked. The server's settings say what is counted. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "Usage",
         "x-fado-mark": "reads"
       }
     },

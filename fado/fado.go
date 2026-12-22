@@ -193,6 +193,9 @@ type (
 	// ActionInfo is one action a rule may name, as Actions lists it, with
 	// its parameters and what it returns, each an ActionParam.
 	ActionInfo = store.ActionInfo
+	// SecretSeen says whether a secret of a connection is there, never its
+	// value.
+	SecretSeen = store.SecretSeen
 	// FunctionCatalogue is the engine's list of the functions a formula
 	// can call, as Functions answers it (ADR-0074): each function a
 	// FunctionInfo with its arguments, each a FunctionParam, and each
@@ -1162,6 +1165,26 @@ func (db *DB) SetSecret(ctx context.Context, connection, name, value string, opt
 	return db.s.SetSecret(ctx, connection, name, value, opts...)
 }
 
+// Connections lists the connections the definitions name: whether the
+// host program lends its secrets for one, whose secrets it goes with and
+// what is counted on it, for a database administrator (ADR-0134).
+func (db *DB) Connections(ctx context.Context, opts ...Option) ([]ConnectionInfo, error) {
+	return db.s.Connections(ctx, opts...)
+}
+
+// SetConnection says whose secrets the requests over a lent connection
+// go with, SecretsServer or SecretsOwn, for a database administrator
+// (ADR-0134, item 3). It holds from the next request.
+func (db *DB) SetConnection(ctx context.Context, connection, secrets string, opts ...Option) (*ConnectionInfo, error) {
+	return db.s.SetConnection(ctx, connection, secrets, opts...)
+}
+
+// Usage adds up what the requests over the connections of Options.Usage
+// used, for a database administrator (ADR-0134, item 8).
+func (db *DB) Usage(ctx context.Context, ask UsageAsk, opts ...Option) ([]UsageRow, error) {
+	return db.s.Usage(ctx, ask, opts...)
+}
+
 // DefineWords stores the words of a class, a table or a schema in
 // another language (ADR-0068, item 6): the label and the description of
 // each thing that has one, named by its path, checked against the
@@ -1575,12 +1598,28 @@ var ErrNoGrant = store.ErrNoGrant
 // nothing (ADR-0065, item 3).
 var ErrNotProven = store.ErrNotProven
 
-// InletMessage is what became of one message an inlet was sent, and
-// InletMessages the answer of inlet_messages (ADR-0126, item 3).
 // DefaultInletKeepDays is how many days the messages of the inlets are
 // kept when Options.InletKeepDays is 0.
 const DefaultInletKeepDays = store.DefaultInletKeepDays
 
+// Whose secrets the requests over a connection go with (ADR-0134).
+const (
+	SecretsServer = store.SecretsServer
+	SecretsOwn    = store.SecretsOwn
+)
+
+// ConnectionInfo is one connection as Connections lists it. UsageOf says
+// what to count in the replies on a connection, UsageAsk is a question
+// about what was used, and UsageRow one row of its answer (ADR-0134).
+type (
+	ConnectionInfo = store.ConnectionInfo
+	UsageOf        = store.UsageOf
+	UsageAsk       = store.UsageAsk
+	UsageRow       = store.UsageRow
+)
+
+// InletMessage is what became of one message an inlet was sent, and
+// InletMessages the answer of inlet_messages (ADR-0126, item 3).
 type (
 	InletMessage  = store.InletMessage
 	InletMessages = store.InletMessages

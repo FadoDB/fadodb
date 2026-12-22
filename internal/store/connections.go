@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -11,8 +13,23 @@ import (
 	"github.com/FadoDB/fadodb/internal/secret"
 )
 
-// The kinds of change to a connection (ADR-0126, item 2).
-const ConnectionSecretSet = "secret_set"
+// The kinds of change to a connection (ADR-0126, item 2; ADR-0134, item
+// 3).
+const (
+	ConnectionSecretSet   = "secret_set"
+	ConnectionSecretsUsed = "secrets_used"
+)
+
+// Whose secrets the requests over a connection go with (ADR-0134, item
+// 3): the server's, which the operator gives, or the organisation's own,
+// which its administrator sets on a connection the operator lends.
+const (
+	SecretsServer = "server"
+	SecretsOwn    = "own"
+)
+
+// secretFunc gives the value of a secret of a connection.
+type secretFunc = func(ctx context.Context, connection, name string) (string, error)
 
 // connectionsDDL makes the table of the changes to connections: who set
 // which secret of which connection, and when, never its value. A
@@ -54,7 +71,7 @@ func (s *Store) SetSecret(ctx context.Context, connection, name, value string, o
 	if e := refuseAt(o, "secret"); e != nil {
 		return e
 	}
-	if s.setSecretFn == nil {
+	if s.setSecretFn == nil && s.setOwnSecretFn == nil {
 		return hintf(CodeNotSupported, "", "this process sets no secret by a command",
 			"a server started with a directory of secrets (fadodb serve --secrets-dir) writes them; otherwise the operator puts the file in that directory or the variable in the environment")
 	}
@@ -77,7 +94,24 @@ func (s *Store) SetSecret(ctx context.Context, connection, name, value string, o
 		e.Path = "/connection"
 		return e
 	}
-	detail, _ := json.Marshal(map[string]string{"secret": name})
+	// On a connection the operator lends, the secret is the
+	// organisation's own and the operator's is not touched (ADR-0134,
+	// item 2). So it is on one that goes with the own secrets still, when
+	// the operator lends it no more.
+	set, said := s.setSecretFn, map[string]string{"secret": name}
+	used, _, err := s.secretsOf(ctx, spelled)
+	if err != nil {
+		return err
+	}
+	if s.isLent(spelled) || used == SecretsOwn {
+		set, said["secrets"] = s.setOwnSecretFn, SecretsOwn
+	}
+	if set == nil {
+		e := hintf(CodeNotSupported, "", "this process sets no secret of the connection "+strconv.Quote(spelled)+" by a command", "the program that opens the database gives Open a function for it")
+		e.Path = "/connection"
+		return e
+	}
+	detail, _ := json.Marshal(said)
 	return s.writeUsers(ctx, func(w execer, now int64) error {
 		if _, err := w.ExecContext(ctx, "INSERT INTO fado_connection_changes (connection, what, at, by_id, by_kind, by_for, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
 			spelled, ConnectionSecretSet, now, o.principal.ID, o.principal.Kind, o.principal.For, string(detail)); err != nil {
@@ -85,7 +119,7 @@ func (s *Store) SetSecret(ctx context.Context, connection, name, value string, o
 		}
 		// Written last, inside the transaction: a secret that cannot be
 		// written leaves no change behind.
-		if err := s.setSecretFn(ctx, spelled, name, value); err != nil {
+		if err := set(ctx, spelled, name, value); err != nil {
 			if errors.Is(err, secret.ErrHeldInEnvironment) {
 				e := hintf(CodeConflict, "", "the secret "+strconv.Quote(name)+" of "+strconv.Quote(spelled)+" is given in the server's environment, which is the operator's",
 					"the operator changes it there, or takes it out of the environment so that it can be set here")
@@ -96,4 +130,273 @@ func (s *Store) SetSecret(ctx context.Context, connection, name, value string, o
 		}
 		return nil
 	}, func() {})
+}
+
+// readLent checks the connections the operator lends its secrets for: a
+// name each, none twice, and a way to read and to write the
+// organisation's own secrets (ADR-0134, item 1).
+func readLent(o Options) (map[string]string, *Error) {
+	if len(o.Lent) == 0 {
+		return nil, nil
+	}
+	if o.OwnSecret == nil || o.SetOwnSecret == nil {
+		return nil, errf(CodeBadValue, "", "a connection is lent beside secrets of the organisation's own: give OwnSecret and SetOwnSecret with Lent")
+	}
+	lent := make(map[string]string, len(o.Lent))
+	for _, name := range o.Lent {
+		if reason := model.NameReason(name); reason != "" {
+			return nil, errf(CodeBadValue, "", "Lent has %q, which no definition can name: %s", name, reason)
+		}
+		lent[strings.ToLower(name)] = name
+	}
+	return lent, nil
+}
+
+// isLent says whether the operator lends its secrets of the connection.
+func (s *Store) isLent(connection string) bool {
+	_, lent := s.lent[strings.ToLower(connection)]
+	return lent
+}
+
+// chosenSecrets reads the last choice of whose secrets a connection goes
+// with, and who made it; SecretsServer and nil when nobody chose. The
+// names are matched without regard to case, as every name is: a
+// definition written with another case is no other connection.
+func (s *Store) chosenSecrets(ctx context.Context, connection string) (string, *Defined, error) {
+	var by Defined
+	var detail string
+	err := s.db.QueryRowContext(ctx, "SELECT at, by_id, by_kind, by_for, detail FROM fado_connection_changes WHERE what = ? AND LOWER(connection) = ? ORDER BY seq DESC LIMIT 1",
+		ConnectionSecretsUsed, strings.ToLower(connection)).Scan(&by.At, &by.By, &by.Kind, &by.For, &detail)
+	if errors.Is(err, sql.ErrNoRows) {
+		return SecretsServer, nil, nil
+	}
+	if err != nil {
+		return "", nil, storageErr("read whose secrets a connection goes with", err)
+	}
+	var said struct {
+		Secrets string `json:"secrets"`
+	}
+	if err := json.Unmarshal([]byte(detail), &said); err != nil || said.Secrets != SecretsOwn && said.Secrets != SecretsServer {
+		return "", nil, &Error{Code: CodeStorage, Message: "the choice of the secrets of the connection " + connection + " does not read"}
+	}
+	return said.Secrets, &by, nil
+}
+
+// secretsOf says whose secrets the requests over a connection go with
+// now, and gives the function that reads them, nil when this process has
+// none (ADR-0134, items 3 and 4). It is asked at every request. What was
+// chosen is used and nothing else: own secrets that are not there are not
+// replaced by the server's, whoever would then pay.
+func (s *Store) secretsOf(ctx context.Context, connection string) (string, secretFunc, error) {
+	used, _, err := s.chosenSecrets(ctx, connection)
+	switch {
+	case err != nil:
+		return "", nil, err
+	case used == SecretsOwn:
+		if s.ownSecretFn == nil {
+			return used, func(context.Context, string, string) (string, error) {
+				return "", errors.New("the connection goes with the organisation's own secrets, and this process reads none")
+			}, nil
+		}
+		return used, s.ownSecretFn, nil
+	}
+	return used, s.secretFn, nil
+}
+
+// secret answers one secret of a connection, of whoever's it goes with.
+func (s *Store) secret(ctx context.Context, connection, name string) (string, error) {
+	_, find, err := s.secretsOf(ctx, connection)
+	if err != nil {
+		return "", err
+	}
+	if find == nil {
+		return "", errors.New("this process supplies no secrets")
+	}
+	return find(ctx, connection, name)
+}
+
+// ConnectionInfo is one connection as list_connections tells it
+// (ADR-0134, item 5). It never holds a secret.
+type ConnectionInfo struct {
+	// Name is the connection as the definitions spell it, or as the
+	// host program does when none names it.
+	Name string `json:"name"`
+	// Lent says the operator lends its secrets, so that the connection
+	// may go with the organisation's own in their place.
+	Lent bool `json:"lent"`
+	// Secrets says whose secrets its requests go with, server or own,
+	// and Chosen who chose them and when, absent when nobody has.
+	Secrets string   `json:"secrets"`
+	Chosen  *Defined `json:"chosen,omitempty"`
+	// SecretsThere says, for each secret the definitions read over the
+	// connection, whether the ones it goes with are there now, and
+	// OwnThere whether the organisation's own are.
+	SecretsThere []SecretSeen `json:"secrets_there,omitempty"`
+	OwnThere     []SecretSeen `json:"own_there,omitempty"`
+	// Counts are the names of what is counted in the replies, absent
+	// when the replies are not counted.
+	Counts []string `json:"counts,omitempty"`
+}
+
+// Connections lists the connections the inlets and the actions of the
+// database name, and those the host program lends or counts, by name, for
+// a database administrator (ADR-0134, item 5).
+func (s *Store) Connections(ctx context.Context, opts ...Option) ([]ConnectionInfo, error) {
+	if _, e := s.keeper(ctx, opts, "list the connections"); e != nil {
+		return nil, e
+	}
+	reads := s.connectionReads()
+	for key, name := range s.lent {
+		if reads[key] == nil {
+			reads[key] = &connectionRead{name: name}
+		}
+	}
+	for key, u := range s.uses {
+		if reads[key] == nil {
+			reads[key] = &connectionRead{name: u.connection}
+		}
+	}
+	keys := make([]string, 0, len(reads))
+	for key := range reads {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	out := make([]ConnectionInfo, 0, len(keys))
+	for _, key := range keys {
+		info, err := s.connectionInfo(ctx, reads[key])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *info)
+	}
+	return out, nil
+}
+
+// connectionRead is a connection with the secrets the definitions read
+// over it, in their order by name.
+type connectionRead struct {
+	name    string
+	secrets []string
+}
+
+// connectionReads answers the connections the definitions name, by name
+// in small letters.
+func (s *Store) connectionReads() map[string]*connectionRead {
+	s.cmu.RLock()
+	defer s.cmu.RUnlock()
+	out := map[string]*connectionRead{}
+	add := func(connection string, secrets ...string) {
+		if connection == "" {
+			return
+		}
+		key := strings.ToLower(connection)
+		c := out[key]
+		if c == nil {
+			c = &connectionRead{name: connection}
+			out[key] = c
+		}
+	each:
+		for _, name := range secrets {
+			for _, have := range c.secrets {
+				if strings.EqualFold(have, name) {
+					continue each
+				}
+			}
+			c.secrets = append(c.secrets, name)
+		}
+	}
+	for _, name := range s.actionOrder {
+		if a := s.actions[strings.ToUpper(name)]; a != nil && a.spec != nil {
+			add(a.spec.Connection, a.reads...)
+		}
+	}
+	for _, in := range s.inlets {
+		if in.removed {
+			continue
+		}
+		if in.spec.Proof.Secret == "" {
+			add(in.spec.Connection)
+			continue
+		}
+		add(in.spec.Connection, in.spec.Proof.Secret)
+	}
+	for _, c := range out {
+		sort.Strings(c.secrets)
+	}
+	return out
+}
+
+func (s *Store) connectionInfo(ctx context.Context, c *connectionRead) (*ConnectionInfo, error) {
+	used, chosen, err := s.chosenSecrets(ctx, c.name)
+	if err != nil {
+		return nil, err
+	}
+	info := &ConnectionInfo{Name: c.name, Lent: s.isLent(c.name), Secrets: used, Chosen: chosen, SecretsThere: s.secretsSeen(c.name, c.secrets)}
+	if info.Lent || used == SecretsOwn {
+		for _, name := range c.secrets {
+			info.OwnThere = append(info.OwnThere, SecretSeen{Name: name, There: isThere(s.ownSecretFn, c.name, name)})
+		}
+	}
+	if u := s.uses[strings.ToLower(c.name)]; u != nil {
+		for _, n := range u.counts {
+			info.Counts = append(info.Counts, n.name)
+		}
+	}
+	return info, nil
+}
+
+// SetConnection says whose secrets the requests over a connection go
+// with, the server's or the organisation's own, for a database
+// administrator (ADR-0134, item 3). It holds from the next request. The
+// own ones are chosen once every secret the definitions read is among
+// them, so that a choice does not stop what works.
+func (s *Store) SetConnection(ctx context.Context, connection, secrets string, opts ...Option) (*ConnectionInfo, error) {
+	o, e := s.keeper(ctx, opts, "say whose secrets a connection goes with")
+	if e != nil {
+		return nil, e
+	}
+	if e := refuseAt(o, "connection"); e != nil {
+		return nil, e
+	}
+	if secrets != SecretsOwn && secrets != SecretsServer {
+		return nil, &Error{Code: CodeNotInValues, Path: "/secrets", Message: "the secrets of a connection are " + SecretsOwn + " or " + SecretsServer + ", not " + strconv.Quote(secrets)}
+	}
+	c := s.connectionReads()[strings.ToLower(connection)]
+	if c == nil {
+		e := hintf(CodeUnknownConnection, "", "no inlet or action of the database names the connection "+strconv.Quote(connection), "list_connections gives the connections")
+		e.Path = "/connection"
+		return nil, e
+	}
+	if !s.isLent(c.name) {
+		e := hintf(CodeNotAllowed, "", "the connection "+strconv.Quote(c.name)+" has one set of secrets: the server lends none for it", "set_secret sets a secret of it; the operator lends a connection in the settings, with outbound.lent")
+		e.Path = "/connection"
+		return nil, e
+	}
+	info, err := s.connectionInfo(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	if info.Secrets == secrets {
+		return info, nil
+	}
+	if secrets == SecretsOwn {
+		for _, seen := range info.OwnThere {
+			if !seen.There {
+				e := hintf(CodeSecretUnavailable, seen.Name, "the organisation's own secret "+seen.Name+" of the connection "+c.name+" is not set", "a person sets it first with set_secret, then chooses it")
+				e.Path = "/secrets"
+				return nil, e
+			}
+		}
+	}
+	detail, _ := json.Marshal(map[string]string{"secrets": secrets})
+	if err := s.writeUsers(ctx, func(w execer, now int64) error {
+		if _, err := w.ExecContext(ctx, "INSERT INTO fado_connection_changes (connection, what, at, by_id, by_kind, by_for, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			c.name, ConnectionSecretsUsed, now, o.principal.ID, o.principal.Kind, o.principal.For, string(detail)); err != nil {
+			return storageErr("record the change of a connection", err)
+		}
+		return nil
+	}, func() {}); err != nil {
+		return nil, err
+	}
+	return s.connectionInfo(ctx, c)
 }

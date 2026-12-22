@@ -179,6 +179,20 @@ type Options struct {
 	// operator gives that secret in the environment. nil: no secret can
 	// be set by a command, and set_secret is refused.
 	SetSecret func(ctx context.Context, connection, name, value string) error
+	// Lent names the connections whose secrets, as Secrets gives them,
+	// the operator lends to the organisation that uses the database
+	// (ADR-0134, item 1). Such a connection has a second set, the
+	// organisation's own, which OwnSecret reads and SetOwnSecret writes;
+	// set_connection says which of the two its requests go with, and
+	// set_secret writes the own one. A lent connection needs both
+	// functions.
+	Lent         []string
+	OwnSecret    func(ctx context.Context, connection, name string) (string, error)
+	SetOwnSecret func(ctx context.Context, connection, name, value string) error
+	// Usage says, by connection, what to count in the replies to the
+	// requests that go over it (ADR-0134, item 6): every reply is then
+	// kept with who asked and what it used, for the command usage.
+	Usage map[string]UsageOf
 	// SendToSelf sends a message to the server's own public address, for
 	// test_inlet (ADR-0126, item 4): the path, such as /v1/in/bank.paid,
 	// the headers and the body. It answers the status and the body of the
@@ -394,6 +408,14 @@ type Store struct {
 	// setSecretFn writes a secret of a connection (ADR-0126, item 2); nil
 	// when the host program gives no way to.
 	setSecretFn func(ctx context.Context, connection, name, value string) error
+	// lent are the connections the operator lends its secrets for, and
+	// ownSecretFn and setOwnSecretFn read and write the organisation's own
+	// secrets of them; uses is what is counted on a connection. Both are
+	// by the connection's name in small letters (ADR-0134).
+	lent           map[string]string
+	ownSecretFn    func(ctx context.Context, connection, name string) (string, error)
+	setOwnSecretFn func(ctx context.Context, connection, name, value string) error
+	uses           map[string]*usageOf
 	// selfFn, testMailFn and mailDomains serve test_inlet (ADR-0126,
 	// items 4 and 5).
 	selfFn      func(ctx context.Context, path string, headers map[string]string, body []byte) (int, []byte, error)
@@ -652,6 +674,14 @@ func open(path string, o Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	lent, le := readLent(o)
+	if le != nil {
+		return nil, le
+	}
+	uses, ue := readUsage(o.Usage)
+	if ue != nil {
+		return nil, ue
+	}
 	pushServices, pe := readPushServices(o.PushServices)
 	if pe != nil {
 		return nil, pe
@@ -714,7 +744,7 @@ func open(path string, o Options) (*Store, error) {
 		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{}, removed: map[string]*class{},
 		tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
 		actions: map[string]*action{}, funcs: funcs, pushServices: pushServices, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
-		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
+		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, lent: lent, ownSecretFn: o.OwnSecret, setOwnSecretFn: o.SetOwnSecret, uses: uses, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
 		stop: make(chan struct{}), done: make(chan struct{}),
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
 	}
@@ -1002,7 +1032,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a

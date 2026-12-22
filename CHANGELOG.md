@@ -8,6 +8,20 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Whose secret a request goes with, and what it used (ADR-0134,
+  proposed).
+  - The operator of a server names the connections it lends its secrets
+    for, `outbound.lent`. The organisation's own secret is then kept
+    beside the operator's, never in its place. `set_connection` says
+    which of the two is used from the next request, and a request never
+    turns from one to the other by itself. `list_connections` lists the
+    connections, for an administrator.
+  - The settings say what to count in the replies on a connection,
+    `outbound.usage`, such as the tokens of a model. Every reply is
+    counted, whichever action asked, with who asked and in which app.
+    The command `usage` adds the counts up, for an administrator.
+  - In Go: `Options.Lent`, `OwnSecret`, `SetOwnSecret` and `Usage`, and
+    `DB.Connections`, `DB.SetConnection` and `DB.Usage`.
 - Deleting and removing (ADR-0133, accepted). What others depend on is
   not deleted, and the refusal, `blocked`, names what holds it.
   - A class says in one word, `deleting`, whether its documents may be

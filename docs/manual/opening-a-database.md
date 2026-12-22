@@ -188,6 +188,9 @@ An option is one of two kinds.
 | `InletMailDomains` | the domains the program takes mail at for its inlets: a test email goes only to an address under one of them | the program's | none | |
 | `InletKeepDays` | how many days the list of the messages of the inlets is kept (ADR-0126) | the program's | 30 | |
 | `SetSecret` | a function that writes the secret of a connection where `Secrets` reads it, for `set_secret` (ADR-0126); it answers `secret.ErrHeldInEnvironment` for a secret the operator gives in the environment | the program's | none: `set_secret` is refused with `not_supported` | |
+| `Lent` | the connections whose secrets, as `Secrets` gives them, the operator lends: each has a second set, the organisation's own, and `set_connection` says which one its requests go with (ADR-0134, [A connection whose secrets you lend](serving-a-database.md#a-connection-whose-secrets-you-lend)) | the program's | none: every connection has one set | |
+| `OwnSecret`, `SetOwnSecret` | the functions that give and write the organisation's own secret of a connection, apart from the one `Secrets` gives; `Lent` needs both | the program's | none: a connection that goes with the own secrets fails with `secret_unavailable` | |
+| `Usage` | what to count in the replies on a connection, for the command `usage` (ADR-0134, [What the requests used](serving-a-database.md#what-the-requests-used)) | the program's | nothing is counted | |
 | `HostAnswersFor` | the program itself keeps who may act for whom | the program's | the engine asks its substitutions | |
 | `Users` | the database keeps its own users, groups and keys, and answers who a key belongs to | the program's | the program says itself who is calling, and the database keeps no users | |
 | `Inbound` | the program takes messages from outside at the inlets of the database (ADR-0065) | the program's | it takes none: an inlet cannot be defined, and a message is answered as one for a name that is no inlet | |

@@ -117,6 +117,42 @@ func plain(err error) error {
 	return err
 }
 
+// ownFolder is where the organisation's own secrets of the connections
+// the operator lends its secrets for are, in the directory of secrets
+// (ADR-0134, item 1). No connection has the name: a name has no dot.
+const ownFolder = ".own"
+
+// ReadOwn answers the organisation's own secret of a connection, kept
+// apart from the one Find gives (ADR-0134, item 1). It looks in one
+// place and never in the environment, which is the operator's. The error
+// is why there is none, in words that name no directory of the machine.
+func ReadOwn(dir, connection, name string) (string, error) {
+	if dir == "" {
+		return "", errors.New("the server was given no secrets directory, where the organisation's own secret would be")
+	}
+	if model.NameReason(connection) != "" || model.NameReason(name) != "" {
+		return "", errors.New("it has no name a secret is kept under")
+	}
+	f := Finder{Dir: filepath.Join(dir, ownFolder)}
+	value, err := f.read(connection, name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist), err == nil && value == "":
+		return "", errors.New("the organisation's own secret is not set; an administrator sets it with set_secret")
+	case err != nil:
+		return "", fmt.Errorf("the organisation's own secret cannot be read: %v", err)
+	}
+	return value, nil
+}
+
+// WriteOwn puts the organisation's own secret of a connection where
+// ReadOwn reads it, as Write puts one of the server's (ADR-0134, item 2).
+func WriteOwn(dir, connection, name, value string) error {
+	if dir == "" {
+		return errors.New("there is no secrets directory")
+	}
+	return Write(filepath.Join(dir, ownFolder), connection, name, value)
+}
+
 // ErrHeldInEnvironment is the refusal of Write's caller when the
 // environment already gives the secret: it is the operator's there, and
 // a file would shadow it, since the directory is read first (ADR-0126,

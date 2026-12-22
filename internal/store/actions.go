@@ -58,6 +58,9 @@ type ActionCall struct {
 	// Event is the event that fired the rule; nil in a trial, which
 	// belongs to no document.
 	Event *DeliveredEvent `json:"event,omitempty"`
+	// by is who the call is made for: the principal of the row, or the
+	// caller of a trial (ADR-0134, item 7).
+	by Principal
 }
 
 // DeliveredEvent is an event as an action receives it (ADR-0026,
@@ -792,7 +795,8 @@ func (s *Store) PreviewAction(ctx context.Context, name string, args Values, opt
 // fit, or an action this process cannot run. The request of a declared
 // action is sent for real, to its receiver.
 func (s *Store) TryAction(ctx context.Context, name string, args Values, opts ...Option) (*ActionOutcome, error) {
-	if _, e := s.worker(ctx, workOperate, opts); e != nil {
+	o, e := s.worker(ctx, workOperate, opts)
+	if e != nil {
 		return nil, e
 	}
 	a, vals, e := s.trial(name, args)
@@ -814,7 +818,7 @@ func (s *Store) TryAction(ctx context.Context, name string, args Values, opts ..
 			return nil, notRegistered(a.spec.Name)
 		}
 	}
-	did := s.act(ctx, a, &ActionCall{Key: "try:" + s.ids.next(s.now()), Attempt: 1, Action: a.spec.Name, Args: vals})
+	did := s.act(ctx, a, &ActionCall{Key: "try:" + s.ids.next(s.now()), Attempt: 1, Action: a.spec.Name, Args: vals, by: o.principal})
 	out := &ActionOutcome{Action: a.spec.Name}
 	if did.failed() {
 		out.Code, out.Message, out.Retry = did.failure.Code, did.failure.Message, did.retry
@@ -1023,7 +1027,7 @@ func (s *Store) call(ctx context.Context, row *outboxRow, c *calling) outcome {
 		failure := asError(err)
 		return outcome{failure: failure, retry: noAnswer(failure)}
 	}
-	return s.act(ctx, a, &ActionCall{Key: row.key(), Attempt: c.attempts + 1, Action: a.spec.Name, Args: args, Event: ev})
+	return s.act(ctx, a, &ActionCall{Key: row.key(), Attempt: c.attempts + 1, Action: a.spec.Name, Args: args, Event: ev, by: row.principal})
 }
 
 // delivered builds the event a row's action receives (ADR-0026,
