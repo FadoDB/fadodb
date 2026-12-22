@@ -86,6 +86,17 @@ type (
 	// errors per variable, the states visited, the transitions open and
 	// the rules the command would run.
 	Preview = store.Preview
+	// DocRef names a document by its class and id; Deleted says what went
+	// with a deleted one, and Blocker what holds one (ADR-0133).
+	DocRef  = store.DocRef
+	Deleted = store.Deleted
+	Blocker = store.Blocker
+	// Removal says what a removal took away; RemovalOf names what
+	// PreviewRemove is asked about.
+	Removal      = store.Removal
+	RemovalOf    = store.RemovalOf
+	RemovedClass = store.RemovedClass
+	RemovedTable = store.RemovedTable
 	// RuleRun is one rule whose trigger a previewed command raised, and
 	// ActionRun one action of a rule that ran (ADR-0043).
 	RuleRun   = store.RuleRun
@@ -876,12 +887,36 @@ func (db *DB) DeleteRows(ctx context.Context, table string, keys []Values, opts 
 }
 
 // RemoveTable takes a table away with its rows, its definition and its
-// words (ADR-0082). It is for a designer. A table a class reads, or a rule
-// of a class writes, is refused with not_allowed. Its versions stay in the
+// words (ADR-0082). It is for a designer. A table something depends on is
+// refused with blocked, which names what (ADR-0133). Its versions stay in the
 // log of definitions, which records who removed it and when (ADR-0083),
 // and a table defined again under its name takes the next version.
 func (db *DB) RemoveTable(ctx context.Context, name string, opts ...Option) error {
 	return db.s.RemoveTable(ctx, name, opts...)
+}
+
+// RemoveClass takes a class away with its documents (ADR-0133). It is for
+// a designer. Each document goes only where the class's word deleting
+// lets, whatever its delete line says; what depends on the class outside
+// it refuses the removal with blocked, which names it. The histories and
+// the events of the documents stay, and a class defined again under the
+// name takes the next version.
+func (db *DB) RemoveClass(ctx context.Context, name string, opts ...Option) (*Removal, error) {
+	return db.s.RemoveClass(ctx, name, opts...)
+}
+
+// RemoveApp takes an app away with its classes, its tables, its design
+// records and its screens, in one commit or not at all (ADR-0133). It is
+// for a designer.
+func (db *DB) RemoveApp(ctx context.Context, name string, opts ...Option) (*Removal, error) {
+	return db.s.RemoveApp(ctx, name, opts...)
+}
+
+// PreviewRemove answers what the removal of a class, an app or a table
+// would take away, and under Blocked the refusal it would get. It writes
+// nothing.
+func (db *DB) PreviewRemove(ctx context.Context, of RemovalOf, opts ...Option) (*Removal, error) {
+	return db.s.PreviewRemove(ctx, of, opts...)
 }
 
 // TableRows reads every row of a table in key order, for a principal the
@@ -1288,9 +1323,18 @@ func (db *DB) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*Wai
 }
 
 // Delete removes a document's current row and appends the event; its
-// history stays.
+// history stays. What names the document in a pointer that says cascade
+// goes with it, a pointer that says empty is emptied, and any other
+// refuses the delete with blocked, which names it (ADR-0133). DeleteAll
+// answers what went with it.
 func (db *DB) Delete(ctx context.Context, class, id string, opts ...Option) error {
 	return db.s.Delete(ctx, class, id, opts...)
+}
+
+// DeleteAll deletes a document as Delete does, and answers the documents
+// that went with it and those a pointer of which was emptied.
+func (db *DB) DeleteAll(ctx context.Context, class, id string, opts ...Option) (*Deleted, error) {
+	return db.s.DeleteAll(ctx, class, id, opts...)
 }
 
 // Get reads the current version of a document.

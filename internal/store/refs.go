@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/FadoDB/fadodb/internal/formula"
@@ -20,7 +21,7 @@ import (
 // no caller reads through it. In a preview the refusal is recorded and
 // the commit goes on.
 func (s *Store) checkRefs(ctx context.Context, c *class, cmd *command, before, after *docRow, dirty []bool, kids map[*child][]childRow, evalCtx *formula.Context, res *result) *Error {
-	if len(c.refs) == 0 && !hasRefs(kids) {
+	if len(c.refs) == 0 && !c.names && !hasRefs(kids) {
 		return nil
 	}
 	tell := func(e *Error) *Error {
@@ -29,6 +30,11 @@ func (s *Store) checkRefs(ctx context.Context, c *class, cmd *command, before, a
 		}
 		res.errs = append(res.errs, e)
 		return nil
+	}
+	if c.names {
+		if e := s.checkNames(c, before, after, dirty, kids, tell); e != nil {
+			return e
+		}
 	}
 	for _, rl := range c.refs {
 		if !dirty[rl.cv.idx] {
@@ -70,6 +76,58 @@ func (s *Store) checkRefs(ctx context.Context, c *class, cmd *command, before, a
 					r[li] = formula.Ref(as)
 				}
 			}
+		}
+	}
+	return nil
+}
+
+// checkNames refuses a value of the type definition that names none, or
+// one the database does not have (ADR-0133, item 9). A value the document
+// held already is not asked again.
+func (s *Store) checkNames(c *class, before, after *docRow, dirty []bool, kids map[*child][]childRow, tell func(*Error) *Error) *Error {
+	one := func(variable, value string) *Error {
+		l, ok := model.ParseDefinitionName(value)
+		if !ok {
+			return hintf(CodeBadValue, variable, strconv.Quote(value)+" names no definition", "write "+model.DefinitionForms)
+		}
+		key := strings.ToUpper(l.Name)
+		switch l.Kind {
+		case model.LinkApp:
+			if _, ok := s.apps[key]; !ok {
+				return errf(CodeUnknownApp, variable, "the database has no app %s", l.Name)
+			}
+		case model.LinkClass:
+			if _, ok := s.classes[key]; !ok {
+				return errf(CodeUnknownClass, variable, "the database has no class %s", l.Name)
+			}
+		default:
+			if _, ok := s.tables[key]; !ok {
+				return errf(CodeUnknownTable, variable, "the database has no table %s", l.Name)
+			}
+		}
+		return nil
+	}
+	for _, cv := range c.vars {
+		if !cv.v.Names || !dirty[cv.idx] {
+			continue
+		}
+		if cv.child != nil {
+			for i, r := range kids[cv.child] {
+				if r[0].IsBlank() {
+					continue
+				}
+				if e := tell(one(fmt.Sprintf("%s[%d]", cv.v.Name, i), r[0].Str())); e != nil {
+					return e
+				}
+			}
+			continue
+		}
+		v := after.vals[cv.leaf]
+		if v.IsBlank() || before != nil && beforeHeld(before, after, cv.leaf, v) {
+			continue
+		}
+		if e := tell(one(cv.v.Name, v.Str())); e != nil {
+			return e
 		}
 	}
 	return nil

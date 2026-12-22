@@ -364,6 +364,9 @@ type Store struct {
 	// is asked, and again after a class is defined.
 	watch    map[string][]watcher
 	versions map[string]map[int]*class // every compiled version of a class, by upper-cased name
+	// removed are the last versions of the classes that were removed and
+	// left histories (ADR-0133, item 6), by upper-cased name.
+	removed map[string]*class
 	// writesBack names the classes of which some version has an action
 	// with an into (ADR-0045, item 8), by declared name as an outbox row
 	// carries it: the worker looks no further for a row of any other.
@@ -708,7 +711,7 @@ func open(path string, o Options) (*Store, error) {
 	s := &Store{
 		be:   be,
 		path: path, db: db, now: o.Now, vm: formula.NewVM(), qvm: formula.NewVM(),
-		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{},
+		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{}, removed: map[string]*class{},
 		tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
 		actions: map[string]*action{}, funcs: funcs, pushServices: pushServices, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
 		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
@@ -1512,11 +1515,18 @@ func (s *Store) load(ctx context.Context) error {
 	}
 	env.Shallow = true
 	for _, st := range olds {
-		if cur, ok := s.classes[strings.ToUpper(st.name)]; !ok || cur.cls.Version == st.version {
+		cur, ok := s.classes[strings.ToUpper(st.name)]
+		if ok && cur.cls.Version == st.version {
 			continue
 		}
-		if _, err := s.compileStored(ctx, st.name, st.version, st.json, env, true); err != nil {
+		c, err := s.compileStored(ctx, st.name, st.version, st.json, env, true)
+		if err != nil {
 			return err
+		}
+		if !ok && c != nil {
+			// A class that was removed (ADR-0133, item 6): its histories
+			// are there, and the last version is what it was.
+			s.removed[strings.ToUpper(st.name)] = c
 		}
 	}
 	// The inlets, which name the classes (ADR-0065).

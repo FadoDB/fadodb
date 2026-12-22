@@ -27,6 +27,6 @@
     {"name": "a move between terminal states runs its rules over the frozen values", "do": "transition", "doc": "c", "transition": "archive",
      "expect": {"state": "archived", "version": 3, "values": {"closed_as": "rejected", "amount": 50},
                 "events": ["created", "transition:reject", "transition:archive", "custom:case.left_rejected", "custom:case.archived"]}},
-    {"name": "a terminal document is not deleted", "do": "delete", "doc": "c", "expect": {"code": "terminal"}}
+    {"name": "a terminal document is deleted where the class does not keep it (ADR-0133)", "do": "delete", "doc": "c", "expect": {}}
   ]
 }

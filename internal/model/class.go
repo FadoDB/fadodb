@@ -63,6 +63,9 @@ type Class struct {
 	// InPerson is the class's word on steps taken in person (ADR-0124):
 	// a state and a transition may say otherwise.
 	InPerson bool
+	// Deleting is the class's word on deleting its documents (ADR-0133),
+	// one of the four below.
+	Deleting string
 	// Sections are the outline of the class (ADR-0069), in the written
 	// order; nil when it declares none.
 	Sections      []*Section
@@ -71,7 +74,10 @@ type Class struct {
 	// Reads names the classes whose documents a formula of the class
 	// reads (ADR-0046), itself among them when it reads its own.
 	Reads []string
-	Def   *Definition
+	// Tables names the explicit tables a formula of the class reads, a
+	// guard and an access rule as much as a variable (ADR-0133).
+	Tables []string
+	Def    *Definition
 	// byCaller are the variables the read rule compares with the
 	// caller, by upper-cased name; nil until they are asked for.
 	byCaller map[string]bool
@@ -292,6 +298,17 @@ type Variable struct {
 	// documents a ref may point at (ADR-0128); "" when any document of
 	// its class may be chosen.
 	Choices string
+	// OnDelete is the word of a pointer, or of each pointer of a list, and
+	// of a variable that names a definition (ADR-0133); "" for every other
+	// variable. FieldOnDelete are the words of the pointers inside an
+	// object or the lines of rows, by the upper-cased path of the field,
+	// for those that say another than block.
+	OnDelete      string
+	FieldOnDelete map[string]string
+	// Names says the variable names definitions: an app, a class or a
+	// table, each as a link, class:Vendor (ADR-0133, item 9). Its values
+	// are kept as texts.
+	Names bool
 	// Min and Max bound a numeric variable (ADR-0034); HasMin and HasMax
 	// say which are set.
 	Min, Max       formula.Value
@@ -701,7 +718,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 	}
 	c := &collector{env: env}
 	cls := &Class{Name: def.Name, Version: def.Version, Label: def.Label, Plural: def.Plural, Description: def.Description,
-		Icon: def.Icon, Color: def.Color, App: def.App, InPerson: def.InPerson, Def: def, byName: map[string]*Variable{}}
+		Icon: def.Icon, Color: def.Color, App: def.App, InPerson: def.InPerson, Deleting: compileDeleting(c, def.Deleting), Def: def, byName: map[string]*Variable{}}
 	c.self = cls
 	if c.checkName("/name", def.Name, reservedClassNames) && strings.HasPrefix(strings.ToLower(def.Name), "doc_") {
 		c.add(CodeReservedName, "/name", "a class name may not start with doc_, the prefix of the generated tables")
@@ -866,7 +883,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 	if c.failed() {
 		return nil, c.list
 	}
-	cls.Reads = c.reads
+	cls.Reads, cls.Tables = c.reads, c.tables
 	cls.Notes = append(append(leftOut(def), c.wide...), noDescription(def)...)
 	cls.Keys = c.keys
 	return cls, nil
@@ -972,7 +989,14 @@ func compileVariable(c *collector, path, name string, vd *VariableDef, schemas *
 		v.Type = formula.RowsType(schema, cols)
 		composite = true
 	default:
-		t, err := formula.ParseType(vd.Type)
+		written := vd.Type
+		switch written {
+		case TypeDefinition:
+			written, v.Names = "text", true
+		case "array<" + TypeDefinition + ">":
+			written, v.Names = "array<text>", true
+		}
+		t, err := formula.ParseType(written)
 		if err != nil {
 			c.add(CodeUnknownType, path+"/type", err.Error())
 			return nil
@@ -999,6 +1023,7 @@ func compileVariable(c *collector, path, name string, vd *VariableDef, schemas *
 		}
 	}
 	acceptClasses(c, path, v)
+	compileOnDelete(c, path, v, schemas)
 	if vd.Schema != nil && vd.Type != "object" && vd.Type != "rows" {
 		c.add(CodeNotAllowed, path+"/schema", "only an object or rows variable has a schema")
 	}
@@ -1363,6 +1388,7 @@ func checkInferred(c *collector, path string, v *Variable) {
 		c.hint(CodeNotAllowed, path+"/scale", "a computed variable without a type takes its formula's scale", "declare the type as decimal(s) or money(s) to fix the scale")
 	}
 	acceptClasses(c, path, v)
+	compileOnDelete(c, path, v, nil)
 	if len(vd.Values) > 0 && v.Type.Kind != formula.KindText {
 		c.add(CodeNotAllowed, path+"/values", "only a text variable has values (ADR-0023)")
 	}

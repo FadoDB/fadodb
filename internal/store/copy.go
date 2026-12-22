@@ -709,9 +709,22 @@ func (s *Store) feedOnce(ctx context.Context, f *feeder, most int64, kind feedKi
 			next[name] = ""
 		}
 	}
+	// The classes the database no longer has (ADR-0133): their rows leave
+	// the copy, and so does their mark, so that one defined again under
+	// the name is copied whole.
+	here := make(map[string]bool, len(layouts))
+	for _, l := range layouts {
+		here[l.name] = true
+	}
+	var goneClasses []string
+	for name, mark := range next {
+		if class, ok := strings.CutPrefix(name, copyMarkClass); ok && mark != "" && !here[class] {
+			goneClasses = append(goneClasses, class)
+		}
+	}
 	// Nothing new, and nothing to make again: the copy is as the
 	// database is.
-	if !whole && !again && last.Int64 == from && len(lay) == 0 && len(copyNow) == 0 && len(gone) == 0 {
+	if !whole && !again && last.Int64 == from && len(lay) == 0 && len(copyNow) == 0 && len(gone) == 0 && len(goneClasses) == 0 {
 		f.tables.Store(&tablesAre)
 		return false, nil
 	}
@@ -820,6 +833,15 @@ func (s *Store) feedOnce(ctx context.Context, f *feeder, most int64, kind feedKi
 			next[copyMarkTable+l.upper] = l.want
 			copiedNow[l.upper] = copiedTable{current: true, rows: n}
 			took[l.upper] = time.Since(began)
+			wrote = true
+		}
+		for _, class := range goneClasses {
+			for _, table := range []string{class, class + copyVersions, class + copyMoves} {
+				if err := w.Empty(table); err != nil {
+					return err
+				}
+			}
+			next[copyMarkClass+class] = ""
 			wrote = true
 		}
 		// A table the database no longer has: its rows go, and its mark.

@@ -8,6 +8,21 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Deleting and removing (ADR-0133, accepted). What others depend on is
+  not deleted, and the refusal, `blocked`, names what holds it.
+  - A class says in one word, `deleting`, whether its documents may be
+    deleted: `any`, `never`, `finished`, `unfinished`. It holds for
+    everybody, a content administrator too.
+  - A `ref` says in one word, `on_delete`, what becomes of it when the
+    document it names is deleted: `block`, `cascade`, `empty`. A delete
+    goes down the chain in one commit, and every document that goes
+    asks its own `delete` line. `delete` answers what went with the
+    document, `preview_delete` what would; in Go, `DB.DeleteAll`.
+  - `remove_class` and `remove_app` take a class and an app away with
+    what is their own; `preview_remove` says what would go and what
+    holds it.
+  - A variable of the type `definition` names an app, a class or a
+    table, and holds its removal or goes with it.
 - The agent runner (ADR-0130, accepted): `fadodb agent --settings FILE`
   runs the commands a document asks for, beside a server. A class asks
   a model in a rule and gives the answer a state to wait in; the runner
@@ -581,6 +596,12 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- **A finished document can be deleted** where its class does not say
+  `"deleting": "unfinished"` or `"never"`; it was refused with
+  `terminal` before. **A document another one names is no longer
+  deleted**: a `ref` that says nothing blocks the delete. A table that
+  is in use is refused with `blocked` where it was `not_allowed`
+  (ADR-0133).
 - The README opens with a short status, where a paragraph that listed
   what every phase built stood. That list is in the roadmap and in the
   manual's contents. A new section, "The ways in", names what reaches

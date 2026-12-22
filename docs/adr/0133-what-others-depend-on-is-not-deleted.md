@@ -1,6 +1,6 @@
 # ADR-0133: What others depend on is not deleted: a refusal names what holds it, and what goes with it goes in one commit
 
-- Status: Proposed; amends ADR-0039 (item 1: a document in a terminal state may be deleted where its class says so), ADR-0049 (a delete asks the class's word on deleting beside its line, and goes down the pointers marked to go with it), ADR-0082 (item 2: a refusal names every table and class that holds it, a screen holds a table too, and a table goes with its app), ADR-0083 (a class and an app removed are lines of the log of definitions), ADR-0077 and ADR-0082 (removing an app and a class, which both left to a record of their own), ADR-0116 (its open point, deleting a document that others name), ADR-0055 (three commands join the table: `remove_class`, `remove_app`, `preview_remove`; `delete` and `preview_delete` answer what goes with the document)
+- Status: Accepted (the owner, 2026-12-22: "accept ADR-0133 and build it"); the engine built on 2026-12-22; amends ADR-0039 (item 1: a document in a terminal state may be deleted where its class says so), ADR-0049 (a delete asks the class's word on deleting beside its line, and goes down the pointers marked to go with it), ADR-0082 (item 2: a refusal names every table and class that holds it, a screen holds a table too, and a table goes with its app), ADR-0083 (a class and an app removed are lines of the log of definitions), ADR-0077 and ADR-0082 (removing an app and a class, which both left to a record of their own), ADR-0116 (its open point, deleting a document that others name), ADR-0055 (three commands join the table: `remove_class`, `remove_app`, `preview_remove`; `delete` and `preview_delete` answer what goes with the document)
 - Date: 2026-12-22
 
 ## Context
@@ -224,6 +224,36 @@ A draft document may be deleted, by `accounts`; a booked one by nobody.
 Deleting its expense deletes it; deleting its vendor is refused while
 it names the vendor.
 
+## Details settled while building
+
+- **A delete the class's word does not let** is refused with
+  `not_allowed` at `/deleting`, whatever the state. `terminal` is said
+  of a change only.
+- **`preview_delete` says what refuses the delete under `errors`**, the
+  blockers with it, so that one place says whether it would go through;
+  what would go and what would be emptied stand under `goes` and
+  `emptied`. The delete itself answers `gone` and `emptied`. In Go,
+  `DB.DeleteAll` answers them and `DB.Delete` stays as it was.
+- **A computed pointer holds nothing** and takes no `on_delete`: it is
+  worked out from values, as a `LOOKUP` finds a document.
+- **A column of a table takes no `on_delete`.** A row may hold a `ref`,
+  and keeps the name of a document that was deleted.
+- **A chain takes at most 10,000 documents with it**, the most one
+  command moves (ADR-0048); a removal has no such bound.
+- **A guard or an access line that looks into a table** holds the
+  table's removal, as a variable does. ADR-0082 had seen variables only.
+- **The actions of a removed class on a delete do not run**, since the
+  class that would run them is gone; those of a document of another
+  class that goes along do. An action its documents had queued to
+  another system and not sent ends `dead`; its schedules wait no more.
+- **A class that never had a document leaves no storage** when it is
+  removed, and is defined again with any types. One that had documents
+  keeps its histories, so a variable the histories hold a value for
+  comes back with the type it had, or under another name, as ADR-0039
+  says of any class.
+- **An app imported with its documents** is not asked whether a
+  `definition` in them names something there.
+
 ## What the engine sees, and what it does not
 
 It sees every dependency this record names: the classes and tables a
@@ -319,7 +349,8 @@ The writer's, each his to strike:
 No hot path is touched: a commit that deletes nothing asks nothing new.
 A delete asks, for each class that may point at the document's class,
 one read of the index on that pointer: the index on a list of pointers
-is there (ADR-0116, item 17), and a pointer whose class this record
-reaches gets one, as ADR-0075 planned for every `ref`. A removal reads
+is there (ADR-0116, item 17), and so is the one on every `ref` of a class
+(ADR-0075, item 2). A `ref` inside an object or the lines of a document
+has none, and is looked for in its table. A removal reads
 the definitions it may touch, which the engine holds in memory, and
 counts the documents of the class in one read of each.
