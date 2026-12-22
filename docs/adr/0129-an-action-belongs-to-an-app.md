@@ -1,7 +1,49 @@
 # ADR-0129: An action belongs to an app
 
-- Status: Proposed. Nothing of it is built. Accepted, it would amend ADR-0045 (the action definition gains `app`), ADR-0077 (an action names its app, as a class and a table do), ADR-0055 (`list_actions` takes `app`), ADR-0108 (which actions a package holds, and what an import does with one) and ADR-0110 (a sandbox carries an app's actions by their own word)
+- Status: Withdrawn by the owner on 2026-12-22 ("I think actions should be system-wide not application specific"); it was Proposed and never accepted, and nothing of it was built. An action stays as it is: its name is the database's, a class of any app may use it, and it names no app. The record is kept for what writing it found (see "Withdrawn")
 - Date: 2026-12-21
+
+## Withdrawn
+
+In a talk about this record on 2026-12-22 the owner wrote: "I think
+actions should be system-wide not application specific." That is
+against its first item, an action names its app, and the other items
+rest on that one. Asked whether the record should be marked as
+withdrawn, he answered: "Yes, mark ADR-0129 as Withdrawn in pull
+request #389."
+
+What he said in its place, the same day, of a connector:
+
+- "administrator installs a connector"
+- "some actions are provided with the system as core"
+- "some actions can be installed"
+- "a connector can be an action, a formula, a table, an class or an
+  app, or any of those in conjunction", where the formula is a
+  function a formula calls ("Yes, I meant a function.").
+
+No record says that yet, and this one does not. Of the parts he
+names, a function that a database adds is the one the engine does not
+have.
+
+What stays true of this record:
+
+- **The Context.** What the engine did with the first two connectors
+  was tried, and stands: the export of an app takes the actions its
+  classes use and no other, an import takes every action a package
+  holds, and the export of a second app carries a copy of an action
+  the first one holds too.
+- **What it leaves out**, with the import on the machine of an action
+  that sends a request, which is refused there and taken through a
+  server.
+
+What no longer holds:
+
+- **Every item of the Decision.** None was accepted and none is
+  built.
+- **The owner's three rulings of 2026-12-21**, quoted under "What is
+  proposed, and the three choices in it". They were his answers to
+  the choices of this record. With the record withdrawn they decide
+  nothing. They are kept as his words of that day.
 
 ## Context
 
@@ -167,9 +209,9 @@ to strike or to change.
 ## What is proposed, and the three choices in it
 
 Every item is proposed. Three of them hold a choice that could go the
-other way. The owner has ruled all three, each as it is written here.
-His rulings are on the choices. Accepting the record is a word of its
-own, and he has not given it.
+other way. The owner ruled all three on 2026-12-21, each as it is
+written here. He did not accept the record, and on 2026-12-22 he
+withdrew it (see "Withdrawn").
 
 1. **An action with no app stays allowed** (item 3). The other way:
    every defined action names an app, and a database made before this
