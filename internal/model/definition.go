@@ -38,6 +38,10 @@ type Definition struct {
 	// name, and refuses whoever acts for them (ADR-0124); a state and a
 	// transition may say otherwise.
 	InPerson bool `json:"in_person,omitempty"`
+	// Deleting says in which states a document of the class may be
+	// deleted (ADR-0133): any, never, finished or unfinished; any when
+	// left out.
+	Deleting string `json:"deleting,omitempty"`
 	// VariableOrder lists the variables in the order they were written,
 	// SectionOrder the sections of the top level.
 	VariableOrder []string `json:"-"`
@@ -109,6 +113,10 @@ type VariableDef struct {
 	// the ones a ref may point at (ADR-0128): a pick outside it is
 	// refused, and a page offers its rows.
 	Choices string `json:"choices,omitempty"`
+	// OnDelete says what becomes of a pointer when the document it names
+	// is deleted, and of a definition when what it names is removed
+	// (ADR-0133): block, cascade or empty; block when left out.
+	OnDelete string `json:"on_delete,omitempty"`
 	// Min and Max bound a numeric variable (ADR-0034), as literals of its
 	// type: a number, or text for an exact value.
 	Min json.RawMessage `json:"min,omitempty"`
@@ -147,6 +155,9 @@ type FieldDef struct {
 	Label       string `json:"label,omitempty"`
 	Description string `json:"description,omitempty"`
 	Format      string `json:"format,omitempty"`
+	// OnDelete is the word of a pointer in the lines of a document or in
+	// an object, as a variable's is (ADR-0133).
+	OnDelete string `json:"on_delete,omitempty"`
 }
 
 // UnmarshalJSON reads the short form or the long one; the long form's
@@ -170,7 +181,7 @@ func (f *FieldDef) UnmarshalJSON(data []byte) error {
 
 // MarshalJSON writes the short form when the field has a type alone.
 func (f FieldDef) MarshalJSON() ([]byte, error) {
-	if f.Label == "" && f.Description == "" && f.Format == "" {
+	if f.Label == "" && f.Description == "" && f.Format == "" && f.OnDelete == "" {
 		return json.Marshal(f.Type)
 	}
 	type long FieldDef

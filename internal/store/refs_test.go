@@ -117,13 +117,16 @@ func TestRef_NotCheckedAgain(t *testing.T) {
 	if _, err := s.Set(ctx, "Invoice", "FV-2", Values{"order": "Order:ORD-18", "note": "again"}, As(liveJan)); err != nil {
 		t.Errorf("the pointer the document holds, given again: %v", err)
 	}
-	// The order is deleted: the pointer stays and names a document that is
-	// gone (the record leaves what a delete does to pointers undecided).
-	if err := s.Delete(ctx, "Order", "ORD-18", As(livePiotr)); err != nil {
+	// The pointer blocks the delete of the order (ADR-0133). With it taken
+	// away the order goes.
+	if err := s.Delete(ctx, "Order", "ORD-18", As(livePiotr)); code(err) != CodeBlocked {
+		t.Fatalf("a delete of an order an invoice names: %v", err)
+	}
+	if _, err := s.Set(ctx, "Invoice", "FV-2", Values{"order": nil}, As(liveEwa)); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := s.Set(ctx, "Invoice", "FV-2", Values{"note": "after the delete"}, As(liveJan)); err != nil || got.Values["order"] != "Order:ORD-18" {
-		t.Errorf("a change beside a pointer to a deleted document = %v, %v", got, err)
+	if err := s.Delete(ctx, "Order", "ORD-18", As(livePiotr)); err != nil {
+		t.Fatal(err)
 	}
 	// But a pointer newly set at the deleted order is refused, for Ewa too.
 	_, err = s.Create(ctx, "Invoice", Values{"number": "FV-4", "order": "Order:ORD-18"}, As(liveEwa))

@@ -418,6 +418,19 @@ func (c *call) empty(err error) error {
 	return nil
 }
 
+// whole answers a value whose members are the answer's own.
+func (c *call) whole(value any, err error) error {
+	if err != nil {
+		return err
+	}
+	text, err := Marshal(value)
+	if err != nil {
+		return err
+	}
+	c.out = append(c.out, text...)
+	return nil
+}
+
 // list is a list as an answer writes it: [] when it has nothing.
 func list[T any](items []T) []T {
 	if items == nil {
@@ -517,7 +530,8 @@ func (c *call) batch() ([]string, store.Values, *store.Error) {
 }
 
 func runDelete(c *call) error {
-	return c.empty(c.s.Delete(c.ctx, c.text("class"), c.text("id"), c.opts...))
+	gone, err := c.s.DeleteAll(c.ctx, c.text("class"), c.text("id"), c.opts...)
+	return c.whole(gone, err)
 }
 
 func runTransitions(c *call) error {
@@ -1393,6 +1407,23 @@ func runRemoveWords(c *call) error { return c.empty(c.s.RemoveWords(c.ctx, c.wor
 
 // runRemoveTable takes a table away (ADR-0082).
 func runRemoveTable(c *call) error { return c.empty(c.s.RemoveTable(c.ctx, c.text("name"), c.opts...)) }
+
+// runRemoveClass, runRemoveApp and runPreviewRemove take away a class or
+// an app with what is its own (ADR-0133).
+func runRemoveClass(c *call) error {
+	gone, err := c.s.RemoveClass(c.ctx, c.text("name"), c.opts...)
+	return c.answer("removal", gone, err)
+}
+
+func runRemoveApp(c *call) error {
+	gone, err := c.s.RemoveApp(c.ctx, c.text("name"), c.opts...)
+	return c.answer("removal", gone, err)
+}
+
+func runPreviewRemove(c *call) error {
+	would, err := c.s.PreviewRemove(c.ctx, store.RemovalOf{Class: c.text("class"), App: c.text("app"), Table: c.text("table")}, c.opts...)
+	return c.answer("removal", would, err)
+}
 
 func runOutbox(c *call) error {
 	limit, e := c.integer("limit")

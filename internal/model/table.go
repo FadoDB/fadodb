@@ -201,6 +201,10 @@ func CompileTable(def *TableDef) (*Table, Diagnostics) {
 			c.add(CodeNotAllowed, path, "a table column is a scalar; "+typ+" is a composite")
 			continue
 		}
+		if def.Columns[name].OnDelete != "" {
+			c.hint(CodeNotAllowed, path+"/on_delete", "a row of a table holds no document: a ref in it keeps the name of a document that was deleted", `remove "on_delete"`)
+			continue
+		}
 		checkField(c, path, def.Columns[name], ft)
 		t.Fields = append(t.Fields, formula.Field{Name: name, Type: ft})
 		t.Columns = append(t.Columns, Column{Name: name, Type: ft, Variable: name, Path: name})

@@ -2016,7 +2016,18 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "properties": {},
+                  "properties": {
+                    "emptied": {
+                      "description": "the documents a pointer of which was emptied, each its class and its id; left out when there is none"
+                    },
+                    "gone": {
+                      "description": "the documents that were deleted with it, each its class and its id; left out when there is none"
+                    }
+                  },
+                  "required": [
+                    "gone",
+                    "emptied"
+                  ],
                   "type": "object"
                 }
               }
@@ -2027,7 +2038,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Removes a document; its history and its events stay.",
+        "summary": "Removes a document; its history and its events stay. A pointer to it that says on_delete: cascade takes its own document along, one that says empty is emptied, and every other blocks: the refusal, blocked, names what holds the document under blockers. All of it is one commit, and every document that goes asks its own delete line.",
         "tags": [
           "Documents"
         ],
@@ -5336,7 +5347,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Answers what a delete of a document would do, without deleting it.",
+        "summary": "Answers what a delete of a document would do, without deleting it: under goes the documents that would go with it, under emptied those a pointer of which would be emptied, and under errors what refuses it, blocked with its blockers among them.",
         "tags": [
           "Documents"
         ],
@@ -5584,6 +5595,70 @@
           "Documents"
         ],
         "x-fado-call": "PreviewMany",
+        "x-fado-mark": "reads"
+      }
+    },
+    "/v1/preview_remove": {
+      "post": {
+        "description": "It reads. In Go it is the call `PreviewRemove`.",
+        "operationId": "preview_remove",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app": {
+                    "description": "the name of an app",
+                    "type": "string"
+                  },
+                  "class": {
+                    "description": "the name of a class",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "table": {
+                    "description": "the name of a table",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "removal": {
+                      "description": "what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied; under blocked the refusal it would get, with its blockers"
+                    }
+                  },
+                  "required": [
+                    "removal"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "PreviewRemove",
         "x-fado-mark": "reads"
       }
     },
@@ -6001,6 +6076,124 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/remove_app": {
+      "post": {
+        "description": "It destroys. In Go it is the call `RemoveApp`.",
+        "operationId": "remove_app",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "the name of the app",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "removal": {
+                      "description": "what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied"
+                    }
+                  },
+                  "required": [
+                    "removal"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Takes an app away with its classes and their documents, its tables and their rows, its design records and its screens, all in one commit or nothing. Refused with blocked, naming each under blockers, while something outside the app depends on what is in it. For a designer; send preview_remove first.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "RemoveApp",
+        "x-fado-mark": "destroys"
+      }
+    },
+    "/v1/remove_class": {
+      "post": {
+        "description": "It destroys. In Go it is the call `RemoveClass`.",
+        "operationId": "remove_class",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "the name of the class",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "removal": {
+                      "description": "what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied"
+                    }
+                  },
+                  "required": [
+                    "removal"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "RemoveClass",
+        "x-fado-mark": "destroys"
+      }
+    },
     "/v1/remove_client": {
       "post": {
         "description": "It writes. In Go it is the call `RemoveClient`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -6305,7 +6498,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Takes a table away with its rows, its definition and its words; refused while a class reads it or a rule writes it. The log of definitions says who removed it.",
+        "summary": "Takes a table away with its rows, its definition and its words; refused with blocked, naming each under blockers, while a class reads it, an action writes it or a document that names it holds it. The log of definitions says who removed it.",
         "tags": [
           "Definitions"
         ],

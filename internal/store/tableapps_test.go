@@ -252,7 +252,7 @@ func TestRemove_RowsAndTables(t *testing.T) {
 	}
 
 	// A table a class reads, or a rule of a class writes, is not removed.
-	if err := s.RemoveTable(ctx, "rates", asSetup); !errors.As(err, &refusal) || refusal.Code != CodeNotAllowed || !strings.Contains(refusal.Message, "the class Order reads") {
+	if err := s.RemoveTable(ctx, "rates", asSetup); !errors.As(err, &refusal) || refusal.Code != CodeBlocked || !strings.Contains(refusal.Message, "the class Order reads") {
 		t.Fatalf("removing a table a class reads: %v", err)
 	}
 	if _, err := s.DefineTable(ctx, []byte(`{"name": "Fed", "columns": {"k": "text"}, "key": ["k"], "access": {"read": "TRUE", "write": "TRUE"}}`), asSetup); err != nil {
@@ -263,7 +263,7 @@ func TestRemove_RowsAndTables(t *testing.T) {
 	if _, err := s.defineOpen(ctx, []byte(feeds), asSetup); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.RemoveTable(ctx, "Fed", asSetup); !errors.As(err, &refusal) || refusal.Code != CodeNotAllowed || !strings.Contains(refusal.Message, "a rule of the class Feeds writes") {
+	if err := s.RemoveTable(ctx, "Fed", asSetup); !errors.As(err, &refusal) || refusal.Code != CodeBlocked || !strings.Contains(refusal.Message, "the class Feeds has an action that writes the table Fed") {
 		t.Fatalf("removing a table a rule writes: %v", err)
 	}
 	// Somebody who is no designer removes no table.
