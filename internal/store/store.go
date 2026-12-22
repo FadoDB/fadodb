@@ -416,6 +416,9 @@ type Store struct {
 	ownSecretFn    func(ctx context.Context, connection, name string) (string, error)
 	setOwnSecretFn func(ctx context.Context, connection, name, value string) error
 	uses           map[string]*usageOf
+	// choices is whose secrets an administrator chose for a connection,
+	// by its name in small letters, as SetConnection last wrote it.
+	choices atomic.Pointer[map[string]*secretsChoice]
 	// selfFn, testMailFn and mailDomains serve test_inlet (ADR-0126,
 	// items 4 and 5).
 	selfFn      func(ctx context.Context, path string, headers map[string]string, body []byte) (int, []byte, error)
@@ -874,6 +877,10 @@ func open(path string, o Options) (*Store, error) {
 		return fail(err)
 	}
 	if err := s.load(ctx); err != nil {
+		return fail(err)
+	}
+	// Whose secrets the connections go with (ADR-0134).
+	if err := s.loadChoices(ctx); err != nil {
 		return fail(err)
 	}
 	// The indexes of the classes (ADR-0075, item 2): a database of an

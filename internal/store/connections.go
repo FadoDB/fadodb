@@ -2,9 +2,9 @@ package store
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -99,11 +99,7 @@ func (s *Store) SetSecret(ctx context.Context, connection, name, value string, o
 	// item 2). So it is on one that goes with the own secrets still, when
 	// the operator lends it no more.
 	set, said := s.setSecretFn, map[string]string{"secret": name}
-	used, _, err := s.secretsOf(ctx, spelled)
-	if err != nil {
-		return err
-	}
-	if s.isLent(spelled) || used == SecretsOwn {
+	if used, _ := s.chosenSecrets(spelled); s.isLent(spelled) || used == SecretsOwn {
 		set, said["secrets"] = s.setOwnSecretFn, SecretsOwn
 	}
 	if set == nil {
@@ -158,28 +154,57 @@ func (s *Store) isLent(connection string) bool {
 	return lent
 }
 
-// chosenSecrets reads the last choice of whose secrets a connection goes
+// secretsChoice is a choice of whose secrets a connection goes with, and
+// who made it when. It is never changed in place.
+type secretsChoice struct {
+	secrets string
+	by      Defined
+}
+
+// loadChoices reads the last choice for every connection into memory, as
+// the users are kept there: it is asked at every request and at every
+// message of an inlet. SetConnection writes it with the change it keeps.
+func (s *Store) loadChoices(ctx context.Context) error {
+	rows, err := s.writer.QueryContext(ctx, "SELECT connection, at, by_id, by_kind, by_for, detail FROM fado_connection_changes WHERE what = ? ORDER BY seq", ConnectionSecretsUsed)
+	if err != nil {
+		return storageErr("read whose secrets the connections go with", err)
+	}
+	defer rows.Close()
+	choices := map[string]*secretsChoice{}
+	for rows.Next() {
+		var connection, detail string
+		c := &secretsChoice{}
+		if err := rows.Scan(&connection, &c.by.At, &c.by.By, &c.by.Kind, &c.by.For, &detail); err != nil {
+			return storageErr("read whose secrets the connections go with", err)
+		}
+		var said struct {
+			Secrets string `json:"secrets"`
+		}
+		if err := json.Unmarshal([]byte(detail), &said); err != nil || said.Secrets != SecretsOwn && said.Secrets != SecretsServer {
+			// Taken for neither: whoever would pay was asked for.
+			return &Error{Code: CodeStorage, Message: "the choice of the secrets of the connection " + connection + " does not read"}
+		}
+		c.secrets = said.Secrets
+		choices[strings.ToLower(connection)] = c
+	}
+	if err := rows.Err(); err != nil {
+		return storageErr("read whose secrets the connections go with", err)
+	}
+	s.choices.Store(&choices)
+	return nil
+}
+
+// chosenSecrets is the last choice of whose secrets a connection goes
 // with, and who made it; SecretsServer and nil when nobody chose. The
 // names are matched without regard to case, as every name is: a
 // definition written with another case is no other connection.
-func (s *Store) chosenSecrets(ctx context.Context, connection string) (string, *Defined, error) {
-	var by Defined
-	var detail string
-	err := s.db.QueryRowContext(ctx, "SELECT at, by_id, by_kind, by_for, detail FROM fado_connection_changes WHERE what = ? AND LOWER(connection) = ? ORDER BY seq DESC LIMIT 1",
-		ConnectionSecretsUsed, strings.ToLower(connection)).Scan(&by.At, &by.By, &by.Kind, &by.For, &detail)
-	if errors.Is(err, sql.ErrNoRows) {
-		return SecretsServer, nil, nil
+func (s *Store) chosenSecrets(connection string) (string, *Defined) {
+	if choices := s.choices.Load(); choices != nil {
+		if c := (*choices)[strings.ToLower(connection)]; c != nil {
+			return c.secrets, &c.by
+		}
 	}
-	if err != nil {
-		return "", nil, storageErr("read whose secrets a connection goes with", err)
-	}
-	var said struct {
-		Secrets string `json:"secrets"`
-	}
-	if err := json.Unmarshal([]byte(detail), &said); err != nil || said.Secrets != SecretsOwn && said.Secrets != SecretsServer {
-		return "", nil, &Error{Code: CodeStorage, Message: "the choice of the secrets of the connection " + connection + " does not read"}
-	}
-	return said.Secrets, &by, nil
+	return SecretsServer, nil
 }
 
 // secretsOf says whose secrets the requests over a connection go with
@@ -187,28 +212,26 @@ func (s *Store) chosenSecrets(ctx context.Context, connection string) (string, *
 // none (ADR-0134, items 3 and 4). It is asked at every request. What was
 // chosen is used and nothing else: own secrets that are not there are not
 // replaced by the server's, whoever would then pay.
-func (s *Store) secretsOf(ctx context.Context, connection string) (string, secretFunc, error) {
-	used, _, err := s.chosenSecrets(ctx, connection)
+func (s *Store) secretsOf(connection string) (string, secretFunc) {
+	used, _ := s.chosenSecrets(connection)
 	switch {
-	case err != nil:
-		return "", nil, err
-	case used == SecretsOwn:
-		if s.ownSecretFn == nil {
-			return used, func(context.Context, string, string) (string, error) {
-				return "", errors.New("the connection goes with the organisation's own secrets, and this process reads none")
-			}, nil
-		}
-		return used, s.ownSecretFn, nil
+	case used != SecretsOwn:
+		return used, s.secretFn
+	case s.ownSecretFn == nil:
+		return used, readsNoOwn
 	}
-	return used, s.secretFn, nil
+	return used, s.ownSecretFn
+}
+
+// readsNoOwn is how a process given no way to read the organisation's own
+// secrets answers for one.
+func readsNoOwn(context.Context, string, string) (string, error) {
+	return "", errors.New("the connection goes with the organisation's own secrets, and this process reads none")
 }
 
 // secret answers one secret of a connection, of whoever's it goes with.
 func (s *Store) secret(ctx context.Context, connection, name string) (string, error) {
-	_, find, err := s.secretsOf(ctx, connection)
-	if err != nil {
-		return "", err
-	}
+	_, find := s.secretsOf(connection)
 	if find == nil {
 		return "", errors.New("this process supplies no secrets")
 	}
@@ -263,11 +286,7 @@ func (s *Store) Connections(ctx context.Context, opts ...Option) ([]ConnectionIn
 	sort.Strings(keys)
 	out := make([]ConnectionInfo, 0, len(keys))
 	for _, key := range keys {
-		info, err := s.connectionInfo(ctx, reads[key])
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, *info)
+		out = append(out, *s.connectionInfo(reads[key]))
 	}
 	return out, nil
 }
@@ -326,11 +345,8 @@ func (s *Store) connectionReads() map[string]*connectionRead {
 	return out
 }
 
-func (s *Store) connectionInfo(ctx context.Context, c *connectionRead) (*ConnectionInfo, error) {
-	used, chosen, err := s.chosenSecrets(ctx, c.name)
-	if err != nil {
-		return nil, err
-	}
+func (s *Store) connectionInfo(c *connectionRead) *ConnectionInfo {
+	used, chosen := s.chosenSecrets(c.name)
 	info := &ConnectionInfo{Name: c.name, Lent: s.isLent(c.name), Secrets: used, Chosen: chosen, SecretsThere: s.secretsSeen(c.name, c.secrets)}
 	if info.Lent || used == SecretsOwn {
 		for _, name := range c.secrets {
@@ -342,7 +358,7 @@ func (s *Store) connectionInfo(ctx context.Context, c *connectionRead) (*Connect
 			info.Counts = append(info.Counts, n.name)
 		}
 	}
-	return info, nil
+	return info
 }
 
 // SetConnection says whose secrets the requests over a connection go
@@ -372,10 +388,7 @@ func (s *Store) SetConnection(ctx context.Context, connection, secrets string, o
 		e.Path = "/connection"
 		return nil, e
 	}
-	info, err := s.connectionInfo(ctx, c)
-	if err != nil {
-		return nil, err
-	}
+	info := s.connectionInfo(c)
 	if info.Secrets == secrets {
 		return info, nil
 	}
@@ -389,14 +402,25 @@ func (s *Store) SetConnection(ctx context.Context, connection, secrets string, o
 		}
 	}
 	detail, _ := json.Marshal(map[string]string{"secrets": secrets})
+	made := &secretsChoice{secrets: secrets, by: Defined{By: o.principal.ID, Kind: o.principal.Kind, For: o.principal.For}}
 	if err := s.writeUsers(ctx, func(w execer, now int64) error {
+		made.by.At = now
 		if _, err := w.ExecContext(ctx, "INSERT INTO fado_connection_changes (connection, what, at, by_id, by_kind, by_for, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
 			c.name, ConnectionSecretsUsed, now, o.principal.ID, o.principal.Kind, o.principal.For, string(detail)); err != nil {
 			return storageErr("record the change of a connection", err)
 		}
 		return nil
-	}, func() {}); err != nil {
+	}, func() {
+		// One change is written at a time, so the map is copied and put
+		// in place whole, and a request reads it without waiting.
+		choices := map[string]*secretsChoice{}
+		if had := s.choices.Load(); had != nil {
+			choices = maps.Clone(*had)
+		}
+		choices[strings.ToLower(c.name)] = made
+		s.choices.Store(&choices)
+	}); err != nil {
 		return nil, err
 	}
-	return s.connectionInfo(ctx, c)
+	return s.connectionInfo(c), nil
 }

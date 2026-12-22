@@ -134,9 +134,7 @@ func (s *Store) secretsSeen(connection string, names []string) []SecretSeen {
 	out := make([]SecretSeen, 0, len(names))
 	var find secretFunc
 	if connection != "" {
-		if _, used, err := s.secretsOf(context.Background(), connection); err == nil {
-			find = used
-		}
+		_, find = s.secretsOf(connection)
 	}
 	for _, name := range names {
 		out = append(out, SecretSeen{Name: name, There: isThere(find, connection, name)})

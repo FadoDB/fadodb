@@ -322,10 +322,7 @@ func (x *sending) fetchSecrets(ctx context.Context, names []string, preview bool
 	// some of each (ADR-0134, item 4).
 	var find secretFunc
 	if !preview && x.spec.Connection != "" {
-		var err error
-		if x.whose, find, err = x.s.secretsOf(ctx, x.spec.Connection); err != nil {
-			return asError(err), true
-		}
+		x.whose, find = x.s.secretsOf(x.spec.Connection)
 	}
 	for _, name := range names {
 		if preview {
