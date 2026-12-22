@@ -472,7 +472,9 @@ the server runs; and Studio's "Promote to production".
 
 ## What an app does not do yet
 
-- An app cannot be removed or renamed.
+- An app cannot be renamed. It is removed with what is its own by
+  `remove_app`; see [Deleting and
+  removing](deleting-and-removing.md#removing-a-class-an-app-or-a-table).
 - An app has no groups, schemas or actions of its own: a class and a
   table name their app, nothing else does today.
 - An app goes to another database with or without its documents

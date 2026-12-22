@@ -358,9 +358,9 @@ func TestNotion_ClassesAndDocuments(t *testing.T) {
 	if _, err := db.Transition(ctx, "Note", done.ID, "finish", nil, krzysztof); err != nil {
 		t.Fatal(err)
 	}
-	check("Krzysztof deletes a note that is done", db.Delete(ctx, "Note", done.ID, krzysztof), "terminal")
 	_, err = db.Set(ctx, "Note", done.ID, fado.Values{"text": "late"}, krzysztof)
 	check("Krzysztof changes a note that is done", err, "terminal")
+	check("Krzysztof deletes a note that is done", db.Delete(ctx, "Note", done.ID, krzysztof), "allowed")
 	_, err = db.Create(ctx, "Note", fado.Values{"text": "same id, another class"}, krzysztof, fado.WithID("ERP-4711"))
 	check("a note under an id an invoice has", err, "allowed")
 

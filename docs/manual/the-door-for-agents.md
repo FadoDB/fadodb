@@ -616,10 +616,10 @@ before one that removes:
 <!-- the marks -->
 | The command | Tools | `readOnlyHint` | `destructiveHint` | `openWorldHint` |
 |---|---|---|---|---|
-| reads, and the guide | 69 | true | false | false |
+| reads, and the guide | 70 | true | false | false |
 | writes | 43 | false | false | false |
 | writes, and reaches outside now: `test_inlet`, `try_action`, `drain` | 3 | false | false | true |
-| removes: `delete` | 1 | false | true | false |
+| removes: `delete`, `remove_class`, `remove_app` | 3 | false | true | false |
 
 An action is a request to a host outside the database, so the two
 commands that run one now are marked as reaching out, and so is

@@ -6,10 +6,9 @@ import (
 	"strings"
 
 	"github.com/FadoDB/fadodb/internal/formula"
-	"github.com/FadoDB/fadodb/internal/model"
 )
 
-// Removing rows and removing a table (ADR-0082). The owner, 2026-11-23,
+// Removing rows (ADR-0082); a table is removed in remove.go. The owner, 2026-11-23,
 // with test rows and two test tables on his demo that no call could take
 // away: "Removing rows and tables."
 
@@ -130,105 +129,4 @@ func (s *Store) DeleteRows(ctx context.Context, name string, keys []Values, opts
 		s.wakeWorker()
 	}
 	return removed, nil
-}
-
-// RemoveTable takes a table away with its rows (ADR-0082, item 2): its
-// storage, its view, its definition and its words. It is for a designer,
-// as defining one is. A table that a class reads, or that a rule of a
-// class writes, is not removed: the class names it first. The versions the
-// table had stay in the log of definitions, and a table defined again
-// under its name takes the next version after them. The log records who
-// removed it and when, on the version it had, and the same for each of
-// its words in another language, in the same transaction (ADR-0083).
-func (s *Store) RemoveTable(ctx context.Context, name string, opts ...Option) error {
-	o, e := s.worker(ctx, workDesign, opts)
-	if e != nil {
-		return e
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return errf(CodeClosed, "", "the store is closed")
-	}
-	s.cmu.Lock()
-	defer s.cmu.Unlock()
-	key := strings.ToUpper(name)
-	t, ok := s.tables[key]
-	if !ok {
-		return errf(CodeUnknownTable, "", "unknown table %q", name)
-	}
-	if t.system {
-		return systemWrite(t, "removes it")
-	}
-	for _, cname := range s.order {
-		c := s.classes[strings.ToUpper(cname)]
-		if c.sources[key] {
-			return hintf(CodeNotAllowed, "", "the class "+cname+" reads the table "+t.def.Name, "define a version of "+cname+" that no longer reads it, then remove the table")
-		}
-		if actsOn(c.cls, t.def.Name, true) {
-			return hintf(CodeNotAllowed, "", "a rule of the class "+cname+" writes the table "+t.def.Name, "define a version of "+cname+" whose rules no longer write it, then remove the table")
-		}
-	}
-	w := s.writer
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return storageErr("begin", err)
-	}
-	rollback := func(err error) error {
-		_ = s.rollbackWriter()
-		return err
-	}
-	// The history of its rows goes with them (ADR-0099, step 3); who
-	// changed them, in fado_table_changes, stays.
-	for _, ddl := range append(t.dropDDL(), t.dropHistoryDDL()...) {
-		if err := s.makes(ctx, w, ddl); err != nil {
-			return rollback(storageErr("drop the table "+t.def.Name, err))
-		}
-	}
-	if _, err := w.ExecContext(ctx, "DELETE FROM tables_registry WHERE name = ? COLLATE NOCASE", t.def.Name); err != nil {
-		return rollback(storageErr("remove the table "+t.def.Name, err))
-	}
-	// The token of its rows goes with them (ADR-0094), and the moment
-	// its history began (ADR-0099, step 3).
-	if _, err := w.ExecContext(ctx, "DELETE FROM metadata WHERE key IN (?, ?)", rowsKey+strings.ToUpper(t.def.Name), historyKey+strings.ToUpper(t.def.Name)); err != nil {
-		return rollback(storageErr("remove the table "+t.def.Name, err))
-	}
-	now := s.now().Unix()
-	if err := recordRemoval(ctx, w, DefinitionTable, t.def.Name, t.def.Version, o.principal, now); err != nil {
-		return rollback(err)
-	}
-	// Its words go with it, as remove_words takes them away: their
-	// versions stay, and each that was still in use records its removal
-	// as remove_words does.
-	var words []string
-	for _, k := range s.wordsOrder {
-		if wd := s.words[k]; wd.kind == model.WordsOfTable && strings.EqualFold(wd.target, t.def.Name) && !wd.removed {
-			words = append(words, k)
-			if err := recordRemoval(ctx, w, DefinitionWords, wd.name(), wd.version, o.principal, now); err != nil {
-				return rollback(err)
-			}
-		}
-	}
-	if _, err := w.ExecContext(ctx, "UPDATE words SET removed = 1, updated_at = ? WHERE kind = ? AND target = ? COLLATE NOCASE", now, model.WordsOfTable, t.def.Name); err != nil {
-		return rollback(storageErr("remove the words of "+t.def.Name, err))
-	}
-	if err := s.endTransaction(ctx); err != nil {
-		return rollback(storageErr("commit", err))
-	}
-	for _, k := range words {
-		gone := *s.words[k]
-		gone.removed = true
-		s.words[k] = &gone
-	}
-	s.defined++
-	t.close()
-	s.closePlans()
-	delete(s.tables, key)
-	for i, n := range s.tableOrder {
-		if strings.EqualFold(n, t.def.Name) {
-			s.tableOrder = append(s.tableOrder[:i:i], s.tableOrder[i+1:]...)
-			break
-		}
-	}
-	s.keepSources()
-	return nil
 }

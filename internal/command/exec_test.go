@@ -2125,6 +2125,38 @@ func TestTheCommandsOfTheApps(t *testing.T) {
 	}
 }
 
+// Removing a class and an app (ADR-0133): the preview, the refusal with
+// its blockers, and the answer of the removal.
+func TestRemovingByCommand(t *testing.T) {
+	s := open(t)
+	dan := store.Principal{ID: "dan", Kind: store.ActorPerson, System: []string{store.GroupDesigners}}
+	run(t, s, dan, "define_app", `{"definition": {"name": "Expenses"}}`)
+	lines := `"states": {"initial": "o", "list": ["o"]}, "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "TRUE"}`
+	run(t, s, dan, "define_class", `{"definition": {"name": "Vendor", "app": "Expenses", "variables": {"n": {"type": "text"}}, `+lines+`}}`)
+	run(t, s, dan, "define_class", `{"definition": {"name": "Bill", "variables": {"vendor": {"type": "ref", "class": "Vendor", "on_delete": "cascade"}}, `+lines+`}}`)
+	run(t, s, dan, "create", `{"class": "Vendor", "id": "V-1"}`)
+	run(t, s, dan, "create", `{"class": "Bill", "id": "B-1", "values": {"vendor": "Vendor:V-1"}}`)
+	run(t, s, dan, "create", `{"class": "Vendor", "id": "V-2"}`)
+	for range 2 {
+		if got := run(t, s, dan, "delete", `{"class": "Vendor", "id": "V-1", "key": "k"}`); fmt.Sprint(got) != "map[gone:[map[class:Bill id:B-1]]]" {
+			t.Fatalf("delete answered %v", got)
+		}
+	}
+	for name, object := range map[string]string{"remove_class": `{"name": "Vendor"}`, "remove_app": `{"name": "Expenses"}`} {
+		if e := refused(t, s, dan, name, object); e.Code != store.CodeBlocked || e.Blockers == nil || (*e.Blockers)[0].Name != "Bill" {
+			t.Fatalf("%s: %+v", name, e)
+		}
+	}
+	would := run(t, s, dan, "preview_remove", `{"class": "Vendor"}`)["removal"].(map[string]any)
+	if would["blocked"] == nil || fmt.Sprint(would["classes"]) != "[map[documents:1 name:Vendor]]" {
+		t.Fatalf("preview_remove answered %v", would)
+	}
+	run(t, s, dan, "remove_class", `{"name": "Bill"}`)
+	if got := run(t, s, dan, "remove_app", `{"name": "Expenses"}`)["removal"].(map[string]any); fmt.Sprint(got["classes"]) != "[map[documents:1 name:Vendor]]" {
+		t.Fatalf("remove_app answered %v", got)
+	}
+}
+
 func TestEveryCommandIsRun(t *testing.T) {
 	if used["create"] == 0 || used["get_class"] == 0 || used["drain"] == 0 {
 		t.Skip("the tests that run the commands did not all run")

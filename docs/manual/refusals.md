@@ -63,6 +63,7 @@ What a call is answered with when the engine does not carry it out: a create, a 
 | `storage` | The database refused a statement; Message carries its words. |
 | `bad_formula` | A filter's where does not parse or bind; Pos says where. |
 | `not_allowed` | A function class a filter may not use, a SQL statement the endpoint refuses, or At on a command that writes (ADR-0042). |
+| `blocked` | Others depend on what was to be deleted or removed; Blockers names them (ADR-0133). |
 | `too_many_rows` | A SQL statement returns more than MaxSQLRows. |
 | `too_wide` | A free question, the where and the order of a query or a count, that no index serves ran for as long as the database allows, and was stopped (ADR-0075, item 6). The hint names the variable an index would be needed on. |
 | `unknown_blob` | A File names a hash the blob store does not hold, or a size that differs from the stored one (ADR-0033). |

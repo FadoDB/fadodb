@@ -157,8 +157,10 @@ Krzysztof writes a note, changes its text and deletes it.
 | a new note under the same id | refused, `duplicate` |
 
 So a delete takes the document away and leaves the record of it. A
-note that is `done` cannot be deleted: `done` is final, and the answer
-is `terminal`.
+note that is `done` is deleted the same way, since its class does not
+say otherwise. A class that keeps its documents says so in one word,
+and a document that others name is held by them: see [Deleting and
+removing](../deleting-and-removing.md).
 
 ## A class has versions too
 
@@ -187,7 +189,8 @@ its own name.
 - **A class without a `states` block stores no documents.** Creating
   one is refused with `stateless`. Such a class is a calculator: it is
   given values and answers with what its formulas make of them.
-- **There is no call that removes a class** today.
+- **`remove_class` takes a class away** with its documents; see
+  [Deleting and removing](../deleting-and-removing.md#removing-a-class-an-app-or-a-table).
 
 ## What is refused
 
@@ -199,7 +202,7 @@ its own name.
 | creates a document under an id the class has used | `duplicate` |
 | asks for a document that is not there, or that they may not see | `unknown_document` |
 | deletes where the class does not let them | `forbidden` |
-| changes or deletes a document in a final state | `terminal` |
+| changes a document in a final state | `terminal` |
 | creates a document of a class without states | `stateless` |
 
 The whole list is in [The refusals](../refusals.md).

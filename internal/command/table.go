@@ -238,6 +238,7 @@ const (
 	theDefinition = "the definition, as JSON"
 	thePreview    = "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run"
 	theStored     = "the definition as it was given, with its name, its version and who defined it"
+	theRemoval    = "what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied"
 	theUser       = "the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders"
 	theGroup      = "the group: its name, its label, what it is for, when and by whom it was made, and how many users are in it"
 )
@@ -271,8 +272,10 @@ var commands = []*Command{
 		Fields: []Field{req("class", Text, theClass), req("transition", Text, "the name of the transition"), req("ids", Texts, "the ids of the documents, in order"),
 			opt("values", Object, "values to assign to each document in its commit, by variable"), opt("versions", Versions, theVersions)},
 		Answer: answer("outcomes", "one for each id, in the order given: the id, and the document after its move or the refusal"), takes: asCommitter, run: runTransitionMany},
-	{Group: Documents, Name: "delete", Mark: Destroys, Call: "Delete", Does: "Removes a document; its history and its events stay.",
-		Fields: []Field{req("class", Text, theClass), req("id", Text, theID)}, takes: asChanger, run: runDelete},
+	{Group: Documents, Name: "delete", Mark: Destroys, Call: "Delete", Does: "Removes a document; its history and its events stay. A pointer to it that says on_delete: cascade takes its own document along, one that says empty is emptied, and every other blocks: the refusal, blocked, names what holds the document under blockers. All of it is one commit, and every document that goes asks its own delete line.",
+		Fields: []Field{req("class", Text, theClass), req("id", Text, theID)},
+		Answer: answer("gone", "the documents that were deleted with it, each its class and its id; left out when there is none",
+			"emptied", "the documents a pointer of which was emptied, each its class and its id; left out when there is none"), takes: asChanger, run: runDelete},
 	{Group: Documents, Name: "transitions", Mark: Reads, Call: "Transitions", Does: "Lists the transitions leaving a document's state, each with whether the caller may take it now.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID)},
 		Answer: answer("transitions", "the transitions, in the order of the class"), takes: asReader, run: runTransitions},
@@ -360,7 +363,7 @@ var commands = []*Command{
 		Fields: []Field{req("class", Text, theClass), opt("id", Text, "the id of the document; left out, the preview is of a create"),
 			opt("values", Object, theValues), opt("transition", Text, "the name of a transition to take")},
 		Answer: answer("preview", thePreview), takes: asPreviewer | takesVersion, run: runPreview},
-	{Group: Documents, Name: "preview_delete", Mark: Reads, Call: "PreviewDelete", Does: "Answers what a delete of a document would do, without deleting it.",
+	{Group: Documents, Name: "preview_delete", Mark: Reads, Call: "PreviewDelete", Does: "Answers what a delete of a document would do, without deleting it: under goes the documents that would go with it, under emptied those a pointer of which would be emptied, and under errors what refuses it, blocked with its blockers among them.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID)},
 		Answer: answer("preview", thePreview), takes: asPreviewer | takesVersion, run: runPreviewDelete},
 	{Group: Documents, Name: "preview_many", Mark: Reads, Call: "PreviewMany", Does: "Runs the batch transition_many would run, without writing anything.",
@@ -428,8 +431,17 @@ var commands = []*Command{
 	{Group: Definitions, Name: "define_table", Mark: Writes, Call: "DefineTable", Does: "Defines a table of reference data.",
 		Fields: []Field{req("definition", JSON, theDefinition)},
 		Answer: answer("table", theStored), takes: asCaller, run: runDefineTable},
-	{Group: Definitions, Name: "remove_table", Mark: Writes, Call: "RemoveTable", Does: "Takes a table away with its rows, its definition and its words; refused while a class reads it or a rule writes it. The log of definitions says who removed it.",
+	{Group: Definitions, Name: "remove_table", Mark: Writes, Call: "RemoveTable", Does: "Takes a table away with its rows, its definition and its words; refused with blocked, naming each under blockers, while a class reads it, an action writes it or a document that names it holds it. The log of definitions says who removed it.",
 		Fields: []Field{req("name", Text, "the name of the table")}, takes: asCaller, run: runRemoveTable},
+	{Group: Definitions, Name: "remove_class", Mark: Destroys, Call: "RemoveClass", Does: "Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first.",
+		Fields: []Field{req("name", Text, theClass)},
+		Answer: answer("removal", theRemoval), takes: asCaller, run: runRemoveClass},
+	{Group: Definitions, Name: "remove_app", Mark: Destroys, Call: "RemoveApp", Does: "Takes an app away with its classes and their documents, its tables and their rows, its design records and its screens, all in one commit or nothing. Refused with blocked, naming each under blockers, while something outside the app depends on what is in it. For a designer; send preview_remove first.",
+		Fields: []Field{req("name", Text, "the name of the app")},
+		Answer: answer("removal", theRemoval), takes: asCaller, run: runRemoveApp},
+	{Group: Definitions, Name: "preview_remove", Mark: Reads, Call: "PreviewRemove", Does: "Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three.",
+		Fields: []Field{opt("class", Text, "the name of a class"), opt("app", Text, "the name of an app"), opt("table", Text, "the name of a table")},
+		Answer: answer("removal", theRemoval+"; under blocked the refusal it would get, with its blockers"), takes: asCaller, run: runPreviewRemove},
 	{Group: Definitions, Name: "define_action", Mark: Writes, Call: "DefineAction", Does: "Defines an action a rule may name.",
 		Fields: []Field{req("definition", JSON, theDefinition)},
 		Answer: answer("action", theStored), takes: asCaller, run: runDefineAction},
@@ -729,6 +741,7 @@ var commands = []*Command{
 // NotCommands are the methods of fado.DB that are not commands, each
 // with why (ADR-0055, item 2).
 var NotCommands = map[string]string{
+	"DeleteAll":           "it is the call of delete with what the command answers, the documents that went with it (ADR-0133); Delete is the call that answers nothing",
 	"GuardLineage":        "it is the call of lineage with guard: true, what the guard of a move saw (ADR-0116, item 7); Lineage is the call of lineage with a variable",
 	"CommentWith":         "it is the call of comment with all the command takes, the words, the thread and the suggestion (ADR-0121); Comment is the call of a comment on the whole document",
 	"DesignCounts":        "the counts are the member design of get_app, get_class and get_table (ADR-0114, item 10)",

@@ -276,7 +276,10 @@ func TestTerminalDocuments(t *testing.T) {
 	if _, err := s.Set(ctx, "Frozen", doc.ID, Values{"n": 1}); code(err) != CodeTerminal {
 		t.Errorf("set on a terminal document: %v", err)
 	}
-	if err := s.Delete(ctx, "Frozen", doc.ID); code(err) != CodeTerminal {
+	// A finished document is deleted where its class lets (ADR-0133).
+	if other, err := s.Create(ctx, "Frozen", Values{"n": 1}); err != nil || other.State != "done" {
+		t.Fatal(err)
+	} else if err := s.Delete(ctx, "Frozen", other.ID); err != nil {
 		t.Errorf("delete of a terminal document: %v", err)
 	}
 	if _, err := s.Preview(ctx, "Frozen", doc.ID, Values{"n": 1}, ""); code(err) != CodeTerminal {

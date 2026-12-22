@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -113,6 +114,13 @@ type command struct {
 	// of its suggestion's thread with it (ADR-0121). Nil for every other
 	// command.
 	then func(ctx context.Context, res *result, now time.Time) error
+	// empties says which pointers and names of definitions an opSet
+	// empties, because what they name is deleted or removed (ADR-0133):
+	// a change of the document, asked as one.
+	empties func(value string) bool
+	// removed says the class of the document is being removed with it: its
+	// rules raise nothing, since nothing is left to run what they queue.
+	removed bool
 	// takenBack marks a commit that is made and then taken back, one of
 	// the moves of a preview of many (ADR-0048): no event of it stays,
 	// so what its answer shows past a rule goes to the log of reads as a
@@ -234,13 +242,9 @@ func (s *Store) Set(ctx context.Context, class, id string, values Values, opts .
 }
 
 // Delete removes a document's current row and appends the event; its
-// history stays (ADR-0014).
+// history stays (ADR-0014). What goes with it is DeleteAll's answer.
 func (s *Store) Delete(ctx context.Context, class, id string, opts ...Option) error {
-	c, e := s.class(class)
-	if e != nil {
-		return e
-	}
-	_, err := s.commit(ctx, command{op: opDelete, c: c, id: id, o: apply(opts)})
+	_, err := s.DeleteAll(ctx, class, id, opts...)
 	return err
 }
 
@@ -273,19 +277,35 @@ func (s *Store) Preview(ctx context.Context, class, id string, values Values, tr
 // PreviewDelete answers what a delete of the document would do, and
 // writes nothing (ADR-0025; ADR-0049, item 13): the document as it is,
 // the refusal of the class's delete rule under Errors when the principal
-// may not delete it, and the rules the delete would run. A document the
-// principal may not see does not exist, and a terminal one is frozen, as
-// for Delete.
+// may not delete it, what holds it and what would go with it (ADR-0133),
+// and the rules the delete would run. A document the principal may not
+// see does not exist, as for Delete.
 func (s *Store) PreviewDelete(ctx context.Context, class, id string, opts ...Option) (*Preview, error) {
 	c, e := s.class(class)
 	if e != nil {
 		return nil, e
 	}
-	res, err := s.commit(ctx, command{op: opDelete, c: c, id: id, o: apply(opts), preview: true})
+	cmd := command{op: opDelete, c: c, id: id, o: apply(opts), preview: true}
+	var gone *Deleted
+	cmd.then = func(ctx context.Context, res *result, now time.Time) error {
+		var err error
+		gone, err = s.chain(ctx, &cmd, res, now)
+		var e *Error
+		if errors.As(err, &e) && (e.Code == CodeBlocked || e.Code == CodeReasonRequired) {
+			res.errs = append(res.errs, e)
+			return nil
+		}
+		return err
+	}
+	res, err := s.commit(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}
-	return &Preview{Document: res.doc, Errors: res.errs, Rules: res.rules, Now: res.now, Override: res.lifted}, nil
+	pv := &Preview{Document: res.doc, Errors: res.errs, Rules: res.rules, Now: res.now, Override: res.lifted}
+	if gone != nil {
+		pv.Goes, pv.Emptied = gone.Gone, gone.Emptied
+	}
+	return pv, nil
 }
 
 // commit runs a command in a transaction on the writer.
@@ -309,7 +329,7 @@ func (s *Store) commit(ctx context.Context, cmd command) (*result, error) {
 		return nil, storageErr("begin", err)
 	}
 	res, err := s.run(ctx, cmd, now)
-	if err == nil && cmd.then != nil && !cmd.preview && !res.noop {
+	if err == nil && cmd.then != nil && (!cmd.preview || cmd.op == opDelete) && !res.noop {
 		err = cmd.then(ctx, res, now)
 	}
 	if err != nil || cmd.preview || res.noop {
@@ -484,11 +504,12 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			}
 		}
 		// A document in a terminal state is frozen (ADR-0039): it may only
-		// move to another terminal state, with no values. A draft preview
+		// move to another terminal state, with no values, and be deleted
+		// where its class says so (ADR-0133). A draft preview
 		// computes what a definition would make of it and writes nothing,
 		// so it may look.
 		if cmd.stored == nil && c.cls.States.IsFinal(before.state) {
-			if cmd.op != opTransition {
+			if cmd.op != opTransition && cmd.op != opDelete {
 				return nil, hintf(CodeTerminal, "", "the document is in the terminal state "+before.state+" and cannot change", "a terminal document keeps its values and its class version; it may only move to another terminal state")
 			}
 			if len(cmd.values) > 0 {
@@ -513,6 +534,9 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			row = c.adopted(beforeClass, before)
 		}
 		evalCtx.ID, evalCtx.State = before.id, before.state
+		if err := s.checkDeleting(c, before, &cmd, res); err != nil {
+			return nil, err
+		}
 		if err := s.checkRule(c, ruleDelete, row, &cmd, evalCtx, res); err != nil {
 			return nil, err
 		}
@@ -524,7 +548,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		}
 		// A delete rule sees the document as it was (ADR-0043), under the
 		// current definition's layout; it may emit and queue, nothing else.
-		if c.rules != nil && len(c.rules.delete) > 0 {
+		if c.rules != nil && len(c.rules.delete) > 0 && !cmd.removed {
 			if len(c.rules.lists) > 0 {
 				if err := s.loadLists(ctx, c, nil, before, nil); err != nil {
 					return nil, err
@@ -544,7 +568,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			s.answerWhole(c, beforeClass, before, res, &cmd, clock, "preview_delete")
 			return res, nil
 		}
-		if err := s.writeDelete(ctx, c, before, secs, eventID, actor, cmd.o.key, hash, day, cmd.o.version != 0); err != nil {
+		if err := s.writeDelete(ctx, c, before, secs, eventID, actor, cmd.cause, cmd.o.key, hash, day, cmd.o.version != 0); err != nil {
 			return nil, err
 		}
 		if len(s.emits) > 0 {
@@ -704,7 +728,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			if err := s.checkInPerson(c, trans, before.state, &cmd, nil); err != nil {
 				return nil, err
 			}
-		case cmd.op == opSet && len(cmd.values) > 0, cmd.op == opReset:
+		case cmd.op == opSet && (len(cmd.values) > 0 || cmd.empties != nil), cmd.op == opReset:
 			if err := s.checkRule(c, ruleUpdate, after, &cmd, evalCtx, res); err != nil {
 				return nil, err
 			}
@@ -746,6 +770,13 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		if err := s.checkWrites(c, &cmd, after, evalCtx, res); err != nil {
 			return nil, err
 		}
+		emptied := false
+		if cmd.empties != nil {
+			var e *Error
+			if emptied, e = s.emptyPointers(ctx, c, &cmd, before, after, kids, dirty, evalCtx); e != nil {
+				return nil, e
+			}
+		}
 		if err := s.overridden(&cmd, res); err != nil {
 			return nil, err
 		}
@@ -753,6 +784,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		if err != nil {
 			return nil, err
 		}
+		changed = changed || emptied
 		if c.design {
 			if err := c.checkAbout(kids); err != nil {
 				return nil, err
@@ -1474,7 +1506,7 @@ func sameText(s, boxed string, box any) any {
 	return nullText(s)
 }
 
-func (s *Store) writeDelete(ctx context.Context, c *class, before *docRow, secs int64, eventID, actor, key, hash string, day int64, seen bool) error {
+func (s *Store) writeDelete(ctx context.Context, c *class, before *docRow, secs int64, eventID, actor, cause, key, hash string, day int64, seen bool) error {
 	if c.brought && !c.design {
 		s.wroteSubstitution()
 	}
@@ -1487,7 +1519,7 @@ func (s *Store) writeDelete(ctx context.Context, c *class, before *docRow, secs 
 	if _, err := c.w.deleteCurrent.ExecContext(ctx, before.id); err != nil {
 		return storageErr("delete the current row", err)
 	}
-	return s.writeEvent(ctx, eventID, c.cls.Name, before.id, eventInfo{kind: EventDeleted, seen: seen}, actor, before.version, nil, key, hash, day, secs)
+	return s.writeEvent(ctx, eventID, c.cls.Name, before.id, eventInfo{kind: EventDeleted, cause: cause, seen: seen}, actor, before.version, nil, key, hash, day, secs)
 }
 
 func (s *Store) writeEvent(ctx context.Context, eventID, class, docID string, ev eventInfo, actor string, before, after any, key, hash string, day, secs int64) error {

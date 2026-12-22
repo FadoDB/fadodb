@@ -350,6 +350,12 @@ type Preview struct {
 	// command needs a reason; without one the preview also reports
 	// reason_required under Errors.
 	Override []string `json:"override,omitempty"`
+	// Goes and Emptied are, for the preview of a delete, the documents
+	// that would be deleted with it and those whose pointer would be
+	// emptied (ADR-0133, item 10). What would hold the delete is under
+	// Errors, as blocked.
+	Goes    []DocRef `json:"goes,omitempty"`
+	Emptied []DocRef `json:"emptied,omitempty"`
 }
 
 // RuleRun is one rule whose trigger a previewed command raised (ADR-0043):

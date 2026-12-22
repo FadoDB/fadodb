@@ -21,6 +21,7 @@ yet, start there.
 | [`rules`](#rules) | what happens by itself when something changes | no |
 | [`access`](#access) | who may see, create, change, delete and move a document | in practice always: a line left out lets nobody through |
 | [`rights`](#rights) | who may write or see single variables, state by state | no |
+| `deleting` | whether a document may be deleted: `any`, `never`, `finished`, `unfinished`, for everybody. See [Deleting and removing](deleting-and-removing.md) | no; `any` when left out |
 | `in_person` | `true`: the steps of the class are taken by the people the lines name, and by nobody who acts for them; a state and a transition may say otherwise. See [Keep a step for the person](guides/keep-a-step-for-the-person.md) | no; `false` when left out |
 
 The words in the first column are FadoDB's and are written exactly so.
@@ -196,6 +197,12 @@ pointer with the class written as its definition writes it:
 `"customer:C-17"` is kept as `"Customer:C-17"`; a role that names no
 class keeps it as the class pointed at is defined. The id is kept to the
 letter.
+
+**A pointer holds what it names.** The document cannot be deleted while
+a pointer names it, unless the pointer says otherwise in one word:
+`"on_delete": "cascade"` deletes this document with it, `"empty"`
+empties the pointer. See [Deleting and
+removing](deleting-and-removing.md#what-becomes-of-a-pointer).
 
 **A pointer compares with a pointer.** A formula makes one with
 `REF`:
