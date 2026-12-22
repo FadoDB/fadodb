@@ -1,6 +1,6 @@
 # ADR-0132: A table's rule tells an action from a hand: one function in a table's `write` rule, `ACTIONOF`, is TRUE when an action of the named class asks
 
-- Status: Proposed. Amends ADR-0051 (item 7: what a table's `write` rule may ask), ADR-0044 (item 11: what an action is refused for on a table), ADR-0037 (the definition of a table)
+- Status: Accepted (the owner, 2026-12-22: "OK, accepted. It will allow us to steer, which class can write the table. Good."); not built. Amends ADR-0051 (item 7: what a table's `write` rule may ask), ADR-0044 (item 11: what an action is refused for on a table), ADR-0037 (the definition of a table)
 - Date: 2026-12-22
 
 ## Context
@@ -77,8 +77,9 @@ write, and the rights of the class are not asked (ADR-0043, item 4):
 that is how a class keeps a value that only the process may set.
 
 The owner asked on 2026-12-22 for this record to be written as
-proposed, and the same day for it to be written in these words. Its
-decisions are put to him here. None of them is ruled.
+proposed, and the same day for it to be written in these words. He
+accepted it that day; what is his in it and what is the writer's is
+said below.
 
 ## Decision
 
@@ -164,19 +165,28 @@ decisions are put to him here. None of them is ruled.
 9. **A table whose rule does not use the function is as it was.**
    Nothing changes for any table a database holds.
 
-## Open, for the owner to strike
+## The owner's words, and what is the writer's
 
-- **The form: a function in the rule.** The other way: a list beside
+The owner's: that a rule says who may and what must hold, and that
+only an action does something; and, accepting the record, that it lets
+a designer steer which class can write a table.
+
+The writer's, each his to strike:
+
+- **the form, a function in the rule.** The other way: a list beside
   the rule, `"actions": ["Expense"]` under `access`, for which `write`
   is not asked at all. It reads at a glance. It takes the decision out
   of the rule, and it cannot say "an action of Expense, on the move of
-  somebody in sales".
-- **Item 1, the class is named.** The other way: the function takes no
-  name and is TRUE for an action of any class. A class nobody meant to
-  trust could then write the table.
-- **Item 6, a name with no class is a note.** The other way: it is
-  refused, and such a table is defined after its class.
-- **The name,** `ACTIONOF`.
+  somebody in sales";
+- **item 1, that the class is named.** The other way: the function
+  takes no name and is TRUE for an action of any class. A class nobody
+  meant to trust could then write the table;
+- **item 6, that a name with no class is a note,** and the codes of
+  the refusals. The other way: it is refused, and such a table is
+  defined after its class;
+- **the name,** `ACTIONOF`;
+- items 5, 7 and 8: the content administrator, the version and the
+  import, each as any table has it today.
 
 ## Not chosen
 
