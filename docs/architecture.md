@@ -1188,7 +1188,8 @@ A redefinition of a class is a new class version and touches no document
 computed it, and a document is read under that version. A document in a
 terminal state, one listed in `states.final`, is frozen: its values, its
 computed values and its class version never change, and it may only move
-to another terminal state. A live document adopts the current version at
+to another terminal state, or be deleted where its class lets it
+(ADR-0133). A live document adopts the current version at
 its next commit, which the current definition computes; `Migrate` does
 that for every live document of a class, in batches, on purpose. A
 redefinition may add variables, change formulas and constraints, add

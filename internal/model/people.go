@@ -37,6 +37,13 @@ func checkWords(c *collector, path, label, description string) {
 func checkField(c *collector, path string, f FieldDef, t formula.Type) {
 	checkWords(c, path, f.Label, f.Description)
 	checkFormat(c, path+"/format", f.Format, t)
+	if f.OnDelete != "" {
+		if t.Kind != formula.KindRef {
+			c.hint(CodeNotAllowed, path+"/on_delete", "only a ref says what becomes of it", `remove "on_delete"`)
+		} else {
+			onDeleteWord(c, path+"/on_delete", f.OnDelete)
+		}
+	}
 }
 
 // compileWords checks what the class says to people. The variables have

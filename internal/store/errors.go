@@ -30,6 +30,14 @@ type Error struct {
 	// left out; nil when nothing was brought. It is a pointer so that two
 	// refusals still compare with ==, as they always did.
 	Brought *Values `json:"brought,omitempty"`
+	// Blockers are, on blocked, what holds the thing that was to be
+	// deleted or removed (ADR-0133, item 5): the first MaxBlockers of
+	// them. Unseen is how many hold it that the caller may not read,
+	// which are counted and not named, and More how many follow the ones
+	// named. It is a pointer so that two refusals still compare with ==.
+	Blockers *[]Blocker `json:"blockers,omitempty"`
+	Unseen   int        `json:"unseen,omitempty"`
+	More     int        `json:"more,omitempty"`
 }
 
 func (e *Error) Error() string {
@@ -109,6 +117,9 @@ const (
 	// statement the endpoint refuses, or At on a command that writes
 	// (ADR-0042).
 	CodeNotAllowed = "not_allowed"
+	// CodeBlocked: others depend on what was to be deleted or removed;
+	// Blockers names them (ADR-0133).
+	CodeBlocked = "blocked"
 	// CodeTooManyRows: a SQL statement returns more than MaxSQLRows.
 	CodeTooManyRows = "too_many_rows"
 	// CodeTooWide: a free question, the where and the order of a query

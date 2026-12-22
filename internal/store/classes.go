@@ -100,6 +100,8 @@ type class struct {
 	// it belongs to (ADR-0076, item 11); nil when the class has none, so
 	// that a commit of such a class does not look.
 	refs []refLeaf
+	// names says a variable of the class names definitions (ADR-0133).
+	names bool
 	// rights is the rights table resolved per state (ADR-0041): for each
 	// state of the class, and "" for the "*" row alone, one cell per
 	// variable in declared order; nil when the class declares no rights.
@@ -335,6 +337,7 @@ func newClass(cls *model.Class, src []byte) (*class, error) {
 	c.leaves = leavesOf(cls.Columns)
 	c.leafIndex = indexOf(c.leaves)
 	for i, v := range cls.Variables {
+		c.names = c.names || v.Names
 		cv := &cvar{v: v, idx: i, leaf: -1, asof: -1, errLeaf: -1, tidx: -1}
 		c.vars = append(c.vars, cv)
 		c.byName[strings.ToUpper(v.Name)] = cv
@@ -941,6 +944,9 @@ type pending struct {
 	c, old        *class
 	version       int
 	same          bool
+	// again says old was removed: its histories stay, and the class is
+	// written into the registry anew (ADR-0133, item 6).
+	again bool
 }
 
 // compileClasses compiles the definitions of one call against the stored
@@ -1058,6 +1064,23 @@ func (s *Store) compileClassesIn(ctx context.Context, datas [][]byte, set bool, 
 		p.version = cls.Version
 		old, ok := s.classes[strings.ToUpper(cls.Name)]
 		if !ok {
+			// A class removed under this name left its versions, and its
+			// histories when it had documents: this one is the next after
+			// them (ADR-0133, item 6).
+			old, ok = s.removed[strings.ToUpper(cls.Name)]
+			p.again = ok
+		}
+		if !ok {
+			last, err := s.lastVersion(ctx, cls.Name)
+			if err != nil {
+				at(i, model.Diagnostic{Code: CodeStorage, Path: "/version", Pos: -1, Message: err.Error()})
+			} else if last > 0 {
+				p.version = last + 1
+				if cls.Def.Version != 0 && cls.Def.Version != p.version {
+					at(i, model.Diagnostic{Code: model.CodeBadValue, Path: "/version", Pos: -1,
+						Message: "a class of this name was removed at version " + itoa(last) + "; this one is version " + itoa(p.version), Hint: "omit version, or write " + itoa(p.version)})
+				}
+			}
 			continue
 		}
 		p.old = old
@@ -1329,7 +1352,7 @@ func (s *Store) writeClass(ctx context.Context, p *pending, now int64, by Princi
 		}
 	}
 	var err error
-	if old == nil {
+	if old == nil || p.again {
 		_, err = w.ExecContext(ctx, "INSERT INTO classes (name, version, json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)", cls.Name, p.version, string(p.compact), now, now)
 	} else {
 		_, err = w.ExecContext(ctx, "UPDATE classes SET name = ?, version = ?, json = ?, updated_at = ? WHERE name = ?", cls.Name, p.version, string(p.compact), now, old.cls.Name)
@@ -1389,7 +1412,18 @@ func (s *Store) adoptClass(ctx context.Context, p *pending, fresh bool) error {
 		return err
 	}
 	s.register(c)
+	delete(s.removed, strings.ToUpper(cls.Name))
 	return nil
+}
+
+// lastVersion is the last version a class of the name had, 0 when there
+// was none.
+func (s *Store) lastVersion(ctx context.Context, name string) (int, error) {
+	var last sql.NullInt64
+	if err := s.db.QueryRowContext(ctx, "SELECT max(version) FROM class_versions WHERE class = ?", name).Scan(&last); err != nil {
+		return 0, storageErr("read the versions of the class "+name, err)
+	}
+	return int(last.Int64), nil
 }
 
 // isOwn reports whether a name is one of the class's own tables, which a

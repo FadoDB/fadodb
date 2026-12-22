@@ -133,7 +133,10 @@ func (k *logChecker) classOf(name string, version int) *class {
 			return c
 		}
 	}
-	return k.s.classes[strings.ToUpper(name)]
+	if c := k.s.classes[strings.ToUpper(name)]; c != nil {
+		return c
+	}
+	return k.s.removed[strings.ToUpper(name)]
 }
 
 // logRow is a row read for the check: its columns by name.
@@ -421,7 +424,8 @@ func (k *logChecker) strays(ctx context.Context) error {
 }
 
 // classesToCheck are the current versions of the classes, in the order
-// they were defined.
+// they were defined, and after them the classes that were removed, whose
+// histories stay (ADR-0133).
 func (k *logChecker) classesToCheck() []*class {
 	k.s.cmu.RLock()
 	defer k.s.cmu.RUnlock()
@@ -430,6 +434,9 @@ func (k *logChecker) classesToCheck() []*class {
 		if c := k.s.classes[strings.ToUpper(name)]; c != nil && c.history != "" {
 			out = append(out, c)
 		}
+	}
+	for _, name := range sortedKeys(k.s.removed) {
+		out = append(out, k.s.removed[name])
 	}
 	return out
 }

@@ -198,6 +198,8 @@ type collector struct {
 	// may read, and reads the classes its formulas read (ADR-0046).
 	self  *Class
 	reads []string
+	// tables are the explicit tables a formula of the class reads.
+	tables []string
 	// pure binds what fills a document as a pure formula: the values an
 	// inlet gives are read from a message, and from nothing else
 	// (ADR-0065, item 4).
@@ -492,6 +494,9 @@ func (r *envSources) Source(name string) (*formula.Source, bool) {
 	c := r.c
 	if c.env.Sources != nil {
 		if src, ok := c.env.Sources.Source(name); ok {
+			if !src.Class {
+				c.readTable(src.Name)
+			}
 			return src, true
 		}
 	}
@@ -517,6 +522,16 @@ func (c *collector) read(name string) {
 		}
 	}
 	c.reads = append(c.reads, name)
+}
+
+// readTable notes a table the compiled class reads.
+func (c *collector) readTable(name string) {
+	for _, r := range c.tables {
+		if upper(r) == upper(name) {
+			return
+		}
+	}
+	c.tables = append(c.tables, name)
 }
 
 // readsClass reports whether a program reads the documents of a class:

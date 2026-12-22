@@ -111,7 +111,7 @@ A command takes the ones its list below shows, and no other.
 | [`refresh`](#refresh) | Recomputes triggered variables of a document, and lets it move if a guard on time now holds. | writes |
 | [`transition`](#transition) | Moves a document along a named transition of its class. | writes |
 | [`transition_many`](#transition_many) | Moves several documents of one class along one transition; a document that cannot move is reported and the others move. | writes |
-| [`delete`](#delete) | Removes a document; its history and its events stay. | destroys |
+| [`delete`](#delete) | Removes a document; its history and its events stay. A pointer to it that says on_delete: cascade takes its own document along, one that says empty is emptied, and every other blocks: the refusal, blocked, names what holds the document under blockers. All of it is one commit, and every document that goes asks its own delete line. | destroys |
 | [`transitions`](#transitions) | Lists the transitions leaving a document's state, each with whether the caller may take it now. | reads |
 | [`live`](#live) | Works a live variable of a document out for the caller, now: one value, or the list a QUERY gives. Nothing is kept. | reads |
 | [`due`](#due) | Lists the documents of a class that a commit would move now: a guard on time holds, or a timer has come. | reads |
@@ -127,7 +127,7 @@ A command takes the ones its list below shows, and no other.
 | [`subscribe`](#subscribe) | Opens the stream of changes: the caller is told of every event it may read of, in the order of the commits, as each is written. | reads |
 | [`wait_for_changes`](#wait_for_changes) | Answers the events the caller may hear of after a place in the log, as the stream of changes tells them, and waits up to seconds for the first when there is none yet; the answer says where to ask from next. | reads |
 | [`preview`](#preview) | Runs a create, a set or a transition without writing anything. | reads |
-| [`preview_delete`](#preview_delete) | Answers what a delete of a document would do, without deleting it. | reads |
+| [`preview_delete`](#preview_delete) | Answers what a delete of a document would do, without deleting it: under goes the documents that would go with it, under emptied those a pointer of which would be emptied, and under errors what refuses it, blocked with its blockers among them. | reads |
 | [`preview_many`](#preview_many) | Runs the batch transition_many would run, without writing anything. | reads |
 | [`query`](#query) | Reads the documents of a class that match a filter. | reads |
 | [`count`](#count) | Counts the documents of a class that match a filter. | reads |
@@ -284,7 +284,7 @@ It answers:
 
 ### delete
 
-Removes a document; its history and its events stay. It destroys; in Go it is the call `Delete`.
+Removes a document; its history and its events stay. A pointer to it that says on_delete: cascade takes its own document along, one that says empty is emptied, and every other blocks: the refusal, blocked, names what holds the document under blockers. All of it is one commit, and every document that goes asks its own delete line. It destroys; in Go it is the call `Delete`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -293,7 +293,12 @@ Removes a document; its history and its events stay. It destroys; in Go it is th
 
 And, of the members that mean the same everywhere: `key`, `business_date`, `reason`, `for`, `version`.
 
-It answers `{}`.
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `gone` | the documents that were deleted with it, each its class and its id; left out when there is none |
+| `emptied` | the documents a pointer of which was emptied, each its class and its id; left out when there is none |
 
 ### transitions
 
@@ -585,7 +590,7 @@ It answers:
 
 ### preview_delete
 
-Answers what a delete of a document would do, without deleting it. It reads; in Go it is the call `PreviewDelete`.
+Answers what a delete of a document would do, without deleting it: under goes the documents that would go with it, under emptied those a pointer of which would be emptied, and under errors what refuses it, blocked with its blockers among them. It reads; in Go it is the call `PreviewDelete`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -769,7 +774,10 @@ It answers:
 | [`define_classes`](#define_classes) | Defines several classes in one call, all or none: how classes that name each other are defined. | writes |
 | [`define_schema`](#define_schema) | Defines a named schema of an object. | writes |
 | [`define_table`](#define_table) | Defines a table of reference data. | writes |
-| [`remove_table`](#remove_table) | Takes a table away with its rows, its definition and its words; refused while a class reads it or a rule writes it. The log of definitions says who removed it. | writes |
+| [`remove_table`](#remove_table) | Takes a table away with its rows, its definition and its words; refused with blocked, naming each under blockers, while a class reads it, an action writes it or a document that names it holds it. The log of definitions says who removed it. | writes |
+| [`remove_class`](#remove_class) | Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first. | destroys |
+| [`remove_app`](#remove_app) | Takes an app away with its classes and their documents, its tables and their rows, its design records and its screens, all in one commit or nothing. Refused with blocked, naming each under blockers, while something outside the app depends on what is in it. For a designer; send preview_remove first. | destroys |
+| [`preview_remove`](#preview_remove) | Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three. | reads |
 | [`define_action`](#define_action) | Defines an action a rule may name. | writes |
 | [`define_app`](#define_app) | Defines an app, a name for the classes and tables that belong together, or the next version of one. | writes |
 | [`preview_import`](#preview_import) | Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). | reads |
@@ -872,7 +880,7 @@ It answers:
 
 ### remove_table
 
-Takes a table away with its rows, its definition and its words; refused while a class reads it or a rule writes it. The log of definitions says who removed it. It writes; in Go it is the call `RemoveTable`.
+Takes a table away with its rows, its definition and its words; refused with blocked, naming each under blockers, while a class reads it, an action writes it or a document that names it holds it. The log of definitions says who removed it. It writes; in Go it is the call `RemoveTable`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -881,6 +889,56 @@ Takes a table away with its rows, its definition and its words; refused while a 
 And, of the members that mean the same everywhere: `for`.
 
 It answers `{}`.
+
+### remove_class
+
+Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first. It destroys; in Go it is the call `RemoveClass`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `name` | text | needed | the name of the class |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `removal` | what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied |
+
+### remove_app
+
+Takes an app away with its classes and their documents, its tables and their rows, its design records and its screens, all in one commit or nothing. Refused with blocked, naming each under blockers, while something outside the app depends on what is in it. For a designer; send preview_remove first. It destroys; in Go it is the call `RemoveApp`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `name` | text | needed | the name of the app |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `removal` | what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied |
+
+### preview_remove
+
+Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three. It reads; in Go it is the call `PreviewRemove`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `class` | text |  | the name of a class |
+| `app` | text |  | the name of an app |
+| `table` | text |  | the name of a table |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `removal` | what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied; under blocked the refusal it would get, with its blockers |
 
 ### define_action
 
@@ -2384,6 +2442,7 @@ A few calls of the Go package have no command.
 | `ConfirmMySecondStep` | its codes never travel in a command: the server's page /auth/account shows them |
 | `Consent` | it belongs to the server's page /auth/allow, which asks the person |
 | `CopyState` | the analytical engine is given by the program that opens the database, which asks how its copy stands; a caller of the server has nothing to do with it |
+| `DeleteAll` | it is the call of delete with what the command answers, the documents that went with it (ADR-0133); Delete is the call that answers nothing |
 | `Deny` | it belongs to the server's page /auth/allow, which asks the person |
 | `DesignCounts` | the counts are the member design of get_app, get_class and get_table (ADR-0114, item 10) |
 | `DocumentLink` | the link of a document is in every answer of a command that holds one; a Go program asks it for the documents it answers itself |

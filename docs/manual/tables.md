@@ -617,8 +617,8 @@ rows, its view and its words. It is for the system group `designers`, as definin
 <!-- removing a table -->
 | The table | `remove_table` |
 |---|---|
-| is read by a formula of a class | is refused, `not_allowed`, and names the class |
-| is written by a rule of a class | is refused, `not_allowed`, and names the class |
+| is read by a formula of a class | is refused, `blocked`, and names the class |
+| is written by a rule of a class | is refused, `blocked`, and names the class |
 | is neither | is taken away, its rows with it |
 
 - **Its versions stay** in the log of definitions. A table defined
