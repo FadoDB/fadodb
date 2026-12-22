@@ -9,7 +9,7 @@ All notable changes to FadoDB are recorded here. The format follows
 ### Added
 
 - Whose secret a request goes with, and what it used (ADR-0134,
-  proposed).
+  accepted).
   - The operator of a server names the connections it lends its secrets
     for, `outbound.lent`. The organisation's own secret is then kept
     beside the operator's, never in its place. `set_connection` says

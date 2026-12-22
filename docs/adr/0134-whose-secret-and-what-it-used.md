@@ -1,8 +1,9 @@
 # ADR-0134: Whose secret a request goes with, and what it used
 
-- Status: Proposed. The owner asked for the building on 2026-12-22:
-  "yes, start building it, begin with the engine". Every point under
-  "Decision" is mine, for the owner to strike.
+- Status: Accepted (the owner, 2026-12-22: "accept ADR-0134, and merge
+  #394 when green"), after he asked for the building the same day:
+  "yes, start building it, begin with the engine". Built on 2026-12-22
+  (see "Built").
 - Date: 2026-12-22
 
 ## Context
@@ -152,8 +153,9 @@ first request after the setting is there.
 
 - A definition does not change, and neither does what an action
   returns.
-- Each request, and each message of an inlet, reads which secrets its
-  connection uses: one short query more.
+- Which secrets a connection uses is kept in memory, as the users are,
+  so a request and a message of an inlet cost what they did. It is why
+  a program that serves a database holds it alone (ADR-0059, item 7).
 - A counted reply is one small transaction more. It is written straight
   after the reply, before anything else is done with it. A server that
   is killed between the two has one call it did not count.
@@ -188,8 +190,7 @@ first request after the setting is there.
 ## Built
 
 On 2026-12-22, all of the above, in the change that proposes this
-record. What was settled while building is mine too, for the owner to
-strike:
+record. What was settled while building:
 
 - `usage` counts for the person whose change set the clock when the
   clock takes a step: that is who the step runs as.
