@@ -47,7 +47,9 @@ All notable changes to FadoDB are recorded here. The format follows
   - A key that was revoked, a pass whose leave was ended and a tool the
     door for agents does not offer leave an entry too.
   - The same refusal again within a minute is counted, not written each
-    time. The entries carry seals, which `check_log` and `fadodb check`
+    time, and so is what one caller is refused past 60 entries a minute.
+    Every refused document of a batch has its own entry all the same,
+    however many they are. The entries carry seals, which `check_log` and `fadodb check`
     go over. A secret, a password, a key or the bytes of a file are
     never in one.
   - `sign_ins` keeps an agent's sign-in with a wrong key, with the way

@@ -289,6 +289,36 @@ func TestABatchKeepsEachRefusal(t *testing.T) {
 	}
 }
 
+// However many documents of a batch are refused, each has its entry, and
+// the caller's own sixty of the minute are left (items 1 and 11).
+func TestALargeBatchKeepsEachRefusal(t *testing.T) {
+	s := payments(t, false)
+	var ids []string
+	for i := range 200 {
+		id := fmt.Sprint("B-", i)
+		ids = append(ids, id)
+		run(t, s, marek, "create", `{"class": "Payment", "id": "`+id+`", "values": {"invoice": "`+id+`", "account": "`+falseAccount+`", "approved_account": "`+rightAccount+`"}}`)
+	}
+	batch := `{"class": "Payment", "ids": ` + text(ids) + `, "transition": "pay"}`
+	for _, whole := range []string{"", `, "for": "marek"`} {
+		run := strings.TrimSuffix(batch, "}") + whole + "}"
+		_, note, err := ExecNoted(context.Background(), s, payer, "transition_many", []byte(run))
+		if note.Missing != nil || whole == "" && (err != nil || note.Refused != 200) || whole != "" && err == nil {
+			t.Fatalf("%q: %v, %+v", whole, err, note)
+		}
+	}
+	for _, code := range []string{"guard_false", "forbidden"} {
+		got := entries(t, s, tomek, `{"codes": ["`+code+`"]}`)
+		if len(got) != 200 || got[0]["id"] != "B-0" || got[199]["id"] != "B-199" {
+			t.Errorf("%s: %d entries, want 200", code, len(got))
+		}
+	}
+	refused(t, s, payer, "transition", `{"class": "Payment", "id": "B-7", "transition": "pay"}`)
+	if got := entries(t, s, marek, `{"class": "Payment", "id": "B-7"}`); len(got) != 3 || got[2]["command"] != "transition" {
+		t.Errorf("what was refused on B-7: %s", text(got))
+	}
+}
+
 // What was brought for a guard is kept as the guard saw it, also what
 // the caller was not told (item 7).
 func TestWhatWasBroughtIsKept(t *testing.T) {

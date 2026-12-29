@@ -186,10 +186,18 @@ at once. The same one again within a minute, the same caller, command,
 document, code and values, is counted, and one entry says how many
 times it came and which entry it repeats: `times` and `of`. A caller
 that has made 60 entries in a minute has the rest of that minute
-counted by code alone. This holds for a batch too: when 200 documents of
-one `transition_many` are refused, 60 have an entry, and one more entry
-counts the other 140 and does not name them. The answer of the batch
-names them all.
+counted by code alone.
+
+**Every refused document of a batch has its own entry.** When 200
+documents of one `transition_many` are refused, there are 200 entries,
+however many the caller had made before. The batch takes none of the
+caller's 60. Two limits still hold:
+
+- One caller makes at most 60 entries a minute on one document through
+  batches. The rest are counted by code, and the entry that counts them
+  names the document.
+- An id that no document has is not a document. It takes one of the
+  caller's 60, so that ids somebody makes up cannot fill the disk.
 
 ## Written before the answer
 

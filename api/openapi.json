@@ -6306,7 +6306,7 @@
                 "schema": {
                   "properties": {
                     "refusals": {
-                      "description": "the entries, oldest first: seq, at, by, of what kind and for whom; the command, and under name the transition or what else it named; the class, the id, the version and the state of the document as it stood, or the table, the user or the group; the code, the variable, the path of the rule and class_version, the version of the class that has it; hidden true for a document the caller was told does not exist; values, brought (what was brought for the guard) and rows with row_count, as they were tried, variables for the names of those the reader may not read, left_out for those too long to keep; times on an entry that counts: how often the refusal of the entry of came again within a minute"
+                      "description": "the entries, oldest first: seq, at, by, of what kind and for whom; the command, and under name the transition or what else it named; the class, the id, the version and the state of the document as it stood, or the table, the user or the group; the code, the variable, the path of the rule and class_version, the version of the class that has it; hidden true for a document the caller was told does not exist; values, brought (what was brought for the guard) and rows with row_count, as they were tried, variables for the names of those the reader may not read, left_out for those too long to keep; times on an entry that counts: how often the refusal of the entry of came again within a minute, or with no of how many more had the code past 60 entries in a minute"
                     }
                   },
                   "required": [

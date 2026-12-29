@@ -15,7 +15,8 @@ import (
 // within a minute, which is counted and not written. They write to disk
 // and run only with FADODB_BENCH_DIR, like BenchmarkReadPastRule.
 
-func benchRefused(b *testing.B, apart time.Duration, keep bool) {
+// benchPayments is a database on disk with the class of the payments.
+func benchPayments(b *testing.B) (*Store, *still) {
 	b.Helper()
 	dir := os.Getenv("FADODB_BENCH_DIR")
 	if dir == "" {
@@ -33,13 +34,19 @@ func benchRefused(b *testing.B, apart time.Duration, keep bool) {
 		b.Fatal(err)
 	}
 	b.Cleanup(func() { s.Close() })
-	ctx := context.Background()
-	if _, err := s.DefineClass(ctx, []byte(`{"name": "Payment", "variables": {"account": {"type": "text"}, "approved_account": {"type": "text"}},
+	if _, err := s.DefineClass(context.Background(), []byte(`{"name": "Payment", "variables": {"account": {"type": "text"}, "approved_account": {"type": "text"}},
 		"states": {"initial": "matched", "list": ["matched", "paid"]},
 		"transitions": [{"name": "pay", "from": "matched", "to": "paid", "guard": "account = approved_account"}],
 		"access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE", "transition": {"pay": "TRUE"}}}`), asSetup); err != nil {
 		b.Fatal(err)
 	}
+	return s, clock
+}
+
+func benchRefused(b *testing.B, apart time.Duration, keep bool) {
+	b.Helper()
+	s, clock := benchPayments(b)
+	ctx := context.Background()
 	d, err := s.Create(ctx, "Payment", Values{"account": "PL61 1090", "approved_account": "PL27 1140"}, As(refusedAgent))
 	if err != nil {
 		b.Fatal(err)
@@ -74,6 +81,52 @@ func BenchmarkRefusedMoveKept(b *testing.B) { benchRefused(b, 2*time.Minute, tru
 // BenchmarkRefusedMoveCounted is the refusal that comes again within the
 // minute of the first.
 func BenchmarkRefusedMoveCounted(b *testing.B) { benchRefused(b, 0, true) }
+
+// benchRefusedBatch is a batch of 1,000 payments on disk that are all
+// refused by their guard: the batch alone, or with an entry for each
+// document.
+func benchRefusedBatch(b *testing.B, keep bool) {
+	b.Helper()
+	s, clock := benchPayments(b)
+	ctx := context.Background()
+	docs := make([]Values, 1000)
+	for i := range docs {
+		docs[i] = Values{"account": "PL61 1090", "approved_account": "PL27 1140"}
+	}
+	made, err := s.CreateMany(ctx, "Payment", docs, As(refusedAgent))
+	if err != nil {
+		b.Fatal(err)
+	}
+	ids := make([]string, len(made))
+	for i, d := range made {
+		ids[i] = d.ID
+	}
+	tried := Tried{Command: "transition_many", Change: true, Name: "pay", Class: "Payment"}
+	at := clock.now
+	b.ReportAllocs()
+	b.ResetTimer()
+	for range b.N {
+		moves, err := s.TransitionMany(ctx, "Payment", "pay", ids, nil, As(refusedAgent))
+		if err != nil {
+			b.Fatal(err)
+		}
+		if !keep {
+			continue
+		}
+		if refused, err := s.KeepMoves(ctx, refusedAgent, tried, moves); err != nil || refused != len(ids) {
+			b.Fatal(refused, err)
+		}
+		at = at.Add(2 * time.Minute)
+		clock.set(at)
+	}
+}
+
+// BenchmarkRefusedBatch is the batch alone, which leaves nothing.
+func BenchmarkRefusedBatch(b *testing.B) { benchRefusedBatch(b, false) }
+
+// BenchmarkRefusedBatchKept is the batch with its 1,000 entries: each
+// comes a minute after the one before, so none is counted.
+func BenchmarkRefusedBatchKept(b *testing.B) { benchRefusedBatch(b, true) }
 
 // TestTheSizeOfARefusal says how many bytes of the file an entry takes,
 // for the record; it writes 20,000 and runs only with FADODB_BENCH_DIR.
