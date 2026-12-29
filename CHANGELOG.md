@@ -662,6 +662,8 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- The core program, `fadodb-core`, may be 25 MB, where it was 20
+  (ADR-0138, accepted).
 - **A finished document can be deleted** where its class does not say
   `"deleting": "unfinished"` or `"never"`; it was refused with
   `terminal` before. **A document another one names is no longer
