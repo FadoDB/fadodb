@@ -1381,7 +1381,7 @@ func TestTheCommandsOfTheConnections(t *testing.T) {
 	if e := refused(t, s, dan, "set_connection", `{"connection": "model", "secrets": "own"}`); e.Code != store.CodeForbidden {
 		t.Errorf("set_connection by a designer: %+v", e)
 	}
-	if e := refused(t, s, olga, "set_connection", `{"connection": "model"}`); e.Code != CodeBadJSON || e.Path != "/secrets" {
+	if e := refused(t, s, olga, "set_connection", `{"connection": "model"}`); e.Code != store.CodeRequired || e.Path != "/secrets" {
 		t.Errorf("set_connection that says nothing: %+v", e)
 	}
 	if e := refused(t, s, olga, "set_connection", `{"connection": "model", "secrets": "own"}`); e.Code != store.CodeSecretUnavailable || e.Path != "/secrets" {
@@ -1410,6 +1410,34 @@ func TestTheCommandsOfTheConnections(t *testing.T) {
 	if got := string(mustJSON(run(t, s, olga, "usage", `{"since": "2030-01-01", "by": ["day"]}`))); got != `{"usage":[]}` {
 		t.Errorf("usage of a period with none answers %s", got)
 	}
+	// How much a month may use (ADR-0138, item 6): she sets it, reaches
+	// it, and takes it away.
+	for object, want := range map[string]string{
+		`{"connection": "model", "limits": {"own": "24"}}`:    store.CodeBadValue + " /limits/own",
+		`{"connection": "model", "limits": {"own": [24]}}`:    store.CodeBadValue + " /limits/own",
+		`{"connection": "model", "limits": 24}`:               CodeBadJSON + " /limits",
+		`{"connection": "model", "limits": {}}`:               store.CodeRequired + " /secrets",
+		`{"connection": "model", "limits": {"hers": 24}}`:     store.CodeNotInValues + " /limits/hers",
+		`{"connection": "model", "limits": {"server": -0.5}}`: store.CodeOutOfRange + " /limits/server",
+	} {
+		if e := refused(t, s, olga, "set_connection", object); e.Code+" "+e.Path != want {
+			t.Errorf("set_connection %s: %+v, want %s", object, e, want)
+		}
+	}
+	set := fmt.Sprintf(`"set":{"at":%d,"by":"olga","kind":"person"}`, clock.Unix())
+	limited := strings.Replace(want, `,"name":"model"`, `,"limits":{"own":{"amount":12.5,"of":["tokens"],"reached":false,`+set+`,"used":12}},"name":"model"`, 1)
+	if got := string(mustJSON(run(t, s, olga, "set_connection", `{"connection": "model", "limits": {"own": 12.5, "server": null}}`))); got != `{"connection":`+limited+`}` {
+		t.Errorf("set_connection with a limit answers\n%s\nwant\n%s", got, limited)
+	}
+	try()
+	if got := run(t, s, olga, "try_action", `{"action": "model.ask"}`)["outcome"].(map[string]any); got["ok"] != false || got["code"] != store.CodeLimitReached || len(went) != 3 {
+		t.Errorf("a trial at the limit answers %v, after %d requests", got, len(went))
+	}
+	if got := string(mustJSON(run(t, s, olga, "list_connections", `{}`))); !strings.Contains(got, `"reached":true`) || !strings.Contains(got, `"used":24`) {
+		t.Errorf("list_connections at the limit answers %s", got)
+	}
+	run(t, s, olga, "set_connection", `{"connection": "model", "secrets": "own", "limits": {"own": null}}`)
+	try()
 	if e := refused(t, s, olga, "usage", `{"by": ["moon"]}`); e.Code != store.CodeNotInValues || e.Path != "/by/0" {
 		t.Errorf("usage by the moon: %+v", e)
 	}

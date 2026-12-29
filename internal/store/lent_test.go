@@ -126,14 +126,14 @@ func TestALentConnection(t *testing.T) {
 		"the server's, of one not lent":    {olga, "books", "server", "not_allowed /connection"},
 		"own ones that are not set, again": {olga, "SLACK", "own", "secret_unavailable /secrets"},
 	} {
-		if _, err := s.SetConnection(ctx, c.connection, c.secrets, c.by); refusedAs(err) != c.want {
+		if _, err := s.SetConnection(ctx, c.connection, ConnectionChange{Secrets: c.secrets}, c.by); refusedAs(err) != c.want {
 			t.Errorf("%s: want %s, got %v", name, c.want, err)
 		}
 	}
 	if _, err := s.Connections(ctx, danUser); refusedAs(err) != "forbidden /system/administrators" {
 		t.Errorf("a designer lists the connections: %v", err)
 	}
-	if _, err := s.SetConnection(ctx, "slack", "server", olga, At(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))); refusedAs(err) != "not_allowed " {
+	if _, err := s.SetConnection(ctx, "slack", ConnectionChange{Secrets: "server"}, olga, At(time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))); refusedAs(err) != "not_allowed " {
 		t.Errorf("a choice at a moment: %v", err)
 	}
 
@@ -154,7 +154,7 @@ func TestALentConnection(t *testing.T) {
 	}
 
 	// Chosen, by the name in any case: the next request goes with it.
-	info, err := s.SetConnection(ctx, "Slack", "own", olga)
+	info, err := s.SetConnection(ctx, "Slack", ConnectionChange{Secrets: "own"}, olga)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +168,7 @@ func TestALentConnection(t *testing.T) {
 		t.Errorf("chosen: %s", got)
 	}
 	// Chosen again it is no change.
-	if _, err := s.SetConnection(ctx, "slack", "own", olga); err != nil {
+	if _, err := s.SetConnection(ctx, "slack", ConnectionChange{Secrets: "own"}, olga); err != nil {
 		t.Fatal(err)
 	}
 	var changes int
@@ -200,13 +200,13 @@ func TestALentConnection(t *testing.T) {
 	_ = own.put(ctx, "slack", "token", "our-own")
 
 	// Back to the server's, and to the own ones again.
-	if _, err := s.SetConnection(ctx, "slack", "server", olga); err != nil {
+	if _, err := s.SetConnection(ctx, "slack", ConnectionChange{Secrets: "server"}, olga); err != nil {
 		t.Fatal(err)
 	}
 	if got := goesWith(s); got != "the-operators" {
 		t.Errorf("back to the server's: %s", got)
 	}
-	if _, err := s.SetConnection(ctx, "slack", "own", olga); err != nil {
+	if _, err := s.SetConnection(ctx, "slack", ConnectionChange{Secrets: "own"}, olga); err != nil {
 		t.Fatal(err)
 	}
 
@@ -237,7 +237,7 @@ func TestALentConnection(t *testing.T) {
 	if err := s.SetSecret(ctx, "slack", "token", "our-newer", olga); err != nil || goesWith(s) != "our-newer" {
 		t.Errorf("a secret set on one lent no more: %v, %v", err, own)
 	}
-	if _, err := s.SetConnection(ctx, "slack", "server", olga); refusedAs(err) != "not_allowed /connection" {
+	if _, err := s.SetConnection(ctx, "slack", ConnectionChange{Secrets: "server"}, olga); refusedAs(err) != "not_allowed /connection" {
 		t.Errorf("a choice on one lent no more: %v", err)
 	}
 	o.OwnSecret, o.SetOwnSecret = nil, nil
@@ -282,7 +282,7 @@ func TestAnInletOnALentConnection(t *testing.T) {
 	if err := s.SetSecret(ctx, "bank", "signing_key", bankSecret, olga); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetConnection(ctx, "bank", "own", olga); err != nil {
+	if _, err := s.SetConnection(ctx, "bank", ConnectionChange{Secrets: "own"}, olga); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Receive(ctx, "bank.paid", m); errors.Is(err, ErrNotProven) || refusedAs(err) == "secret_unavailable " {

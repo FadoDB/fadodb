@@ -321,6 +321,10 @@ row is the record of what was asked, with its arguments.
 - **A chain has an end.** What an action does may queue actions in
   turn. The engine follows such a chain sixteen deep, and writes the
   next one dead with `too_deep`.
+- **At the limit of its connection an action waits.** It stays
+  `pending` with the code `limit_reached`, no attempt is used, and it
+  goes on when the limit is raised or the next month begins
+  ([A limit for the month](serving-a-database.md#a-limit-for-the-month)).
 - **The commit that queued the action stands**, whatever becomes of
   the action.
 

@@ -521,12 +521,22 @@ func (s *Store) defineActionIn(ctx context.Context, data []byte, by Principal, t
 	if derr != nil {
 		return rollback(derr)
 	}
+	if s.resting.Load() {
+		// It may go over another connection now, which is not at its limit
+		// (ADR-0138, item 10).
+		if err := s.lookAgain(ctx, w, spec.Name); err != nil {
+			return rollback(err)
+		}
+	}
 	tx.wrote(DefinitionAction, spec.Name, version)
 	a := &action{spec: spec, json: compact, defined: defined}
 	if tx != nil {
 		tx.actions[strings.ToUpper(spec.Name)] = spec
 		tx.after = append(tx.after, func(context.Context) error {
 			s.registerAction(a)
+			if s.resting.Load() {
+				s.wakeWorker()
+			}
 			return nil
 		})
 		return s.info(a), nil
@@ -535,6 +545,9 @@ func (s *Store) defineActionIn(ctx context.Context, data []byte, by Principal, t
 		return nil, storageErr("commit", err)
 	}
 	s.registerAction(a)
+	if s.resting.Load() {
+		s.wakeWorker()
+	}
 	return s.info(a), nil
 }
 
@@ -970,9 +983,12 @@ func (s *Store) runCall(ctx context.Context, row *outboxRow) (bool, error) {
 	// The mark, the event of the outcome and, when the action has ended,
 	// its result written back to the document: one transaction.
 	var ended string
-	if failure == nil {
+	switch {
+	case failure == nil:
 		ended, err = s.finish(ctx, row, ActionDone, attempts+1, nil, c.day, now)
-	} else {
+	case did.rests:
+		err = s.rest(ctx, row, failure, now)
+	default:
 		ended, err = s.failed(ctx, row, attempts, failure, did.retry, did.after, c.day, now)
 	}
 	queuedMore := false
