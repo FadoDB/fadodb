@@ -573,7 +573,7 @@ func TestEvery_Refusals(t *testing.T) {
 		t.Errorf("the tables of People are %v, %v", got, err)
 	}
 	def, err := s.Definition(ctx, DefinitionTable, "systemdocuments", 0)
-	if err != nil || def.Name != model.SystemDocuments || !def.Predefined {
+	if err != nil || def.Name != model.SystemDocuments || !def.Predefined || def.Defined == nil || def.Defined.By != "fadodb" {
 		t.Fatalf("its definition: %+v, %v", def, err)
 	}
 	var words struct {

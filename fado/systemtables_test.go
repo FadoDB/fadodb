@@ -273,6 +273,9 @@ func TestSystemDocuments(t *testing.T) {
 	if err := json.Unmarshal(stored.Definition, &d); err != nil {
 		t.Fatal(err)
 	}
+	if got, _ := db.Exec(ctx, fado.Principal{ID: "ann"}, "get_table", []byte(`{"name": "SystemDocuments"}`)); !strings.Contains(string(got), `"predefined":true,"defined":{"by":"fadodb","kind":"service"}`) {
+		t.Errorf("get_table of SystemDocuments: %s", got)
+	}
 	columns := rows(marked(t, page, "the columns of SystemDocuments"))
 	if d.App != "System" || len(columns) != len(d.Columns) {
 		t.Errorf("the chapter shows %d columns, and the engine answers %+v", len(columns), d)

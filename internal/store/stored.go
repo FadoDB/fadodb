@@ -21,8 +21,9 @@ import (
 // action as the database keeps it: Definition is the JSON as it was
 // given, Version the version the database gave it, Defined who defined
 // that version and when (ADR-0052), and Notes the findings that refused
-// nothing when a class was defined. Predefined marks a schema of the
-// engine's vocabulary, which nobody defined and which has no version.
+// nothing when a class was defined. Predefined marks what is part of the
+// engine and has no version: a schema of its vocabulary, and the list
+// over every class, SystemDocuments.
 // PointedAtBy says, for a class, which ref variables of the classes
 // defined now point at it (ADR-0076, item 12): worked out from the
 // current definitions, and written by nobody.
@@ -160,9 +161,11 @@ func (s *Store) stored(ctx context.Context, what, name string, version int) (*St
 		t, ok := s.tables[key]
 		if !ok {
 			if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
-				// The list over every class, which the engine has and nobody
-				// defined (ADR-0135).
-				return &StoredDefinition{Name: model.SystemDocuments, Predefined: true, Definition: model.SystemDocumentsDefinition()}, nil
+				// The list over every class, the engine's as the system tables
+				// are (ADR-0135). It is part of the engine and stored nowhere,
+				// so no moment is told.
+				return &StoredDefinition{Name: model.SystemDocuments, Predefined: true, Defined: &Defined{By: engineActor.ID, Kind: engineActor.Kind},
+					Definition: model.SystemDocumentsDefinition()}, nil
 			}
 			return nil, errf(CodeUnknownTable, "", "unknown table %q", name)
 		}
