@@ -64,7 +64,7 @@ line says so. Copy `0000-template.md` to start.
 | [0056](0056-one-database-for-each-customer.md) | One database for each customer, and a server that serves one database | Accepted |
 | [0057](0057-users-groups-and-keys.md) | Who is calling: users, groups and keys, kept in the database | Accepted, amended by 0071, 0086, 0088, 0106 |
 | [0058](0058-the-stream-of-changes.md) | The stream of changes: the log read forward, over plain HTTP | Accepted, amended by 0067, 0064 |
-| [0059](0059-fadodb-serve.md) | `fadodb serve`: one database, what it is told when it starts, and what it refuses | Accepted, amended by 0065, 0071, 0088, 0136 |
+| [0059](0059-fadodb-serve.md) | `fadodb serve`: one database, what it is told when it starts, and what it refuses | Accepted, amended by 0065, 0071, 0088, 0136, 0137 |
 | [0060](0060-the-organisations-rule-book.md) | The organisation's rule-book: the things it keeps and the look of its faces | Accepted |
 | [0061](0061-apache-license.md) | License: Apache 2.0 | Accepted |
 | [0062](0062-commands-from-a-terminal.md) | Commands from a terminal: `fadodb exec` | Accepted |
@@ -112,9 +112,9 @@ line says so. Copy `0000-template.md` to start.
 | [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Proposed |
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Proposed |
 | [0107](0107-an-action-sends-a-file.md) | An action sends a file the document holds: a parameter of the type file, its bytes as base64 in the body | Proposed |
-| [0108](0108-an-app-exported-and-imported.md) | An app exported from one database and imported into another, with or without its documents | Proposed, amended by 0120 |
+| [0108](0108-an-app-exported-and-imported.md) | An app exported from one database and imported into another, with or without its documents | Proposed, amended by 0120, 0137 |
 | [0109](0109-a-document-shown-in-the-conversation.md) | A document shown in the conversation: the door offers one page, and the tool show_document | Proposed, amended by 0119 |
-| [0110](0110-a-sandbox-made-from-a-database.md) | A sandbox made from a database: its apps by their packages, its groups, no document, and the database knows it is a sandbox | Proposed |
+| [0110](0110-a-sandbox-made-from-a-database.md) | A sandbox made from a database: its apps by their packages, its groups, no document, and the database knows it is a sandbox | Proposed, amended by 0137 |
 | [0111](0111-a-document-carries-its-link.md) | A document carries its link: where it opens, from the server's url and its folder of pages | Proposed |
 | [0112](0112-free-tables.md) | Free tables: people make tables in an app, and the app says who may | Proposed |
 | [0113](0113-pictures.md) | Pictures: the schema `Image`, measured and made small by the server | Proposed |
@@ -133,7 +133,8 @@ line says so. Copy `0000-template.md` to start.
 | [0126](0126-a-connector-told-and-tried.md) | A connector, told and tried: whether a secret is there, `set_secret` for an administrator, the messages of an inlet kept for 30 days, and a real test message through the real way | Accepted |
 | [0127](0127-plain-refusals-for-those-who-talk-to-outsiders.md) | Plain refusals for those who talk to outsiders: one word on a user, `outside`; its refusals keep their code and lose the line, in the class's words; it reads classes without their lines | Accepted |
 | [0128](0128-a-pointers-choices.md) | A pointer's choices: one word on a `ref`, `choices`, names a live list of its class; the engine refuses a pick outside it, and a page offers its rows | Accepted |
-| [0130](0130-the-agent-runner.md) | The agent runner: a class asks a model in a rule, a text asks for a command in a block of the kind `do`, and the program `fadodb agent` runs it through the door, for the person and never as more, by itself only in a sandbox | Accepted |
+| [0130](0130-the-agent-runner.md) | The agent runner: a class asks a model in a rule, a text asks for a command in a block of the kind `do`, and the program `fadodb agent` runs it through the door, for the person and never as more, by itself only in a sandbox | Accepted, amended by 0137 |
 | [0133](0133-what-others-depend-on-is-not-deleted.md) | What others depend on is not deleted: a class says whether its documents may be deleted, a pointer says whether it blocks, goes with or is emptied, a refusal names its blockers, and a class and an app are removed with what is their own | Accepted |
 | [0134](0134-whose-secret-and-what-it-used.md) | Whose secret a request goes with, and what it used: a connection the operator lends its secrets for has the organisation's own beside them, `set_connection` chooses and a request never falls back; the settings say what to count in a reply, every reply is counted whichever action asked, and `usage` adds it up | Accepted |
 | [0136](0136-a-refusal-is-kept.md) | A refusal is kept: every refused command leaves a sealed entry with who tried what, for whom, on which document, with which values and which rule refused it; `refusals` answers them, to whoever may read the document | Accepted |
+| [0137](0137-a-server-makes-its-own-sandboxes.md) | A server makes its own sandboxes, has one from its first day, and takes back what was built there: everything defined goes in, with the pages of the apps and the rows of the tables that say so; each has an address of its own and sleeps when nobody uses it | Accepted; step 1 of 5 built |

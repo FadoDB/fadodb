@@ -394,8 +394,10 @@ long. Never an argument or an answer.
 
 ## Not here yet
 
-- A sandbox made at an agent's ask: one is made on the machine
-  ([a sandbox](apps.md#a-sandbox-of-a-database)).
+- Work in a sandbox of the server: a server makes sandboxes of its own
+  ([The sandboxes of a server](serving-a-database.md#the-sandboxes-of-a-server)),
+  and the commands of the runner still go to the server it is asked on.
+  With `writes` at `sandbox` it does not make one either: a person does.
 - A page looked at as a picture.
 - A provider's own form for tools: the block of the kind `do` works
   with any model that answers in words.

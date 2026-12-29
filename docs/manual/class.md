@@ -22,6 +22,7 @@ yet, start there.
 | [`access`](#access) | who may see, create, change, delete and move a document | in practice always: a line left out lets nobody through |
 | [`rights`](#rights) | who may write or see single variables, state by state | no |
 | `deleting` | whether a document may be deleted: `any`, `never`, `finished`, `unfinished`, for everybody. See [Deleting and removing](deleting-and-removing.md) | no; `any` when left out |
+| `design_of` | the variable that names an app, as `"app"`: the documents of the class are part of the design of that app, as its screens are, and go into [a sandbox of the server](serving-a-database.md#the-sandboxes-of-a-server). The variable is stored, and of the type `text` or `definition` | no; the documents are the work, and stay |
 | `in_person` | `true`: the steps of the class are taken by the people the lines name, and by nobody who acts for them; a state and a transition may say otherwise. See [Keep a step for the person](guides/keep-a-step-for-the-person.md) | no; `false` when left out |
 
 The words in the first column are FadoDB's and are written exactly so.

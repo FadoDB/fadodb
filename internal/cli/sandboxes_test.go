@@ -402,3 +402,70 @@ func TestTheProgramOfASandbox(t *testing.T) {
 		t.Error("what a sandbox does not send is no refusal of the engine")
 	}
 }
+
+// The chapter on serving, "The sandboxes of a server", played against a
+// server: its settings, what the server says, a sandbox made from a
+// terminal, what is in it and what is said at the limit.
+func TestTheChapterOnTheSandboxes(t *testing.T) {
+	text, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual", "serving-a-database.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	chapter := strings.ReplaceAll(string(text), "\r\n", "\n")
+	path, _, dan := acmeToServe(t)
+	db, err := fado.Open(path, fado.Options{Users: true, Outbox: leavesTheQueue})
+	if err != nil {
+		t.Fatal(err)
+	}
+	as := fado.As(fado.Principal{System: []string{fado.GroupAdministrators, fado.GroupDesigners}})
+	if _, err := db.DefineTable(t.Context(), []byte(`{"name": "Vendors", "columns": {"code": "text"}, "key": ["code"], "access": {"read": "TRUE", "write": "TRUE"}}`), as); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ImportRows(t.Context(), "Vendors", []fado.Values{{"code": "globex"}}, as); err != nil {
+		t.Fatal(err)
+	}
+	db.Close()
+
+	addr, said, _ := serving(t, path, "--listen", "127.0.0.1:0", "--settings", settingsFile(t, fenceAfter(t, chapter, "<!-- the settings of sandboxes -->")))
+	theSandboxes(t, addr, dan, 1)
+	_, port, _ := net.SplitHostPort(addr)
+	here := func(s string) string { return strings.ReplaceAll(s, port, "8080") }
+	folder := filepath.Join(filepath.Dir(path), "acme-sandboxes")
+	lines := strings.Split(strings.TrimSpace(fenceAfter(t, chapter, "<!-- what it says of the sandboxes -->")), "\n")
+	for _, line := range lines {
+		var got string
+		for end := time.Now().Add(5 * time.Second); time.Now().Before(end) && !strings.Contains(got, line); time.Sleep(10 * time.Millisecond) {
+			got = strings.ReplaceAll(here(said.String()), folder, "acme-sandboxes")
+		}
+		if !strings.Contains(got, line) {
+			t.Errorf("the chapter says %q, and the server\n%s", line, got)
+		}
+	}
+
+	t.Setenv("FADODB_URL", "http://"+addr)
+	t.Setenv("FADODB_KEY", dan)
+	typed := strings.TrimSpace(fenceAfter(t, chapter, "<!-- a sandbox is made -->"))
+	object := typed[strings.Index(typed, "'")+1 : len(typed)-1]
+	code, out, wrong := tool("exec", strings.Fields(typed)[2], object)
+	if code != 0 {
+		t.Fatalf("%s: %d %s", typed, code, wrong)
+	}
+	var shown, got struct{ Sandbox map[string]any }
+	if err := json.Unmarshal([]byte(between(between(chapter, "<!-- a sandbox is made -->", "<!-- what a sandbox"), "```jsonc\n", "\n```")), &shown); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(here(out)), &got); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	for member, want := range shown.Sandbox {
+		if have := got.Sandbox[member]; member != "made_at" && member != "size" && !reflect.DeepEqual(have, want) {
+			t.Errorf("the chapter answers %s: %v, and the server %v", member, want, have)
+		}
+	}
+	if len(got.Sandbox) != len(shown.Sandbox) {
+		t.Errorf("the server answers %v, and the chapter shows %v", got.Sandbox, shown.Sandbox)
+	}
+	if code, _, wrong := tool("exec", "make_sandbox", `{"name": "third"}`); code == 0 || !strings.Contains(wrong, strings.TrimSpace(fenceAfter(t, chapter, "<!-- at the limit of sandboxes -->"))) {
+		t.Errorf("at the limit: %d %s", code, wrong)
+	}
+}

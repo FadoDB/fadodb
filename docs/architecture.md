@@ -1370,6 +1370,19 @@ a command sent to `/v1/` does.
   to the hosts its settings list, and no action written as a Go
   function; its settings are the operator's, and no secret is among
   them (ADR-0059).
+- **A server makes sandboxes of its own database** when its settings say
+  how many it may have (ADR-0137): a second database each, made from
+  everything defined at one moment, with the documents of the classes
+  that say `design_of` and the rows of the tables that say
+  `sandbox_rows`. Each is served by a program of its own, which the
+  server starts at the first request for it, tells who may enter over
+  its standard input, and ends when nobody used it for 30 minutes. The
+  server passes a request on by the name of the host it was sent to. The
+  store decides who may make, open and remove one
+  (`internal/store/sandboxes.go`); the program that serves keeps their
+  files and programs (`internal/cli/sandboxes.go`). An import from a
+  sandbox, an agent that works in one, emptying it and test addresses are
+  planned.
 - The class bundle, `get_bundle`, and its form for a browser's cache,
   `GET /v1/bundle` (ADR-0070); the engine keeps no layouts (ADR-0069).
 
