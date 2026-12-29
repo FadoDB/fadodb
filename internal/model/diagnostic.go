@@ -511,6 +511,12 @@ func (r *envSources) Source(name string) (*formula.Source, bool) {
 			return cls.Source(), true
 		}
 	}
+	// The documents of every class (ADR-0135), where no class and no
+	// table of the database's own has the name; a definition compiled
+	// alone does not know that.
+	if upper(name) == upper(SystemDocuments) && !c.env.Shallow {
+		return documentsSource(), true
+	}
 	return nil, false
 }
 
@@ -576,6 +582,11 @@ func (c *collector) formulaErr(path string, err error) {
 	if errors.As(err, &fe) {
 		d.Pos = fe.Pos
 		d.Message = fe.Msg
+		if fe.Reader {
+			// The list over every class outside a live variable
+			// (ADR-0135).
+			d.Code, d.Message, d.Hint = CodeNotAllowed, documentsReader, documentsLive
+		}
 		if fe.Mismatch {
 			// a comparison of pointers to two classes (ADR-0076, item 10)
 			d.Code = CodeTypeMismatch

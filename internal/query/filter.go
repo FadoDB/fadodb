@@ -259,6 +259,11 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 	// ID() is its id, and a REF that names a class writes it as the
 	// class of the filter does (ADR-0076, item 10).
 	src, opts, notBlank := f.Where, formula.BindOptions{Sources: sources, Class: cls.Name, Classes: cls, Rows: cls.Rows()}, func(n formula.Node) bool { return isNamed(n) || p.named(n) }
+	if cls == model.DocumentsClass() {
+		// The documents of every class (ADR-0135): a row's class is one
+		// of its columns, and no one class writes REF().
+		opts.Class = ""
+	}
 	// bound gives the SQL of a slot of the caller's condition: a column
 	// of the class, or a value of the document a list is read on.
 	bound := quoted
@@ -851,6 +856,9 @@ type readOutcome struct {
 	// and the analytical engine ask one class in one program, each in
 	// its own dialect (ADR-0089, item 7).
 	dialect string
+	// prefix names the parameters of the predicate, where the rules of
+	// several classes stand in one statement (ADR-0135).
+	prefix string
 }
 
 type readPlan struct {
@@ -876,12 +884,24 @@ const maxReadPlans = 256
 var readNone = &readPlan{where: "0", plain: "0"}
 
 func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column, sources formula.Sources, d formula.Dialect, quoted func(formula.Slot) string, p Principal) (*readPlan, error) {
+	rr, key, rp, err := readPlanKept(cls, d, p, "r")
+	if err != nil || rp != nil {
+		return rp, err
+	}
+	return rr.plan(key, cls, scope, cols, sources, d, quoted, p)
+}
+
+// readPlanKept answers the predicate of the read rule of a class for a
+// caller when it was made already, and otherwise what it is made from:
+// the rule, and the outcome of the caller's part of it. prefix names the
+// parameters of its literals.
+func readPlanKept(cls *model.Class, d formula.Dialect, p Principal, prefix string) (*readRule, readOutcome, *readPlan, error) {
 	if cls.Access == nil || cls.Access.Read == nil {
 		if f := d.False(); f != readNone.where {
 			// An engine that has a type for a truth spells its false.
-			return &readPlan{where: f, plain: f}, nil
+			return nil, readOutcome{}, &readPlan{where: f, plain: f}, nil
 		}
-		return readNone, nil
+		return nil, readOutcome{}, readNone, nil
 	}
 	var rr *readRule
 	if cached, ok := readRules.Load(cls); ok {
@@ -890,7 +910,7 @@ func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column,
 		src := cls.Def.Access.Read
 		node, err := formula.Parse(src)
 		if err != nil {
-			return nil, &Error{Code: CodeBadFormula, Element: "access/read", Pos: -1, Message: "the read rule of " + cls.Name + " does not read: " + err.Error()}
+			return nil, readOutcome{}, nil, &Error{Code: CodeBadFormula, Element: "access/read", Pos: -1, Message: "the read rule of " + cls.Name + " does not read: " + err.Error()}
 		}
 		rr = &readRule{src: src, node: node, plans: map[readOutcome]*readPlan{}}
 		rr.collect(node)
@@ -907,13 +927,21 @@ func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column,
 			mask |= 1 << i
 		}
 	}
-	key := readOutcome{groups: mask, named: p.ID != "", dialect: d.Name()}
+	key := readOutcome{groups: mask, named: p.ID != "", dialect: d.Name(), prefix: prefix}
+	rr.mu.Lock()
+	defer rr.mu.Unlock()
+	return rr, key, rr.plans[key], nil
+}
+
+// plan makes the predicate of the rule for one outcome of the caller's
+// part, and keeps it.
+func (rr *readRule) plan(key readOutcome, cls *model.Class, scope *formula.Scope, cols map[string]column, sources formula.Sources, d formula.Dialect, quoted func(formula.Slot) string, p Principal) (*readPlan, error) {
 	rr.mu.Lock()
 	defer rr.mu.Unlock()
 	if rp, ok := rr.plans[key]; ok {
 		return rp, nil
 	}
-	f := folder{rr: rr, mask: mask, scope: scope, sources: sources, class: cls.Name, d: d, quoted: quoted}
+	f := folder{rr: rr, mask: key.groups, scope: scope, sources: sources, class: cls.Name, d: d, quoted: quoted}
 	node := f.fold(rr.node)
 	rp := &readPlan{}
 	if lit, ok := node.(*formula.BoolLit); ok {
@@ -943,7 +971,7 @@ func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column,
 			where = "(" + stmt.Error + ") IS NULL AND " + where
 		}
 		rp.plain = "(" + where + ")"
-		terms, args := prefilter(node, rr.src, cols, d, constantOf(rr.src, scope, opts, d, quoted), "r", p.named)
+		terms, args := prefilter(node, rr.src, cols, d, constantOf(rr.src, scope, opts, d, quoted), key.prefix, p.named)
 		rp.terms = terms
 		if pre := (&offer{terms: terms}).bare(everyTerm); pre != "" {
 			where = pre + " AND (" + where + ")"

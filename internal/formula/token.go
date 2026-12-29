@@ -117,6 +117,10 @@ type Error struct {
 	// comparison of pointers to two classes (ADR-0076, item 10), and not
 	// for how it is written.
 	Mismatch bool
+	// Reader says the formula is refused for where it stands: it looks
+	// into a source that answers each reader differently (ADR-0135), and
+	// it is no live variable's.
+	Reader bool
 }
 
 func (e *Error) Error() string {

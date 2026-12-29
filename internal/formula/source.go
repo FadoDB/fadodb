@@ -17,6 +17,10 @@ type Source struct {
 	// Class says the source is the documents of a class, not an explicit
 	// table (ADR-0046): an auto formula may not read it.
 	Class bool
+	// Reader says the rows of the source depend on who reads them, as the
+	// list over every class does (ADR-0135): only the formula of a live
+	// variable, which is worked out for its reader, may look into it.
+	Reader bool
 	// Indexed names the columns that lead an index of the source. Among
 	// the equalities of a conjunction the binder takes one on such a
 	// column for the key, so that the order the author wrote the terms in
