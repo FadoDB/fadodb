@@ -80,6 +80,7 @@ at 3.9000.
 | To | Write |
 |---|---|
 | count, add up, or take the smallest or largest of the rows that match | `LOOKUP(Stock, SUM(qty), sku = THIS.sku)`, and `COUNT`, `MIN`, `MAX` the same way |
+| find the newest row before a day, such as the last rate before a weekend | two variables: `LOOKUP(Rates, MAX(day), currency = THIS.currency AND day < THIS.spent_on)` for the day, and a lookup of the rate of that day; see [The newest row before a day](../tables.md#the-newest-row-before-a-day) |
 | read the documents of another class in the place of a table | `LOOKUP(Approval, COUNT(id), purchase = REF() AND state = "granted")`, in a triggered variable, a live variable, a default, a rule, or the guard of a transition with a name |
 | let a guard decide on a value of a table | a guard reads its document alone: bring the value with a triggered variable that lists `"before:<transition>"`, and let the guard read the variable; see [Bring what a condition needs](bring-what-a-condition-needs.md) |
 | take the newest rate at a moment you choose | make the variable triggered, with `"mode": "triggered"` and `"on": ["refresh"]`, and refresh the document; see [Triggered variables](../triggered-variables.md) |
