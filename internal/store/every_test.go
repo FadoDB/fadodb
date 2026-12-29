@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -882,4 +883,43 @@ func TestEvery_TheCaseOfTheRecord(t *testing.T) {
 	if got := shows(marek, "now", "open", "count_id"); got != "3" {
 		t.Errorf("not finished, for marek, who may not read her leave: %s", got)
 	}
+}
+
+// A class that lists the documents of every class depends on no class by
+// name: it goes to another database with its app, where it lists what
+// that one holds, and it keeps no class in place when one is removed.
+func TestEvery_HoldsNoClass(t *testing.T) {
+	s, ctx, _ := openEvery(t)
+	board := strings.Replace(everyBoard, `"name": "Board",`, `"name": "Board", "app": "People",`, 1)
+	board = strings.Replace(board, `state = \"a\"`, `state = \"open\"`, 1)
+	if _, err := s.DefineClass(ctx, []byte(board), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, "Board", Values{}, As(everyJan), WithID("b")); err != nil {
+		t.Fatal(err)
+	}
+	reads := func(s *Store, want float64) {
+		t.Helper()
+		if v, err := s.LivePage(ctx, LiveRead{Class: "Board", ID: "b", Variable: "all"}, As(everyJan)); err != nil || v.Value != want {
+			t.Errorf("jan's open documents are %+v, %v; want %v", v, err, want)
+		}
+	}
+	reads(s, 3) // two memos and the public case
+	if _, err := s.RemoveClass(ctx, "Memo", As(root), WithData()); err != nil {
+		t.Fatalf("a class whose documents the list holds: %v; want it removed", err)
+	}
+	reads(s, 1)
+
+	var pkg bytes.Buffer
+	if err := s.ExportApp(ctx, &pkg, "People", asSetup); err != nil {
+		t.Fatal(err)
+	}
+	other, _ := openStore(t, Options{})
+	if _, err := other.ImportApp(ctx, pkg.Bytes(), asSetup); err != nil {
+		t.Fatalf("the app in another database: %v", err)
+	}
+	if _, err := other.Create(ctx, "Board", Values{}, As(everyJan), WithID("b")); err != nil {
+		t.Fatal(err)
+	}
+	reads(other, 0)
 }
