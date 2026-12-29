@@ -150,7 +150,8 @@ func TestAServedDatabaseWithALentKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(settings, []byte(`{"outbound": {"connections": {"model": ["`+model.URL+`"]}, "lent": ["model"],
- "usage": {"model": {"what": "model", "counts": {"tokens_in": "usage.input_tokens", "tokens_out": "usage.output_tokens"}}}}}`), 0o600); err != nil {
+ "usage": {"model": {"what": "model", "counts": {"tokens_in": "usage.input_tokens", "tokens_out": "usage.output_tokens"}, "limit": 0.6913579,
+  "cost": {"name": "points", "per": 1000000000, "rates": [{"what": "large", "each": {"tokens_in": 0, "tokens_out": 98765432}}, {"what": "*", "each": {"tokens_in": 0, "tokens_out": 0}}]}}}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	args := []string{path, "--listen", "127.0.0.1:0", "--settings", settings, "--secrets-dir", vault}
@@ -166,7 +167,7 @@ func TestAServedDatabaseWithALentKey(t *testing.T) {
 		}
 		return body
 	}
-	if !strings.Contains(log.String(), "its secrets are lent for model; what is used is counted over model") {
+	if !strings.Contains(log.String(), "its secrets are lent for model; what is used is counted over model, and what it costs over model\n") {
 		t.Errorf("the server says:\n%s", log)
 	}
 	send("define_action", `{"definition": {"name": "model.ask", "connection": {"name": "model", "secrets": ["key"]},
@@ -178,7 +179,15 @@ func TestAServedDatabaseWithALentKey(t *testing.T) {
 	send("set_connection", `{"connection": "model", "secrets": "own"}`, `"secrets":"own"`)
 	send("try_action", try, `"ok":true`)
 	send("usage", `{"by": ["secrets", "what"]}`, `{"by":{"secrets":"own","what":"large"},"calls":1,"counts":{"tokens_in":100,"tokens_out":7}}`,
-		`{"by":{"secrets":"server","what":"large"},"calls":1,"counts":{"tokens_in":100,"tokens_out":7}}`)
+		`{"by":{"secrets":"server","what":"large"},"calls":1,"counts":{"points":0.691358024,"tokens_in":100,"tokens_out":7}}`)
+	// The limit the settings give for the server's secrets was reached by
+	// that one reply; the own ones have none (ADR-0138).
+	if list := send("list_connections", `{}`, `"cost":"points"`, `"limits":{"server":{"amount":0.6913579,"of":["points"],"used":0.691358024,"reached":true}}`); strings.Contains(list, "98765432") {
+		t.Errorf("list_connections tells a rate: %s", list)
+	}
+	send("set_connection", `{"connection": "model", "secrets": "server"}`, `"secrets":"server"`)
+	send("try_action", try, `"code":"limit_reached"`)
+	send("set_connection", `{"connection": "model", "secrets": "own"}`, `"secrets":"own"`)
 	// A key the model refuses fails the action, and is counted nowhere.
 	send("set_secret", `{"connection": "model", "secret": "key", "value": "refused-by-the-model"}`, `{}`)
 	send("try_action", try, `"code":"refused"`)
@@ -206,9 +215,9 @@ func TestAServedDatabaseWithALentKey(t *testing.T) {
 		t.Errorf("a request went with %s", went[len(went)-1])
 	}
 	mu.Unlock()
-	for _, value := range []string{"the-operators", "our-own", "refused-by-the-model"} {
+	for _, value := range []string{"the-operators", "our-own", "refused-by-the-model", "98765432", "0.6913579"} {
 		if strings.Contains(log.String(), value) {
-			t.Errorf("a secret is in the server's log:\n%s", log)
+			t.Errorf("a secret or a rate is in the server's log:\n%s", log)
 		}
 	}
 }

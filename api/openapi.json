@@ -4091,7 +4091,7 @@
                 "schema": {
                   "properties": {
                     "connections": {
-                      "description": "the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, and counts, the names of the numbers usage adds up"
+                      "description": "the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, counts, the names of the numbers usage adds up, cost, the name it has for what a reply cost, limits by whose secrets, server or own, each with its amount, of, the numbers it adds up, used, reached and set, and resting, how many actions wait"
                     }
                   },
                   "required": [
@@ -4107,7 +4107,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, and what is counted in its replies. Never a secret. It is a database administrator's.",
+        "summary": "Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, what is counted in its replies, and the limits of a month: how much, how much is used, who set it, and how many actions wait because it is reached. Never a secret, and never a rate. It is a database administrator's.",
         "tags": [
           "Definitions"
         ],
@@ -7250,14 +7250,17 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "limits": {
+                    "description": "the limits of a month, by whose secrets the requests go with, as {\"server\": 500, \"own\": 2000000}: for the server's in the cost when the settings say what a reply costs, else in the counts added up; null takes a limit away, and one left out stays",
+                    "type": "object"
+                  },
                   "secrets": {
-                    "description": "own or server",
+                    "description": "own or server; as it is when left out",
                     "type": "string"
                   }
                 },
                 "required": [
-                  "connection",
-                  "secrets"
+                  "connection"
                 ],
                 "type": "object"
               }
@@ -7288,7 +7291,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. It holds from the next request, and the database keeps who chose and when. The own ones are refused while one is not set; a request never turns from one to the other by itself. It is a database administrator's.",
+        "summary": "Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. The own ones are refused while one is not set; a request never turns from one to the other by itself. It also sets how much a calendar month may use over a connection whose replies are counted: at the limit nothing more is sent, and the actions wait until it is raised or the next month begins. Only a person sets a limit, and an agent is refused. Both hold from the next request, and the database keeps who set them and when. It is a database administrator's.",
         "tags": [
           "Definitions"
         ],
