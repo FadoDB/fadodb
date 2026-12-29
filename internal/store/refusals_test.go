@@ -408,6 +408,7 @@ func TestTheRefusalsAreSealed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	takeGuardOff(t, db)
 	do(`UPDATE fado_refusals SET tried = replace(tried, 'PL61', 'PL62') WHERE seq = 2`)
 	if c := check(); len(c.Faults) != 1 || c.Faults[0].Refusal != 2 || c.Faults[0].What != FaultChanged || c.Faults[0].ID != "P-1" {
 		t.Fatalf("a value was changed: %s", dump(c.Faults))

@@ -16,7 +16,9 @@ thing was not tried.
 A FadoDB database on Postgres is **one schema of a Postgres database**.
 The engine keeps there what it keeps in a file: its own tables, a table
 for each class and its history, the views, the log of events with its
-seal.
+seal. The schema refuses to change, to remove or to empty the entries of
+its logs, whoever asks: `the log is only added to`
+([checking](running-it.md#checking)).
 
 Its address says where it is:
 

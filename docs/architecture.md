@@ -561,7 +561,8 @@ snapshot as `before_version` and the entry snapshot as `after_version`, so
 nothing is stored twice. The event log is the source of truth for what
 happened and why; the history table is the source of truth for what the
 document looked like. Both are append-only and never rewritten; deletions
-append a `deleted` event and remove the current row.
+append a `deleted` event and remove the current row. In the logs the
+database itself holds to that: see [the logs](#transactional-store-sqlite).
 
 Every event carries a seal (ADR-0103): a SHA-256 of the seal of the
 event before it and of what the event wrote, its history row, the
@@ -1139,6 +1140,15 @@ along every entry that waits by then, up to 1,000; those who come during
 a save wait for the next. Nobody is answered before the entry is saved.
 On SQLite the log's writer takes its turn with the documents, since a
 file has one writer.
+
+The database refuses to change an entry of a log or to remove it, with
+"the log is only added to" (`internal/store/logguard.go`). Triggers on
+the tables of the logs do that, on Postgres for `TRUNCATE` too. They are
+made when a database is opened, and put back when somebody took them
+off. The engine still writes the seal of an event again, writes the line
+of a version again, and lets messages go after their days. The guard
+stops a mistake. An event or a refusal that somebody who holds the
+database changes behind it, the seal shows.
 
 ### Analytical engine: DuckDB
 

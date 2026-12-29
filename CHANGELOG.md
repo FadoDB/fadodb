@@ -59,6 +59,18 @@ All notable changes to FadoDB are recorded here. The format follows
     `DB.MakeSandbox`, `DB.Sandboxes`, `DB.OpenSandbox`,
     `DB.RemoveSandbox`, `DB.SandboxSide` and `DB.EnterWithTicket`. The
     new code is `unknown_sandbox`.
+- The database refuses to change an entry of a log or to remove it
+  (ADR-0139, accepted, item 7): `UPDATE events SET actor_id = 'olga'`,
+  sent with a database tool, is answered with "the log is only added to".
+  It holds for all eleven logs, on SQLite and on Postgres, there for
+  `TRUNCATE` too. A database gets it when it is opened, and gets it back
+  when somebody took it off; its entries are not touched, and an engine
+  before this one opens it as it did. A program that removed old entries
+  of a log by hand is now refused. The engine itself still writes the
+  seal of an event and the line of a version again, and lets the messages
+  of the inlets go after their days. It stops a mistake; an event or a
+  refusal that somebody who holds the database changes on purpose,
+  `check_log` names.
 - A refusal is kept (ADR-0136, accepted). Every command the database
   refuses leaves an entry: who sent it and for whom, the document as it
   stood, the values that were tried, the code and the place of the rule.

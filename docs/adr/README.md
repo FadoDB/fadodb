@@ -107,7 +107,7 @@ line says so. Copy `0000-template.md` to start.
 | [0099](0099-where-a-value-comes-from.md) | Where a value comes from, and the documents behind a number | Accepted |
 | [0101](0101-the-library-of-c.md) | FadoDB in a program of any language: the library of C | Proposed |
 | [0102](0102-the-programs-own-actions-and-the-library-with-duckdb.md) | The program's own actions through the library, and the library with DuckDB | Proposed |
-| [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Proposed, amended by 0136 |
+| [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Proposed, amended by 0136, 0139 |
 | [0104](0104-the-postgres-store.md) | The Postgres store: one store, and Postgres under it | Proposed, amended by 0139 |
 | [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Proposed |
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Proposed |
@@ -142,5 +142,5 @@ line says so. Copy `0000-template.md` to start.
 | [0136](0136-a-refusal-is-kept.md) | A refusal is kept: every refused command leaves a sealed entry with who tried what, for whom, on which document, with which values and which rule refused it; `refusals` answers them, to whoever may read the document | Accepted, amended by 0139 |
 | [0137](0137-a-server-makes-its-own-sandboxes.md) | A server makes its own sandboxes, has one from its first day, and takes back what was built there: everything defined goes in, with the pages of the apps and the rows of the tables that say so; each has an address of its own and sleeps when nobody uses it | Accepted; step 1 of 5 built |
 | [0138](0138-what-a-use-costs-and-where-it-stops.md) | What a use costs, and the limit it stops at: the operator gives rates in the settings and the engine knows none, the cost is one more number kept with each reply, a person sets a limit a month on a connection, and at it the actions wait until it is raised or the month ends | Accepted |
-| [0139](0139-where-the-logs-are-kept.md) | Where the logs are kept and how they are written: in the database of the documents, SQLite in the core and Postgres in the full version; the entries that belong to no change are saved together by a writer of their own. Not built yet: the database refuses a change of an entry, one command `log` reads every log, monthly parts | Accepted, built in part |
+| [0139](0139-where-the-logs-are-kept.md) | Where the logs are kept and how they are written: in the database of the documents, SQLite in the core and Postgres in the full version; the entries that belong to no change are saved together by a writer of their own; the database refuses to change or remove an entry. Not built yet: one command `log` reads every log, monthly parts | Accepted, built in part |
 | [0140](0140-the-size-budget-of-the-core-program-25-mb.md) | The size budget of the core program: 25 MB | Accepted |

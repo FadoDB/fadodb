@@ -1,6 +1,6 @@
 # ADR-0103: The seal of the log: what happened, nobody alters unseen
 
-- Status: Proposed; amended by ADR-0136 (a second chain of seals, over the refusals)
+- Status: Proposed; amended by ADR-0136 (a second chain of seals, over the refusals) and by ADR-0139 (the database refuses to change or remove an entry of a log; the seal shows what somebody who holds the database changes all the same)
 - Date: 2026-11-28
 
 ## Context
