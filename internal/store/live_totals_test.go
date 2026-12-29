@@ -140,6 +140,39 @@ func TestLiveTotals_OneLineForEachGroup(t *testing.T) {
 	}
 }
 
+// The earliest and the latest day of each group are days: written as
+// days, and a total the lines are sorted by.
+func TestLiveTotals_TheLatestDayOfAGroup(t *testing.T) {
+	s, ctx, _ := openTotals(t)
+	def := totalsBooks(`, "last": {"mode": "live", "formula": "QUERY(Invoice, {customer, MIN(issued), MAX(issued)}, TRUE, {-MAX(issued)})"}`)
+	if _, err := s.DefineClass(ctx, []byte(def), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	// An invoice with no day is no day of its group, and a group of such
+	// invoices alone has none.
+	for _, id := range []string{"FV-6", "FV-7"} {
+		customer := map[string]string{"FV-6": "Hooli", "FV-7": "Umbrella"}[id]
+		if _, err := s.Create(ctx, "Invoice", Values{"number": id, "customer": customer, "net": "20.00 PLN"}, As(liveJan), WithID(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v, err := s.Live(ctx, "Books", "acme", "last", As(liveEwa))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"customer":"Hooli","min_issued":"2026-11-21","max_issued":"2026-11-21"}
+{"customer":"Initech","min_issued":"2026-11-20","max_issued":"2026-11-20"}
+{"customer":"Globex","min_issued":"2026-11-03","max_issued":"2026-11-12"}
+{"customer":"Umbrella","min_issued":null,"max_issued":null}`
+	if got := lines(t, v); got != want {
+		t.Errorf("the latest day first:\n%s\nwant\n%s", got, want)
+	}
+	cols, _ := json.Marshal(v.Columns)
+	if want := `[{"name":"customer","type":"text","label":"Customer"},{"name":"min_issued","type":"date"},{"name":"max_issued","type":"date"}]`; string(cols) != want {
+		t.Errorf("the columns are %s; want %s", cols, want)
+	}
+}
+
 // The condition says which documents are counted, and the list is
 // sorted by a group or a total, the formula's way or the caller's; the
 // caller's page is of the lines.
@@ -289,7 +322,9 @@ func TestLiveTotals_Defined(t *testing.T) {
 		`QUERY(Invoice, {customer, UPPER(number)})`:               model.CodeNotAllowed,
 		`QUERY(Invoice, {customer, SUM(units * 2)})`:              model.CodeNotSupported,
 		`QUERY(Invoice, {customer, SUM(number)})`:                 model.CodeBadFormula,
-		`QUERY(Invoice, {customer, MAX(issued)})`:                 model.CodeBadFormula,
+		`QUERY(Invoice, {customer, SUM(issued)})`:                 model.CodeBadFormula,
+		`QUERY(Invoice, {customer, MAX(number)})`:                 model.CodeBadFormula,
+		`QUERY(Invoice, {customer, MAX(issued)})`:                 "",
 		`QUERY(Invoice, {customer, SUM(nothing)})`:                model.CodeBadFormula,
 		`QUERY(Invoice, {customer, SUM(net, units)})`:             model.CodeBadFormula,
 		`QUERY(Invoice, {customer, SUM(net), SUM(net)})`:          model.CodeDuplicate,

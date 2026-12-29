@@ -12,6 +12,7 @@ import (
 // (ADR-0046). It is what the same function gives over the same values
 // inside one document: blanks are skipped, COUNT of nothing is 0, SUM of
 // nothing is 0, or blank for money, and MIN and MAX of nothing are blank.
+// Of days and of moments MIN is the earliest and MAX the latest.
 // AVERAGE, MEDIAN and COUNTUNIQUE are ADR-0081's: the mean and the middle
 // value of nothing are blank; the mean of exact values is their exact sum
 // divided as the / operator divides, the middle of an even number of them
@@ -32,7 +33,13 @@ func (q *QuerySlot) Aggregate(vals []Value) (Value, *EvalError) {
 			fn = fnMax
 		}
 		if !in.IsExact() {
-			return fn(nil, vals)
+			v, err := fn(nil, vals)
+			if err == nil && in.Kind.IsDateLike() && v.kind != KindNull {
+				// the earliest or the latest: a day or a moment, as its
+				// rows are, and no number
+				v.kind = in.Kind
+			}
+			return v, err
 		}
 		v, err := fn(nil, append(vals, Decimal(int64(in.Scale), 0)))
 		if err != nil {

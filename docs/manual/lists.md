@@ -572,7 +572,7 @@ takes the first two, and joins their numbers.
 |---|---|
 | `COUNT(invoices)` | how many rows the list has |
 | `COUNT(invoices.net)` | how many of them have a value in the column |
-| `SUM(invoices.net)`, `MIN(invoices.net)`, `MAX(invoices.net)` | the sum, the smallest and the largest value of a column |
+| `SUM(invoices.net)`, `MIN(invoices.net)`, `MAX(invoices.net)` | the sum, the smallest and the largest value of a column. Of days and of moments, `MIN` is the earliest and `MAX` the latest |
 | `AVERAGE(invoices.net)` | the mean of a column |
 | `MEDIAN(invoices.net)` | the middle value of a column; of an even number of values, the mean of the two in the middle |
 | `COUNTUNIQUE(invoices.state)` | how many different values a column has |
