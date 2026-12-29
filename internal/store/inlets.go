@@ -312,6 +312,9 @@ func (s *Store) compileInlet(data []byte) (*model.InletSpec, model.Diagnostics, 
 				"omit version, or write "+itoa(version))
 		}
 	}
+	if s.asStored {
+		return spec, diags, version
+	}
 	// Whether this process takes messages from outside is its host
 	// program's decision, as whether it sends requests is (ADR-0065,
 	// item 8): told here, an agent learns it at once.

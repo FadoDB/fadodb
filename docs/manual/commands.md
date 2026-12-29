@@ -777,7 +777,11 @@ It answers:
 | [`remove_table`](#remove_table) | Takes a table away with its rows, its definition and its words; refused with blocked, naming each under blockers, while a class reads it, an action writes it or a document that names it holds it. The log of definitions says who removed it. | writes |
 | [`remove_class`](#remove_class) | Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first. | destroys |
 | [`remove_app`](#remove_app) | Takes an app away with its classes and their documents, its tables and their rows, its design records and its screens, all in one commit or nothing. Refused with blocked, naming each under blockers, while something outside the app depends on what is in it. For a designer; send preview_remove first. | destroys |
-| [`preview_remove`](#preview_remove) | Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three. | reads |
+| [`preview_remove`](#preview_remove) | Answers what the removal of a class, an app, a table or a sandbox would take away and what holds it, and writes nothing. Name one of the four. | reads |
+| [`make_sandbox`](#make_sandbox) | Makes a sandbox of the database: a second one, on the same server at an address of its own, where a change is tried and reaches nobody. Everything defined at this moment is in it, with the documents of the classes that say design_of, such as screens, the design records, and the rows of the tables that say sandbox_rows; no other document or row, and no key or secret. Refused with not_allowed at the number the server may have. For a designer or an administrator. | writes |
+| [`list_sandboxes`](#list_sandboxes) | Lists the sandboxes the server made of its database, the oldest first, and how many it may have. For a designer or an administrator. | reads |
+| [`open_sandbox`](#open_sandbox) | Answers an address that opens a sandbox in the caller's browser without signing in again, once and within a minute. For a person who is a designer or an administrator; an agent is refused. | writes |
+| [`remove_sandbox`](#remove_sandbox) | Takes a sandbox away with everything in it: its documents, and what was changed there and not brought to the server. The one named sandbox, which every server has, is never removed. It is a database administrator's; send preview_remove first. | destroys |
 | [`define_action`](#define_action) | Defines an action a rule may name. | writes |
 | [`define_app`](#define_app) | Defines an app, a name for the classes and tables that belong together, or the next version of one. | writes |
 | [`preview_import`](#preview_import) | Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). | reads |
@@ -927,13 +931,14 @@ It answers:
 
 ### preview_remove
 
-Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three. It reads; in Go it is the call `PreviewRemove`.
+Answers what the removal of a class, an app, a table or a sandbox would take away and what holds it, and writes nothing. Name one of the four. It reads; in Go it is the call `PreviewRemove`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `class` | text |  | the name of a class |
 | `app` | text |  | the name of an app |
 | `table` | text |  | the name of a table |
+| `sandbox` | text |  | the name of a sandbox |
 
 And, of the members that mean the same everywhere: `for`.
 
@@ -942,6 +947,68 @@ It answers:
 | Member | What it holds |
 |---|---|
 | `removal` | what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied; under blocked the refusal it would get, with its blockers |
+
+### make_sandbox
+
+Makes a sandbox of the database: a second one, on the same server at an address of its own, where a change is tried and reaches nobody. Everything defined at this moment is in it, with the documents of the classes that say design_of, such as screens, the design records, and the rows of the tables that say sandbox_rows; no other document or row, and no key or secret. Refused with not_allowed at the number the server may have. For a designer or an administrator. It writes; in Go it is the call `MakeSandbox`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `name` | text | needed | what is tried in it, such as second-approval: small letters, digits and hyphens, at most 30 |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `sandbox` | its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them |
+
+### list_sandboxes
+
+Lists the sandboxes the server made of its database, the oldest first, and how many it may have. For a designer or an administrator. It reads; in Go it is the call `Sandboxes`.
+
+It takes nothing of its own; of the members that mean the same everywhere, `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `most` | how many sandboxes the server may have, which its operator sets; 0 when it makes none |
+| `sandboxes` | for each, its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them |
+
+### open_sandbox
+
+Answers an address that opens a sandbox in the caller's browser without signing in again, once and within a minute. For a person who is a designer or an administrator; an agent is refused. It writes; in Go it is the call `OpenSandbox`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `name` | text | needed | the name of the sandbox |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `url` | the address, for the caller's own browser |
+| `ends` | until when it opens, in seconds since the epoch |
+
+### remove_sandbox
+
+Takes a sandbox away with everything in it: its documents, and what was changed there and not brought to the server. The one named sandbox, which every server has, is never removed. It is a database administrator's; send preview_remove first. It destroys; in Go it is the call `RemoveSandbox`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `name` | text | needed | the name of the sandbox |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `removal` | what went: the classes, each with how many documents, when the sandbox could still say |
 
 ### define_action
 
@@ -2432,7 +2499,7 @@ Authorization: Bearer …
   | 400 | `bad_json` |
   | 401 | `sign_in_refused`, `unauthenticated` |
   | 403 | `forbidden`, `reason_required` |
-  | 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |
+  | 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_sandbox`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |
   | 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `conflict`, `words_gone` |
   | 413 | `blob_too_large`, `too_large` |
   | 422 | every other refusal |
@@ -2526,6 +2593,7 @@ A few calls of the Go package have no command.
 | `DocumentLink` | the link of a document is in every answer of a command that holds one; a Go program asks it for the documents it answers itself |
 | `DocumentWithin` | the address of a document within the program's own pages is carried by a message to a phone alone, when the program gave no whole address; no answer gives it |
 | `EnterByPhone` | it signs in the browser that showed the code, at /auth/phone/enter, with the secret of its cookie |
+| `EnterWithTicket` | it signs in the browser that open_sandbox sent, on the sandbox's own page /auth/enter |
 | `Exchange` | a code and a pass never travel in a command: the server's address /auth/token takes them |
 | `Exec` | it is the door the commands come through |
 | `ExecNoted` | it is Exec, for a server that also logs how many documents of a batch were refused (ADR-0136) |
@@ -2571,6 +2639,7 @@ A few calls of the Go package have no command.
 | `Renew` | a pass never travels in a command: the server's address /auth/token takes it |
 | `Revoke` | a pass never travels in a command: the server's address /auth/revoke takes it; end_grant ends a grant by its id |
 | `SandboxOf` | what a database is a sandbox of is set by the program that makes it, with the option of that name, and read by it; a caller reads it in whoami |
+| `SandboxSide` | it is what the program that serves a sandbox does for the server that made it (ADR-0137); a caller sends list_sandboxes and open_sandbox to the server |
 | `Schema` | it answers the engine's compiled form to a Go program; get_schema answers the definition |
 | `SessionCaller` | it answers who a session belongs to, for the door that is given the session; a caller that wants to know who it is sends whoami |
 | `SetUpMySecondStep` | its secret never travels in a command: the server's page /auth/account shows it |

@@ -66,6 +66,10 @@ type Class struct {
 	// Deleting is the class's word on deleting its documents (ADR-0133),
 	// one of the four below.
 	Deleting string
+	// DesignOf is the variable that names the app a document of the class
+	// belongs to the design of (ADR-0137), nil for a class whose
+	// documents are no part of what is defined.
+	DesignOf *Variable
 	// Sections are the outline of the class (ADR-0069), in the written
 	// order; nil when it declares none.
 	Sections      []*Section
@@ -795,6 +799,9 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 
 	// The outline, over the variables; the rights name its sections.
 	compileSections(c, cls, def)
+
+	// Whose design the documents of the class are part of (ADR-0137).
+	cls.DesignOf = compileDesignOf(c, cls, def.DesignOf)
 
 	// States first, since triggers, transitions and rules refer to them.
 	cls.States = compileStates(c, def.States)

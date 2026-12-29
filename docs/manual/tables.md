@@ -64,6 +64,7 @@ A table is written once, as one JSON document, like a class.
 | `indexes` | further sets of columns to keep an index on, for lookups that do not begin with the first column of the key |
 | `access` | who may read the rows and who may write them; see [Who may](#who-may) |
 | `history` | whether the table keeps the history of its rows: `true`, which is also what is taken when the word is left out, or `false`; see [The history of the rows](#the-history-of-the-rows) |
+| `sandbox_rows` | `true`: the rows go into [a sandbox of the server](serving-a-database.md#the-sandboxes-of-a-server), as a list of cost centres should. Leave it out for a table that names people or money of theirs: it then arrives there empty |
 | `binding` | where the rows are kept: `sqlite`, the database file itself, which is also what is taken when the word is left out. No other place is built. A program with the analytical engine keeps a copy of the rows by itself, with nothing written here; see [A large table](#a-large-table) |
 | `version` | may be left out: the engine counts the versions itself |
 

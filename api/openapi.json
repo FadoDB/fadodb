@@ -9,7 +9,7 @@
             }
           }
         },
-        "description": "The command was not carried out. The body holds the refusal under `error`, with its code; a caller reads the code, and the status is worked out from it:\n\n| Status | Codes |\n|---|---|\n| 400 | `bad_json` |\n| 401 | `sign_in_refused`, `unauthenticated` |\n| 403 | `forbidden`, `reason_required` |\n| 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |\n| 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `conflict`, `words_gone` |\n| 413 | `blob_too_large`, `too_large` |\n| 429 | `too_many_attempts` |\n| 499 | `caller_left` |\n| 500 | `storage`, `internal` |\n| 503 | `closed`, `busy` |\n| 504 | `timeout` |\n| 422 | every other refusal |\n"
+        "description": "The command was not carried out. The body holds the refusal under `error`, with its code; a caller reads the code, and the status is worked out from it:\n\n| Status | Codes |\n|---|---|\n| 400 | `bad_json` |\n| 401 | `sign_in_refused`, `unauthenticated` |\n| 403 | `forbidden`, `reason_required` |\n| 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_sandbox`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |\n| 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `conflict`, `words_gone` |\n| 413 | `blob_too_large`, `too_large` |\n| 429 | `too_many_attempts` |\n| 499 | `caller_left` |\n| 500 | `storage`, `internal` |\n| 503 | `closed`, `busy` |\n| 504 | `timeout` |\n| 422 | every other refusal |\n"
       }
     },
     "schemas": {
@@ -4545,6 +4545,62 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/list_sandboxes": {
+      "post": {
+        "description": "It reads. In Go it is the call `Sandboxes`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "list_sandboxes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "most": {
+                      "description": "how many sandboxes the server may have, which its operator sets; 0 when it makes none"
+                    },
+                    "sandboxes": {
+                      "description": "for each, its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them"
+                    }
+                  },
+                  "required": [
+                    "most",
+                    "sandboxes"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the sandboxes the server made of its database, the oldest first, and how many it may have. For a designer or an administrator.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "Sandboxes",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/list_schemas": {
       "post": {
         "description": "It reads. In Go it is the call `Schemas`.",
@@ -4942,6 +4998,65 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/make_sandbox": {
+      "post": {
+        "description": "It writes. In Go it is the call `MakeSandbox`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "make_sandbox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "what is tried in it, such as second-approval: small letters, digits and hyphens, at most 30",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "sandbox": {
+                      "description": "its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them"
+                    }
+                  },
+                  "required": [
+                    "sandbox"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Makes a sandbox of the database: a second one, on the same server at an address of its own, where a change is tried and reaches nobody. Everything defined at this moment is in it, with the documents of the classes that say design_of, such as screens, the design records, and the rows of the tables that say sandbox_rows; no other document or row, and no key or secret. Refused with not_allowed at the number the server may have. For a designer or an administrator.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "MakeSandbox",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/metrics": {
       "get": {
         "description": "The requests by command and status, how long they took, the streams that are open, the queue of actions and the sizes of the files, in the text form Prometheus reads. It is answered by `fadodb serve`.",
@@ -5023,6 +5138,69 @@
           "Definitions"
         ],
         "x-fado-call": "Migrate",
+        "x-fado-mark": "writes"
+      }
+    },
+    "/v1/open_sandbox": {
+      "post": {
+        "description": "It writes. In Go it is the call `OpenSandbox`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "open_sandbox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "the name of the sandbox",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ends": {
+                      "description": "until when it opens, in seconds since the epoch"
+                    },
+                    "url": {
+                      "description": "the address, for the caller's own browser"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "ends"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Answers an address that opens a sandbox in the caller's browser without signing in again, once and within a minute. For a person who is a designer or an administrator; an agent is refused.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "OpenSandbox",
         "x-fado-mark": "writes"
       }
     },
@@ -5676,6 +5854,10 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "the name of a sandbox",
+                    "type": "string"
+                  },
                   "table": {
                     "description": "the name of a table",
                     "type": "string"
@@ -5710,7 +5892,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three.",
+        "summary": "Answers what the removal of a class, an app, a table or a sandbox would take away and what holds it, and writes nothing. Name one of the four.",
         "tags": [
           "Definitions"
         ],
@@ -6609,6 +6791,65 @@
         ],
         "x-fado-call": "RemovePhone",
         "x-fado-mark": "writes"
+      }
+    },
+    "/v1/remove_sandbox": {
+      "post": {
+        "description": "It destroys. In Go it is the call `RemoveSandbox`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "remove_sandbox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "the name of the sandbox",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "removal": {
+                      "description": "what went: the classes, each with how many documents, when the sandbox could still say"
+                    }
+                  },
+                  "required": [
+                    "removal"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Takes a sandbox away with everything in it: its documents, and what was changed there and not brought to the server. The one named sandbox, which every server has, is never removed. It is a database administrator's; send preview_remove first.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "RemoveSandbox",
+        "x-fado-mark": "destroys"
       }
     },
     "/v1/remove_table": {

@@ -14,9 +14,10 @@ import (
 // What is its own goes with it, in one transaction; what outside it
 // depends on it refuses the removal and is named.
 
-// RemovalOf names what a removal takes away: one of the three.
+// RemovalOf names what a removal takes away: one of the four. A sandbox
+// is one the server made of its database (ADR-0137).
 type RemovalOf struct {
-	Class, App, Table string
+	Class, App, Table, Sandbox string
 }
 
 // Removal says what a removal took away, or would take: how many
@@ -79,13 +80,16 @@ func (s *Store) RemoveTable(ctx context.Context, name string, opts ...Option) er
 // and writes nothing (ADR-0133, item 10).
 func (s *Store) PreviewRemove(ctx context.Context, of RemovalOf, opts ...Option) (*Removal, error) {
 	n := 0
-	for _, name := range []string{of.Class, of.App, of.Table} {
+	for _, name := range []string{of.Class, of.App, of.Table, of.Sandbox} {
 		if name != "" {
 			n++
 		}
 	}
 	if n != 1 {
-		return nil, hintf(CodeBadValue, "", "a removal names one class, one app or one table", `write {"class": "Vendor"}, {"app": "Expenses"} or {"table": "Rates"}`)
+		return nil, hintf(CodeBadValue, "", "a removal names one class, one app, one table or one sandbox", `write {"class": "Vendor"}, {"app": "Expenses"}, {"table": "Rates"} or {"sandbox": "second-approval"}`)
+	}
+	if of.Sandbox != "" {
+		return s.previewSandbox(ctx, of.Sandbox, opts)
 	}
 	return s.remove(ctx, of, true, opts)
 }
