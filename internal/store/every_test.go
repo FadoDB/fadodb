@@ -284,16 +284,16 @@ func TestEvery_WhatEachReaderIsGiven(t *testing.T) {
 }
 
 // The parts of the statement hold together past the number of them one
-// statement of SQLite takes, and the literal of each class's rule stays
-// that class's: every second document has the word its rule asks for.
+// statement takes, and the literal of each class's rule stays that
+// class's: every second document has the word its rule asks for. The
+// number is lowered here, so that few classes are past it twice over.
 func TestEvery_OverManyClasses(t *testing.T) {
-	if testing.Short() {
-		t.Skip("defines more classes than one statement of SQLite holds parts")
-	}
+	defer func(n int) { maxParts = n }(maxParts)
+	maxParts = 5
 	cl := &clock{now: start}
 	s, _ := openStore(t, Options{Now: cl.Now})
 	ctx := context.Background()
-	const classes = maxParts + 20
+	const classes = 28
 	set := [][]byte{}
 	for i := 0; i < classes; i++ {
 		set = append(set, []byte(fmt.Sprintf(`{"name": "C%d", "variables": {"kind": {"type": "text", "index": true}}, "states": {"initial": "a", "list": ["a"]}, "access": {"read": "kind = \"k%d\"", "create": "TRUE"}}`, i, i)))
@@ -316,6 +316,28 @@ func TestEvery_OverManyClasses(t *testing.T) {
 	}
 	if n, err := s.Count(ctx, Filter{Class: "SystemDocuments", Where: `class = "C8" OR class = "C7"`}, As(everyJan)); err != nil || n != 1 {
 		t.Errorf("jan counts %d in two classes, %v; want 1", n, err)
+	}
+}
+
+// The limit is the database's own: joined as the store joins them, more
+// parts than one statement of SQLite holds are read, and joined in one
+// row they are refused, by SQLite alone.
+func TestEvery_MorePartsThanAStatementHolds(t *testing.T) {
+	s, _ := openStore(t, Options{})
+	ctx := context.Background()
+	parts := make([]string, 2*maxParts+20)
+	for i := range parts {
+		parts[i] = fmt.Sprintf(`SELECT %d AS n`, i+1)
+	}
+	var n, sum int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*), sum(n) FROM `+joinParts(parts)+` AS every`).Scan(&n, &sum); err != nil || n != len(parts) || sum != n*(n+1)/2 {
+		t.Errorf("%d parts read %d rows that add up to %d, %v", len(parts), n, sum, err)
+	}
+	if testPath != nil {
+		return
+	}
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM (`+strings.Join(parts[:maxParts+1], " UNION ALL ")+`) AS every`).Scan(&n); err == nil {
+		t.Errorf("one statement of SQLite held %d parts: maxParts may be more", maxParts+1)
 	}
 }
 

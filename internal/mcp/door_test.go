@@ -240,7 +240,7 @@ func TestEveryCommandIsATool(t *testing.T) {
 			t.Errorf("the title of %s is %q, want %q", cmd, got, want)
 		}
 	}
-	if got, want := tools["count"].Description, "Counts the documents of a class that match a filter. It answers count: how many documents match."; got != want {
+	if got, want := tools["count"].Description, "Counts the documents of a class that match a filter, or of every class at once. It answers count: how many documents match."; got != want {
 		t.Errorf("count says %q, want %q", got, want)
 	}
 	if got := tools["revoke_key"].Description; !strings.HasSuffix(got, " It answers {}.") {

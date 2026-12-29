@@ -21,8 +21,9 @@ import (
 // more rows than the page needs.
 
 // maxParts is the most parts one compound statement of the store holds,
-// which is SQLite's own limit. More classes are parts of parts.
-const maxParts = 500
+// which is SQLite's own limit. More classes are parts of parts. It is a
+// variable so that a test reaches past it with few classes.
+var maxParts = 500
 
 // newEvery makes SystemDocuments as the functions that ask a question
 // over a class take it.
@@ -183,6 +184,12 @@ func (s *Store) everyRows(ctx context.Context, o options, ask everyAsk) (string,
 	if len(parts) == 0 {
 		parts = append(parts, s.noDocuments(ask.past))
 	}
+	return joinParts(parts), args, nil
+}
+
+// joinParts is the parts as one source a statement reads from: one
+// compound, or a compound of compounds past maxParts.
+func joinParts(parts []string) string {
 	for len(parts) > maxParts {
 		var joined []string
 		for start := 0; start < len(parts); start += maxParts {
@@ -190,7 +197,7 @@ func (s *Store) everyRows(ctx context.Context, o options, ask everyAsk) (string,
 		}
 		parts = joined
 	}
-	return "(" + strings.Join(parts, " UNION ALL ") + ")", args, nil
+	return "(" + strings.Join(parts, " UNION ALL ") + ")"
 }
 
 // pastRule says of a row whether only the override shows it: the caller
