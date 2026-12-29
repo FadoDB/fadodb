@@ -42,6 +42,7 @@ const tablesShelf = `{
     "rows":        {"mode": "live", "formula": "LOOKUP(Stock, COUNT(sku), qty >= THIS.least)"},
     "bins":        {"mode": "live", "formula": "LOOKUP(Stock, COUNTUNIQUE(bin), TRUE)"},
     "dearest":     {"mode": "live", "formula": "LOOKUP(Stock, MAX(price), fresh)"},
+    "latest":      {"mode": "live", "formula": "LOOKUP(Stock, MAX(since), qty >= THIS.least)"},
     "mean":        {"mode": "live", "formula": "LOOKUP(Stock, AVERAGE(price), NOT fresh)"},
     "middle":      {"mode": "live", "formula": "LOOKUP(Stock, MEDIAN(qty), TRUE)"},
     "worth":       {"mode": "live", "formula": "LOOKUP(Stock, SUM(cost), fresh)"},
@@ -61,7 +62,7 @@ const tablesShelf = `{
 // tableKeyed those of them that the key of the table or an index of it
 // answers: they are the store's.
 var (
-	tableFigures = []string{"total", "in_bin", "rows", "bins", "dearest", "mean", "middle", "worth", "newest", "first_fresh", "by_key", "of_a_day"}
+	tableFigures = []string{"total", "in_bin", "rows", "bins", "dearest", "latest", "mean", "middle", "worth", "newest", "first_fresh", "by_key", "of_a_day"}
 	tableKeyed   = map[string]bool{"by_key": true, "of_a_day": true}
 )
 

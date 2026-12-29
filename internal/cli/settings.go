@@ -239,7 +239,9 @@ var (
 	grantMembers    = []string{"idle_days"}
 	signonMembers   = []string{"label", "issuer", "client_id", "company_emails"}
 	outboundMembers = []string{"hosts", "connections", "request_seconds", "lent", "usage"}
-	usageMembers    = []string{"what", "counts"}
+	usageMembers    = []string{"what", "counts", "total", "cost", "limit"}
+	costMembers     = []string{"name", "per", "size", "rates"}
+	rateMembers     = []string{"what", "from", "over", "each"}
 	limitMembers    = []string{"request_bytes", "command_seconds", "commands", "streams"}
 	sandboxMembers  = []string{"most", "folder", "url"}
 	inboundMembers  = []string{"message_bytes", "messages", "keep_days", "mail_domains"}
@@ -784,12 +786,121 @@ func usageOf(raw []byte, connections map[string][]string) (map[string]store.Usag
 			}
 			u.Counts[count] = path
 		}
+		if raw, has := given["total"]; has {
+			if u.Total, err = countNames(raw, where+".total"); err != nil {
+				return nil, err
+			}
+		}
+		if raw, has := given["cost"]; has {
+			if u.Cost, err = costOf(raw, where+".cost"); err != nil {
+				return nil, err
+			}
+		}
+		if raw, has := given["limit"]; has {
+			amount, err := figure(raw, where+".limit")
+			if err != nil {
+				return nil, err
+			}
+			u.Limit = &amount
+		}
 		out[name] = u
 	}
 	if err := store.CheckUsage(out); err != nil {
 		return nil, fmt.Errorf("outbound.usage: %v", err)
 	}
 	return out, nil
+}
+
+// costOf reads what the replies on a connection cost (ADR-0138, item 1).
+// What it says of a mistake names the place and never a figure: the rates
+// are the operator's, and what a server writes is read by others (item 5).
+func costOf(raw []byte, where string) (*store.UsageCost, error) {
+	given, err := braced(raw, where, costMembers)
+	if err != nil {
+		return nil, err
+	}
+	c := &store.UsageCost{}
+	if err := json.Unmarshal(given["name"], &c.Name); err != nil || c.Name == "" {
+		return nil, fmt.Errorf(`%s.name is the name the cost is counted under, such as "cost"`, where)
+	}
+	if raw, has := given["per"]; has {
+		if c.Per, err = figure(raw, where+".per"); err != nil {
+			return nil, err
+		}
+		if c.Per <= 0 {
+			return nil, fmt.Errorf("%s.per is how many a rate is for, a number above 0", where)
+		}
+	}
+	if raw, has := given["size"]; has {
+		if c.Size, err = countNames(raw, where+".size"); err != nil {
+			return nil, err
+		}
+	}
+	var rates []json.RawMessage
+	if err := json.Unmarshal(given["rates"], &rates); err != nil || len(rates) == 0 {
+		return nil, fmt.Errorf("%s.rates is a list of rates, each with what and each", where)
+	}
+	for i, raw := range rates {
+		at := where + ".rates, rate " + strconv.Itoa(i+1)
+		given, err := braced(raw, at, rateMembers)
+		if err != nil {
+			return nil, err
+		}
+		r := store.UsageRate{}
+		if err := json.Unmarshal(given["what"], &r.What); err != nil || r.What == "" {
+			return nil, fmt.Errorf(`%s: what is the name of what was used, or "*" for any other`, at)
+		}
+		if raw, has := given["from"]; has {
+			if err := json.Unmarshal(raw, &r.From); err != nil || r.From == "" {
+				return nil, fmt.Errorf(`%s: from is the first day it holds, written as "2027-03-01"`, at)
+			}
+		}
+		if raw, has := given["over"]; has {
+			if r.Over, err = figure(raw, at+": over"); err != nil {
+				return nil, err
+			}
+		}
+		each, err := braced(given["each"], at+": each", nil)
+		if err != nil {
+			return nil, err
+		}
+		r.Each = make(map[string]float64, len(each))
+		for count, raw := range each {
+			if r.Each[count], err = figure(raw, at+": "+count); err != nil {
+				return nil, err
+			}
+		}
+		c.Rates = append(c.Rates, r)
+	}
+	return c, nil
+}
+
+// braced reads the members of an object of the cost, without showing what
+// stands there when it is none.
+func braced(raw []byte, where string, known []string) (map[string]json.RawMessage, error) {
+	if len(raw) == 0 || raw[0] != '{' {
+		return nil, fmt.Errorf("%s is an object, written in braces", where)
+	}
+	return members(raw, where, known)
+}
+
+// figure reads a number of 0 or more, without showing what stands there
+// when it is none.
+func figure(raw []byte, where string) (float64, error) {
+	var n *float64
+	if err := json.Unmarshal(raw, &n); err != nil || n == nil || *n < 0 {
+		return 0, fmt.Errorf("%s is a number of 0 or more", where)
+	}
+	return *n, nil
+}
+
+// countNames reads a list of names of counts.
+func countNames(raw []byte, where string) ([]string, error) {
+	var names []string
+	if err := json.Unmarshal(raw, &names); err != nil || len(names) == 0 {
+		return nil, fmt.Errorf(`%s is a list of names of counts, such as ["tokens_in", "tokens_out"]`, where)
+	}
+	return names, nil
 }
 
 // signOns reads the company sign-ons of the settings. A sign-on is

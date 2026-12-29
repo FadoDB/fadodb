@@ -1352,7 +1352,25 @@ func runListConnections(c *call) error {
 }
 
 func runSetConnection(c *call) error {
-	got, err := c.s.SetConnection(c.ctx, c.text("connection"), c.text("secrets"), c.opts...)
+	change := store.ConnectionChange{Secrets: c.text("secrets")}
+	limits, e := c.values("limits")
+	if e != nil {
+		return e
+	}
+	for secrets, value := range limits {
+		if change.Limits == nil {
+			change.Limits = make(map[string]*float64, len(limits))
+		}
+		switch amount := value.(type) {
+		case nil:
+			change.Limits[secrets] = nil
+		case float64:
+			change.Limits[secrets] = &amount
+		default:
+			return &store.Error{Code: store.CodeBadValue, Path: pointer("limits") + pointer(secrets), Message: "a limit is a number, or null to take it away"}
+		}
+	}
+	got, err := c.s.SetConnection(c.ctx, c.text("connection"), change, c.opts...)
 	return c.answer("connection", got, err)
 }
 

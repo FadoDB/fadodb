@@ -1,6 +1,6 @@
 {
   "suite": "lookup",
-  "description": "LOOKUP(source, column, condition) returns one column of the first row of an explicit table, in the table's key order, on which the condition holds, and blank when no row does (ADR-0016, ADR-0020). In place of the column COUNT, SUM, MIN or MAX may stand over an expression of the source's columns, and the answer is what the same function gives over the same values inside one document: blanks skipped, exact values exact, numbers added one by one in key order, and an exact sum failing only when the total does not fit (ADR-0046). AVERAGE, MEDIAN and COUNTUNIQUE may stand there too (ADR-0081): the mean is what AVERAGE gives the same values inside one document; the middle value is the mean of the two in the middle of an even number of values, exact at one place more for exact values; the count of different values compares them as = does, and takes money in two currencies as two values. Inside the condition a bare name is a column of the source and THIS.name a variable of the document; a row on which the condition stops with an error does not match. An equality of one column with an expression of the document alone is the shape an index serves (ADR-0036); every other condition runs as a statement; both answer the same.",
+  "description": "LOOKUP(source, column, condition) returns one column of the first row of an explicit table, in the table's key order, on which the condition holds, and blank when no row does (ADR-0016, ADR-0020). In place of the column COUNT, SUM, MIN or MAX may stand over an expression of the source's columns, and the answer is what the same function gives over the same values inside one document: blanks skipped, exact values exact, numbers added one by one in key order, and an exact sum failing only when the total does not fit (ADR-0046). MIN and MAX take days and moments too, over rows alone: the earliest and the latest, a day of days and a moment of moments, blank for none (ADR-0081). AVERAGE, MEDIAN and COUNTUNIQUE may stand there too (ADR-0081): the mean is what AVERAGE gives the same values inside one document; the middle value is the mean of the two in the middle of an even number of values, exact at one place more for exact values; the count of different values compares them as = does, and takes money in two currencies as two values. Inside the condition a bare name is a column of the source and THIS.name a variable of the document; a row on which the condition stops with an error does not match. An equality of one column with an expression of the document alone is the shape an index serves (ADR-0036); every other condition runs as a statement; both answer the same.",
   "variables": {"code": "text", "qty": "number", "day": "date", "amount": "money(2)", "limit": "decimal(2)", "k": "number"},
   "sources": {
     "Rates": {
@@ -11,6 +11,18 @@
         {"code": "GBP", "rate": "5.012345", "name": "Pound", "since": "2025-06-15", "active": false},
         {"code": "USD", "rate": "3.987600", "name": "Dollar", "since": "2024-03-01", "active": true},
         {"code": "ZZZ", "rate": null, "name": "Unknown", "since": null, "active": null}
+      ]
+    },
+    "Daily": {
+      "key": ["source", "currency", "day"],
+      "columns": {"source": "text", "currency": "text", "day": "date", "rate": "decimal(4)", "told": "datetime"},
+      "rows": [
+        {"source": "ECB", "currency": "EUR", "day": "2026-12-22", "rate": "1.0000", "told": "2026-12-22 15:00:00"},
+        {"source": "NBP", "currency": "EUR", "day": "2026-12-18", "rate": "4.4470", "told": "2026-12-18 11:15:00"},
+        {"source": "NBP", "currency": "EUR", "day": "2026-12-21", "rate": "4.4401", "told": "2026-12-21 11:16:30"},
+        {"source": "NBP", "currency": "EUR", "day": "2026-12-22", "rate": "4.4316", "told": null},
+        {"source": "NBP", "currency": "OLD", "day": "1969-12-31", "rate": "0.0100", "told": "1969-12-31 23:59:59"},
+        {"source": "NBP", "currency": "OLD", "day": "1969-07-20", "rate": "0.0200", "told": "1969-07-20 20:17:40"}
       ]
     },
     "Prices": {
@@ -121,6 +133,25 @@
     {"name": "MIN and MAX of a bool read TRUE as 1", "formula": "LOOKUP(Orders, MIN(paid), customer = THIS.code) + 10 * LOOKUP(Orders, MAX(paid), customer = THIS.code)", "inputs": {"code": "acme"}, "expected": 10},
     {"name": "MIN skips a blank bool", "formula": "LOOKUP(Orders, MIN(paid), customer = THIS.code)", "inputs": {"code": "bolt"}, "expected": null},
     {"name": "MIN of an expression, in which a blank number reads as 0", "formula": "LOOKUP(Orders, MIN(qty - 10), customer = THIS.code)", "inputs": {"code": "acme"}, "expected": -10},
+
+    {"name": "MAX of days is the latest", "formula": "LOOKUP(Daily, MAX(day), source = \"NBP\" AND currency = THIS.code)", "inputs": {"code": "EUR"}, "type": "date", "expected": "2026-12-22"},
+    {"name": "MIN of days is the earliest", "formula": "LOOKUP(Daily, MIN(day), source = \"NBP\" AND currency = THIS.code)", "inputs": {"code": "EUR"}, "type": "date", "expected": "2026-12-18"},
+    {"name": "the newest day before a day", "formula": "LOOKUP(Daily, MAX(day), source = \"NBP\" AND currency = THIS.code AND day < THIS.day)", "inputs": {"code": "EUR", "day": "2026-12-22"}, "type": "date", "expected": "2026-12-21"},
+    {"name": "the newest day before a Monday is the Friday", "formula": "LOOKUP(Daily, MAX(day), source = \"NBP\" AND currency = THIS.code AND day < THIS.day)", "inputs": {"code": "EUR", "day": "2026-12-21"}, "type": "date", "expected": "2026-12-18"},
+    {"name": "no earlier day is blank, and no day of 1970", "formula": "LOOKUP(Daily, MAX(day), source = \"NBP\" AND currency = THIS.code AND day < THIS.day)", "inputs": {"code": "EUR", "day": "2026-12-18"}, "type": "date", "expected": null},
+    {"name": "MIN of no day is blank", "formula": "LOOKUP(Daily, MIN(day), currency = THIS.code)", "inputs": {"code": "nope"}, "type": "date", "expected": null},
+    {"name": "MAX of days before 1970", "formula": "LOOKUP(Daily, MAX(day), currency = \"OLD\")", "type": "date", "expected": "1969-12-31"},
+    {"name": "MIN of days before 1970", "formula": "LOOKUP(Daily, MIN(day), currency = \"OLD\")", "type": "date", "expected": "1969-07-20"},
+    {"name": "MAX of days skips a blank", "formula": "LOOKUP(Rates, MAX(since), TRUE)", "type": "date", "expected": "2025-06-15"},
+    {"name": "MIN of days skips a blank", "formula": "LOOKUP(Rates, MIN(since), TRUE)", "type": "date", "expected": "2024-01-01"},
+    {"name": "MAX of blank days alone is blank", "formula": "LOOKUP(Rates, MAX(since), code = \"ZZZ\")", "type": "date", "expected": null},
+    {"name": "MAX of moments skips a blank", "formula": "LOOKUP(Daily, MAX(told), source = \"NBP\" AND currency = THIS.code)", "inputs": {"code": "EUR"}, "type": "datetime", "expected": "2026-12-21 11:16:30"},
+    {"name": "MIN of moments", "formula": "LOOKUP(Daily, MIN(told), TRUE)", "type": "datetime", "expected": "1969-07-20 20:17:40"},
+    {"name": "MAX of blank moments alone is blank", "formula": "LOOKUP(Daily, MAX(told), source = \"NBP\" AND day = THIS.day)", "inputs": {"day": "2026-12-22"}, "type": "datetime", "expected": null},
+    {"name": "MAX of an expression that gives a day", "formula": "LOOKUP(Daily, MAX(ADDDAYS(day, 1)), currency = THIS.code)", "inputs": {"code": "EUR"}, "type": "date", "expected": "2026-12-23"},
+    {"name": "MAX of the day of a moment", "formula": "LOOKUP(Daily, MAX(DATEOF(told)), source = \"NBP\")", "type": "date", "expected": "2026-12-21"},
+    {"name": "the latest day is a day: it moves with ADDDAYS and is written as one", "formula": "TEXT(ADDDAYS(LOOKUP(Daily, MAX(day), currency = THIS.code), 10))", "inputs": {"code": "EUR"}, "expected": "2027-01-01"},
+    {"name": "the latest day compares with a day", "formula": "LOOKUP(Daily, MAX(day), currency = THIS.code) = DATE(2026, 12, 22)", "inputs": {"code": "EUR"}, "expected": true},
 
     {"name": "AVERAGE of numbers skips a blank (ADR-0081)", "formula": "LOOKUP(Orders, AVERAGE(qty), customer = THIS.code)", "inputs": {"code": "acme"}, "type": "number", "expected": 2.75},
     {"name": "AVERAGE of no row is blank", "formula": "LOOKUP(Orders, AVERAGE(qty), customer = THIS.code)", "inputs": {"code": "nope"}, "expected": null},

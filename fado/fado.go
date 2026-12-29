@@ -1369,10 +1369,13 @@ func (db *DB) Connections(ctx context.Context, opts ...Option) ([]ConnectionInfo
 }
 
 // SetConnection says whose secrets the requests over a lent connection
-// go with, SecretsServer or SecretsOwn, for a database administrator
-// (ADR-0134, item 3). It holds from the next request.
-func (db *DB) SetConnection(ctx context.Context, connection, secrets string, opts ...Option) (*ConnectionInfo, error) {
-	out, err := db.s.SetConnection(ctx, connection, secrets, opts...)
+// go with, SecretsServer or SecretsOwn (ADR-0134, item 3), and how much a
+// month may use with each (ADR-0138, item 6), for a database
+// administrator. It holds from the next request. Only a person sets a
+// limit; at it the actions wait, until it is raised or the next month
+// begins.
+func (db *DB) SetConnection(ctx context.Context, connection string, change ConnectionChange, opts ...Option) (*ConnectionInfo, error) {
+	out, err := db.s.SetConnection(ctx, connection, change, opts...)
 	if err != nil {
 		db.refused(ctx, err, opts, store.Tried{Command: "set_connection", Change: true, Name: connection})
 	}
@@ -1962,14 +1965,25 @@ const (
 	SecretsOwn    = store.SecretsOwn
 )
 
-// ConnectionInfo is one connection as Connections lists it. UsageOf says
-// what to count in the replies on a connection, UsageAsk is a question
-// about what was used, and UsageRow one row of its answer (ADR-0134).
+// AnyUse is the name of the rates for what has none of its own, in
+// UsageRate.What.
+const AnyUse = store.AnyUse
+
+// ConnectionInfo is one connection as Connections lists it, and
+// ConnectionLimit how much a month may use over it; ConnectionChange is
+// what SetConnection changes. UsageOf says what to count in the replies
+// on a connection, UsageCost and UsageRate what they cost, UsageAsk is a
+// question about what was used, and UsageRow one row of its answer
+// (ADR-0134, ADR-0138).
 type (
-	ConnectionInfo = store.ConnectionInfo
-	UsageOf        = store.UsageOf
-	UsageAsk       = store.UsageAsk
-	UsageRow       = store.UsageRow
+	ConnectionInfo   = store.ConnectionInfo
+	ConnectionLimit  = store.ConnectionLimit
+	ConnectionChange = store.ConnectionChange
+	UsageOf          = store.UsageOf
+	UsageCost        = store.UsageCost
+	UsageRate        = store.UsageRate
+	UsageAsk         = store.UsageAsk
+	UsageRow         = store.UsageRow
 )
 
 // InletMessage is what became of one message an inlet was sent, and

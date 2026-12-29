@@ -101,7 +101,14 @@ list the hosts they may call:
         "claude": {
           "what": "model",
           "counts": {"tokens_in": "usage.input_tokens",
-                     "tokens_out": "usage.output_tokens"}
+                     "tokens_out": "usage.output_tokens"},
+          "total": ["tokens_in", "tokens_out"],
+          "cost": {
+            "name": "points", "per": 1000,
+            "rates": [{"what": "*", "each": {"tokens_in": 7,
+                                             "tokens_out": 11}}]
+          },
+          "limit": 500
         }
       }
     },
@@ -752,6 +759,16 @@ func (s *settings) mayCall() string {
 		}
 		sort.Strings(counted)
 		said += "; what is used is counted over " + strings.Join(counted, ", ")
+		// That it costs something, and never what (ADR-0138, item 5).
+		var costed []string
+		for _, name := range counted {
+			if s.usage[name].Cost != nil {
+				costed = append(costed, name)
+			}
+		}
+		if len(costed) > 0 {
+			said += ", and what it costs over " + strings.Join(costed, ", ")
+		}
 	}
 	return said
 }
