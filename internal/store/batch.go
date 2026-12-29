@@ -170,14 +170,30 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 		}
 		seen[id] = i
 	}
+	out, shown, err := s.moveTurn(ctx, c, name, ids, values, o, saw, preview)
+	if err != nil {
+		return nil, err
+	}
+	// What the preview showed past a rule is written down once the batch
+	// is taken back and the writer is free, before the answer leaves
+	// (ADR-0067).
+	if err := s.logRead(ctx, o, shown); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// moveTurn is the writer's part of moveMany. shown is what a preview
+// showed past a rule.
+func (s *Store) moveTurn(ctx context.Context, c *class, name string, ids []string, values Values, o options, saw []int64, preview bool) (out []MoveOutcome, shown *readLog, err error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, errf(CodeClosed, "", "the store is closed")
+		return nil, nil, errf(CodeClosed, "", "the store is closed")
 	}
 	now := s.now()
 	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return nil, storageErr("begin", err)
+		return nil, nil, storageErr("begin", err)
 	}
 	// undo takes the whole batch back. The moment of the earliest wake-up
 	// its commits queued goes with it.
@@ -191,11 +207,13 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 	}()
 	if err := s.readAhead(ctx, c, ids, false); err != nil {
 		undo()
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]MoveOutcome, len(ids))
+	out = make([]MoveOutcome, len(ids))
 	cmd := command{op: opTransition, c: c, transition: name, values: values, o: o, takenBack: preview}
-	shown := o.newRead("preview_many", c)
+	if preview {
+		shown = o.newRead("preview_many", c)
+	}
 	queued := 0
 	// The mark is the savepoint before a document. A refused document
 	// returns to it and leaves it standing for the next one.
@@ -205,7 +223,7 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 		if !marked {
 			if err := s.markMany(ctx); err != nil {
 				undo()
-				return nil, storageErr("mark the batch", err)
+				return nil, nil, storageErr("mark the batch", err)
 			}
 			marked = true
 		}
@@ -226,11 +244,11 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 			refusal, ok := err.(*Error)
 			if !ok || refusal.Code == CodeStorage || ctx.Err() != nil {
 				undo()
-				return nil, err
+				return nil, nil, err
 			}
 			if err := s.backToMany(ctx); err != nil {
 				undo()
-				return nil, storageErr("take a refused document back", err)
+				return nil, nil, storageErr("take a refused document back", err)
 			}
 			if preview {
 				refusal.at = nil
@@ -242,7 +260,7 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 		}
 		if err := s.releaseMany(ctx); err != nil {
 			undo()
-			return nil, storageErr("release the mark", err)
+			return nil, nil, storageErr("release the mark", err)
 		}
 		marked = false
 		out[i].Document = res.doc
@@ -255,17 +273,12 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 	}
 	if preview {
 		undo()
-		// What the preview showed past a rule is written down once the
-		// batch is taken back, before the answer leaves (ADR-0067).
-		if err := s.logReadHeld(ctx, o, shown); err != nil {
-			return nil, err
-		}
-		return out, nil
+		return out, shown, nil
 	}
 	if err := s.endTransaction(ctx); err != nil {
 		undo()
-		return nil, storageErr("commit", err)
+		return nil, nil, storageErr("commit", err)
 	}
 	s.wakeQueued(queued > 0, false)
-	return out, nil
+	return out, nil, nil
 }

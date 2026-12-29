@@ -58,6 +58,8 @@ func TestBackend_PostgresSaysItsOwn(t *testing.T) {
 		// preview too (item 45).
 		{be.begin("BEGIN IMMEDIATE"), "BEGIN; SET LOCAL lock_timeout = 5000; LOCK TABLE fado_writer IN EXCLUSIVE MODE; SET LOCAL lock_timeout TO DEFAULT"},
 		{be.begin("BEGIN"), "BEGIN; SET LOCAL lock_timeout = 5000; LOCK TABLE fado_writer IN EXCLUSIVE MODE; SET LOCAL lock_timeout TO DEFAULT"},
+		// The log's writer has a lock of its own (ADR-0139, item 5).
+		{be.beginLog(), "BEGIN; SET LOCAL lock_timeout = 5000; LOCK TABLE fado_log_writer IN EXCLUSIVE MODE; SET LOCAL lock_timeout TO DEFAULT"},
 		{be.ddl(`CREATE TABLE IF NOT EXISTS events (event_id TEXT PRIMARY KEY, ts INTEGER NOT NULL, seal BLOB)`),
 			`CREATE TABLE IF NOT EXISTS events (rowid BIGINT GENERATED ALWAYS AS IDENTITY, event_id TEXT COLLATE "C" PRIMARY KEY, ts BIGINT NOT NULL, seal BYTEA)`},
 		{be.ddl(`CREATE TABLE IF NOT EXISTS fado_reads (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL)`),

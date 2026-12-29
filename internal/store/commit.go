@@ -308,8 +308,21 @@ func (s *Store) PreviewDelete(ctx context.Context, class, id string, opts ...Opt
 	return pv, nil
 }
 
-// commit runs a command in a transaction on the writer.
+// commit runs a command in a transaction on the writer. What the answer
+// shows past a rule, with no event to keep it, is written down before
+// the answer leaves (ADR-0067, item 6), once the writer is free for the
+// next command.
 func (s *Store) commit(ctx context.Context, cmd command) (*result, error) {
+	res, err := s.commitTurn(ctx, cmd)
+	if err == nil && res.read != nil && (cmd.preview || res.noop) {
+		if err := s.logRead(ctx, cmd.o, res.read); err != nil {
+			return nil, err
+		}
+	}
+	return res, err
+}
+
+func (s *Store) commitTurn(ctx context.Context, cmd command) (*result, error) {
 	s.mu.Lock()
 	defer s.endCommit()
 	if s.closed {
@@ -349,13 +362,6 @@ func (s *Store) commit(ctx context.Context, cmd command) (*result, error) {
 		}
 		if rerr := s.rollbackWriter(); rerr != nil && err == nil {
 			return nil, storageErr("rollback", rerr)
-		}
-		// What the answer shows past a rule, with no event to keep it, is
-		// written down before the answer leaves (ADR-0067, item 6).
-		if err == nil && res.read != nil {
-			if err := s.logReadHeld(ctx, cmd.o, res.read); err != nil {
-				return nil, err
-			}
 		}
 		return res, err
 	}
@@ -1221,7 +1227,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 	// What the answer of a commit shows past a rule that its event does
 	// not name is written down with the commit (ADR-0067, item 6).
 	if res.read != nil && !cmd.takenBack {
-		if err := s.insertRead(ctx, s.writer, cmd.o, res.read); err != nil {
+		if err := s.readInChange(ctx, cmd.o, res.read); err != nil {
 			return nil, err
 		}
 	}

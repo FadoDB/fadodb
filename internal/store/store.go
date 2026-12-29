@@ -365,6 +365,9 @@ type Store struct {
 	kids  map[*child][]childRow
 	ids   idGen
 	stmts engineStmts
+	// log is the log's writer: the entries that belong to no change
+	// (ADR-0139).
+	log logWriter
 	// seal is the writer's part of the seal of the log (ADR-0103).
 	seal    sealer
 	plans   map[*formula.QuerySlot]*lookupPlan
@@ -557,12 +560,10 @@ type engineStmts struct {
 	mark, unmark, toMark *sql.Stmt
 	// sealAgain writes the seal of an event again (ADR-0103, sealer.wrote).
 	sealAgain *sql.Stmt
-	// insertRefusal writes an entry of the log of refusals (ADR-0136).
-	insertRefusal *sql.Stmt
 }
 
 func (e *engineStmts) close() {
-	for _, st := range []*sql.Stmt{e.lookupKey, e.lastOfCommand, e.insertEvent, e.insertEventDoc, e.listEvents, e.selectLife, e.selectMoves, e.insertOutbox, e.dueOutbox, e.dueEngine, e.dueCalls, e.callOutbox, e.mark, e.unmark, e.toMark, e.sealAgain, e.insertRefusal} {
+	for _, st := range []*sql.Stmt{e.lookupKey, e.lastOfCommand, e.insertEvent, e.insertEventDoc, e.listEvents, e.selectLife, e.selectMoves, e.insertOutbox, e.dueOutbox, e.dueEngine, e.dueCalls, e.callOutbox, e.mark, e.unmark, e.toMark, e.sealAgain} {
 		if st != nil {
 			st.Close()
 		}
@@ -760,6 +761,7 @@ func open(path string, o Options) (*Store, error) {
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
 	}
 	s.unnamedFn = s.unnamed
+	s.startLog()
 
 	s.subs.host = o.HostAnswersFor
 	s.people.on = o.Users
@@ -790,17 +792,12 @@ func open(path string, o Options) (*Store, error) {
 			return nil, err
 		}
 		// The writes of a commit travel together (ADR-0104, item 7).
-		if err := s.writer.Raw(func(dc any) error {
-			if g, ok := dc.(interface{ Gather(context.Context) error }); ok {
-				return g.Gather(ctx)
-			}
-			return nil
-		}); err != nil {
+		if err := gather(ctx, s.writer); err != nil {
 			s.writer.Close()
 			db.Close()
 			return nil, storageErr("prepare the writer", err)
 		}
-		// What the one writer is kept by, before the first write begins.
+		// What the writers are kept by, before the first write begins.
 		if _, err := s.writer.ExecContext(ctx, postgresWriter); err != nil {
 			s.writer.Close()
 			db.Close()
@@ -822,6 +819,7 @@ func open(path string, o Options) (*Store, error) {
 			t.close()
 		}
 		s.closePlans()
+		s.stopLog()
 		s.stmts.close()
 		s.writer.Close()
 		db.Close()
@@ -953,7 +951,7 @@ func open(path string, o Options) (*Store, error) {
 // last and gives it back, which starts its quarter of a minute again.
 // The others go when nobody has used them for that long, so a quiet
 // database holds two connections on the server, this one and the
-// writer's.
+// writer's, and a third once the log's writer has had an entry.
 func (s *Store) keepReady() {
 	defer close(s.done)
 	t := time.NewTicker(readerIdle / 3)
@@ -1351,7 +1349,6 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	prep(&s.stmts.insertEvent, "INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, seal)"+
 		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 	prep(&s.stmts.sealAgain, "UPDATE events SET seal = ? WHERE rowid = ?")
-	prep(&s.stmts.insertRefusal, insertRefusal)
 	prep(&s.stmts.insertEventDoc, "INSERT INTO event_docs (event_id, class, doc_id, qualifier) VALUES (?, ?, ?, ?)")
 	prep(&s.stmts.selectLife, lifeSQL)
 	prep(&s.stmts.selectMoves, movesSQL)
@@ -1874,6 +1871,7 @@ func (s *Store) Close() error {
 	// The checkpointer may be waiting for the writer's turn: it gets it
 	// here, sees the store closed and ends.
 	s.mu.Unlock()
+	s.stopLog()
 	close(s.stop)
 	<-s.done
 	s.mu.Lock()

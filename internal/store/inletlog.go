@@ -177,7 +177,7 @@ func (s *Store) flushInletLog(ctx context.Context) {
 	if len(batch) == 0 && !prune {
 		return
 	}
-	err := s.writeUsers(ctx, func(w execer, _ int64) error {
+	err := s.saveLog(ctx, len(batch), func(ctx context.Context, w *logTo) error {
 		for _, m := range batch {
 			if _, err := w.ExecContext(ctx, "INSERT INTO fado_inlet_messages (at, inlet, status, code, document, took_ms) VALUES (?, ?, ?, ?, ?, ?)",
 				m.At, m.Inlet, m.Status, m.Code, m.Document, m.TookMs); err != nil {
@@ -190,7 +190,7 @@ func (s *Store) flushInletLog(ctx context.Context) {
 			}
 		}
 		return nil
-	}, func() {})
+	})
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err != nil {

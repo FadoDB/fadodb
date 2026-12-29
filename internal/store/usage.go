@@ -165,7 +165,7 @@ func (x *sending) countUse(ctx context.Context, body formula.Value) {
 	// The caller may have given up, as a server that stops does; what was
 	// used was used all the same.
 	ctx = context.WithoutCancel(ctx)
-	_ = s.writeUsers(ctx, func(w execer, _ int64) error {
+	_ = s.saveLog(ctx, 1, func(ctx context.Context, w *logTo) error {
 		if _, err := w.ExecContext(ctx, "INSERT INTO fado_usage (at, day, connection, secrets, what, action, app, class, document, by_id, by_kind, by_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			now.Unix(), s.dayIn(now), u.connection, x.whose, what, x.spec.Name, app, class, document, by.ID, by.Kind, by.For); err != nil {
 			return storageErr("keep what a request used", err)
@@ -174,13 +174,14 @@ func (x *sending) countUse(ctx context.Context, body formula.Value) {
 			if amounts[i] < 0 {
 				continue
 			}
-			// The reply is the last row: one transaction writes at a time.
+			// The reply is the last row: one save of the log's writer runs at
+			// a time.
 			if _, err := w.ExecContext(ctx, "INSERT INTO fado_usage_counts (reply, name, amount) VALUES ((SELECT max(seq) FROM fado_usage), ?, ?)", c.name, amounts[i]); err != nil {
 				return storageErr("keep what a request used", err)
 			}
 		}
 		return nil
-	}, func() {})
+	})
 }
 
 // dayIn is the day of a moment in the database's time zone, in days
