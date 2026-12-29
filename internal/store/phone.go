@@ -266,8 +266,8 @@ func (s *Store) takePhoneLink(ctx context.Context, link, address string, take fu
 		return nil, notKept()
 	}
 	g := s.signingIn()
-	if wait := g.waitFor(s.now().Unix(), "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(s.now().Unix(), "", WayPhone, address, "a:"+address); err != nil {
+		return nil, err
 	}
 	word, _ := strings.CutPrefix(link, phonePrefix)
 	g.mu.Lock()
@@ -365,8 +365,8 @@ func (s *Store) EnterByPhone(ctx context.Context, computer, address string, leng
 	}
 	g := s.signingIn()
 	now := s.now().Unix()
-	if wait := g.waitFor(now, "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(now, "", WayPhone, address, "a:"+address); err != nil {
+		return nil, err
 	}
 	g.mu.Lock()
 	found := g.computers[sha256.Sum256([]byte(computer))]

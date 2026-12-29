@@ -4,7 +4,7 @@
   "variables": {"code": "text", "qty": "number", "shipping": "object<Address>"},
   "schemas": {"Address": {"city": "text"}},
   "sources": {
-    "Rates": {"key": ["code"], "columns": {"code": "text", "rate": "decimal(6)", "active": "bool"}}
+    "Rates": {"key": ["code"], "columns": {"code": "text", "rate": "decimal(6)", "active": "bool", "since": "date", "told": "datetime"}}
   },
   "accept": [
     "LOOKUP(Rates, rate, code = THIS.code)",
@@ -23,6 +23,9 @@
     "LOOKUP(Rates, SUM(active), TRUE)",
     "LOOKUP(Rates, MIN(rate), TRUE)",
     "LOOKUP(Rates, MAX(NUMBER(rate) * THIS.qty), TRUE)",
+    "LOOKUP(Rates, MAX(since), code = THIS.code)",
+    "ADDDAYS(LOOKUP(Rates, MIN(since), TRUE), 1)",
+    "DATEOF(LOOKUP(Rates, MAX(told), TRUE))",
     "LOOKUP(Rates, COUNT(THIS.code), TRUE)",
     "NUMBER(LOOKUP(Rates, SUM(rate), TRUE)) + LOOKUP(Rates, COUNT(code), TRUE)",
     "SUM(LOOKUP(Rates, SUM(rate), TRUE), 1)",
@@ -65,6 +68,11 @@
     {"formula": "LOOKUP(Rates, COUNT(), TRUE)", "reason": "an aggregate over a source takes one expression"},
     {"formula": "LOOKUP(Rates, SUM(code), TRUE)", "reason": "SUM of a text"},
     {"formula": "LOOKUP(Rates, MIN(code), TRUE)", "reason": "MIN of a text"},
+    {"formula": "LOOKUP(Rates, SUM(since), TRUE)", "reason": "the sum of days"},
+    {"formula": "LOOKUP(Rates, AVERAGE(since), TRUE)", "reason": "the mean of days"},
+    {"formula": "LOOKUP(Rates, MEDIAN(since), TRUE)", "reason": "the middle value of days"},
+    {"formula": "LOOKUP(Rates, MAX(since), TRUE) + 1", "reason": "the latest day is a day, and days move with ADDDAYS"},
+    {"formula": "MAX(DATE(2026, 1, 1), DATE(2026, 1, 2))", "reason": "over the values of one document MIN and MAX take numbers alone"},
     {"formula": "LOOKUP(Rates, SUM(qty), TRUE)", "reason": "inside the aggregate a bare name is a column; the document's qty is THIS.qty"},
     {"formula": "LOOKUP(Rates, SUM(nope), TRUE)", "reason": "unknown column inside the aggregate"},
     {"formula": "LOOKUP(Rates, SUM(LOOKUP(Rates, rate, TRUE)), TRUE)", "reason": "a query function does not nest inside an aggregate"},

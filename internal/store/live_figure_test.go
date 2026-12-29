@@ -169,6 +169,75 @@ func TestLiveFigure_WithACondition(t *testing.T) {
 	}
 }
 
+// The earliest and the latest day and moment over a list of documents,
+// for whoever reads them: a day, a moment, as the seconds every moment is
+// answered as, and blank for none.
+func TestLiveFigure_TheLatestDay(t *testing.T) {
+	s, _ := openStore(t, Options{})
+	ctx := t.Context()
+	const open = `"states": {"initial": "open", "list": ["open"]}, "access": {"read": %s, "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`
+	for _, def := range []string{
+		`{"name": "Trip", "variables": {"name": {"type": "text"}, "day": {"type": "date"}, "seen": {"type": "datetime"}, "owner": {"type": "text", "default": "USER()"}}, ` +
+			strings.Replace(open, "%s", `"owner = USER() OR INGROUP(\"finance\")"`, 1),
+		`{"name": "Year", "variables": {
+		   "trips": {"mode": "live", "formula": "QUERY(Trip, {name, day, seen}, TRUE, {name})"},
+		   "first": {"mode": "live", "formula": "MIN(trips.day)"},
+		   "last":  {"mode": "live", "formula": "MAX(trips.day)"},
+		   "seen":  {"mode": "live", "formula": "MAX(trips.seen)"},
+		   "firstseen": {"mode": "live", "formula": "FIRST(trips.seen)"},
+		   "ofb":   {"mode": "live", "formula": "MAXIF(trips, name = \"B\", day)"},
+		   "next":  {"mode": "live", "formula": "ADDDAYS(MAX(trips.day), 1)"},
+		   "looked": {"mode": "live", "formula": "LOOKUP(Trip, MAX(day), day < DATE(2026, 3, 1))"}}, ` + strings.Replace(open, "%s", `"TRUE"`, 1),
+	} {
+		if _, err := s.DefineClass(ctx, []byte(def), asSetup); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(variable string, who Principal) any {
+		t.Helper()
+		v, err := s.Live(ctx, "Year", "2026", variable, As(who))
+		if err != nil {
+			t.Fatalf("%s for %s: %v", variable, who.ID, err)
+		}
+		return v.Value
+	}
+	if _, err := s.Create(ctx, "Year", nil, As(liveJan), WithID("2026")); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"first", "last", "seen", "ofb", "looked"} {
+		if got := read(name, liveJan); got != nil {
+			t.Errorf("%s of no trips = %v; want blank", name, got)
+		}
+	}
+	for _, trip := range []struct {
+		values Values
+		who    Principal
+	}{
+		{Values{"name": "A", "day": "2026-02-10", "seen": "2026-02-11 08:30:00"}, liveJan},
+		{Values{"name": "B", "day": "2026-01-05", "seen": "2026-02-12 07:00:01"}, liveJan},
+		{Values{"name": "C"}, liveJan},
+		{Values{"name": "D", "day": "2026-06-30"}, livePiotr},
+	} {
+		if _, err := s.Create(ctx, "Trip", trip.values, As(trip.who)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		who  Principal
+		want map[string]any
+	}{
+		{liveJan, map[string]any{"first": "2026-01-05", "last": "2026-02-10", "seen": int64(1770879601), "ofb": "2026-01-05", "next": "2026-02-11", "looked": "2026-02-10", "firstseen": int64(1770798600)}},
+		{liveEwa, map[string]any{"first": "2026-01-05", "last": "2026-06-30", "next": "2026-07-01", "looked": "2026-02-10"}},
+		{livePiotr, map[string]any{"first": "2026-06-30", "last": "2026-06-30", "seen": nil, "ofb": nil, "looked": nil}},
+	} {
+		for name, want := range tc.want {
+			if got := read(name, tc.who); got != want {
+				t.Errorf("%s for %s = %v (%T); want %v", name, tc.who.ID, got, got, want)
+			}
+		}
+	}
+}
+
 // Who may not read the order, the list or the class it lists gets no
 // figure of it.
 func TestLiveFigure_WhoMayRead(t *testing.T) {

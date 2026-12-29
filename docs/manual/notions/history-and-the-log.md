@@ -59,7 +59,9 @@ document as it is now.
 
 Four things happened, so there are four events. The call that was
 sent twice is there once, and Anna's refused note not at all: **a
-refusal writes nothing**.
+refusal changes nothing and is no event**. It is kept in a log of its
+own, [the log of refusals](../the-log-of-refusals.md): that Anna tried
+to book, when, and why she could not.
 
 ## What an event carries
 

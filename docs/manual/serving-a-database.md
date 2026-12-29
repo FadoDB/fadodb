@@ -121,6 +121,12 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `outbound.hosts` | the hosts a request without a connection may go to | none |
 | `outbound.connections` | the connections a definition may name, each with the hosts its requests, and so its secrets, may go to | none |
 | `outbound.request_seconds` | how long one request of an action may wait for its answer, in seconds, at most 600; it may have a fraction. A model asked a question often needs a minute ([Asking a model](../actions.md#asking-a-model)) | 10 |
+| `outbound.lent` | the connections [the server's secrets are lent for](#a-connection-whose-secrets-you-lend), each one of `outbound.connections`; it needs `--secrets-dir` | none |
+| `outbound.usage.NAME.what` | on the connection NAME, the path in a reply to the name of what was used, such as the model ([What the requests used](#what-the-requests-used)) | what was used has no name |
+| `outbound.usage.NAME.counts` | on the connection NAME, the path in a reply to each number to count, by the name it is counted under; from 1 to 20 | the replies on NAME are not counted |
+| `outbound.usage.NAME.total` | the counts that [a limit in counts](#a-limit-for-the-month) adds up | all the counts |
+| `outbound.usage.NAME.cost` | what a reply on NAME costs when it came for the server's secrets: `name`, `per`, `size` and `rates` ([What a reply costs](#what-a-reply-costs)) | the replies on NAME have no cost |
+| `outbound.usage.NAME.limit` | how much a month may use on NAME with the server's secrets, in the cost, or in the counts without one, until an administrator sets another limit ([A limit for the month](#a-limit-for-the-month)) | none until an administrator sets one |
 | `limits.request_bytes` | the largest request, in bytes | 16777216, which is 16 MiB |
 | `limits.command_seconds` | how long one command may run, in seconds; it may have a fraction | 30 |
 | `limits.commands` | how many commands run at once | 64 |
@@ -340,6 +346,222 @@ other system needs no operator:
 - **It is no tool of an agent.** The secret would stay in the agent's
   conversation; an agent reads whether a secret is there.
 - A server without `--secrets-dir` refuses it with `not_supported`.
+
+### A connection whose secrets you lend
+
+You may run a server for an organisation and give it a key of your own,
+for a model for example, so that its people start at once. Later the
+organisation may want its own key, on its own account. Name the
+connection under `outbound.lent`:
+
+<!-- a connection lent -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"claude": ["api.anthropic.com"]},
+    "lent": ["claude"]
+  }
+}
+```
+
+The connection now has two sets of secrets, kept apart:
+
+| Whose | Who sets it | Where |
+|---|---|---|
+| the server's | you, as any secret | `claude/key` in the directory of secrets, or the environment |
+| the organisation's own | its administrator, with `set_secret` | `.own/claude/key` in the directory of secrets |
+
+An administrator sets the own secret, then chooses it:
+
+```jsonc
+// set_secret
+{"connection": "claude", "secret": "key", "value": "…"}
+// set_connection
+{"connection": "claude", "secrets": "own"}
+```
+
+- **The next request goes with the secrets chosen.** The server is not
+  restarted. `{"secrets": "server"}` goes back to yours, at any time.
+- **Yours is never written over.** On a lent connection `set_secret`
+  sets the own secret, also when the environment gives yours.
+- **The own secret is chosen once it is there.** Until then
+  `set_connection` is refused with `secret_unavailable`.
+- **A request never turns from one to the other by itself.** When the
+  own secret is missing, or the service refuses it, the action fails
+  and says so. Your key does not pay for it. This holds when you take
+  the connection off `outbound.lent` too.
+- **`list_connections` tells an administrator** which secrets each
+  connection goes with, who chose them and when, and whether they are
+  there. The database keeps every change.
+- **The own secrets are files.** A copy of the database does not hold
+  them. If you copy the directory of secrets to the server whole, leave
+  `.own` as it is.
+
+## What the requests used
+
+A service such as a model says in its reply what the answer used. Say
+where, under `outbound.usage`, and the database counts it:
+
+<!-- what is counted -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"claude": ["api.anthropic.com"]},
+    "usage": {
+      "claude": {
+        "what": "model",
+        "counts": {
+          "tokens_in": "usage.input_tokens",
+          "tokens_out": "usage.output_tokens"
+        }
+      }
+    }
+  }
+}
+```
+
+`what` and each of `counts` is a path into the body of the reply, as
+`JSONVALUE` reads one. The names are yours. An administrator asks with
+the command `usage`:
+
+```jsonc
+{"since": "2026-12-01", "until": "2027-01-01", "by": ["what", "user"]}
+```
+
+<!-- what usage answers -->
+```jsonc
+{"usage": [
+  {"by": {"user": "ann", "what": "claude-opus-5-5"}, "calls": 12, "counts": {"tokens_in": 48210, "tokens_out": 6120}},
+  {"by": {"user": "bob", "what": "claude-opus-5-5"}, "calls": 3, "counts": {"tokens_in": 9100, "tokens_out": 1045}}
+]}
+```
+
+- **`by`** is any of `day`, `what`, `user`, `app`, `class`, `document`,
+  `action`, `connection` and `secrets`, which is `own` or `server`.
+  Without it there is one row for everything.
+- **`since` is the first day** and `until` the day the period ends
+  before, both in the time zone of the database.
+- **Every reply is counted**, whichever action asked, in whichever
+  class, and a trial with `try_action` too. An action needs nothing in
+  its definition, so one that somebody adds tomorrow is counted.
+- **`user` is the person.** What an agent asked for somebody is that
+  person's. A step the clock takes is of whoever's change set the clock.
+- **A reply with a status of 2xx is counted, and no other.** A request
+  that is sent again is counted again, since it is used again. A reply
+  whose answer the action refuses (`ok`) is counted.
+- **A reply without the numbers is a call without counts.** You see it
+  in `calls`. A batch, which is asked for in one request and answered
+  later, is counted this way.
+- **A server that is killed** between a reply and the row for it has
+  one call it did not count.
+- **The rows are kept.** The engine deletes none.
+
+## What a reply costs
+
+When you lend your secrets for a service that is paid for by use, say
+what its replies cost. The engine knows no price: the rates are yours,
+and stand in the settings alone. The figures here are invented.
+
+<!-- what a reply costs -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"model": ["model.example"]},
+    "usage": {
+      "model": {
+        "what": "model",
+        "counts": {
+          "read": "usage.input_tokens",
+          "written": "usage.output_tokens"
+        },
+        "cost": {
+          "name": "points",
+          "per": 1000,
+          "size": ["read"],
+          "rates": [
+            {"what": "small", "each": {"read": 7, "written": 11}},
+            {"what": "small", "over": 50000, "each": {"read": 13, "written": 17}},
+            {"what": "small", "from": "2027-03-01", "each": {"read": 6, "written": 9}},
+            {"what": "*", "each": {"read": 70, "written": 110}}
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+A reply of `small` that read 2,000 and wrote 500 costs 2 × 7 + 0.5 × 11,
+which is 19.5 points. `usage` answers the cost among the counts, under
+the name you gave it:
+
+<!-- what usage answers with a cost -->
+```jsonc
+{"calls": 1, "counts": {"points": 19.5, "read": 2000, "written": 500}}
+```
+
+| Member | What it says |
+|---|---|
+| `name` | what the cost is called |
+| `per` | how many of a number a rate is for; 1 when it is left out |
+| `size` | the counts that add up to the size of a request, for `over` |
+| `rates` | the rates, in any order |
+| `what` | the name the reply gives, letter for letter; `*` is any name without a rate of its own |
+| `each` | the rate of every count |
+| `over` | the rate is for a request larger than this, and holds for the whole reply |
+| `from` | the first day it holds, in the time zone of the database |
+
+- **A new price is written down before its day.** The rates of a name
+  with a later `from` replace all its earlier ones, those with `over`
+  too.
+- **A forgotten rate is found when the server starts.** It does not
+  start when `*` is missing, or a rate leaves out a count. What is free
+  has the rate 0.
+- **The cost is worked out once**, when the reply is counted, and kept
+  with it. Other rates change nothing that was kept.
+- **Only what went with your secrets has a cost.** What went with the
+  organisation's own is billed to them by the service.
+- **Nobody is told the rates.** No command answers them, and a mistake
+  in them is reported by its place, without the figure. Let the file of
+  the settings be read by the server's own user alone:
+  `chmod 600 settings.json`.
+
+## A limit for the month
+
+An administrator says how much a calendar month may use over a
+connection that is counted, for each set of secrets:
+
+```jsonc
+// set_connection
+{"connection": "model", "limits": {"server": 500, "own": 2000000}}
+```
+
+With your secrets the limit is in the cost, when you say what a reply
+costs. With the organisation's own it is in the counts added up, those
+of `total`. `null` takes a limit away.
+
+- **At the limit nothing more is sent.** It holds for every action on
+  the connection, whoever wrote it. The rest of the database works as
+  before.
+- **The work waits.** An action stays `pending` in the outbox, with the
+  code `limit_reached`, and uses up none of its attempts. The later
+  actions of its document wait behind it. `try_action` is refused.
+- **It goes on by itself** when the limit is raised or taken away, when
+  the other secrets are chosen, and when the next month begins.
+- **Only a person sets a limit.** An agent is refused, also one that
+  acts for an administrator.
+- **A limit is passed by a little.** What a request uses is known from
+  its reply, so the requests under way are finished and counted: four
+  at most from the outbox.
+- **You may give the first limit** for your secrets, with
+  `outbound.usage.NAME.limit`. It holds until an administrator sets
+  another.
+- **`list_connections` tells an administrator** how much each limit is,
+  in what, how much this month used, who set it, and how many actions
+  wait.
+- **A limit remembers what it was set in.** When you rename the cost,
+  take it away or count other things, the requests wait until a person
+  sets the limit again.
 
 ## Actions that need a Go function
 
@@ -760,13 +982,16 @@ health, as JSON:
 | `door` | `mcp` for a request to the door for agents; left out otherwise |
 | `user` | the id of who sent it, empty when the server could not tell; for a message from outside, the user its inlet acts as |
 | `status` | the status of the reply; 499 when the caller left before the command ended |
-| `code` | the code of the refusal; left out when the command ran |
+| `code` | the code of the refusal; left out when the command ran. A tool that [the door for agents](the-door-for-agents.md#what-is-no-tool) does not offer has its name under `command` and the code `not_allowed` here |
+| `refused` | how many documents of a `transition_many` were refused, when some were: the command itself ran, with the status 200 |
 | `ms` | how long it took, in milliseconds |
 | `ignored` | true for a message from outside that its inlet does not act on; left out otherwise |
+| `entry_missing` | why the entry of a refusal could not be written into [the log of refusals](the-log-of-refusals.md); left out otherwise |
 | `error` | for a command that failed in the engine, with the code `internal`: what failed. The caller is not told. For a message from outside that was refused, the words of the refusal, which its sender is not given |
 
 A line never holds the body of a request, a value of a document or a
-key.
+key. Which document was refused, and with which values, is in the
+database, in [the log of refusals](the-log-of-refusals.md).
 
 A command whose caller left before it ended is stopped, as one that
 ran out of time is. Olga's assistant stops waiting for a slow
@@ -917,6 +1142,12 @@ A request of at most 16 MiB, a command that runs at most 30 seconds,
 [the settings](#the-settings) say otherwise;
 [the commands over HTTP](commands.md#over-http) says what a caller is
 answered beyond them.
+
+Commands that read take turns, eight at a time, so that a page that
+asks forty things at once is answered from the connections the store
+keeps ready. A read waits for its turn for a tenth of a second at the
+most and then begins beside the others: a slow question holds back no
+quick one for longer than that.
 
 ## Not here yet
 

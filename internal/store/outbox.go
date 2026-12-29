@@ -1067,7 +1067,7 @@ func (s *Store) perform(ctx context.Context, row *outboxRow, day int64, now time
 		}
 		if past {
 			r := &readLog{command: row.action, table: t.def.Name, rules: []string{"/access/write"}, rows: 1, hasRows: true, past: true}
-			if err := s.insertRead(ctx, s.writer, cmd.o, r); err != nil {
+			if err := s.readInChange(ctx, cmd.o, r); err != nil {
 				return nil, false, asError(err)
 			}
 		}

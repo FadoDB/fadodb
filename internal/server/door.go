@@ -107,6 +107,23 @@ const (
 // is refused with busy.
 const busyWait = time.Second
 
+// The reads of a page come all at once: a page that opens may send
+// forty. Each read takes a connection to the database, the store keeps
+// eight ready, and one more is opened for each read beyond them, which
+// costs a thousand times what the read costs and slows every other that
+// is being opened. So reads take turns: readTurns of them work at once,
+// as many as there are connections ready, and the others begin as these
+// end, which is a fraction of a millisecond later.
+//
+// A read waits for its turn for turnWait at the most and then begins
+// without one, on a connection of its own. Slow reads so hold back no
+// quick one for longer than that, and a read is never refused and never
+// left waiting for one that waits itself.
+const (
+	readTurns = 8
+	turnWait  = 100 * time.Millisecond
+)
+
 // Options are what a door is made with.
 type Options struct {
 	// Who says who sends a request. A door is not made without it: a
@@ -188,12 +205,17 @@ type Request struct {
 	// Command is then the command of the tool it called, or mcp for a
 	// request that called none.
 	Agents bool
+	// Note is what came of the log of refusals (ADR-0136): how many
+	// documents of a batch were refused, though the status is 200, and
+	// why the entry of a refusal could not be written.
+	Note command.Note
 }
 
 // Door is the HTTP door of one database. It is an http.Handler, safe for
 // any number of requests at once.
 type Door struct {
 	db     Database
+	keeper refusalKeeper // the database, when it keeps a log of refusals
 	who    Who
 	limits Limits
 	report func(Request)
@@ -201,6 +223,10 @@ type Door struct {
 	// a request waits for one.
 	slots chan struct{}
 	wait  time.Duration
+	// turns holds one entry for each read that works in its turn; await
+	// is how long a read waits for one.
+	turns chan struct{}
+	await time.Duration
 	// inbound says the door takes messages from outside, and messages
 	// holds one entry for each message that is worked (ADR-0065).
 	inbound  bool
@@ -260,7 +286,9 @@ func New(db Database, o Options) (*Door, error) {
 			return nil, err
 		}
 	}
+	keeper, _ := db.(refusalKeeper)
 	return &Door{
+		keeper:   keeper,
 		agents:   agents,
 		origin:   o.Origin,
 		db:       db,
@@ -272,6 +300,8 @@ func New(db Database, o Options) (*Door, error) {
 		arrive:   arriveWithin,
 		slots:    make(chan struct{}, l.Commands),
 		wait:     busyWait,
+		turns:    make(chan struct{}, readTurns),
+		await:    turnWait,
 		alive:    aliveEvery,
 		take:     takeWithin,
 		streams:  map[*subscription]struct{}{},
@@ -418,13 +448,16 @@ func (d *Door) command(out *reply, r *http.Request, told *Request, name string) 
 // refusal, or the door's refusal of a command that was stopped. told is
 // told the code.
 func (d *Door) run(ctx context.Context, p store.Principal, name string, object []byte, told *Request) (int, []byte) {
+	if cmd, ok := command.Lookup(name); ok && cmd.Mark == command.Reads && d.turn(ctx) {
+		defer func() { <-d.turns }()
+	}
 	return d.runFor(ctx, d.limits.CommandTime, p, name, object, told)
 }
 
 // runFor runs a command as run does, for as long as limit.
 func (d *Door) runFor(ctx context.Context, limit time.Duration, p store.Principal, name string, object []byte, told *Request) (int, []byte) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
-	answer, err := d.db.Exec(ctx, p, name, object)
+	answer, err := d.exec(ctx, p, name, object, told)
 	// Why the command was told to stop, if it was: its time was up, or
 	// the request it came in was closed.
 	why := ctx.Err()
@@ -478,6 +511,7 @@ func (d *Door) sender(out *reply, r *http.Request, told *Request) (store.Princip
 	p, err := d.who(r)
 	if err != nil {
 		told.Code = CodeUnauthenticated
+		d.gone(r, told)
 		out.w.Header().Set("WWW-Authenticate", "Bearer")
 		out.refusal(Status(told.Code), unauthenticated())
 		return store.Principal{}, false
@@ -538,6 +572,26 @@ func (d *Door) enter(ctx context.Context) bool {
 	case <-ctx.Done():
 		return false
 	}
+}
+
+// turn waits for the turn of a read, a short time, and reports whether
+// it came. A read whose turn did not come begins all the same: whoever
+// is given a turn gives it back.
+func (d *Door) turn(ctx context.Context) bool {
+	select {
+	case d.turns <- struct{}{}:
+		return true
+	default:
+	}
+	wait := time.NewTimer(d.await)
+	defer wait.Stop()
+	select {
+	case d.turns <- struct{}{}:
+		return true
+	case <-wait.C:
+	case <-ctx.Done():
+	}
+	return false
 }
 
 // leave gives the slot back.

@@ -64,7 +64,7 @@ docker build -t fadodb .
   (below). So the image has no server it starts when it is told
   nothing.
 - **It is about 123 MB**: the tool is 99 of them, and the rest the
-  libraries of its base. The small image is about 19 MB.
+  libraries of its base. The small image is about 20 MB.
 
 ## From nothing to a server
 
@@ -401,7 +401,7 @@ line says `fadodb` before a command. It keeps no copy of the
 documents, so its server does not say the line about one, and it
 answers the questions that read a whole class by the store:
 [up to what size that is enough](serving-a-database.md#a-server-with-the-analytical-engine).
-It is about 19 MB.
+It is about 20 MB.
 
 ## Not here yet
 

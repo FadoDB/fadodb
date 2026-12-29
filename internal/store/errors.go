@@ -38,6 +38,12 @@ type Error struct {
 	Blockers *[]Blocker `json:"blockers,omitempty"`
 	Unseen   int        `json:"unseen,omitempty"`
 	More     int        `json:"more,omitempty"`
+
+	// at is what the log of refusals keeps of the place, beside what the
+	// caller is told (ADR-0136). It is taken off when the entry is made,
+	// so that a refusal a caller holds is nil here and still compares with
+	// another by ==.
+	at *refusedAt
 }
 
 func (e *Error) Error() string {
@@ -217,6 +223,10 @@ const (
 	// CodeSecretUnavailable: the host program did not supply a secret a
 	// request reads. No answer: the request is tried again.
 	CodeSecretUnavailable = "secret_unavailable"
+	// CodeLimitReached: the month has used what the limit of a request's
+	// connection gives (ADR-0138). Nothing was sent; the action waits
+	// until a person raises the limit or the next month begins.
+	CodeLimitReached = "limit_reached"
 	// CodeNoReply: a request got no reply: the receiver was not reached, or
 	// did not answer in time. Tried again.
 	CodeNoReply = "no_reply"

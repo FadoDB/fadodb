@@ -569,6 +569,12 @@ type RightRule struct {
 // review / amounts.
 func (r *RightRule) Cell() string { return r.State + " / " + r.Name }
 
+// Path is the place in the class of a rule of a cell, read or write:
+// /rights/review/amounts/write.
+func (r *RightRule) Path(right string) string {
+	return "/rights/" + r.State + "/" + r.Name + "/" + right
+}
+
 // Nobody reports whether the rule is the word FALSE: nobody. It is how a
 // class says that a value which follows its table stands in a state
 // (ADR-0091, item 4): a rule that names people is about people, and one

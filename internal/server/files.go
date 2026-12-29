@@ -244,7 +244,7 @@ func (d *Door) blob(out *reply, r *http.Request, told *Request) {
 func (d *Door) refused(out *reply, told *Request, err error) {
 	var refusal *store.Error
 	if errors.As(err, &refusal) && refusal.Code != command.CodeInternal {
-		told.Code = refusal.Code
+		told.Code, told.Note.Missing = refusal.Code, store.EntryMissing(err)
 		out.refusal(Status(refusal.Code), refusal)
 		return
 	}

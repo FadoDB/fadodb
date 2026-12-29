@@ -179,6 +179,21 @@ type Options struct {
 	// operator gives that secret in the environment. nil: no secret can
 	// be set by a command, and set_secret is refused.
 	SetSecret func(ctx context.Context, connection, name, value string) error
+	// Lent names the connections whose secrets, as Secrets gives them,
+	// the operator lends to the organisation that uses the database
+	// (ADR-0134, item 1). Such a connection has a second set, the
+	// organisation's own, which OwnSecret reads and SetOwnSecret writes;
+	// set_connection says which of the two its requests go with, and
+	// set_secret writes the own one. A lent connection needs both
+	// functions.
+	Lent         []string
+	OwnSecret    func(ctx context.Context, connection, name string) (string, error)
+	SetOwnSecret func(ctx context.Context, connection, name, value string) error
+	// Usage says, by connection, what to count in the replies to the
+	// requests that go over it (ADR-0134, item 6): every reply is then
+	// kept with who asked and what it used, for the command usage. It also
+	// says what a reply costs, and the first limit of a month (ADR-0138).
+	Usage map[string]UsageOf
 	// SendToSelf sends a message to the server's own public address, for
 	// test_inlet (ADR-0126, item 4): the path, such as /v1/in/bank.paid,
 	// the headers and the body. It answers the status and the body of the
@@ -327,10 +342,13 @@ type Store struct {
 	// writer's lock: the eventless commits, the custom events to append,
 	// the values of a set before they are assigned, the composites a reset
 	// emptied, and the variables and the composites that changed.
-	hops    []hop
-	emits   []emitted
-	queued  []queued // the actions for the outbox one command asked for
-	lists   []list   // the composites the creates with each of one command read
+	hops   []hop
+	emits  []emitted
+	queued []queued // the actions for the outbox one command asked for
+	lists  []list   // the composites the creates with each of one command read
+	// stood is the document as the command in progress found it, for the
+	// entry of its refusal (ADR-0136); nil before it is read.
+	stood   *docRow
 	setVals []formula.Value
 	emptied []*child
 	// listEmptied says the reset that just ran emptied a list.
@@ -348,6 +366,9 @@ type Store struct {
 	kids  map[*child][]childRow
 	ids   idGen
 	stmts engineStmts
+	// log is the log's writer: the entries that belong to no change
+	// (ADR-0139).
+	log logWriter
 	// seal is the writer's part of the seal of the log (ADR-0103).
 	seal    sealer
 	plans   map[*formula.QuerySlot]*lookupPlan
@@ -394,6 +415,23 @@ type Store struct {
 	// setSecretFn writes a secret of a connection (ADR-0126, item 2); nil
 	// when the host program gives no way to.
 	setSecretFn func(ctx context.Context, connection, name, value string) error
+	// lent are the connections the operator lends its secrets for, and
+	// ownSecretFn and setOwnSecretFn read and write the organisation's own
+	// secrets of them; uses is what is counted on a connection. Both are
+	// by the connection's name in small letters (ADR-0134).
+	lent           map[string]string
+	ownSecretFn    func(ctx context.Context, connection, name string) (string, error)
+	setOwnSecretFn func(ctx context.Context, connection, name, value string) error
+	uses           map[string]*usageOf
+	// choices is whose secrets an administrator chose for a connection,
+	// by its name in small letters, as SetConnection last wrote it.
+	choices atomic.Pointer[map[string]*secretsChoice]
+	// monthLimits are the limits people set, by limitKey, month what this
+	// month used, and resting says that an action may wait at a limit
+	// (ADR-0138).
+	monthLimits atomic.Pointer[map[string]*monthLimit]
+	month       monthUsed
+	resting     atomic.Bool
 	// selfFn, testMailFn and mailDomains serve test_inlet (ADR-0126,
 	// items 4 and 5).
 	selfFn      func(ctx context.Context, path string, headers map[string]string, body []byte) (int, []byte, error)
@@ -500,6 +538,9 @@ type Store struct {
 	// it gives clients (ADR-0071).
 	sign signing
 	auth passing
+	// refusing counts the refusals and the sign-ins that are not written
+	// one by one (ADR-0136).
+	refusing refusing
 	// subs is what the check of "for" keeps (ADR-0053), and bringing says
 	// Open is defining a class of the engine's own, which may carry a
 	// name the engine keeps.
@@ -652,6 +693,14 @@ func open(path string, o Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	lent, le := readLent(o)
+	if le != nil {
+		return nil, le
+	}
+	uses, ue := readUsage(o.Usage)
+	if ue != nil {
+		return nil, ue
+	}
 	pushServices, pe := readPushServices(o.PushServices)
 	if pe != nil {
 		return nil, pe
@@ -714,11 +763,12 @@ func open(path string, o Options) (*Store, error) {
 		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{}, removed: map[string]*class{},
 		tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
 		actions: map[string]*action{}, funcs: funcs, pushServices: pushServices, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
-		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
+		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, lent: lent, ownSecretFn: o.OwnSecret, setOwnSecretFn: o.SetOwnSecret, uses: uses, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
 		stop: make(chan struct{}), done: make(chan struct{}),
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
 	}
 	s.unnamedFn = s.unnamed
+	s.startLog()
 
 	s.subs.host = o.HostAnswersFor
 	s.people.on = o.Users
@@ -749,17 +799,12 @@ func open(path string, o Options) (*Store, error) {
 			return nil, err
 		}
 		// The writes of a commit travel together (ADR-0104, item 7).
-		if err := s.writer.Raw(func(dc any) error {
-			if g, ok := dc.(interface{ Gather(context.Context) error }); ok {
-				return g.Gather(ctx)
-			}
-			return nil
-		}); err != nil {
+		if err := gather(ctx, s.writer); err != nil {
 			s.writer.Close()
 			db.Close()
 			return nil, storageErr("prepare the writer", err)
 		}
-		// What the one writer is kept by, before the first write begins.
+		// What the writers are kept by, before the first write begins.
 		if _, err := s.writer.ExecContext(ctx, postgresWriter); err != nil {
 			s.writer.Close()
 			db.Close()
@@ -781,6 +826,7 @@ func open(path string, o Options) (*Store, error) {
 			t.close()
 		}
 		s.closePlans()
+		s.stopLog()
 		s.stmts.close()
 		s.writer.Close()
 		db.Close()
@@ -846,6 +892,13 @@ func open(path string, o Options) (*Store, error) {
 	if err := s.load(ctx); err != nil {
 		return fail(err)
 	}
+	// Whose secrets the connections go with (ADR-0134).
+	if err := s.loadChoices(ctx); err != nil {
+		return fail(err)
+	}
+	if err := s.loadLimits(ctx); err != nil {
+		return fail(err)
+	}
 	// The indexes of the classes (ADR-0075, item 2): a database of an
 	// earlier schema gets them here, in the time its size asks for.
 	s.reask()
@@ -897,6 +950,8 @@ func open(path string, o Options) (*Store, error) {
 	s.startCopy(ctx, o.Analytics, o.CopyEvery)
 	// The writer of the messages of the inlets.
 	s.startInletLog(o.InletKeepDays)
+	// What is counted of the refusals is written when its minute is over.
+	s.startRefusals()
 	return s, nil
 }
 
@@ -906,7 +961,7 @@ func open(path string, o Options) (*Store, error) {
 // last and gives it back, which starts its quarter of a minute again.
 // The others go when nobody has used them for that long, so a quiet
 // database holds two connections on the server, this one and the
-// writer's.
+// writer's, and a third once the log's writer has had an entry.
 func (s *Store) keepReady() {
 	defer close(s.done)
 	t := time.NewTicker(readerIdle / 3)
@@ -1002,7 +1057,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...), refusalsDDL...), triesDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a
@@ -1812,6 +1867,8 @@ func (s *Store) Close() error {
 	// The messages of the inlets that wait are written, while the
 	// database is open.
 	s.stopInletLog()
+	// So is what is counted of the refusals.
+	s.stopRefusals()
 	// The copy is brought up to the database a last time, while the
 	// database is open, and closed.
 	s.stopCopy()
@@ -1824,6 +1881,7 @@ func (s *Store) Close() error {
 	// The checkpointer may be waiting for the writer's turn: it gets it
 	// here, sees the store closed and ends.
 	s.mu.Unlock()
+	s.stopLog()
 	close(s.stop)
 	<-s.done
 	s.mu.Lock()

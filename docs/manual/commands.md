@@ -810,7 +810,10 @@ It answers:
 | [`remove_inlet`](#remove_inlet) | Closes an inlet: its messages are answered as those of a name that is no inlet. Its versions stay. For a database administrator. | writes |
 | [`get_inlet`](#get_inlet) | Reads an inlet back as it was defined. | reads |
 | [`list_inlets`](#list_inlets) | Lists the inlets. | reads |
-| [`set_secret`](#set_secret) | Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent. | writes |
+| [`set_secret`](#set_secret) | Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. On a connection the server lends its secrets for, it is the organisation's own, kept beside the server's, and set_connection chooses between them. It is a database administrator's, and no tool of an agent. | writes |
+| [`list_connections`](#list_connections) | Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, what is counted in its replies, and the limits of a month: how much, how much is used, who set it, and how many actions wait because it is reached. Never a secret, and never a rate. It is a database administrator's. | reads |
+| [`set_connection`](#set_connection) | Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. The own ones are refused while one is not set; a request never turns from one to the other by itself. It also sets how much a calendar month may use over a connection whose replies are counted: at the limit nothing more is sent, and the actions wait until it is raised or the next month begins. Only a person sets a limit, and an agent is refused. Both hold from the next request, and the database keeps who set them and when. It is a database administrator's. | writes |
+| [`usage`](#usage) | Adds up what the requests over the counted connections used, such as the tokens of a model: how many replies came and the sum of each number, by day, by what was used, by person, app, class, document, action or connection, or by whose secrets they went with. Every reply is counted, whichever action asked. The server's settings say what is counted. It is a database administrator's. | reads |
 | [`inlet_messages`](#inlet_messages) | Lists the messages the inlets were sent, newest first, and how many came each day: when, the inlet, whether it was taken, ignored or refused, the code of a refusal, the document it made or changed, and how long it took. Never a body, a header or a secret. A server keeps them for the days its settings say, 30 when they say nothing. It is a database administrator's. | reads |
 | [`test_inlet`](#test_inlet) | Sends a real message to an inlet through the real way, and answers each step with its time: sent, taken, ignored or refused, and the document. Without to, the message is signed with the inlet's own secret and sent to the server's own public address; with to, one email goes through the server's own mail to that address, under a domain the server takes mail at for its inlets, and the test waits for it to come back. The document is real and stays. It is a database administrator's. | writes |
 
@@ -1431,7 +1434,7 @@ It answers:
 
 ### set_secret
 
-Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent. It writes; in Go it is the call `SetSecret`.
+Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. On a connection the server lends its secrets for, it is the organisation's own, kept beside the server's, and set_connection chooses between them. It is a database administrator's, and no tool of an agent. It writes; in Go it is the call `SetSecret`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1442,6 +1445,54 @@ Sets one secret of a connection an inlet or an action names, where the server re
 And, of the members that mean the same everywhere: `for`.
 
 It answers `{}`.
+
+### list_connections
+
+Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, what is counted in its replies, and the limits of a month: how much, how much is used, who set it, and how many actions wait because it is reached. Never a secret, and never a rate. It is a database administrator's. It reads; in Go it is the call `Connections`.
+
+It takes nothing of its own; of the members that mean the same everywhere, `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `connections` | the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, counts, the names of the numbers usage adds up, cost, the name it has for what a reply cost, limits by whose secrets, server or own, each with its amount, of, the numbers it adds up, used, reached and set, and resting, how many actions wait |
+
+### set_connection
+
+Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. The own ones are refused while one is not set; a request never turns from one to the other by itself. It also sets how much a calendar month may use over a connection whose replies are counted: at the limit nothing more is sent, and the actions wait until it is raised or the next month begins. Only a person sets a limit, and an agent is refused. Both hold from the next request, and the database keeps who set them and when. It is a database administrator's. It writes; in Go it is the call `SetConnection`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `connection` | text | needed | the connection, as a definition names it |
+| `secrets` | text |  | own or server; as it is when left out |
+| `limits` | object |  | the limits of a month, by whose secrets the requests go with, as {"server": 500, "own": 2000000}: for the server's in the cost when the settings say what a reply costs, else in the counts added up; null takes a limit away, and one left out stays |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `connection` | the connection as list_connections lists it |
+
+### usage
+
+Adds up what the requests over the counted connections used, such as the tokens of a model: how many replies came and the sum of each number, by day, by what was used, by person, app, class, document, action or connection, or by whose secrets they went with. Every reply is counted, whichever action asked. The server's settings say what is counted. It is a database administrator's. It reads; in Go it is the call `Usage`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `since` | text |  | the first day of the period, as 2026-12-01, in the database's time zone; the first day kept when left out |
+| `until` | text |  | the day the period ends before, as 2027-01-01; today is in it when left out |
+| `by` | list of texts |  | what the rows are added up by, any of day, what, user, app, class, document, action, connection and secrets; one row for everything when left out |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `usage` | the rows, in the order of by: by, the value of each name asked for; calls, how many replies there were; and counts, the sum of each number by its name |
 
 ### inlet_messages
 
@@ -1497,6 +1548,7 @@ It answers:
 | [`check_blobs`](#check_blobs) | Recomputes the hash of every file the database holds, and looks for every file a document holds. | reads |
 | [`check_log`](#check_log) | Works the seal of every event out again from what the event wrote, and names every place where the log does not match its seals. | reads |
 | [`reads`](#reads) | Lists the log of reads: what a content administrator saw past a rule, with the reason, and every SQL statement. It is a database administrator's. | reads |
+| [`refusals`](#refusals) | Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values. | reads |
 
 ### table_rows
 
@@ -1672,7 +1724,8 @@ It answers:
 | `events` | how many events the log holds |
 | `sealed` | how many of them carry a seal |
 | `sealed_from` | the moment of the first sealed event, in seconds since 1970; 0 when none is |
-| `faults` | the places where the log does not match, in the order of the log, each {"what", "event", "kind", "name", "at", "class", "id", "version", "message"}; what is changed, unsealed, carried, stray or current |
+| `refusals` | how many entries the log of refusals holds, which has seals of its own |
+| `faults` | the places where the log does not match, in the order of the log, each {"what", "event", "refusal", "kind", "name", "at", "class", "id", "version", "message"}, with event the event or refusal the seq of the refusal; what is changed, unsealed, carried, stray or current |
 
 ### reads
 
@@ -1697,6 +1750,31 @@ It answers:
 | Member | What it holds |
 |---|---|
 | `reads` | the entries, oldest first: seq, when, who, of what kind and for whom, the command, the class or the table, the documents it showed past a rule and the rules, the reason; for a count how many it counted past a rule; for a table how many rows; for SQL the statement, its arguments and how many rows it returned or the code it failed with |
+
+### refusals
+
+Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values. It reads; in Go it is the call `Refusals`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `by` | text |  | only what this caller was refused |
+| `class` | text |  | only what was tried on this class; with id, on one document |
+| `id` | text |  | only what was tried on this document; needs class |
+| `table` | text |  | only what was tried on this table |
+| `command` | text |  | only refusals of this command, such as transition or set |
+| `codes` | list of texts |  | only refusals with one of these codes, such as guard_false and forbidden |
+| `since` | moment |  | the first moment of the period |
+| `until` | moment |  | the moment the period ends before |
+| `after` | whole number |  | the seq of the last entry already read, to read on from |
+| `limit` | whole number |  | the most entries to answer: 1,000 when left out, at most 10,000 |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `refusals` | the entries, oldest first: seq, at, by, of what kind and for whom; the command, and under name the transition or what else it named; the class, the id, the version and the state of the document as it stood, or the table, the user or the group; the code, the variable, the path of the rule and class_version, the version of the class that has it; hidden true for a document the caller was told does not exist; values, brought (what was brought for the guard) and rows with row_count, as they were tried, variables for the names of those the reader may not read, left_out for those too long to keep; times on an entry that counts: how often the refusal of the entry of came again within a minute, or with no of how many more had the code past 60 entries in a minute |
 
 ## Users, groups and keys
 
@@ -1940,7 +2018,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `changes` | the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it |
+| `changes` | the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it, or the client the person did not allow to act for them |
 
 ### create_key
 
@@ -2206,7 +2284,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `sign_ins` | the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through |
+| `sign_ins` | the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through; tries on an entry for a wait after too many failures: how often somebody tried meanwhile |
 
 ### add_client
 
@@ -2450,6 +2528,7 @@ A few calls of the Go package have no command.
 | `EnterByPhone` | it signs in the browser that showed the code, at /auth/phone/enter, with the secret of its cookie |
 | `Exchange` | a code and a pass never travel in a command: the server's address /auth/token takes them |
 | `Exec` | it is the door the commands come through |
+| `ExecNoted` | it is Exec, for a server that also logs how many documents of a batch were refused (ADR-0136) |
 | `ExportApp` | the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108) |
 | `FeedCopy` | the copy in the analytical engine is fed by the database itself, and by the program that opened it when it will not wait; a caller of the server never sees the copy |
 | `FinishSignIn` | it belongs to a sign-in under way on the server's page /auth/signin |
@@ -2463,6 +2542,9 @@ A few calls of the Go package have no command.
 | `InvitationQuestion` | it is the question the server's page /auth/invite gives the browser, to make a passkey |
 | `InvitationSignInQuestion` | it is the question the server's page /auth/invite gives a device that holds a passkey already, to use it |
 | `Invited` | it belongs to the server's page /auth/invite, which an invitation opens |
+| `KeepGone` | the door of a server tells the database of a key or a pass that no longer holds (ADR-0136); refusals reads the entry |
+| `KeepWithheld` | the door for agents tells the database of a command it does not offer them (ADR-0136); refusals reads the entry |
+| `KeepWrongKey` | the pages of a server tell the database of a wrong key an agent or a service signed in with (ADR-0136); sign_ins reads the entry |
 | `KnownClient` | it answers a client to the server's page /auth/authorize; list_clients lists them |
 | `LivePage` | it is live with the page of a list given, for a Go program: the command takes the page in the same call |
 | `MarkTold` | it is for the program that tells people: it writes that a person was reached |

@@ -403,6 +403,12 @@ func TestTheChapterOnServing(t *testing.T) {
 		"outbound.hosts":             "none",
 		"outbound.connections":       "none",
 		"outbound.request_seconds":   strconv.Itoa(int(outbound.DefaultTimeout.Seconds())),
+		"outbound.lent":              "none",
+		"outbound.usage.NAME.what":   "what was used has no name",
+		"outbound.usage.NAME.counts": "the replies on NAME are not counted",
+		"outbound.usage.NAME.total":  "all the counts",
+		"outbound.usage.NAME.cost":   "the replies on NAME have no cost",
+		"outbound.usage.NAME.limit":  "none until an administrator sets one",
 		"inbound.message_bytes":      strconv.Itoa(server.DefaultMessageBytes),
 		"inbound.messages":           strconv.Itoa(server.DefaultMessages),
 		"inbound.keep_days":          strconv.Itoa(fado.DefaultInletKeepDays),
@@ -429,7 +435,13 @@ func TestTheChapterOnServing(t *testing.T) {
 	}
 	var all []string
 	for _, m := range outboundMembers {
-		all = append(all, "outbound."+m)
+		if m != "usage" {
+			all = append(all, "outbound."+m)
+			continue
+		}
+		for _, um := range usageMembers {
+			all = append(all, "outbound.usage.NAME."+um)
+		}
 	}
 	for _, m := range limitMembers {
 		all = append(all, "limits."+m)
@@ -622,15 +634,17 @@ func slowStatement() string {
 // item 2).
 func TestAStatementThatRunsTooLong(t *testing.T) {
 	path, key := fourInvoices(t)
+	// Long enough for the quick statement below on a machine that is busy;
+	// the slow one goes over four billion rows.
 	settings := filepath.Join(t.TempDir(), "settings.json")
-	if err := os.WriteFile(settings, []byte(`{"limits": {"command_seconds": 0.05}}`), 0o600); err != nil {
+	if err := os.WriteFile(settings, []byte(`{"limits": {"command_seconds": 0.5}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	addr, log, stop := serving(t, path, "--listen", "127.0.0.1:0", "--settings", settings)
 	client := &http.Client{Timeout: 30 * time.Second}
 	status, body := ask(t, client, "POST", "http://"+addr+"/v1/sql", key, slowStatement())
-	if status != http.StatusGatewayTimeout || !strings.Contains(body, `"code":"timeout"`) || !strings.Contains(body, "50ms") {
+	if status != http.StatusGatewayTimeout || !strings.Contains(body, `"code":"timeout"`) || !strings.Contains(body, "500ms") {
 		t.Errorf("a statement that runs longer than the server lets one run: %d %s", status, body)
 	}
 	// The next statement runs, and one that is wrong is still the

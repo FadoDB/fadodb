@@ -373,6 +373,9 @@ func (p *Pages) asItself(out *reply, r *http.Request, told *Request, refuse func
 	}
 	who, err := p.accounts.Authenticate(secret)
 	if err != nil || who.ID != id {
+		// The database keeps who was named, and whose the key was if it
+		// no longer holds (ADR-0136); the caller hears neither.
+		told.Note.Missing = errors.Join(p.accounts.KeepWrongKey(r.Context(), id, p.address(r)), p.accounts.KeepGone(r.Context(), told.Command, secret))
 		unknown()
 		return
 	}

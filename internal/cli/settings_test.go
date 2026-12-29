@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -74,6 +76,57 @@ func TestTheSettings(t *testing.T) {
 		s.requestTime != 90*time.Second || s.mayCall() != "its actions may call over the connection claude, api.anthropic.com; a request waits at most 90 seconds for its answer" {
 		t.Errorf("a request that may wait a minute and a half: %v, %+v", err, s)
 	}
+	// What the operator lends and what is counted (ADR-0134, items 1 and 6).
+	if s, err := parseSettings([]byte(`{"outbound": {"connections": {"claude": ["api.anthropic.com"], "slack": ["slack.com"]}, "lent": ["claude"],
+ "usage": {"claude": {"what": "model", "counts": {"tokens_in": "usage.input_tokens", "tokens_out": "usage.output_tokens"}}}}}`)); err != nil ||
+		fmt.Sprint(s.lent, s.usage) != "[claude] map[claude:{model map[tokens_in:usage.input_tokens tokens_out:usage.output_tokens] [] <nil> <nil>}]" ||
+		!strings.HasSuffix(s.mayCall(), "slack.com; its secrets are lent for claude; what is used is counted over claude") {
+		t.Errorf("a connection lent and counted: %v, %+v", err, s)
+	}
+	// What a reply costs, and the first limit (ADR-0138, items 1 and 8).
+	if s, err := parseSettings([]byte(`{"outbound": {"connections": {"model": ["model.example"]}, "usage": {"model": {"what": "model",
+ "counts": {"read": "usage.input_tokens", "written": "usage.output_tokens"}, "total": ["written"], "limit": 0.5,
+ "cost": {"name": "points", "per": 1000, "size": ["read"], "rates": [{"what": "small", "from": "2027-03-01", "over": 0, "each": {"read": 6, "written": 0}},
+  {"what": "small", "each": {"read": 7, "written": 0.25}}, {"what": "*", "each": {"read": 70, "written": 110}}]}}}}}`)); err != nil {
+		t.Errorf("a cost and a limit: %v", err)
+	} else if u := s.usage["model"]; fmt.Sprint(*u.Cost) != "{points 1000 [read] [{small 2027-03-01 0 map[read:6 written:0]} {small  0 map[read:7 written:0.25]} {*  0 map[read:70 written:110]}]}" ||
+		fmt.Sprint(u.Total, *u.Limit) != "[written] 0.5" || !strings.HasSuffix(s.mayCall(), "; what is used is counted over model, and what it costs over model") {
+		t.Errorf("a cost and a limit: %+v, limit %v, %s", *u.Cost, *u.Limit, s.mayCall())
+	}
+	// A mistake in the rates is told by its place, never with a figure.
+	for name, c := range map[string]struct{ usage, words string }{
+		"a cost that is no object":      {`"cost": 987654`, "outbound.usage.model.cost is an object"},
+		"a cost without a name":         {`"cost": {"rates": [987654]}`, "outbound.usage.model.cost.name is the name"},
+		"a cost with another member":    {`"cost": {"name": "points", "price": 987654}`, `outbound.usage.model.cost has "price", which is no setting`},
+		"rates for less than none":      {`"cost": {"name": "points", "per": -987654}`, "outbound.usage.model.cost.per is a number"},
+		"rates for none":                {`"cost": {"name": "points", "per": 0, "rates": [987654]}`, "outbound.usage.model.cost.per is how many"},
+		"a size that is no list":        {`"cost": {"name": "points", "size": 987654}`, "outbound.usage.model.cost.size is a list of names"},
+		"rates that are no list":        {`"cost": {"name": "points", "rates": 987654}`, "outbound.usage.model.cost.rates is a list"},
+		"no rates":                      {`"cost": {"name": "points", "rates": []}`, "outbound.usage.model.cost.rates is a list"},
+		"a rate that is no object":      {`"cost": {"name": "points", "rates": [987654]}`, "outbound.usage.model.cost.rates, rate 1 is an object"},
+		"a rate of nothing":             {`"cost": {"name": "points", "rates": [{"what": 987654}]}`, "outbound.usage.model.cost.rates, rate 1: what is the name"},
+		"a rate from no day":            {`"cost": {"name": "points", "rates": [{"what": "*", "from": 987654}]}`, "outbound.usage.model.cost.rates, rate 1: from is the first day"},
+		"a rate over a text":            {`"cost": {"name": "points", "rates": [{"what": "*", "over": "987654"}]}`, "outbound.usage.model.cost.rates, rate 1: over is a number"},
+		"a rate without each":           {`"cost": {"name": "points", "rates": [{"what": "*"}]}`, "outbound.usage.model.cost.rates, rate 1: each is an object"},
+		"a rate that is a text":         {`"cost": {"name": "points", "rates": [{"what": "*", "each": {"n": "987654"}}]}`, "outbound.usage.model.cost.rates, rate 1: n is a number of 0 or more"},
+		"a rate that is null":           {`"cost": {"name": "points", "rates": [{"what": "*", "each": {"n": null}}]}`, "outbound.usage.model.cost.rates, rate 1: n is a number of 0 or more"},
+		"a rate twice":                  {`"cost": {"name": "points", "rates": [{"what": "*", "each": {"n": 987654, "n": 1}}]}`, `outbound.usage.model.cost.rates, rate 1: each has "n" twice`},
+		"no rate for any other":         {`"cost": {"name": "points", "rates": [{"what": "small", "each": {"n": 987654}}]}`, `outbound.usage: the cost of model: no rate is for "*"`},
+		"a rate for what is no count":   {`"cost": {"name": "points", "rates": [{"what": "*", "each": {"n": 1, "m": 987654}}]}`, `rate 1, of "*" has "m", which is none of the counts`},
+		"a limit that is a text":        {`"limit": "987654"`, "outbound.usage.model.limit is a number"},
+		"a limit below 0":               {`"limit": -987654`, "outbound.usage.model.limit is a number"},
+		"a total that is no list":       {`"total": "n"`, "outbound.usage.model.total is a list of names"},
+		"a total of what is no count":   {`"total": ["m"]`, "outbound.usage: the total of model"},
+		"a cost under a count's name":   {`"cost": {"name": "N", "rates": [{"what": "*", "each": {"n": 987654}}]}`, "as one of the counts is"},
+		"a second rate for larger ones": {`"cost": {"name": "points", "rates": [{"what": "*", "each": {"n": 1}}, {"what": "*", "over": 987654, "each": {"n": 1}}]}`, "size does not say"},
+	} {
+		_, err := parseSettings([]byte(`{"outbound": {"connections": {"model": ["model.example"]}, "usage": {"model": {"counts": {"n": "usage.n"}, ` + c.usage + `}}}}`))
+		if err == nil || !strings.Contains(err.Error(), c.words) {
+			t.Errorf("%s: want %q, got %v", name, c.words, err)
+		} else if strings.Contains(err.Error(), "987654") {
+			t.Errorf("%s: the figure is told: %v", name, err)
+		}
+	}
 	// The proxies in front of the server (ADR-0088, item 8): addresses
 	// and ranges, each kept as a range; an address written as IPv6 that
 	// is IPv4 is IPv4; a range is cut to its bits.
@@ -95,6 +148,17 @@ func TestTheSettings(t *testing.T) {
 		"something after the settings":            {`{} {}`, "it is not JSON"},
 		"outbound that is no object":              {`{"outbound": ["slack.com"]}`, "outbound is an object"},
 		"a member outbound does not have":         {`{"outbound": {"timeout": 5}}`, `outbound has "timeout", which is no setting: it may have hosts, connections, request_seconds`},
+		"lent that is no list":                    {`{"outbound": {"connections": {"claude": []}, "lent": "claude"}}`, `outbound.lent is a list of connections, such as ["claude"], and here it is "claude"`},
+		"lent that is no connection":              {`{"outbound": {"connections": {"claude": []}, "lent": ["openai"]}}`, `outbound.lent has "openai", which is none of outbound.connections`},
+		"lent twice":                              {`{"outbound": {"connections": {"claude": []}, "lent": ["claude", "claude"]}}`, `outbound.lent has "claude" twice`},
+		"usage of no connection":                  {`{"outbound": {"usage": {"claude": {"counts": {"n": "n"}}}}}`, `outbound.usage has "claude", which is none of outbound.connections`},
+		"usage that counts nothing":               {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"what": "model"}}}}`, "outbound.usage.claude needs counts"},
+		"usage with an empty count":               {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {}}}}}`, "counts 0 numbers"},
+		"usage with a member it does not have":    {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"model": "model"}}}}`, `outbound.usage.claude has "model", which is no setting: it may have what, counts`},
+		"usage whose what is no text":             {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"what": 1, "counts": {"n": "n"}}}}}`, "outbound.usage.claude.what is the path"},
+		"a count that is no text":                 {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {"n": 1}}}}}`, "outbound.usage.claude.counts.n is the path to a number"},
+		"a count at no path":                      {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {"n": "usage."}}}}}`, `"usage.", which is no path`},
+		"a count twice":                           {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {"n": "a", "n": "b"}}}}}`, `outbound.usage.claude.counts has "n" twice`},
 		"a request waiting no time":               {`{"outbound": {"request_seconds": 0}}`, "outbound.request_seconds is a number of seconds above zero and at most 600"},
 		"a request waiting past ten minutes":      {`{"outbound": {"request_seconds": 601}}`, "outbound.request_seconds is a number of seconds above zero and at most 600"},
 		"hosts that are no list":                  {`{"outbound": {"hosts": "slack.com"}}`, "outbound.hosts is a list of hosts"},
@@ -150,6 +214,7 @@ func TestTheSettings(t *testing.T) {
 		"a setting the file should not have":   {[]string{"--settings", write("a.json", `{"listen": ":8443"}`)}, `a.json: the file has "listen", which is no setting`},
 		"a host that is none":                  {[]string{"--settings", write("b.json", `{"outbound": {"hosts": ["https://slack.com/api"]}}`)}, "is not a host: write a name, .suffix, name:port or http://name:port"},
 		"a host of a connection that is none":  {[]string{"--settings", write("c.json", `{"outbound": {"connections": {"slack": ["slack.com:https"]}}}`)}, "connection slack:"},
+		"secrets lent with no place for own":   {[]string{"--settings", write("d.json", `{"outbound": {"connections": {"slack": ["slack.com"]}, "lent": ["slack"]}}`)}, "name one with --secrets-dir"},
 		"a directory of secrets that is none":  {[]string{"--secrets-dir", filepath.Join(dir, "none")}, "there is no directory of secrets at"},
 		"a file given as the directory":        {[]string{"--secrets-dir", path}, "there is no directory of secrets at"},
 	} {
@@ -329,6 +394,49 @@ func blockOfTheChapter(t *testing.T, mark string) string {
 		t.Fatalf("the block marked %q does not end", mark)
 	}
 	return block
+}
+
+// theModel answers every request with one reply.
+type theModel struct{ body string }
+
+func (theModel) Check(string, string) error { return nil }
+func (m theModel) Send(context.Context, *fado.OutboundRequest) (*fado.OutboundReply, error) {
+	return &fado.OutboundReply{Status: 200, Body: []byte(m.body)}, nil
+}
+
+// The rates of the chapter give the cost the chapter says, as usage
+// answers it (ADR-0138, item 1).
+func TestTheChapterOnWhatAReplyCosts(t *testing.T) {
+	s, err := parseSettings([]byte(blockOfTheChapter(t, "what a reply costs")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	db, err := fado.Open(filepath.Join(t.TempDir(), "acme.fado"), fado.Options{Users: true, Usage: s.usage,
+		Outbound: theModel{`{"model": "small", "usage": {"input_tokens": 2000, "output_tokens": 500}}`}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	olga := fado.As(fado.Principal{ID: "olga", Kind: fado.ActorPerson, System: []string{fado.GroupAdministrators, fado.GroupDesigners}})
+	if _, err := db.CreateUser(ctx, fado.User{ID: "olga", Kind: fado.ActorPerson, System: []string{fado.GroupAdministrators, fado.GroupDesigners}}, fado.As(fado.Principal{System: []string{fado.GroupAdministrators}})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DefineAction(ctx, []byte(`{"name": "model.ask", "connection": {"name": "model"}, "request": {"url": "\"https://model.example/ask\""}}`), olga); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := db.TryAction(ctx, "model.ask", nil, olga); err != nil || !out.OK {
+		t.Fatalf("%+v %v", out, err)
+	}
+	rows, err := db.Usage(ctx, fado.UsageAsk{}, olga)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(rows[0])
+	var want bytes.Buffer
+	if err := json.Compact(&want, []byte(blockOfTheChapter(t, "what usage answers with a cost"))); err != nil || string(got) != want.String() {
+		t.Errorf("usage answers %s, and the chapter says %s (%v)", got, want.String(), err)
+	}
 }
 
 // The host of the books in the chapter, and the address the chapter's

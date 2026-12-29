@@ -8,6 +8,71 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- `MIN` and `MAX` over rows take days and moments, and give the earliest
+  and the latest: `LOOKUP(Rates, MAX(day), currency = THIS.currency AND
+  day < THIS.spent_on)` is the newest day the table has before the day
+  asked for, and blank when it has none (ADR-0081). They do so in a
+  `LOOKUP` over a table or a class, over a list of the document, and as a
+  total of a group in a `QUERY`. `MIN` and `MAX` of the values of one
+  document take numbers alone, as before.
+- A refusal is kept (ADR-0136, accepted). Every command the database
+  refuses leaves an entry: who sent it and for whom, the document as it
+  stood, the values that were tried, the code and the place of the rule.
+  - The command `refusals` answers the entries: of a document to whoever
+    may read it, of a table to whoever may read that, and all of them to
+    a database administrator, with the names of the variables in place
+    of the values. In Go, `DB.Refusals`.
+  - It holds for every way in: HTTP, the door for agents, an inlet, a
+    call of the Go package, and each document of a batch. A preview, a
+    command that could not be read and a failure of the server leave
+    none.
+  - A key that was revoked, a pass whose leave was ended and a tool the
+    door for agents does not offer leave an entry too.
+  - The same refusal again within a minute is counted, not written each
+    time, and so is what one caller is refused past 60 entries a minute.
+    Every refused document of a batch has its own entry all the same,
+    however many they are. The entries carry seals, which `check_log` and `fadodb check`
+    go over. A secret, a password, a key or the bytes of a file are
+    never in one.
+  - `sign_ins` keeps an agent's sign-in with a wrong key, with the way
+    `key`, and under `tries` what was tried during a wait.
+    `user_changes` keeps a person's No to a client, `client_denied`.
+  - The line a server writes for a request says how many documents of a
+    batch were refused, `refused`, and gives a tool that is not offered
+    its name and the code `not_allowed`.
+  - A host program that serves the commands itself calls `ExecNoted`,
+    `KeepWithheld`, `KeepGone` and `KeepWrongKey`.
+- What a use costs, and the limit it stops at (ADR-0138, accepted).
+  - The operator gives rates in the settings, `outbound.usage.NAME.cost`,
+    by what was used, by the size of a request and from a day on. Each
+    reply that came for the server's secrets keeps its cost beside its
+    counts, and `usage` adds it up. The engine comes with no rate, and
+    no command answers one.
+  - `set_connection` takes `limits`: how much a calendar month may use
+    over a connection, for the server's secrets and for the
+    organisation's own. Only a person sets one. The operator may give
+    the first, `outbound.usage.NAME.limit`.
+  - At the limit nothing is sent. The actions wait in the outbox with
+    the code `limit_reached`, use up no attempt, and go on by themselves
+    when the limit is raised, the other secrets are chosen or the next
+    month begins. `list_connections` tells how much is used and how many
+    wait.
+  - In Go: `UsageOf` has `Total`, `Cost` and `Limit`, and
+    `DB.SetConnection` takes a `ConnectionChange`.
+- Whose secret a request goes with, and what it used (ADR-0134,
+  accepted).
+  - The operator of a server names the connections it lends its secrets
+    for, `outbound.lent`. The organisation's own secret is then kept
+    beside the operator's, never in its place. `set_connection` says
+    which of the two is used from the next request, and a request never
+    turns from one to the other by itself. `list_connections` lists the
+    connections, for an administrator.
+  - The settings say what to count in the replies on a connection,
+    `outbound.usage`, such as the tokens of a model. Every reply is
+    counted, whichever action asked, with who asked and in which app.
+    The command `usage` adds the counts up, for an administrator.
+  - In Go: `Options.Lent`, `OwnSecret`, `SetOwnSecret` and `Usage`, and
+    `DB.Connections`, `DB.SetConnection` and `DB.Usage`.
 - Deleting and removing (ADR-0133, accepted). What others depend on is
   not deleted, and the refusal, `blocked`, names what holds it.
   - A class says in one word, `deleting`, whether its documents may be
@@ -678,6 +743,29 @@ All notable changes to FadoDB are recorded here. The format follows
   new.
 
 ### Fixed
+
+- Log entries no longer hold up documents on Postgres (ADR-0139,
+  accepted, items 4 to 6). A read past a rule, an SQL statement, a
+  refusal, a refused sign-in, the use of a request and the messages of an
+  inlet each took a turn of the documents' writer and waited for the
+  disk. Those that wait at the same moment are now saved together, on a
+  connection of their own. With 1,000 refusals a second beside them, a
+  document's steps went from 22 a second to about 380. A file has one
+  writer, so there only the saving together helps, and only in a database
+  made with `Synchronous: "FULL"`. Nobody is answered before the entry is
+  saved, as before. A quiet database on Postgres that has kept such an
+  entry holds three connections, where it held two.
+
+- Reads that come to a server all at once no longer slow each other.
+  The store keeps eight connections ready for reading and opened one
+  more for each read beyond them, which costs far more than the read
+  and more the more classes a database has: forty reads of a page that
+  opens took 0.8 to 0.9 seconds on a database of forty classes, and
+  0.6 seconds when they came again at once. Reads sent to a server now
+  take turns, eight at a time, and the same forty take 0.1 seconds, and
+  0.01 when they come again. A read waits for its turn for a tenth of a
+  second at the most and then begins beside the others, so slow reads
+  hold back no quick one, and none is refused for it.
 
 - A write whose caller leaves is made whole or taken back whole, and
   the store goes on writing. A caller that closed its request while a

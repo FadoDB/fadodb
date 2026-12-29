@@ -178,7 +178,7 @@ func (d *Door) subscribe(out *reply, r *http.Request, told *Request) {
 			told.Err = err
 			refused = failed()
 		}
-		told.Code = refused.Code
+		told.Code, told.Note.Missing = refused.Code, store.EntryMissing(err)
 		out.refusal(Status(refused.Code), refused)
 		return
 	}

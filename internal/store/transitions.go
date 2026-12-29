@@ -53,10 +53,23 @@ func (s *Store) Transitions(ctx context.Context, class, id string, opts ...Optio
 	if e != nil {
 		return nil, e
 	}
+	out, r, err := s.transitionsTurn(ctx, c, id, o)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.logRead(ctx, o, r); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// transitionsTurn is the writer's part of Transitions. The entry is what
+// the listing showed past a rule.
+func (s *Store) transitionsTurn(ctx context.Context, c *class, id string, o options) ([]TransitionInfo, *readLog, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, errf(CodeClosed, "", "the store is closed")
+		return nil, nil, errf(CodeClosed, "", "the store is closed")
 	}
 	// The listing returns no document, so it reads who made it only when
 	// a formula of the class asks.
@@ -67,9 +80,9 @@ func (s *Store) Transitions(ctx context.Context, class, id string, opts ...Optio
 	row, err := c.scanW(read.QueryRowContext(ctx, id), !c.who)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, noDocument(c, id)
+			return nil, nil, noDocument(c, id)
 		}
-		return nil, storageErr("read the document", err)
+		return nil, nil, storageErr("read the document", err)
 	}
 	ctxOf := contextOf(o.principal, s.clock(o))
 	evalCtx := &ctxOf
@@ -81,9 +94,9 @@ func (s *Store) Transitions(ctx context.Context, class, id string, opts ...Optio
 	if ok, _ := s.wev.may(c, ruleRead, row, evalCtx); !ok && !(c.brought && o.principal.content()) {
 		switch {
 		case !o.principal.content():
-			return nil, noDocument(c, id)
+			return nil, nil, noDocument(c, id)
 		case o.reason == "":
-			return nil, reasonToRead(o.principal, "the document "+id+" of "+c.cls.Name, "/access/read")
+			return nil, nil, reasonToRead(o.principal, "the document "+id+" of "+c.cls.Name, "/access/read")
 		}
 		r = newRead("transitions", c)
 		r.saw(id, "/access/read")
@@ -92,10 +105,7 @@ func (s *Store) Transitions(ctx context.Context, class, id string, opts ...Optio
 	if c.cls.States != nil {
 		out = s.listTransitions(c, row, evalCtx, o.principal, false)
 	}
-	if err := s.logReadHeld(ctx, o, r); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return out, r, nil
 }
 
 // listTransitions is the listing of Transitions and Preview over a row in
@@ -270,27 +280,32 @@ func (s *Store) guard(c *class, t *model.Transition, row *docRow, evalCtx *formu
 		// The guard's text stays with the class (ADR-0127, item 2).
 		e = plainRefusal(CodeGuardFalse, "", plainGuard(c, t))
 	}
+	e.ruled("/transitions/" + t.Name + "/guard")
 	if len(brought) > 0 {
 		cells := c.cells(row.state)
 		for _, cv := range brought {
 			if cv.leaf < 0 && cv.child == nil {
 				continue
 			}
+			// What the caller may not read is left out of what they are
+			// told, and kept in the entry (ADR-0136), whose readers are
+			// asked their own rights.
+			told := &e.Brought
 			if c.rights != nil && cells[cv.idx].read != nil {
 				if may, _ := s.wev.allowed(c, cells[cv.idx].read, row, evalCtx); !may {
-					continue
+					told = &e.at.brought
 				}
 			}
-			if e.Brought == nil {
-				e.Brought = &Values{}
+			if *told == nil {
+				*told = &Values{}
 			}
 			if cv.child != nil {
 				// A list that is kept (item 5): the rows the guard saw.
 				rows, _ := s.wev.listRows(c, cv.child, row)
-				(*e.Brought)[cv.v.Name] = cv.child.out(rows)
+				(**told)[cv.v.Name] = cv.child.out(rows)
 				continue
 			}
-			(*e.Brought)[cv.v.Name] = valueOut(row.vals[cv.leaf])
+			(**told)[cv.v.Name] = valueOut(row.vals[cv.leaf])
 		}
 	}
 	return e
@@ -342,9 +357,9 @@ func resolveTransition(c *class, name, from string, p Principal) (*model.Transit
 		// Nobody takes it by name (ADR-0116, item 9).
 		if p.Outside {
 			label, _ := c.transitionWords(t)
-			return nil, plainRefusal(CodeForbidden, "", label+" is taken by the engine by itself, not by a caller.")
+			return nil, plainRefusal(CodeForbidden, "", label+" is taken by the engine by itself, not by a caller.").ruled("/transitions/" + t.Name)
 		}
-		return nil, hintf(CodeForbidden, "", t.Name+" is automatic: the engine takes it by itself when its guard holds", "the guard: "+t.GuardSrc)
+		return nil, hintf(CodeForbidden, "", t.Name+" is automatic: the engine takes it by itself when its guard holds", "the guard: "+t.GuardSrc).ruled("/transitions/" + t.Name)
 	}
 	if !state.From(t, from) {
 		hint := "no transition leaves " + from

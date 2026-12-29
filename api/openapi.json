@@ -584,7 +584,10 @@
                       "description": "how many events the log holds"
                     },
                     "faults": {
-                      "description": "the places where the log does not match, in the order of the log, each {\"what\", \"event\", \"kind\", \"name\", \"at\", \"class\", \"id\", \"version\", \"message\"}; what is changed, unsealed, carried, stray or current"
+                      "description": "the places where the log does not match, in the order of the log, each {\"what\", \"event\", \"refusal\", \"kind\", \"name\", \"at\", \"class\", \"id\", \"version\", \"message\"}, with event the event or refusal the seq of the refusal; what is changed, unsealed, carried, stray or current"
+                    },
+                    "refusals": {
+                      "description": "how many entries the log of refusals holds, which has seals of its own"
                     },
                     "sealed": {
                       "description": "how many of them carry a seal"
@@ -597,6 +600,7 @@
                     "events",
                     "sealed",
                     "sealed_from",
+                    "refusals",
                     "faults"
                   ],
                   "type": "object"
@@ -4059,6 +4063,58 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/list_connections": {
+      "post": {
+        "description": "It reads. In Go it is the call `Connections`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "list_connections",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "connections": {
+                      "description": "the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, counts, the names of the numbers usage adds up, cost, the name it has for what a reply cost, limits by whose secrets, server or own, each with its amount, of, the numbers it adds up, used, reached and set, and resting, how many actions wait"
+                    }
+                  },
+                  "required": [
+                    "connections"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, what is counted in its replies, and the limits of a month: how much, how much is used, who set it, and how many actions wait because it is reached. Never a secret, and never a rate. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "Connections",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/list_functions": {
       "post": {
         "description": "It reads. In Go it is the call `Functions`.",
@@ -5991,6 +6047,107 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/refusals": {
+      "post": {
+        "description": "It reads. In Go it is the call `Refusals`.",
+        "operationId": "refusals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "description": "the seq of the last entry already read, to read on from",
+                    "type": "integer"
+                  },
+                  "by": {
+                    "description": "only what this caller was refused",
+                    "type": "string"
+                  },
+                  "class": {
+                    "description": "only what was tried on this class; with id, on one document",
+                    "type": "string"
+                  },
+                  "codes": {
+                    "description": "only refusals with one of these codes, such as guard_false and forbidden",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "command": {
+                    "description": "only refusals of this command, such as transition or set",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "only what was tried on this document; needs class",
+                    "type": "string"
+                  },
+                  "limit": {
+                    "description": "the most entries to answer: 1,000 when left out, at most 10,000",
+                    "type": "integer"
+                  },
+                  "since": {
+                    "description": "the first moment of the period",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "table": {
+                    "description": "only what was tried on this table",
+                    "type": "string"
+                  },
+                  "until": {
+                    "description": "the moment the period ends before",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "refusals": {
+                      "description": "the entries, oldest first: seq, at, by, of what kind and for whom; the command, and under name the transition or what else it named; the class, the id, the version and the state of the document as it stood, or the table, the user or the group; the code, the variable, the path of the rule and class_version, the version of the class that has it; hidden true for a document the caller was told does not exist; values, brought (what was brought for the guard) and rows with row_count, as they were tried, variables for the names of those the reader may not read, left_out for those too long to keep; times on an entry that counts: how often the refusal of the entry of came again within a minute, or with no of how many more had the code past 60 entries in a minute"
+                    }
+                  },
+                  "required": [
+                    "refusals"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values.",
+        "tags": [
+          "Tables, actions and the queue"
+        ],
+        "x-fado-call": "Refusals",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/reject": {
       "post": {
         "description": "It writes. In Go it is the call `Reject`.",
@@ -7075,6 +7232,73 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/set_connection": {
+      "post": {
+        "description": "It writes. In Go it is the call `SetConnection`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "set_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "connection": {
+                    "description": "the connection, as a definition names it",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "limits": {
+                    "description": "the limits of a month, by whose secrets the requests go with, as {\"server\": 500, \"own\": 2000000}: for the server's in the cost when the settings say what a reply costs, else in the counts added up; null takes a limit away, and one left out stays",
+                    "type": "object"
+                  },
+                  "secrets": {
+                    "description": "own or server; as it is when left out",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "connection": {
+                      "description": "the connection as list_connections lists it"
+                    }
+                  },
+                  "required": [
+                    "connection"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. The own ones are refused while one is not set; a request never turns from one to the other by itself. It also sets how much a calendar month may use over a connection whose replies are counted: at the limit nothing more is sent, and the actions wait until it is raised or the next month begins. Only a person sets a limit, and an agent is refused. Both hold from the next request, and the database keeps who set them and when. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "SetConnection",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/set_group": {
       "post": {
         "description": "It writes. In Go it is the call `SetGroup`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -7196,7 +7420,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent.",
+        "summary": "Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. On a connection the server lends its secrets for, it is the organisation's own, kept beside the server's, and set_connection chooses between them. It is a database administrator's, and no tool of an agent.",
         "tags": [
           "Definitions"
         ],
@@ -7356,7 +7580,7 @@
                 "schema": {
                   "properties": {
                     "sign_ins": {
-                      "description": "the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through"
+                      "description": "the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through; tries on an entry for a wait after too many failures: how often somebody tried meanwhile"
                     }
                   },
                   "required": [
@@ -8145,6 +8369,73 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/usage": {
+      "post": {
+        "description": "It reads. In Go it is the call `Usage`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "usage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "by": {
+                    "description": "what the rows are added up by, any of day, what, user, app, class, document, action, connection and secrets; one row for everything when left out",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "since": {
+                    "description": "the first day of the period, as 2026-12-01, in the database's time zone; the first day kept when left out",
+                    "type": "string"
+                  },
+                  "until": {
+                    "description": "the day the period ends before, as 2027-01-01; today is in it when left out",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "usage": {
+                      "description": "the rows, in the order of by: by, the value of each name asked for; calls, how many replies there were; and counts, the sum of each number by its name"
+                    }
+                  },
+                  "required": [
+                    "usage"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Adds up what the requests over the counted connections used, such as the tokens of a model: how many replies came and the sum of each number, by day, by what was used, by person, app, class, document, action or connection, or by whose secrets they went with. Every reply is counted, whichever action asked. The server's settings say what is counted. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "Usage",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/user_changes": {
       "post": {
         "description": "It reads. In Go it is the call `UserChanges`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -8180,7 +8471,7 @@
                 "schema": {
                   "properties": {
                     "changes": {
-                      "description": "the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it"
+                      "description": "the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it, or the client the person did not allow to act for them"
                     }
                   },
                   "required": [

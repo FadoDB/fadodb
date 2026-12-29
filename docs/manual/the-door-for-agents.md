@@ -616,8 +616,8 @@ before one that removes:
 <!-- the marks -->
 | The command | Tools | `readOnlyHint` | `destructiveHint` | `openWorldHint` |
 |---|---|---|---|---|
-| reads, and the guide | 70 | true | false | false |
-| writes | 43 | false | false | false |
+| reads, and the guide | 73 | true | false | false |
+| writes | 44 | false | false | false |
 | writes, and reaches outside now: `test_inlet`, `try_action`, `drain` | 3 | false | false | true |
 | removes: `delete`, `remove_class`, `remove_app` | 3 | false | true | false |
 
@@ -817,7 +817,7 @@ not see them:
   cannot move an invoice.
 - `--tools get,query,transitions,transition` offers these tools and no
   other. A short list also costs an agent less to read: the whole list
-  is about 110,000 characters.
+  is about 117,000 characters.
 
 An agent that calls a tool the door does not offer is told why:
 
@@ -1026,6 +1026,13 @@ program reads it with its own tools.
 | `create_password_link` | its answer holds the secret of a link that sets a password, which would stay in the conversation of an agent; a link is made at a terminal and given to the person |
 | `create_invitation` | its answer holds the secret of an invitation, which lets a person in and would stay in the conversation of an agent; an invitation is made at a terminal and given to the person |
 | `set_secret` | it takes the secret of a connection, which would stay in the conversation of an agent; a person sets it in Studio or at a terminal, and an agent reads whether it is there in list_inlets and list_actions (ADR-0126) |
+
+An agent that calls one of them all the same at `/mcp` is told that
+there is no such tool. The call is kept in
+[the log of refusals](the-log-of-refusals.md) with the code
+`not_allowed`, and never the secret it carried. `fadodb mcp`, on the
+agent's own machine, answers by itself, and the database does not hear
+of it.
 
 The bytes of a file are in no tool's arguments or answer: they go
 through a folder ([files from a folder](#files-from-a-folder)).

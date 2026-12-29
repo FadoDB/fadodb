@@ -23,7 +23,8 @@ compares the answers with the ones below.
 | [`docs/manual/guides/where-a-value-comes-from.md`](../../docs/manual/guides/where-a-value-comes-from.md) | `lineage`: where a value comes from, one level a call, and whether it still adds up |
 | [`docs/manual/tables.md`](../../docs/manual/tables.md#the-history-of-the-rows) | `row_history`: what a row of a table was before, and who changed it when |
 | [`docs/manual/views-and-sql.md`](../../docs/manual/views-and-sql.md) | the reference for this hat: the views of a class and their columns, how a value looks in SQL, what a statement may do. Read it whole before you write a statement |
-| [`docs/manual/notions/history-and-the-log.md`](../../docs/manual/notions/history-and-the-log.md) | versions and events, what an event carries, and that a refusal writes nothing |
+| [`docs/manual/notions/history-and-the-log.md`](../../docs/manual/notions/history-and-the-log.md) | versions and events, what an event carries, and that a refusal is no event |
+| [`docs/manual/the-log-of-refusals.md`](../../docs/manual/the-log-of-refusals.md) | what was tried and refused, by whom and by which rule: the command `refusals`, whose answer shows a rule that is wrong or an agent that needs a better instruction |
 | [`docs/manual/notions/states-and-transitions.md`](../../docs/manual/notions/states-and-transitions.md) | what a stay in a state is, and how a document moves |
 | [`docs/manual/notions/time.md`](../../docs/manual/notions/time.md) | transitions that the engine takes by itself, which the log marks `timer` |
 | [`docs/manual/commands.md`](../../docs/manual/commands.md#sql) | the command `sql`: the statement, and the values for its `?` |
@@ -243,9 +244,12 @@ next run of the same statements says whether it helped.
    does.
 5. **`count(*)` over the stays.** It is refused with `not_allowed`, a
    fault of the engine. Count a column: `count(id)`.
-6. **Looking for refusals in the log.** A refusal writes nothing. The
-   log has what happened, and not what was tried. What an action was
-   refused with is there: the events `action_failed`.
+6. **Looking for refusals in the events.** The events have what
+   happened, and not what was tried. What was refused is answered by
+   the command `refusals` (ADR-0136): of one document or one table to
+   whoever may read it, all of them to a database administrator, and
+   never through SQL. What an action was refused with is an event,
+   `action_failed`.
 7. **Reading the versions as the present.** The view with `_history`
    has every version of every document. "Now" is the view named after
    the class.
@@ -327,8 +331,8 @@ goes back to the designer as a redrafted class.
    is that gap grouped by the principal who made the exit. Asked where
    a number comes from, ask `lineage` of it, then of the part that
    matters, and `row_history` for what a row of a table was before. A
-   refusal is not an event: nothing was written, so what was refused
-   lives with the operator's log, not here.
+   refusal is not an event: what was refused is in the log of refusals,
+   and the command `refusals` answers it.
 3. **Pick the moment.** `At(t)` on a read shows the process as it stood
    then, for a report that must match what a person saw.
 4. **Report with the query.** A finding travels with the SQL that

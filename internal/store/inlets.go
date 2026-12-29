@@ -132,15 +132,23 @@ func (s *Store) secretsSeen(connection string, names []string) []SecretSeen {
 		return nil
 	}
 	out := make([]SecretSeen, 0, len(names))
+	var find secretFunc
+	if connection != "" {
+		_, find = s.secretsOf(connection)
+	}
 	for _, name := range names {
-		there := false
-		if s.secretFn != nil && connection != "" {
-			value, err := s.secretFn(context.Background(), connection, name)
-			there = err == nil && value != ""
-		}
-		out = append(out, SecretSeen{Name: name, There: there})
+		out = append(out, SecretSeen{Name: name, There: isThere(find, connection, name)})
 	}
 	return out
+}
+
+// isThere says whether a function that gives secrets gives this one now.
+func isThere(find secretFunc, connection, name string) bool {
+	if find == nil {
+		return false
+	}
+	value, err := find(context.Background(), connection, name)
+	return err == nil && value != ""
 }
 
 // inletSecrets fills SecretsThere of an inlet the list shows.
@@ -746,7 +754,7 @@ func (s *Store) Receive(ctx context.Context, name string, m *Message) (*Receipt,
 	if s.secretFn == nil {
 		return receipt, hintf(CodeSecretUnavailable, "", "this process supplies no secrets, and the proof of "+spec.Name+" is made with one", "the host program gives Open a function for them, Options.Secrets")
 	}
-	secret, err := s.secretFn(ctx, spec.Connection, spec.Proof.Secret)
+	secret, err := s.secret(ctx, spec.Connection, spec.Proof.Secret)
 	if err != nil || secret == "" {
 		why := "it is empty"
 		if err != nil {
@@ -787,6 +795,9 @@ func (s *Store) Receive(ctx context.Context, name string, m *Message) (*Receipt,
 		doc, err = s.Transition(ctx, spec.Class, made.id, spec.Transition, made.values, opts...)
 	}
 	if err != nil {
+		// A refusal of what a proven message asked for is kept as that of
+		// any caller (ADR-0136), by the user the inlet acts as.
+		_ = s.KeepRefusal(ctx, p, Tried{Command: spec.Command, Change: true, Name: spec.Transition, Class: spec.Class, ID: made.id, Values: made.values}, err)
 		return receipt, err
 	}
 	receipt.Document = doc
