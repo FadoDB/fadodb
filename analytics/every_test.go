@@ -110,7 +110,7 @@ func TestEvery_IsTheStoresBesideTheCopy(t *testing.T) {
 	if answered < 40 {
 		t.Errorf("only %d of the questions were answered", answered)
 	}
-	if asked := withCopy.CopyState().Answers - before; asked != 0 {
-		t.Errorf("the copy answered %d of the questions; the list over every class is the store's", asked)
+	if state := withCopy.CopyState(); state.Answers != before || state.AskErr != nil {
+		t.Errorf("the copy answered %d of the questions, and one in vain: %v; the list over every class is the store's", state.Answers-before, state.AskErr)
 	}
 }
