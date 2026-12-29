@@ -1,6 +1,6 @@
 # ADR-0136: A refusal is kept: who tried what, on which document, and why it was refused
 
-- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0136 and build both steps"); both steps built on 2026-12-29 (see "Settled while building"). Amends ADR-0048 (item 9: a refusal is now kept, and still uses up no key), ADR-0067 (its log holds reads that showed something; a refused read is kept here), ADR-0071 (`sign_ins` also keeps a refused sign-in of an agent or a service), ADR-0103 (a second chain of seals), ADR-0055 (one command more) and ADR-0059 (the server's line for a batch says how many were refused)
+- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0136 and build both steps"); both steps built on 2026-12-29 (see "Settled while building"). Item 11 amended the same day (the owner: "yes, every refused document gets its own entry"). Amends ADR-0048 (item 9: a refusal is now kept, and still uses up no key), ADR-0067 (its log holds reads that showed something; a refused read is kept here), ADR-0071 (`sign_ins` also keeps a refused sign-in of an agent or a service), ADR-0103 (a second chain of seals), ADR-0055 (one command more) and ADR-0059 (the server's line for a batch says how many were refused)
 - Date: 2026-12-28
 
 ## Context
@@ -187,6 +187,15 @@ are not.
     caller's refusals are counted the same way, by code. An agent in a
     loop can't fill the disk.
 
+    **Every refused document of a batch has its own entry, past the 60
+    too** (amended 2026-12-29). A batch takes none of the caller's 60.
+    Two limits stay:
+    - One caller makes at most 60 entries a minute on one document
+      through batches. The rest are counted by code, in an entry that
+      names the document.
+    - An id that no document has is not a document, and takes one of the
+      caller's 60. Otherwise made-up ids could fill the disk.
+
 12. **Entries are only added, and sealed.** Each carries a seal over
     itself and the entry before, as events do (ADR-0103), in a chain of
     their own. `check_log` checks it. Nothing deletes an entry.
@@ -211,11 +220,16 @@ What the decision left open, or what the code showed:
   (`row_count`). A `transition_many` that is refused as a whole, such as
   for a step the class does not have, leaves an entry for every document
   it named.
-- **A batch with more than 60 refused documents** has an entry for the
-  first 60, and one that counts the rest by their code and names none of
-  them (items 1 and 11 together). The answer of the batch names them
-  all. Whether such a batch should have an entry for each is the
-  owner's to say.
+- **A batch with more than 60 refused documents** had an entry for the
+  first 60 when this was first built, and one that counted the rest and
+  named none of them. The owner was asked, and item 11 now says
+  otherwise.
+- **The entries of a large batch are written 1,000 at a time**, so that
+  other writers are not held up by all of them.
+- **50,000 refusals are remembered at a time** to be counted when they
+  come again, so that the counting takes no more than some 40 MB of
+  memory. Past that a document of a batch still has its entry, and one
+  more each time it is refused again.
 - **What does not fit into 4 KB is left out whole**, a list of groups
   too, and the names of what was left out take at most 1 KB.
 - **A list that is empty because the document is hidden is a refused
@@ -256,6 +270,10 @@ What the decision left open, or what the code showed:
   "Performance"). A caller at the limit of item 11 all day writes some
   20 to 30 MB. One that sends 4 KB of new values each time, at the same
   limit, some 370 MB.
+- **A large batch in a loop writes more**, since item 11 was amended. The
+  same 1,000 documents, sent without a pause all day and refused each
+  time, leave an entry and a count for each document every minute: some
+  700 MB a day. Sent once an hour, some 6 MB.
 - The manual, and the skills for agents, say in several places that a
   refusal writes nothing. They change with the code.
 - The shape is that of the log of reads, so the two can later be parts
@@ -274,10 +292,15 @@ What the decision left open, or what the code showed:
   | | Time | Allocations |
   |---|---|---|
   | the refusal alone, as before | 7.3 µs | 85 |
-  | with its entry | 46 µs | 189 |
+  | with its entry | 37 µs | 182 |
   | the same again within the minute, counted | 9.0 µs | 127 |
 
   An entry of the log of reads costs about the same: 36 µs with the read.
+- **A batch pays 8 µs for each refused document, and 14 µs once the log
+  is large.** 1,000 payments that are all refused take 4.1 ms alone.
+  With their 1,000 entries they take 12 ms while the log is new, and
+  18 ms as it grows to 600,000 entries (`BenchmarkRefusedBatch` and
+  `BenchmarkRefusedBatchKept`, on a disk, the middle of three runs).
 - **An entry takes 254 bytes of the file** for a step whose guard does not
   hold, and 356 for a `set` of one value, its indexes included
   (`TestTheSizeOfARefusal`, 20,000 of each).
@@ -324,6 +347,11 @@ answered with "yes" on 2026-12-29:
 2. Every refusal is kept, plain mistakes such as a blank value included,
    and not only those a rule stopped (items 1 and 2).
 3. Whoever may read a document also sees what was refused on it (item 8).
+
+A fourth was put once both steps were built: whether every refused
+document of a large batch gets its own entry, even past 60 a minute. The
+owner, 2026-12-29: "yes, every refused document gets its own entry"
+(item 11). The two limits that stay are the writer's.
 
 Everything else is the writer's, each the owner's to strike. The owner
 accepted the record on 2026-12-29: "yes, accept ADR-0136 and build both

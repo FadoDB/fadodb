@@ -112,6 +112,223 @@ func TestACallerInALoopFillsNoDisk(t *testing.T) {
 	}
 }
 
+// batchPayments is a database with payments P-0, P-1, ... that nobody may
+// pay: their account is not the approved one.
+func batchPayments(t *testing.T, clock *still, n int) (*Store, []string) {
+	t.Helper()
+	s, _ := openStore(t, Options{Now: clock.Now})
+	ctx := context.Background()
+	if _, err := s.DefineClass(ctx, []byte(`{"name": "Payment", "variables": {"account": {"type": "text"}, "approved_account": {"type": "text"}, "note": {"type": "text"}},
+		"states": {"initial": "matched", "list": ["matched", "paid"]},
+		"transitions": [{"name": "pay", "from": "matched", "to": "paid", "guard": "account = approved_account"}],
+		"access": {"read": "INGROUP(\"payables\")", "create": "TRUE", "update": "TRUE", "delete": "FALSE", "transition": {"pay": "TRUE"}}}`), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, n)
+	for i := range ids {
+		ids[i] = fmt.Sprint("P-", i)
+		if _, err := s.Create(ctx, "Payment", Values{"account": "PL61", "approved_account": "PL27"}, WithID(ids[i]), As(payables)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return s, ids
+}
+
+// payables is the agent of these tests with the right to read payments.
+var payables = Principal{ID: "payer", Kind: ActorAgent, Groups: []string{"payables"}}
+
+// payMany pays the documents in one batch and keeps what was refused, as
+// the command does.
+func payMany(t testing.TB, s *Store, who Principal, ids []string, values Values) int {
+	t.Helper()
+	ctx := context.Background()
+	moves, err := s.TransitionMany(ctx, "Payment", "pay", ids, values, As(who))
+	if err != nil {
+		t.Fatal(err)
+	}
+	refused, missing := s.KeepMoves(ctx, who, Tried{Command: "transition_many", Change: true, Name: "pay", Class: "Payment", Values: values}, moves)
+	if missing != nil {
+		t.Fatal(missing)
+	}
+	return refused
+}
+
+// Every document of a batch that is refused has an entry of its own,
+// however many they are and whatever else its caller was refused in the
+// minute; and the batch takes no entry from its caller (items 1 and 11).
+func TestEveryDocumentOfABatchHasItsEntry(t *testing.T) {
+	now := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	clock := &still{now: now}
+	const documents = 2*refusalsAtOnce + 345
+	s, ids := batchPayments(t, clock, documents)
+	if n := payMany(t, s, payables, ids, nil); n != documents {
+		t.Fatalf("%d were refused", n)
+	}
+	each := func(got []Refusal) {
+		t.Helper()
+		seen := map[string]bool{}
+		for i, r := range got {
+			if r.Code != CodeGuardFalse || r.Command != "transition_many" || r.Name != "pay" || r.Path != "/transitions/pay/guard" || r.Version != 1 || r.State != "matched" || r.Times != 0 || r.ID != ids[i] {
+				t.Fatalf("entry %d: %s", i, dump(r))
+			}
+			seen[r.ID] = true
+		}
+		if len(got) != documents || len(seen) != documents {
+			t.Fatalf("%d entries for %d documents of %d", len(got), len(seen), documents)
+		}
+	}
+	each(refusalsOf(t, s, RefusalsFilter{Limit: MaxRefusals}))
+
+	// The entries of the caller's minute are all still there.
+	for i := range 100 {
+		tryPay(t, s, payables, fmt.Sprint("P-", i), "PL61")
+	}
+	if got := refusalsOf(t, s, RefusalsFilter{After: documents}); len(got) != maxRefusalsAMinute {
+		t.Fatalf("%d entries of commands of their own, want %d", len(got), maxRefusalsAMinute)
+	}
+	// With none left, a batch still has an entry for each document: here
+	// one that was refused as a whole, and with other values.
+	refusal := errf(CodeForbidden, "", "no")
+	moves := make([]MoveOutcome, 200)
+	for i := range moves {
+		moves[i] = MoveOutcome{ID: ids[i], Refusal: refusal}
+	}
+	if n, err := s.KeepMoves(context.Background(), payables, Tried{Command: "transition_many", Change: true, Name: "pay", Class: "payment"}, moves); n != 200 || err != nil {
+		t.Fatal(n, err)
+	}
+	if got := refusalsOf(t, s, RefusalsFilter{Codes: []string{CodeForbidden}}); len(got) != 200 || got[199].ID != "P-199" || got[199].Class != "Payment" || got[199].Version != 1 {
+		t.Fatalf("the batch refused as a whole: %d entries", len(got))
+	}
+
+	// The same batch again within the minute is counted, document by
+	// document.
+	last := refusalsOf(t, s, RefusalsFilter{Limit: MaxRefusals})
+	payMany(t, s, payables, ids, nil)
+	clock.set(now.Add(time.Minute))
+	got := refusalsOf(t, s, RefusalsFilter{Command: "transition_many", After: last[len(last)-1].Seq, Limit: MaxRefusals})
+	again := map[int64]bool{}
+	for _, r := range got {
+		if r.Times != 1 || r.Of < 1 || r.Of > documents || r.ID != ids[r.Of-1] {
+			t.Fatalf("the count of a document: %s", dump(r))
+		}
+		again[r.Of] = true
+	}
+	if len(got) != documents || len(again) != documents {
+		t.Fatalf("%d counts for %d entries, want %d", len(got), len(again), documents)
+	}
+	if faults, err := s.CheckLog(context.Background(), As(refusedAdmin)); err != nil || len(faults.Faults) > 0 {
+		t.Fatalf("the seals: %v, %s", err, dump(faults))
+	}
+}
+
+// The store remembers so many refusals and no more. Past that a document
+// of a batch has its entry all the same, and what was remembered is
+// counted.
+func TestTheRefusalsCountedAreBounded(t *testing.T) {
+	was := maxCounted
+	maxCounted = 100
+	t.Cleanup(func() { maxCounted = was })
+	now := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	clock := &still{now: now}
+	s, ids := batchPayments(t, clock, 150)
+	payMany(t, s, payables, ids, nil)
+	if n, m := len(s.refusing.same), len(s.refusing.minutes); n != 100 || m != 100 {
+		t.Fatalf("%d refusals and %d minutes are remembered, want 100", n, m)
+	}
+	payMany(t, s, payables, ids, nil)
+	got := refusalsOf(t, s, RefusalsFilter{})
+	each := map[string]int{}
+	for _, r := range got {
+		each[r.ID]++
+	}
+	if len(got) != 200 || len(each) != 150 || each["P-99"] != 1 || each["P-100"] != 2 {
+		t.Fatalf("%d entries of %d documents", len(got), len(each))
+	}
+	// A command of its own is counted all the same.
+	for range 3 {
+		tryPay(t, s, payables, "P-1", "PL61")
+	}
+	if got = refusalsOf(t, s, RefusalsFilter{After: 200}); len(got) != 1 {
+		t.Fatalf("a command of its own left %d entries", len(got))
+	}
+	clock.set(now.Add(time.Minute))
+	if got = refusalsOf(t, s, RefusalsFilter{After: 201}); len(got) != 101 {
+		t.Fatalf("%d counts", len(got))
+	}
+	if n, m := len(s.refusing.same), len(s.refusing.minutes); n != 0 || m != 0 {
+		t.Fatalf("%d refusals and %d minutes are remembered after the minute", n, m)
+	}
+}
+
+// An id no document has is no document: ids somebody makes up are kept as
+// any other refusal, sixty a minute. A document that is there and that
+// the caller may not see is one, and has its entry.
+func TestIDsSomebodyMakesUpFillNoDisk(t *testing.T) {
+	now := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	clock := &still{now: now}
+	s, ids := batchPayments(t, clock, 100)
+	named := append([]string{}, ids...)
+	for i := range 500 {
+		named = append(named, fmt.Sprint("NONE-", i))
+	}
+	if n := payMany(t, s, refusedAgent, named, nil); n != 600 {
+		t.Fatalf("%d were refused", n)
+	}
+	got := refusalsOf(t, s, RefusalsFilter{})
+	hidden, none := 0, 0
+	for _, r := range got {
+		if r.Code != CodeUnknownDocument {
+			t.Fatalf("refused with %s", dump(r))
+		}
+		if r.Hidden {
+			hidden++
+		} else {
+			none++
+		}
+	}
+	if hidden != 100 || none != maxRefusalsAMinute {
+		t.Fatalf("%d entries of documents and %d of made-up ids, want 100 and %d", hidden, none, maxRefusalsAMinute)
+	}
+	clock.set(now.Add(time.Minute))
+	if got = refusalsOf(t, s, RefusalsFilter{After: got[len(got)-1].Seq}); len(got) != 1 || got[0].Times != 440 || got[0].ID != "" || got[0].Code != CodeUnknownDocument {
+		t.Fatalf("the rest was counted as %s", dump(got))
+	}
+}
+
+// A caller that tries one document again and again, in batches and with
+// other values each time, has sixty entries on it in a minute. The rest
+// is counted by code, and the count names the document, so whoever may
+// read it is shown it.
+func TestABatchInALoopFillsNoDisk(t *testing.T) {
+	now := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	clock := &still{now: now}
+	s, ids := batchPayments(t, clock, 2)
+	for i := range 200 {
+		payMany(t, s, payables, ids, Values{"note": fmt.Sprint("try ", i)})
+	}
+	read := func(after int64) []Refusal {
+		t.Helper()
+		got, err := s.Refusals(context.Background(), RefusalsFilter{Class: "Payment", ID: "P-1", After: after}, As(payables))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	got := read(0)
+	if len(got) != maxRefusalsAMinute {
+		t.Fatalf("%d entries of one document within the minute, want %d", len(got), maxRefusalsAMinute)
+	}
+	clock.set(now.Add(time.Minute))
+	got = read(got[len(got)-1].Seq)
+	if len(got) != 1 || got[0].Times != 140 || got[0].Of != 0 || got[0].Code != CodeGuardFalse || got[0].By != "payer" || got[0].Kind != ActorAgent || got[0].Command != "transition_many" {
+		t.Fatalf("the rest was counted as %s", dump(got))
+	}
+	payMany(t, s, payables, ids, Values{"note": "a minute later"})
+	if got = read(got[0].Seq); len(got) != 1 || got[0].Times != 0 {
+		t.Fatalf("the next minute: %s", dump(got))
+	}
+}
+
 // An entry is bounded whatever a caller sends: what does not fit is left
 // out whole and named, and so many names of it (ADR-0136, item 7).
 func TestAnEntryIsBounded(t *testing.T) {
