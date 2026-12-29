@@ -145,6 +145,12 @@ type Options struct {
 	// becomes a sandbox, or stops being one, after it was made. ""
 	// makes a database that is no sandbox.
 	SandboxOf string
+	// Sandboxes is the host program's part of the sandboxes the database
+	// makes of itself while it is open (ADR-0137): where each stands, at
+	// which address, and the program that serves it. nil, the default,
+	// makes none, and make_sandbox is refused. It is given at every Open,
+	// as fadodb serve gives it from its settings.
+	Sandboxes SandboxKeeper
 	// Outbox configures the worker that runs the actions commits queue
 	// (ADR-0044).
 	Outbox OutboxOptions
@@ -536,6 +542,15 @@ type Store struct {
 	// name the engine keeps.
 	subs     substitutions
 	bringing bool
+	// asStored says a sandbox is being filled with what another database
+	// stores (ADR-0137): a definition was checked when it was defined
+	// there, and is taken here as a stored one is, whatever this program
+	// can carry out.
+	asStored bool
+	// sandboxes is the host program's part of the sandboxes, nil when it
+	// makes none, and sandboxing makes and removes them one at a time.
+	sandboxes  SandboxKeeper
+	sandboxing sync.Mutex
 	// testStep is called at the steps of an action when a test sets it.
 	testStep func(step string, row *outboxRow) *Error
 	// testMoved, when a test sets it, may refuse a document of a batch of
@@ -611,6 +626,13 @@ func Open(path string, o Options) (*Store, error) {
 		return nil, err
 	}
 	s.held = held
+	if s.sandboxOf != "" {
+		// A sandbox makes no sandbox (ADR-0137).
+		s.sandboxes = nil
+	}
+	if s.sandboxes != nil {
+		s.sandboxes.People(s.peopleChanged, s.sandboxPeople)
+	}
 	s.links = documentLinks
 	s.within = documentsWithin
 	return s, nil
@@ -751,7 +773,7 @@ func open(path string, o Options) (*Store, error) {
 		be:   be,
 		path: path, db: db, now: o.Now, vm: formula.NewVM(), qvm: formula.NewVM(),
 		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{}, removed: map[string]*class{},
-		tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
+		sandboxes: o.Sandboxes, tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
 		actions: map[string]*action{}, funcs: funcs, pushServices: pushServices, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
 		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, lent: lent, ownSecretFn: o.OwnSecret, setOwnSecretFn: o.SetOwnSecret, uses: uses, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
 		stop: make(chan struct{}), done: make(chan struct{}),
@@ -1047,7 +1069,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...), refusalsDDL...), triesDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...), refusalsDDL...), triesDDL...), sandboxesDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a
@@ -1592,7 +1614,7 @@ func (s *Store) env() model.Env {
 	if set == nil {
 		set = formula.NewSourceSet()
 	}
-	return model.Env{Schemas: s.schemas, Sources: set, Engine: s.bringing, Classes: func(name string) (*model.Class, bool) {
+	return model.Env{Schemas: s.schemas, Sources: set, Engine: s.bringing || s.asStored, Lenient: s.asStored, Classes: func(name string) (*model.Class, bool) {
 		if c, ok := s.classes[strings.ToUpper(name)]; ok {
 			return c.cls, true
 		}

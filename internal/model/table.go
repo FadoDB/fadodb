@@ -41,6 +41,11 @@ type TableDef struct {
 	// or removed it. Left out it does; false keeps none, for a table
 	// brought in whole that no decision reads.
 	History *bool `json:"history,omitempty"`
+	// SandboxRows says the rows of the table go into a sandbox of its
+	// server (ADR-0137): the cost centres and the limits an app cannot be
+	// tried without. Left out they do not, and the sandbox has the table
+	// empty.
+	SandboxRows bool `json:"sandbox_rows,omitempty"`
 	// ColumnOrder lists the columns in the order written.
 	ColumnOrder []string `json:"-"`
 }
@@ -66,6 +71,8 @@ type Table struct {
 	// History says the table keeps the history of its rows (ADR-0099,
 	// step 3): true unless the definition says "history": false.
 	History bool
+	// SandboxRows says the rows go into a sandbox (ADR-0137).
+	SandboxRows bool
 	// Fields are the logical columns in order; Columns the storage
 	// columns, a money field as two.
 	Fields  []formula.Field
@@ -139,7 +146,7 @@ var (
 // CompileTable checks a table definition and lays it out.
 func CompileTable(def *TableDef) (*Table, Diagnostics) {
 	c := &collector{}
-	t := &Table{Name: def.Name, App: def.App, Version: def.Version, Label: def.Label, Description: def.Description, Binding: def.Binding, History: def.History == nil || *def.History, Def: def}
+	t := &Table{Name: def.Name, App: def.App, Version: def.Version, Label: def.Label, Description: def.Description, Binding: def.Binding, History: def.History == nil || *def.History, SandboxRows: def.SandboxRows, Def: def}
 	if c.checkName("/name", def.Name, reservedClassNames) {
 		if lower := strings.ToLower(def.Name); strings.HasPrefix(lower, "doc_") || strings.HasPrefix(lower, "tbl_") {
 			c.add(CodeReservedName, "/name", "a table name may not start with doc_ or tbl_, the prefixes of the generated tables")
@@ -294,17 +301,19 @@ func tableRule(c *collector, path, src, what string) *formula.Program {
 
 // OnlyTheApp says whether two definitions of a table differ in nothing
 // but the app they name, whether they keep the history of the rows,
-// and the version they write: the columns in their order, the key, the
-// indexes, the binding, the rules and the words are the same. A table
-// moves to another app so (ADR-0079, item 4), whatever it holds, and
-// starts or stops keeping its history so (ADR-0099, step 3).
+// whether the rows go into a sandbox, and the version they write: the
+// columns in their order, the key, the indexes, the binding, the rules
+// and the words are the same. A table moves to another app so (ADR-0079,
+// item 4), whatever it holds, starts or stops keeping its history so
+// (ADR-0099, step 3), and says so that its rows go into a sandbox
+// (ADR-0137).
 func OnlyTheApp(a, b *TableDef) bool {
 	if a == nil || b == nil || !slices.Equal(a.ColumnOrder, b.ColumnOrder) {
 		return false
 	}
 	x, y := *a, *b
 	x.App, y.App, x.Version, y.Version = "", "", 0, 0
-	x.History, y.History = nil, nil
+	x.History, y.History, x.SandboxRows, y.SandboxRows = nil, nil, false, false
 	l, errL := json.Marshal(x)
 	r, errR := json.Marshal(y)
 	return errL == nil && errR == nil && bytes.Equal(l, r)
@@ -344,7 +353,7 @@ func AddsColumns(a, b *TableDef) ([]string, bool) {
 	}
 	x, y := *a, *b
 	x.App, y.App, x.Version, y.Version = "", "", 0, 0
-	x.History, y.History = nil, nil
+	x.History, y.History, x.SandboxRows, y.SandboxRows = nil, nil, false, false
 	x.Columns, y.Columns, x.ColumnOrder, y.ColumnOrder = nil, nil, nil, nil
 	l, errL := json.Marshal(x)
 	r, errR := json.Marshal(y)

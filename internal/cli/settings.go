@@ -88,6 +88,11 @@ import (
 //	      "from": "FadoDB at Acme <fado@acme.example>",
 //	      "service": "mailersend"
 //	    }
+//	  },
+//	  "sandboxes": {
+//	    "most": 3,
+//	    "folder": "/srv/fado/acme/sandboxes",
+//	    "url": "https://{name}-acme.fado.example"
 //	  }
 //	}
 type settings struct {
@@ -163,6 +168,23 @@ type settings struct {
 	// mail says how Send mail goes out (ADR-0118, item 12); nil when the
 	// file does not say, and the server then sends no mail.
 	mail *mailSetting
+	// sandboxes says how many sandboxes the server may make of its
+	// database, and where they stand (ADR-0137); nil when the file does
+	// not say, and the server then makes none.
+	sandboxes *sandboxSetting
+	// written is the file as it was read.
+	written []byte
+}
+
+// sandboxSetting is what the operator says of the sandboxes of a server.
+type sandboxSetting struct {
+	// most is how many there may be, the default one among them.
+	most int
+	// folder is where their files are; empty, beside the database.
+	folder string
+	// url is the address of each, with {name} in the name of its host;
+	// empty, at this machine alone.
+	url string
 }
 
 // mailSetting is how the server sends mail: through a sending service,
@@ -209,7 +231,7 @@ var engineMemoryForm = regexp.MustCompile(`^[1-9][0-9]{0,5}(MB|GB)$`)
 
 // The names a settings file may hold, at each place.
 var (
-	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone", "notify"}
+	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone", "notify", "sandboxes"}
 	notifyMembers   = []string{"push", "push_services", "mail"}
 	mailMembers     = []string{"from", "service", "smtp", "user"}
 	engineMembers   = []string{"memory", "threads", "folder"}
@@ -219,6 +241,7 @@ var (
 	outboundMembers = []string{"hosts", "connections", "request_seconds", "lent", "usage"}
 	usageMembers    = []string{"what", "counts"}
 	limitMembers    = []string{"request_bytes", "command_seconds", "commands", "streams"}
+	sandboxMembers  = []string{"most", "folder", "url"}
 	inboundMembers  = []string{"message_bytes", "messages", "keep_days", "mail_domains"}
 )
 
@@ -262,7 +285,7 @@ func parseSettings(data []byte) (*settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &settings{}
+	s := &settings{written: data}
 	if raw, given := top["outbound"]; given {
 		out, err := members(raw, "outbound", outboundMembers)
 		if err != nil {
@@ -469,6 +492,11 @@ func parseSettings(data []byte) (*settings, error) {
 			}
 		}
 	}
+	if raw, given := top["sandboxes"]; given {
+		if s.sandboxes, err = sandboxesOf(raw); err != nil {
+			return nil, err
+		}
+	}
 	if s.mail != nil {
 		// The secrets of the mail are found under one name, as a
 		// connection's and a sign-on's are, and one name finds one secret.
@@ -485,6 +513,42 @@ func parseSettings(data []byte) (*settings, error) {
 	}
 	return s, nil
 }
+
+// sandboxesOf reads how many sandboxes the server may make and where
+// they stand (ADR-0137).
+func sandboxesOf(raw []byte) (*sandboxSetting, error) {
+	box, err := members(raw, "sandboxes", sandboxMembers)
+	if err != nil {
+		return nil, err
+	}
+	s := &sandboxSetting{}
+	most, given := box["most"]
+	if !given {
+		return nil, errors.New(`sandboxes needs most, how many the server may have, such as {"most": 3}`)
+	}
+	n, err := countOf(most, "sandboxes.most")
+	if err != nil || n > mostSandboxes {
+		return nil, fmt.Errorf("sandboxes.most is a whole number of sandboxes from 1 to %d, and here it is %s", mostSandboxes, shown(most))
+	}
+	s.most = int(n)
+	if raw, given := box["folder"]; given {
+		if err := json.Unmarshal(raw, &s.folder); err != nil || strings.TrimSpace(s.folder) == "" {
+			return nil, fmt.Errorf("sandboxes.folder is the folder the sandboxes are kept in, as text, and here it is %s", shown(raw))
+		}
+	}
+	if raw, given := box["url"]; given {
+		if err := json.Unmarshal(raw, &s.url); err != nil {
+			s.url = ""
+		}
+		if _, err := newSandboxHosts(s.url, ""); err != nil {
+			return nil, fmt.Errorf("sandboxes.url is the address of each sandbox, as text such as \"https://{name}-acme.fado.example\", and here it is %s: %v", shown(raw), err)
+		}
+	}
+	return s, nil
+}
+
+// mostSandboxes is the most sandboxes a server may be given.
+const mostSandboxes = 100
 
 // mailOf reads how the server sends mail: who the mails are from, and
 // either a sending service or a mail server of the client's own.

@@ -403,6 +403,10 @@ func (s *Store) compileAction(data []byte) (*model.ActionSpec, model.Diagnostics
 		// it (ADR-0044, item 7).
 		diags = append(diags, s.brokenRules(nil, nil, spec)...)
 	}
+	if s.asStored {
+		// What this process can carry out is asked when it runs.
+		return spec, diags, version
+	}
 	add := func(code, path, message, hint string) {
 		diags = append(diags, model.Diagnostic{Code: code, Path: path, Pos: -1, Message: message, Hint: hint})
 	}

@@ -131,6 +131,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runApp(args[1:], stdout, stderr)
 	case "sandbox":
 		return runSandbox(args[1:], stdout, stderr)
+	case sandboxProgram:
+		// Started by a server alone, for one of its sandboxes.
+		return runSandboxProgram(stdin, stdout, stderr)
 	case "serve":
 		ctx, stop := interrupted()
 		defer stop()

@@ -567,8 +567,9 @@ func (s *Store) useInvitation(ctx context.Context, id string, u *User, answer []
 	})
 }
 
-// beginSession writes a session begun with a passkey, the way given,
-// with what else the sign-in writes, and records the sign-in.
+// beginSession writes a session begun the way given, with a passkey or
+// with none, and with what else the sign-in writes, and records the
+// sign-in.
 func (s *Store) beginSession(ctx context.Context, user, passkey, way, address string, lengths SessionLengths, also func(w execer, now int64) error) (*Session, error) {
 	g := s.signingIn()
 	lengths = fitLengths(lengths)
@@ -587,8 +588,10 @@ func (s *Store) beginSession(ctx context.Context, user, passkey, way, address st
 			held.ID, held.User, held.hash[:], held.Way, held.Address, now, now, held.Ends, held.Idle); err != nil {
 			return storageErr("store the session", err)
 		}
-		if _, err := w.ExecContext(ctx, "INSERT INTO fado_session_passkeys (session, passkey) VALUES (?, ?)", held.ID, passkey); err != nil {
-			return storageErr("store the session's passkey", err)
+		if passkey != "" {
+			if _, err := w.ExecContext(ctx, "INSERT INTO fado_session_passkeys (session, passkey) VALUES (?, ?)", held.ID, passkey); err != nil {
+				return storageErr("store the session's passkey", err)
+			}
 		}
 		return s.logSignIn(ctx, w, now, user, way, address, true)
 	}, func() {})

@@ -1450,8 +1450,8 @@ func runRemoveWords(c *call) error { return c.empty(c.s.RemoveWords(c.ctx, c.wor
 // runRemoveTable takes a table away (ADR-0082).
 func runRemoveTable(c *call) error { return c.empty(c.s.RemoveTable(c.ctx, c.text("name"), c.opts...)) }
 
-// runRemoveClass, runRemoveApp and runPreviewRemove take away a class or
-// an app with what is its own (ADR-0133).
+// runRemoveClass and runRemoveApp take away a class or an app with what
+// is its own (ADR-0133), and runPreviewRemove says what would go.
 func runRemoveClass(c *call) error {
 	gone, err := c.s.RemoveClass(c.ctx, c.text("name"), c.opts...)
 	return c.answer("removal", gone, err)
@@ -1463,8 +1463,24 @@ func runRemoveApp(c *call) error {
 }
 
 func runPreviewRemove(c *call) error {
-	would, err := c.s.PreviewRemove(c.ctx, store.RemovalOf{Class: c.text("class"), App: c.text("app"), Table: c.text("table")}, c.opts...)
+	would, err := c.s.PreviewRemove(c.ctx, store.RemovalOf{Class: c.text("class"), App: c.text("app"), Table: c.text("table"), Sandbox: c.text("sandbox")}, c.opts...)
 	return c.answer("removal", would, err)
+}
+
+// runMakeSandbox and the three after it are the sandboxes a server makes
+// of its own database (ADR-0137).
+func runMakeSandbox(c *call) error {
+	made, err := c.s.MakeSandbox(c.ctx, c.text("name"), c.opts...)
+	return c.answer("sandbox", made, err)
+}
+
+func runListSandboxes(c *call) error { return c.whole(c.s.Sandboxes(c.ctx, c.opts...)) }
+
+func runOpenSandbox(c *call) error { return c.whole(c.s.OpenSandbox(c.ctx, c.text("name"), c.opts...)) }
+
+func runRemoveSandbox(c *call) error {
+	gone, err := c.s.RemoveSandbox(c.ctx, c.text("name"), c.opts...)
+	return c.answer("removal", gone, err)
 }
 
 func runOutbox(c *call) error {

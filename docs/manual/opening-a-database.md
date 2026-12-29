@@ -178,6 +178,7 @@ An option is one of two kinds.
 | `MaxQuestion` | how long a `query` or a `count` that no index serves may run before it is stopped | the database's | 5 seconds | taken and kept |
 | `TimeZone` | the time zone the schedules of the classes go by, as `Europe/Warsaw`; see [Following the clock](triggered-variables.md#following-the-clock) | the database's | UTC | taken and kept |
 | `SandboxOf` | the database this one is a sandbox of, as `acme`, read when the database is made, and `whoami` says it to every caller ([A sandbox of a database](apps.md#a-sandbox-of-a-database)) | the database's | it is no sandbox | refused, `bad_value` |
+| `Sandboxes` | the program's part of the sandboxes this database makes of itself: how many there may be, where each stands, at which address, and what serves it ([The sandboxes of a server](serving-a-database.md#the-sandboxes-of-a-server)) | the program's | it makes none | |
 | `Blobs` | the program's own store for the bytes of files | the program's | none | |
 | `Outbox` | the worker: whether it runs, how many actions at once, how often one is tried again; see [The outbox and the worker](the-outbox-and-the-worker.md#the-options-of-the-worker) | the program's | it runs, 4 at once, 10 attempts | |
 | `Actions` | the Go functions that carry out actions | the program's | none | |

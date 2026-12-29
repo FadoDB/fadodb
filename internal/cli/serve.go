@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -146,6 +147,11 @@ list the hosts they may call:
         "from": "FadoDB at Acme <fado@acme.example>",
         "service": "mailersend"
       }
+    },
+    "sandboxes": {
+      "most": 3,
+      "folder": "/srv/fado/acme/sandboxes",
+      "url": "https://{name}-fado.acme.example"
     }
   }
 
@@ -222,6 +228,19 @@ through a mail server of your own, encrypted, and with "user" it signs
 in with the secret password of mail. Send SMS, Send Slack, Send Teams
 and Send Google Chat are not set up on any server yet: their actions
 run, reach nobody and say so.
+
+With sandboxes in the settings the server makes sandboxes of its own
+database, "most" of them at most: a second database each, where a
+change is tried and reaches nobody. The first, named sandbox, is there
+from the start; a designer makes another with make_sandbox. Each has an
+address of its own, which "url" gives, {name} being the name of the
+sandbox: the names must reach this server, and its certificate cover
+them. A server reached from this machine alone needs no url: its
+sandboxes are at http://NAME.localhost and its port. Their files are in
+"folder", beside the database when it is not given: back them up with
+it. Each sandbox runs as a program of its own, which the server starts
+when somebody opens it and ends when nobody used it for 30 minutes. A
+sandbox sends nothing outside and takes no message.
 
 The server runs no Go function of yours: an action is the engine's own,
 one of the six that tell people, or a request the server sends.
@@ -473,6 +492,26 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// The user the read-only SQL endpoint reads as, for a database on
 	// Postgres (ADR-0104, item 33).
 	opened.SQLReader = *sqlReader
+	// The sandboxes the server makes of its database (ADR-0137): how many
+	// is the operator's, and each has an address of its own, which has a
+	// usual one only where people reach the server at this machine alone.
+	var boxes *sandboxKeeper
+	if told.sandboxes != nil {
+		if store.OnPostgres(path) {
+			fmt.Fprintf(stderr, "%s: the settings %s have sandboxes, and a server makes them of a database in a file, not of one on Postgres; make one with fadodb sandbox new, or leave the member out\n", name, *settingsFile)
+			return 2
+		}
+		if told.sandboxes.url == "" && !hereAlone(told.url, *listen) {
+			fmt.Fprintf(stderr, "%s: the settings %s have sandboxes, and people reach this server from other machines: give sandboxes.url, the address of each, such as \"https://{name}-acme.fado.example\"\n", name, *settingsFile)
+			return 2
+		}
+		stderr = &oneAtATime{w: stderr}
+		if boxes, err = newSandboxKeeper(path, told, *pagesDir, stderr); err != nil {
+			fmt.Fprintf(stderr, "%s: the settings %s: sandboxes: %v\n", name, *settingsFile, err)
+			return 1
+		}
+		opened.Sandboxes = boxes
+	}
 
 	db, err := fado.Open(path, opened)
 	if err != nil {
@@ -480,6 +519,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		return 1
 	}
 	defer db.Close()
+	if boxes != nil {
+		defer boxes.stop()
+	}
 	if tells != nil {
 		tells.Serve(db)
 	}
@@ -537,8 +579,23 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
 	}
+	scheme := "http"
+	if encrypted {
+		scheme = "https"
+	}
+	if db.SandboxOf() != "" {
+		// A sandbox makes none, whatever the settings say.
+		boxes = nil
+	}
+	if boxes != nil {
+		if err := boxes.serving(told.sandboxes.url, told.url, scheme, ln.Addr().String()); err != nil {
+			ln.Close()
+			fmt.Fprintf(stderr, "%s: the addresses of the sandboxes: %v\n", name, err)
+			return 1
+		}
+	}
 	srv := &http.Server{
-		Handler: &served{db: db, door: door, pages: pages, folder: folder, path: path, who: who, metrics: counted, report: report},
+		Handler: &served{db: db, door: door, pages: pages, folder: folder, path: path, who: who, metrics: counted, report: report, sandboxes: boxes},
 		// A caller that connects and says nothing is not waited for
 		// forever. A body and a reply have no limit of time here: a
 		// large file takes as long as its line allows.
@@ -546,10 +603,6 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		IdleTimeout:       2 * time.Minute,
 	}
 
-	scheme := "http"
-	if encrypted {
-		scheme = "https"
-	}
 	fmt.Fprintf(stderr, "%s: serving %s at %s://%s\n", name, store.Shown(path), scheme, ln.Addr())
 	if of := db.SandboxOf(); of != "" {
 		fmt.Fprintf(stderr, "%s: it is a sandbox of %s, and whoami says so to every caller\n", name, of)
@@ -620,6 +673,10 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	for _, line := range taking(db.Inlets(), told.inbound, find) {
 		fmt.Fprintf(stderr, "%s: %s\n", name, line)
 	}
+	if boxes != nil {
+		fmt.Fprintf(stderr, "%s: it makes sandboxes of its database, at most %d, each at %s, in the folder %s\n", name, boxes.most, boxes.Address("NAME"), boxes.folder)
+		boxes.first(ctx, db)
+	}
 	if ready != nil {
 		ready(ln.Addr().String())
 	}
@@ -643,6 +700,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// end, and the database is closed (item 10).
 	fmt.Fprintf(stderr, "%s: stopping\n", name)
 	door.EndStreams()
+	if boxes != nil {
+		boxes.stop()
+	}
 	within, cancel := context.WithTimeout(context.Background(), stopWithin)
 	defer cancel()
 	if err := srv.Shutdown(within); err != nil {
@@ -798,6 +858,17 @@ func thisMachineOnly(addr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
+// hereAlone reports whether people reach a server from this machine
+// alone: by the address the settings give, and without one by where it
+// listens.
+func hereAlone(at, listen string) bool {
+	if at == "" {
+		return thisMachineOnly(listen)
+	}
+	u, err := url.Parse(at)
+	return err == nil && (u.Hostname() == "localhost" || thisMachineOnly(net.JoinHostPort(u.Hostname(), "0")))
+}
+
 // interrupted is a context that ends when the program is told to stop.
 func interrupted() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -835,9 +906,15 @@ type served struct {
 	who     httpdoor.Who
 	metrics *metrics
 	report  func(httpdoor.Request)
+	// sandboxes are the sandboxes of the server, each at an address of
+	// its own; nil when it makes none.
+	sandboxes *sandboxKeeper
 }
 
 func (s *served) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.sandboxes != nil && s.sandboxes.serve(w, r) {
+		return
+	}
 	switch r.URL.Path {
 	case "/v1/health":
 		s.health(w, r)

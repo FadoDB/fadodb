@@ -248,6 +248,8 @@ const (
 	// CodeUnknownGroup: the database has no group of that name
 	// (ADR-0086).
 	CodeUnknownGroup = "unknown_group"
+	// CodeUnknownSandbox: the server has no sandbox of that name (ADR-0137).
+	CodeUnknownSandbox = "unknown_sandbox"
 	// CodeUnknownInlet: the database has no inlet of that name, or the
 	// program that holds it takes no messages from outside (ADR-0065).
 	CodeUnknownInlet = "unknown_inlet"

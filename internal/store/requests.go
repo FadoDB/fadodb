@@ -337,6 +337,12 @@ func (x *sending) fetchSecrets(ctx context.Context, names []string, preview bool
 		if err == nil && value == "" {
 			err = errors.New("it has no value")
 		}
+		if off := (*Error)(nil); errors.As(err, &off) && off.Code == CodeOutboundOff {
+			// The host program sends nothing at all, and says so in place
+			// of the secret, as the program of a sandbox does (ADR-0137):
+			// trying again gets no other answer.
+			return off, false
+		}
 		if err != nil {
 			return &Error{Code: CodeSecretUnavailable, Variable: name, Message: "the host program did not supply the secret " + name + " of the connection " + x.spec.Connection + ": " + err.Error()}, true
 		}
