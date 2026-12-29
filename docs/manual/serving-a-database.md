@@ -776,7 +776,9 @@ fadodb exec make_sandbox '{"name": "second-approval"}'
 are both in each of its sandboxes, for as long as they are that on the
 server. A person opens one with `open_sandbox`, which answers an address
 for their own browser: it opens the sandbox once, within a minute, and
-nobody signs in again. An agent is refused that address, since whoever
+nobody signs in again. The browser goes on to the first page of the
+sandbox, or to the one a program adds to the address, as
+`&next=/reports.html`. An agent is refused that address, since whoever
 opens it is signed in as the person. In a sandbox they make the test
 people they need, with `create_user`.
 

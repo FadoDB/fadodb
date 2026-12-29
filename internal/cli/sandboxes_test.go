@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -120,7 +121,13 @@ func opens(t *testing.T, addr, key, name string) (*browser, string) {
 	}
 	base, path, _ := strings.Cut(entry.URL, "/auth/")
 	b := inSandbox(t, addr, base)
-	if status, page := b.get("/auth/" + path); status != 200 || !strings.Contains(page, "You are signed in as") {
+	// The page sends them on by itself: to the page of the sandbox the
+	// address names, and to the first one when it names another site.
+	to, goesTo := "/expenses.html", "/expenses.html"
+	if name != "sandbox" {
+		to, goesTo = "//elsewhere.example/", "/"
+	}
+	if status, page := b.get("/auth/" + path + "&next=" + url.QueryEscape(to)); status != 200 || !strings.Contains(page, "You are signed in as") || !strings.Contains(page, `<a class="btn main" href="`+goesTo+`">`) || !strings.Contains(page, `url=`+goesTo+`"`) {
 		t.Fatalf("the way into %s: %d %s", name, status, page)
 	}
 	return b, "/auth/" + path

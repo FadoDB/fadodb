@@ -19,7 +19,8 @@ All notable changes to FadoDB are recorded here. The format follows
     administrators, `remove_sandbox` for an administrator, and
     `preview_remove` takes a `sandbox`. `open_sandbox` answers a person
     an address that opens one in their browser, once, with no second
-    sign-in; it is no tool of an agent.
+    sign-in, at the page of the sandbox it names under `next`; it is no
+    tool of an agent.
   - Everything defined goes in, of an app or of none, with the groups by
     name and the design records. A class says with `design_of` that its
     documents are part of the design of an app, as screens are, and they

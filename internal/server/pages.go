@@ -1064,7 +1064,7 @@ func (p *Pages) callback(out *reply, r *http.Request, told *Request) {
 // them (ADR-0137, item 11): once, and within a minute. Like callback, it
 // ends on a page that sends them on by itself, since their browser comes
 // from another site, the server's, and holds the new cookie back on a
-// redirect.
+// redirect. They go on to the path under next, as from the sign-in page.
 func (p *Pages) enter(out *reply, r *http.Request, told *Request) {
 	// A look at the address, as a program that checks links takes one, is
 	// no opening of it.
@@ -1080,7 +1080,8 @@ func (p *Pages) enter(out *reply, r *http.Request, told *Request) {
 	}
 	told.User = sess.User
 	p.setSession(out, sess)
-	p.draw(out, told, http.StatusOK, "signedOn", &page{Title: "Signed in", User: sess.User, Next: p.home, Refresh: p.home})
+	to := p.next(r)
+	p.draw(out, told, http.StatusOK, "signedOn", &page{Title: "Signed in", User: sess.User, Next: to, Refresh: to})
 }
 
 // redirect sends the browser on, after a form, with a GET.
