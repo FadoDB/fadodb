@@ -431,7 +431,7 @@ func TestTheChapterOnContainers(t *testing.T) {
 		}
 		// "about 20 MB", with the certificates and the licences: the tool
 		// has its own budget of 25 MiB, which the size gate holds
-		// (ADR-0138). An image that outgrows this changes the chapter.
+		// (ADR-0140). An image that outgrows this changes the chapter.
 		if total < 18<<20 || total > 21<<20 {
 			t.Errorf("the files of the small image are %d bytes, and the chapter says about 20 MB", total)
 		}

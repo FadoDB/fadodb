@@ -1,4 +1,4 @@
-# ADR-0138: The size budget of the core program: 25 MB
+# ADR-0140: The size budget of the core program: 25 MB
 
 - Status: Accepted (the owner, 2026-12-29); amends ADR-0072 (the core program may be 25 MB, where it was 20), and with it ADR-0002, ADR-0012 and ADR-0017
 - Date: 2026-12-29

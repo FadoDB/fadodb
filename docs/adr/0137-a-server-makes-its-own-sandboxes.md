@@ -276,7 +276,7 @@ demonstration database of 5.9 MB: 6 apps, 17 classes, 8 screens.
 A server without `sandboxes` in its settings does nothing it did not do
 before; one with them compares the name in `Host` once for each request.
 The core program grows by 385,024 bytes, from 20,746,402 to 21,131,426,
-more than its budget of 20 MB had left, so ADR-0138 makes the budget 25
+more than its budget of 20 MB had left, so ADR-0140 makes the budget 25
 MB. About two fifths of the added code is the standard library's, for
 the reverse proxy and for starting a program, and the rest is this
 decision's own.

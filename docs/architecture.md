@@ -1570,7 +1570,7 @@ about 4.1 s.
 | Indexed filter over 1,000,000 documents | < 10 ms |
 | Which state follows which, with the spread of the stays, over 10,000,000 moves, `fadodb` from its copy | < 2 s |
 | Browser VM recalculation of 200 formulas | < 1 ms |
-| The core program, `fadodb-core` | ≤ 25 MB (ADR-0138) |
+| The core program, `fadodb-core` | ≤ 25 MB (ADR-0140) |
 | Open an existing database | < 50 ms |
 | Encode a 50-variable document to JSON | < 5 µs |
 

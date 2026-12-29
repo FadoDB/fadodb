@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Binary size gate: a release-style build of the core binary must stay under
-# the budget in docs/adr/0012-performance-gates.md, 25 MB since ADR-0138.
+# the budget in docs/adr/0012-performance-gates.md, 25 MB since ADR-0140.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
