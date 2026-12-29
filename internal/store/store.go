@@ -557,10 +557,12 @@ type engineStmts struct {
 	mark, unmark, toMark *sql.Stmt
 	// sealAgain writes the seal of an event again (ADR-0103, sealer.wrote).
 	sealAgain *sql.Stmt
+	// insertRefusal writes an entry of the log of refusals (ADR-0136).
+	insertRefusal *sql.Stmt
 }
 
 func (e *engineStmts) close() {
-	for _, st := range []*sql.Stmt{e.lookupKey, e.lastOfCommand, e.insertEvent, e.insertEventDoc, e.listEvents, e.selectLife, e.selectMoves, e.insertOutbox, e.dueOutbox, e.dueEngine, e.dueCalls, e.callOutbox, e.mark, e.unmark, e.toMark, e.sealAgain} {
+	for _, st := range []*sql.Stmt{e.lookupKey, e.lastOfCommand, e.insertEvent, e.insertEventDoc, e.listEvents, e.selectLife, e.selectMoves, e.insertOutbox, e.dueOutbox, e.dueEngine, e.dueCalls, e.callOutbox, e.mark, e.unmark, e.toMark, e.sealAgain, e.insertRefusal} {
 		if st != nil {
 			st.Close()
 		}
@@ -1349,6 +1351,7 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	prep(&s.stmts.insertEvent, "INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, seal)"+
 		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 	prep(&s.stmts.sealAgain, "UPDATE events SET seal = ? WHERE rowid = ?")
+	prep(&s.stmts.insertRefusal, insertRefusal)
 	prep(&s.stmts.insertEventDoc, "INSERT INTO event_docs (event_id, class, doc_id, qualifier) VALUES (?, ?, ?, ?)")
 	prep(&s.stmts.selectLife, lifeSQL)
 	prep(&s.stmts.selectMoves, movesSQL)

@@ -55,10 +55,19 @@ const (
 	// refusalMinute is how long the same refusal is counted and not
 	// written again, and maxRefusalsAMinute how many entries one caller
 	// makes in that time before the rest are counted by their code
-	// (item 11).
+	// (item 11). The documents of a batch take none of them: each has as
+	// many of its own.
 	refusalMinute      = 60
 	maxRefusalsAMinute = 60
+	// refusalsAtOnce is how many entries one transaction writes, so that
+	// the entries of a large batch do not hold up the other writers.
+	refusalsAtOnce = 1000
 )
+
+// maxCounted is the most refusals the store remembers at a time to count
+// them when they come again. Past it the document of a batch still has
+// its entry, and one more each time it is refused again. A test sets it.
+var maxCounted = 50000
 
 // The size of one answer of Refusals.
 const (
@@ -218,7 +227,8 @@ type Refusal struct {
 	Grant string `json:"grant,omitempty"`
 	// Times, on an entry that counts, is how many times the refusal of
 	// the entry Of came again within its minute; with no Of, how many
-	// refusals of the code the caller had past those written one by one.
+	// refusals of the code the caller had past those written one by one,
+	// on the document ID when they came in batches.
 	Times int64 `json:"times,omitempty"`
 	Of    int64 `json:"of,omitempty"`
 }
@@ -453,8 +463,10 @@ type refusalRow struct {
 	key, grant           string
 	times, of            int64
 	seq                  int64
-	placed               bool
-	repeats              *againLater
+	// placed says that the document is there and was read, and ofBatch
+	// that it is one of those a batch named.
+	placed, ofBatch bool
+	repeats         *againLater
 }
 
 func (r *refusalRow) args(seq int64) []any {
@@ -565,7 +577,7 @@ func (s *Store) readRefused(ctx context.Context, p Principal, r *refusalRow) {
 	if err != nil || row == nil {
 		return
 	}
-	r.version, r.state = row.version, row.state
+	r.placed, r.version, r.state = true, row.version, row.state
 	r.hidden = r.hidden || r.code == CodeUnknownDocument && !s.seesRow(c, vc, row, options{principal: p})
 }
 
@@ -603,28 +615,43 @@ func (s *Store) KeepRefusalOf(ctx context.Context, opts []Option, t Tried, err e
 }
 
 // KeepMoves keeps the refusals of a batch of moves, an entry for each
-// document that was refused, and answers how many were.
+// document that was refused, however many they are, and answers how many
+// were. An id that no document has is no document: it is kept as the
+// refusal of any other command is, and past the entries of its caller's
+// minute it is counted, so that ids somebody makes up fill no disk.
 func (s *Store) KeepMoves(ctx context.Context, p Principal, t Tried, moves []MoveOutcome) (int, error) {
+	// The entries are written whether or not the caller still waits.
+	ctx = context.WithoutCancel(ctx)
 	refused := 0
+	var missing error
 	var rows []*refusalRow
 	for i := range moves {
 		if moves[i].Refusal == nil {
 			continue
 		}
 		refused++
+		if missing != nil {
+			continue
+		}
 		t.ID = moves[i].ID
-		if r := s.refusalOf(p, &t, moves[i].Refusal); r != nil && s.refusing.first(r) {
-			rows = append(rows, r)
+		r := s.refusalOf(p, &t, moves[i].Refusal)
+		if r == nil {
+			continue
+		}
+		s.readRefused(ctx, p, r)
+		r.ofBatch = r.placed
+		if !s.refusing.first(r) {
+			continue
+		}
+		if rows = append(rows, r); len(rows) == refusalsAtOnce {
+			missing = s.writeRefusals(ctx, rows...)
+			rows = rows[:0]
 		}
 	}
-	if len(rows) == 0 {
-		return refused, nil
+	if len(rows) > 0 {
+		missing = s.writeRefusals(ctx, rows...)
 	}
-	ctx = context.WithoutCancel(ctx)
-	for _, r := range rows {
-		s.readRefused(ctx, p, r)
-	}
-	return refused, s.writeRefusals(ctx, rows...)
+	return refused, missing
 }
 
 // KeepMovesOf is KeepMoves for a call of the Go API.
@@ -704,7 +731,7 @@ func (s *Store) insertRefusals(ctx context.Context, rows []*refusalRow) (int64, 
 		args := r.args(seq)
 		seal := sealRefusal(prev, logRow{names: refusalCols, vals: args})
 		prev = seal[:]
-		if _, err := s.writer.ExecContext(ctx, insertRefusal, append(args, seal[:])...); err != nil {
+		if _, err := s.stmts.insertRefusal.ExecContext(ctx, append(args, seal[:])...); err != nil {
 			return 0, err
 		}
 	}
@@ -714,8 +741,9 @@ func (s *Store) insertRefusals(ctx context.Context, rows []*refusalRow) (int64, 
 // Counting (ADR-0136, item 11).
 
 // refusing counts the refusals that are not written one by one, under
-// its own lock: the same refusal again within a minute, and a caller's
-// refusals past maxRefusalsAMinute; and the sign-ins that are counted
+// its own lock: the same refusal again within a minute, and the refusals
+// past maxRefusalsAMinute, of a caller and of a caller on one document of
+// its batches; and the sign-ins that are counted
 // (signin.go). What waits is written when its minute is over, when the
 // log is read, and when the database is closed.
 type refusing struct {
@@ -724,7 +752,7 @@ type refusing struct {
 	flush   sync.Mutex
 	mu      sync.Mutex
 	same    map[[sha256.Size]byte]*againLater
-	callers map[string]*callerMinute
+	minutes map[whose]*minute
 	signIns map[string]*countedSignIn
 	timer   *time.Timer
 	// wake writes what is due; it is set by the store when it opens.
@@ -742,9 +770,24 @@ type againLater struct {
 	of    int64
 }
 
-// callerMinute is one caller's minute: how many entries it made, and how
+// whose is who has the entries of a minute: a caller; a caller by a key
+// that no longer holds, which is counted apart, so that whoever has the
+// key takes no entry from the user whose key it was; and a caller on one
+// document of a batch, by the command of the batch, which is counted
+// apart too, so that a batch leaves an entry for each of its documents
+// and takes none from the caller.
+type whose struct {
+	by      string
+	gone    bool
+	command string
+	change  bool
+	class   string
+	id      string
+}
+
+// minute is one such minute: how many entries were made in it, and how
 // many refusals of each code came past them.
-type callerMinute struct {
+type minute struct {
 	start int64
 	n     int
 	kind  string
@@ -754,8 +797,8 @@ type callerMinute struct {
 type overCode struct{ last, times int64 }
 
 // first reports whether the entry is to be written now: it is not the
-// same as one of the last minute, and its caller has not made too many.
-// Otherwise it is counted.
+// same as one of the last minute, and there is room for it in the minute
+// it belongs to. Otherwise it is counted.
 func (g *refusing) first(r *refusalRow) bool {
 	h := sha256.New()
 	for _, part := range []string{r.by, r.acts, r.command, r.name, r.class, r.id, r.table, r.user, r.group, r.code, r.variable, r.path, r.key, r.grant, r.tried} {
@@ -770,21 +813,19 @@ func (g *refusing) first(r *refusalRow) bool {
 		return true
 	}
 	if g.same == nil {
-		g.same, g.callers = map[[sha256.Size]byte]*againLater{}, map[string]*callerMinute{}
+		g.same, g.minutes = map[[sha256.Size]byte]*againLater{}, map[whose]*minute{}
 	}
 	if have := g.same[key]; have != nil && r.at < have.start+refusalMinute {
 		have.times++
 		have.last = r.at
 		return false
 	}
-	// A key that no longer holds is counted apart, so that whoever has it
-	// takes no entry from the user whose key it was.
-	who := "u:" + r.by
-	if r.key != "" || r.grant != "" {
-		who = "k:" + r.by
+	if r.ofBatch && len(g.same) >= maxCounted {
+		return true
 	}
-	if !g.room(who, r.kind, r.at) {
-		m := g.callers[who]
+	if m := g.minute(r); m.n < maxRefusalsAMinute {
+		m.n++
+	} else {
 		o := m.over[r.code]
 		if o == nil {
 			o = &overCode{}
@@ -814,21 +855,21 @@ func (g *refusing) first(r *refusalRow) bool {
 	return true
 }
 
-// room reports whether the caller may make one entry more in its minute.
-func (g *refusing) room(who, kind string, now int64) bool {
-	m := g.callers[who]
-	if m == nil || now >= m.start+refusalMinute && len(m.over) == 0 {
-		m = &callerMinute{start: now, kind: kind}
-		g.callers[who] = m
-	} else if now >= m.start+refusalMinute {
+// minute is the minute the entry belongs to, begun when there is none.
+func (g *refusing) minute(r *refusalRow) *minute {
+	of := whose{by: r.by, gone: r.key != "" || r.grant != ""}
+	if r.ofBatch {
+		of.command, of.change, of.class, of.id = r.command, r.change, r.class, r.id
+	}
+	m := g.minutes[of]
+	if m == nil || r.at >= m.start+refusalMinute && len(m.over) == 0 {
+		m = &minute{start: r.at, kind: r.kind}
+		g.minutes[of] = m
+	} else if r.at >= m.start+refusalMinute {
 		// A minute that is over and not written yet goes on until it is.
-		m.start, m.n = now, 0
+		m.start, m.n = r.at, 0
 	}
-	if m.n >= maxRefusalsAMinute {
-		return false
-	}
-	m.n++
-	return true
+	return m
 }
 
 // wrote is told that the first entry of a refusal was written, or that
@@ -873,13 +914,13 @@ func (g *refusing) due(now int64, all bool) (rows []*refusalRow, signIns []*coun
 		r.at, r.times, r.of, r.repeats = one.last, one.times, one.of, nil
 		rows = append(rows, &r)
 	}
-	for who, m := range g.callers {
+	for of, m := range g.minutes {
 		if !all && now < m.start+refusalMinute {
 			continue
 		}
-		delete(g.callers, who)
+		delete(g.minutes, of)
 		for code, o := range m.over {
-			rows = append(rows, &refusalRow{at: o.last, by: who[2:], kind: m.kind, code: code, times: o.times})
+			rows = append(rows, &refusalRow{at: o.last, by: of.by, kind: m.kind, command: of.command, change: of.change, class: of.class, id: of.id, code: code, times: o.times})
 		}
 	}
 	for key, one := range g.signIns {
@@ -899,7 +940,7 @@ func (g *refusing) due(now int64, all bool) (rows []*refusalRow, signIns []*coun
 	})
 	sort.SliceStable(signIns, func(a, b int) bool { return signIns[a].last < signIns[b].last })
 	g.timer = nil
-	if len(g.same)+len(g.callers)+len(g.signIns) > 0 {
+	if len(g.same)+len(g.minutes)+len(g.signIns) > 0 {
 		g.later()
 	}
 	return rows, signIns
@@ -910,7 +951,11 @@ func (s *Store) keepCounts(ctx context.Context, all bool) {
 	s.refusing.flush.Lock()
 	defer s.refusing.flush.Unlock()
 	rows, signIns := s.refusing.due(s.now().Unix(), all)
-	_ = s.addRefusals(ctx, rows)
+	for len(rows) > 0 {
+		n := min(len(rows), refusalsAtOnce)
+		_ = s.addRefusals(ctx, rows[:n])
+		rows = rows[n:]
+	}
 	s.writeCountedSignIns(ctx, signIns)
 }
 
