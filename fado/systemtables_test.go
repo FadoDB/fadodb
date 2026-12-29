@@ -62,7 +62,7 @@ func TestSystemTables(t *testing.T) {
 		defs[row[0]] = d
 	}
 	listed, _ := db.Exec(ctx, fado.Principal{ID: "ann"}, "list_tables", []byte(`{"app": "System"}`))
-	if !strings.Contains(string(listed), `"tables":["SystemApps","SystemClasses","SystemUsers","SystemGroups"]`) {
+	if !strings.Contains(string(listed), `"tables":["SystemApps","SystemClasses","SystemUsers","SystemGroups","SystemDocuments"]`) {
 		t.Errorf("the tables of System: %s", listed)
 	}
 	shown := map[string]int{}

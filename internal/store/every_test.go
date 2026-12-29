@@ -594,8 +594,20 @@ func TestEvery_Refusals(t *testing.T) {
 	if _, err := s.TableRows(ctx, "SystemDocuments", asSetup); code(err) != CodeNotSupported || !strings.Contains(err.Error(), "query") {
 		t.Errorf("its rows: %v; want not_supported and the word of query", err)
 	}
-	if _, err := s.Get(ctx, "SystemDocuments", "1", asSetup); code(err) != CodeUnknownClass || !strings.Contains(err.Error(), "no class") {
-		t.Errorf("a document of it: %v; want unknown_class", err)
+	if err := s.RemoveTable(ctx, "SystemDocuments", asSetup); code(err) != CodeNotSupported {
+		t.Errorf("a removal of it: %v; want not_supported", err)
+	}
+	if _, err := s.ImportRows(ctx, "SystemDocuments", []Values{{"id": "1"}}, As(root), past); code(err) != CodeNotSupported {
+		t.Errorf("rows for it: %v; want not_supported", err)
+	}
+	_, waitErr := s.Waiting(ctx, WaitingAsk{Class: "SystemDocuments"}, As(everyJan))
+	_, defErr := s.Definition(ctx, DefinitionClass, "SystemDocuments", 0)
+	_, getErr := s.Get(ctx, "SystemDocuments", "1", asSetup)
+	_, removeErr := s.RemoveClass(ctx, "SystemDocuments", asSetup)
+	for what, err := range map[string]error{"a document of it": getErr, "what waits in it": waitErr, "the class of the name": defErr, "its removal": removeErr} {
+		if code(err) != CodeUnknownClass || !strings.Contains(err.Error(), "no class") {
+			t.Errorf("%s: %v; want unknown_class", what, err)
+		}
 	}
 	// A question over it.
 	for _, tc := range []struct {
@@ -615,5 +627,119 @@ func TestEvery_Refusals(t *testing.T) {
 	}
 	if docs, err := s.Query(ctx, Filter{Class: "SystemDocuments", Fields: []string{"CLASS"}, Where: `ID() = "2" AND STATE() = "open"`}, As(everyJan)); err != nil || len(docs) != 1 || !reflect.DeepEqual(docs[0].Values, Values{"class": "Memo"}) {
 		t.Errorf("one field of one document: %s, %v", told(docs), err)
+	}
+}
+
+// A question over every class that no index serves is stopped after the
+// time the database allows, as one over a class is (ADR-0075, item 6),
+// and so is a list read with a condition of its reader's own. A list as
+// its designer wrote it is not.
+func TestEvery_TooWide(t *testing.T) {
+	s, _ := openTooWide(t)
+	ctx := context.Background()
+	board := `{"name": "Board", "variables": {"n": {"type": "text"},
+	  "all": {"mode": "live", "formula": "QUERY(SystemDocuments, {title}, LEN(SUBSTITUTE(REPEAT(title, 50), \"F\", \"GG\")) > 0 AND class = \"Invoice\", {title})"}},
+	  "states": {"initial": "a", "list": ["a"]}, "access": {"read": "TRUE", "create": "TRUE"}}`
+	if _, err := s.DefineClass(ctx, []byte(board), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, "Board", Values{}, As(liveJan), WithID("b")); err != nil {
+		t.Fatal(err)
+	}
+	const work = `LEN(SUBSTITUTE(REPEAT(title, 5000), "F", "GG")) < 0`
+	stopped := func(what string, err error) {
+		t.Helper()
+		e, ok := err.(*Error)
+		if !ok || e.Code != CodeTooWide || e.Variable != "where" || !strings.Contains(e.Hint, "name the class or the app") ||
+			!strings.Contains(e.Message, "the question was stopped after 0.005 seconds: no index serves it, so it reads the documents of every class one by one") {
+			t.Errorf("%s: %v; want too_wide about every class", what, err)
+		}
+	}
+	_, err := s.Query(ctx, Filter{Class: "SystemDocuments", Where: work}, As(liveEwa))
+	stopped("query", err)
+	_, err = s.Count(ctx, Filter{Class: "SystemDocuments", Where: work}, As(liveEwa))
+	stopped("count", err)
+	_, err = s.LivePage(ctx, LiveRead{Class: "Board", ID: "b", Variable: "all", Where: work}, As(liveEwa))
+	stopped("the list with a reader's condition", err)
+	if v, err := s.LivePage(ctx, LiveRead{Class: "Board", ID: "b", Variable: "all", Limit: 7}, As(liveEwa)); err != nil || len(v.Rows) != 7 {
+		t.Errorf("the list as its designer wrote it: %v, %v; want its first seven rows", v, err)
+	}
+	gone, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := s.Query(gone, Filter{Class: "SystemDocuments", Where: work}, As(liveEwa)); err == nil || code(err) == CodeTooWide {
+		t.Errorf("a caller who left: %v; want the failure of the call, and not too_wide", err)
+	}
+}
+
+// everyBoard is a class whose one figure counts documents of every class.
+const everyBoard = `{"name": "Board", "variables": {"n": {"type": "text"}, "all": {"type": "number", "mode": "live", "formula": "LOOKUP(SystemDocuments, COUNT(id), state = \"a\")"}},
+	  "states": {"initial": "a", "list": ["a"]}, "access": {"read": "TRUE", "create": "TRUE"}}`
+
+// everyReopen closes a database and opens it again.
+func everyReopen(t *testing.T, s *Store, path string) *Store {
+	t.Helper()
+	s.Close()
+	again, err := Open(path, Options{Now: (&clock{now: start}).Now, Outbox: OutboxOptions{Manual: true}})
+	if err != nil {
+		t.Fatalf("opened: %v", err)
+	}
+	t.Cleanup(func() { again.Close() })
+	return again
+}
+
+// A class that lists the documents of every class works after its
+// database is opened again.
+func TestEvery_AfterAnOpening(t *testing.T) {
+	ctx := context.Background()
+	s, path := openStore(t, Options{})
+	if _, err := s.DefineClass(ctx, []byte(everyBoard), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, "Board", Values{}, As(everyJan), WithID("b")); err != nil {
+		t.Fatal(err)
+	}
+	s = everyReopen(t, s, path)
+	if v, err := s.LivePage(ctx, LiveRead{Class: "Board", ID: "b", Variable: "all"}, As(everyJan)); err != nil || v.Value != 1.0 {
+		t.Errorf("the figure after the opening: %+v, %v", v, err)
+	}
+	if n, err := s.Count(ctx, Filter{Class: "SystemDocuments"}, As(everyJan)); err != nil || n != 1 {
+		t.Errorf("the count after the opening: %d, %v", n, err)
+	}
+}
+
+// A database that had a table of the name before the engine did keeps
+// it, and the list over every class is left out of that database, in a
+// question and in a formula.
+func TestEvery_TheNameWasTaken(t *testing.T) {
+	ctx := context.Background()
+	s, path := openStore(t, Options{})
+	mine := `{"name":"SystemDocuments","columns":{"code":"text"},"key":["code"]}`
+	def, diags := model.DefineTable([]byte(mine))
+	if len(diags) > 0 {
+		t.Fatal(diags)
+	}
+	for _, ddl := range newTable(def, []byte(mine)).in(s.be).createDDL() {
+		if err := s.makes(ctx, s.writer, ddl); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.writer.ExecContext(ctx, "INSERT INTO tables_registry (name, version, binding, json, created_at, updated_at) VALUES ('SystemDocuments', 1, 'sqlite', ?, 0, 0)", mine); err != nil {
+		t.Fatal(err)
+	}
+	s = everyReopen(t, s, path)
+	if got := strings.Join(s.Tables(), ","); got != "SystemDocuments,SystemApps,SystemClasses,SystemUsers,SystemGroups" {
+		t.Errorf("the tables: %s", got)
+	}
+	if n, err := s.ImportRows(ctx, "SystemDocuments", []Values{{"code": "A"}}, As(root), past); err != nil || n != 1 {
+		t.Errorf("the database's own table takes rows: %d, %v", n, err)
+	}
+	if _, err := s.Query(ctx, Filter{Class: "SystemDocuments"}, As(everyJan)); code(err) != CodeUnknownClass || strings.Contains(err.Error(), "every class") {
+		t.Errorf("a question over the name: %v; want unknown_class", err)
+	}
+	if _, err := s.DefineClass(ctx, []byte(everyBoard), asSetup); err == nil || !strings.Contains(err.Error(), "SystemDocuments") {
+		t.Errorf("a class that lists what this database has not: %v; want it refused", err)
+	}
+	if _, err := s.DefineClass(ctx, []byte(strings.Replace(everyBoard, `COUNT(id), state = \"a\"`, `COUNT(code), code = \"A\"`, 1)), asSetup); err != nil {
+		t.Errorf("a class that reads the database's own table: %v", err)
 	}
 }

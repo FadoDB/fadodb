@@ -539,4 +539,4 @@ func mustExact(t *testing.T, s string) formula.Value {
 
 // systemTables are the tables every database has (ADR-0092), listed after
 // its own.
-const systemTables = "SystemApps,SystemClasses,SystemUsers,SystemGroups"
+const systemTables = "SystemApps,SystemClasses,SystemUsers,SystemGroups,SystemDocuments"

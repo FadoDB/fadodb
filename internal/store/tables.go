@@ -288,12 +288,19 @@ func (s *Store) table(name string) (*table, *Error) {
 	defer s.cmu.RUnlock()
 	t, ok := s.tables[strings.ToUpper(name)]
 	if !ok {
-		if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
-			return nil, everySource()
-		}
-		return nil, errf(CodeUnknownTable, "", "unknown table %q", name)
+		return nil, s.noSuchTable(name)
 	}
 	return t, nil
+}
+
+// noSuchTable is the refusal of a name that is no table, for a caller
+// that holds the lock of the definitions: SystemDocuments is listed
+// among the tables and is none, so its refusal says what reads it.
+func (s *Store) noSuchTable(name string) *Error {
+	if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
+		return everySource()
+	}
+	return errf(CodeUnknownTable, "", "unknown table %q", name)
 }
 
 // Tables lists the explicit tables: the database's own in definition

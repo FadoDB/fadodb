@@ -364,7 +364,7 @@ func (s *Store) waitClasses(ask WaitingAsk) ([]*class, *Error) {
 	if ask.Class != "" {
 		c, ok := s.classes[strings.ToUpper(ask.Class)]
 		if !ok {
-			return nil, errf(CodeUnknownClass, "", "unknown class %q", ask.Class)
+			return nil, s.noSuchClass(ask.Class)
 		}
 		if ask.App != "" && !strings.EqualFold(c.cls.App, ask.App) {
 			return nil, &Error{Code: CodeBadValue, Path: "/app", Message: c.cls.Name + " does not belong to the app " + ask.App, Hint: "name the class or the app, or the app the class says it belongs to"}

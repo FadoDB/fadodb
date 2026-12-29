@@ -2311,4 +2311,4 @@ func TestTheCommandDefinitionsKnowsItsCaller(t *testing.T) {
 
 // systemTables are the tables every database has (ADR-0092), listed after
 // its own.
-var systemTables = []any{"SystemApps", "SystemClasses", "SystemUsers", "SystemGroups"}
+var systemTables = []any{"SystemApps", "SystemClasses", "SystemUsers", "SystemGroups", "SystemDocuments"}

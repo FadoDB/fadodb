@@ -1971,11 +1971,18 @@ func (s *Store) class(name string) (*class, *Error) {
 	defer s.cmu.RUnlock()
 	c, ok := s.classes[strings.ToUpper(name)]
 	if !ok {
-		if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
-			return nil, hintf(CodeUnknownClass, "", model.SystemDocuments+" is the list of the documents of every class, and no class (ADR-0135)",
-				"name the class of the document; query and count read the list, and so does a live variable")
-		}
-		return nil, errf(CodeUnknownClass, "", "unknown class %q", name)
+		return nil, s.noSuchClass(name)
 	}
 	return c, nil
+}
+
+// noSuchClass is the refusal of a name that is no class, for a caller
+// that holds the lock of the definitions: SystemDocuments stands where a
+// class does in a question alone, so its refusal says so.
+func (s *Store) noSuchClass(name string) *Error {
+	if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
+		return hintf(CodeUnknownClass, "", model.SystemDocuments+" is the list of the documents of every class, and no class (ADR-0135)",
+			"name the class of the document; query, count and a live variable read the list, and get_table answers its columns")
+	}
+	return errf(CodeUnknownClass, "", "unknown class %q", name)
 }

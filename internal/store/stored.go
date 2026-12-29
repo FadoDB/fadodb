@@ -124,7 +124,7 @@ func (s *Store) stored(ctx context.Context, what, name string, version int) (*St
 	case DefinitionClass:
 		current, ok := s.classes[key]
 		if !ok {
-			return nil, errf(CodeUnknownClass, "", "unknown class %q", name)
+			return nil, s.noSuchClass(name)
 		}
 		c := current
 		if version != 0 && version != current.cls.Version {
