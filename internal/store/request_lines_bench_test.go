@@ -62,6 +62,7 @@ func BenchmarkRequestLines(b *testing.B) {
 	build := func() (*OutboundRequest, *Error) {
 		x := &sending{s: s, spec: a.spec, call: call, e: s.reader()}
 		defer s.release(x.e)
+		x.whose, x.find = s.secretsOf(a.spec.Connection)
 		if fail, _ := x.fetchSecrets(ctx, a.reads, false); fail != nil {
 			return nil, fail
 		}
