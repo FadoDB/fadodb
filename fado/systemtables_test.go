@@ -1,6 +1,7 @@
 package fado_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -252,6 +253,7 @@ func TestSystemDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	page = bytes.ReplaceAll(page, []byte("\r\n"), []byte("\n"))
 	ctx := context.Background()
 	now := time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC)
 	db, err := fado.Open(filepath.Join(t.TempDir(), "acme.fado"), fado.Options{Outbox: fado.OutboxOptions{Manual: true}, Now: func() time.Time { now = now.Add(time.Minute); return now }})
