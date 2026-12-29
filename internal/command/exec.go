@@ -29,6 +29,8 @@ type call struct {
 	// answers what depends on them: the design records a definition
 	// counts (ADR-0114, item 10).
 	caller store.Principal
+	// note is what the door is told beside the answer (ExecNoted).
+	note Note
 }
 
 // given is the value of a member, nil when it was not given.
@@ -54,28 +56,46 @@ func (c *call) given(name string) []byte {
 //
 // The caller is the door's to know (item 4). The one thing the object
 // says about it is for, whom it acts for, which the engine checks.
+//
+// Every refusal is kept in the log of refusals before it is answered
+// (ADR-0136), but that of a command that could not be read, or that only
+// asks.
 func Exec(ctx context.Context, s *store.Store, p store.Principal, name string, object []byte) ([]byte, error) {
+	answer, _, err := ExecNoted(ctx, s, p, name, object)
+	return answer, err
+}
+
+// ExecNoted is Exec for a door that tells whoever runs it what came of
+// the log of refusals. The note is a value and not a pointer to fill, so
+// that a command that is carried out costs its door no allocation.
+func ExecNoted(ctx context.Context, s *store.Store, p store.Principal, name string, object []byte) ([]byte, Note, error) {
 	cmd, ok := byName[name]
 	if !ok {
-		return refuse(unknownCommand(name))
+		answer, err := refuse(unknownCommand(name))
+		return answer, Note{}, err
 	}
 	if cmd.Users && !s.KeepsUsers() {
 		// A database whose program says itself who is calling keeps no
 		// users: the lists these commands keep would be read by nobody
 		// (ADR-0057, item 9).
-		return refuse(&store.Error{Code: CodeUnknownCommand, Message: "this database does not offer " + name + ": it keeps no users of its own",
+		answer, err := refuse(&store.Error{Code: CodeUnknownCommand, Message: "this database does not offer " + name + ": it keeps no users of its own",
 			Hint: "the program that serves it says itself who is calling; users, groups and keys are kept by a database a server opens for callers of its own, as fadodb serve does"})
+		return answer, Note{}, err
 	}
 	c := &call{ctx: ctx, s: s, cmd: cmd}
 	if e := c.read(object); e != nil {
-		return refuse(e)
+		answer, err := refuse(e)
+		return answer, Note{}, err
 	}
 	c.caller = p
 	if e := c.options(p); e != nil {
-		return refuse(e)
+		c.kept(e)
+		answer, err := refuse(e)
+		return answer, c.note, err
 	}
 	c.out = make([]byte, 0, 512)
 	if err := cmd.run(c); err != nil {
+		c.kept(err)
 		if p.Outside {
 			// An outside caller hears no line of the class (ADR-0127,
 			// item 2): the refusals of the lines were worded for it where
@@ -83,9 +103,10 @@ func Exec(ctx context.Context, s *store.Store, p store.Principal, name string, o
 			// every other forbidden and guard_false.
 			err = store.ForOutside(err)
 		}
-		return refuse(err)
+		answer, err := refuse(err)
+		return answer, c.note, err
 	}
-	return c.out, nil
+	return c.out, c.note, nil
 }
 
 // Code is the code of an error Exec returned, as a door needs it to pick
@@ -501,7 +522,9 @@ func runTransitionMany(c *call) error {
 	if e != nil {
 		return e
 	}
-	return c.outcomes(c.s.TransitionMany(c.ctx, c.text("class"), c.text("transition"), ids, values, c.opts...))
+	moves, err := c.s.TransitionMany(c.ctx, c.text("class"), c.text("transition"), ids, values, c.opts...)
+	c.moved(moves)
+	return c.outcomes(moves, err)
 }
 
 func runPreviewMany(c *call) error {
@@ -1475,6 +1498,32 @@ func runReads(c *call) error {
 	f.After, f.Limit = after, int(limit)
 	reads, err := c.s.Reads(c.ctx, f, c.opts...)
 	return c.answer("reads", list(reads), err)
+}
+
+func runRefusals(c *call) error {
+	var f store.RefusalsFilter
+	var e *store.Error
+	if f.Since, e = c.moment("since"); e != nil {
+		return e
+	}
+	if f.Until, e = c.moment("until"); e != nil {
+		return e
+	}
+	after, e := c.integer("after")
+	if e != nil {
+		return e
+	}
+	limit, e := c.integer("limit")
+	if e != nil {
+		return e
+	}
+	if f.Codes, e = c.texts("codes"); e != nil {
+		return e
+	}
+	f.By, f.Class, f.ID, f.Table, f.Command = c.text("by"), c.text("class"), c.text("id"), c.text("table"), c.text("command")
+	f.After, f.Limit = after, int(limit)
+	refusals, err := c.s.Refusals(c.ctx, f, c.opts...)
+	return c.answer("refusals", list(refusals), err)
 }
 
 func runRetryAction(c *call) error {

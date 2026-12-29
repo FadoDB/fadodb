@@ -335,9 +335,16 @@ command: the pages take them.
 **Every sign-in is kept**, refused ones too: when, the user it named,
 the way, `passkey`, `password`, `second_step`, `link` or `signon`, the
 address it came from and whether it was let through. `sign_ins` lists
-them. An invitation made or withdrawn, and a passkey added or removed,
+them. An agent or a service that signs in as itself with a wrong key is
+there with the way `key`. While a user or an address has to wait after
+too many failures, what is tried is not looked at: one entry for the
+whole wait says under `tries` how often somebody tried.
+
+An invitation made or withdrawn, and a passkey added or removed,
 are kept among the user's changes, with who did it: `user_changes`
-lists them.
+lists them. So is a person's No to a client that asked to act for them,
+as `client_denied`, with the client under `client`. Every other command
+that was refused is in [the log of refusals](the-log-of-refusals.md).
 
 ## A company's sign-on
 

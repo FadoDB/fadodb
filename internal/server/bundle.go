@@ -67,7 +67,7 @@ func (d *Door) bundle(out *reply, r *http.Request, told *Request) {
 	defer d.leave()
 
 	ctx, cancel := context.WithTimeout(r.Context(), d.limits.CommandTime)
-	answer, err := d.db.Exec(ctx, p, "get_bundle", body)
+	answer, err := d.exec(ctx, p, "get_bundle", body, told)
 	cancel()
 	if err != nil {
 		code := command.Code(err)

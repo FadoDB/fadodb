@@ -14,9 +14,13 @@ change.
 | what people asked that the app could not answer | ask them, and read the comments on documents |
 
 The whole of it is the hat of the analyst, in the skill
-[`mine`](../../fadodb-mine/SKILL.md). A refusal writes nothing, so what
-was refused lives in the operator's log, not in the database: ask the
-people what they could not do.
+[`mine`](../../fadodb-mine/SKILL.md).
+
+What people and agents tried and could not do is in the log of refusals
+(ADR-0136): `refusals` with the class and the id of a document answers
+what was refused on it to whoever may read it, and all of it to a
+database administrator. A rule that refuses the same step again and
+again may be wrong, or hard to understand: ask the people it refused.
 
 Bring each finding to the person as a change, with the numbers behind
 it: "Half the orders wait four days for the warehouse; a reminder after

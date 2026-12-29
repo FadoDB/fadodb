@@ -57,6 +57,7 @@ func (d *Door) serveAgents(out *reply, r *http.Request, told *Request) {
 		if origin, known := d.originOf(r); known {
 			challenge += ` resource_metadata="` + origin + WellKnownResource + store.AddressAgents + `"`
 		}
+		d.gone(r, told)
 		out.w.Header().Set("WWW-Authenticate", challenge)
 		out.refusal(Status(told.Code), unauthenticated())
 		return
@@ -87,6 +88,9 @@ func (d *Door) serveAgents(out *reply, r *http.Request, told *Request) {
 	})
 	if answered.Tool != "" {
 		told.Command = answered.Tool
+	}
+	if answered.Withheld != "" {
+		d.withheld(r.Context(), p, told, answered.Withheld, answered.Object)
 	}
 	if answered.Status == http.StatusAccepted {
 		out.status, out.wrote = answered.Status, true

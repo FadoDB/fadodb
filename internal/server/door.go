@@ -205,12 +205,17 @@ type Request struct {
 	// Command is then the command of the tool it called, or mcp for a
 	// request that called none.
 	Agents bool
+	// Note is what came of the log of refusals (ADR-0136): how many
+	// documents of a batch were refused, though the status is 200, and
+	// why the entry of a refusal could not be written.
+	Note command.Note
 }
 
 // Door is the HTTP door of one database. It is an http.Handler, safe for
 // any number of requests at once.
 type Door struct {
 	db     Database
+	keeper refusalKeeper // the database, when it keeps a log of refusals
 	who    Who
 	limits Limits
 	report func(Request)
@@ -281,7 +286,9 @@ func New(db Database, o Options) (*Door, error) {
 			return nil, err
 		}
 	}
+	keeper, _ := db.(refusalKeeper)
 	return &Door{
+		keeper:   keeper,
 		agents:   agents,
 		origin:   o.Origin,
 		db:       db,
@@ -450,7 +457,7 @@ func (d *Door) run(ctx context.Context, p store.Principal, name string, object [
 // runFor runs a command as run does, for as long as limit.
 func (d *Door) runFor(ctx context.Context, limit time.Duration, p store.Principal, name string, object []byte, told *Request) (int, []byte) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
-	answer, err := d.db.Exec(ctx, p, name, object)
+	answer, err := d.exec(ctx, p, name, object, told)
 	// Why the command was told to stop, if it was: its time was up, or
 	// the request it came in was closed.
 	why := ctx.Err()
@@ -504,6 +511,7 @@ func (d *Door) sender(out *reply, r *http.Request, told *Request) (store.Princip
 	p, err := d.who(r)
 	if err != nil {
 		told.Code = CodeUnauthenticated
+		d.gone(r, told)
 		out.w.Header().Set("WWW-Authenticate", "Bearer")
 		out.refusal(Status(told.Code), unauthenticated())
 		return store.Principal{}, false

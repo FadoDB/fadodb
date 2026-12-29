@@ -38,6 +38,12 @@ type Error struct {
 	Blockers *[]Blocker `json:"blockers,omitempty"`
 	Unseen   int        `json:"unseen,omitempty"`
 	More     int        `json:"more,omitempty"`
+
+	// at is what the log of refusals keeps of the place, beside what the
+	// caller is told (ADR-0136). It is taken off when the entry is made,
+	// so that a refusal a caller holds is nil here and still compares with
+	// another by ==.
+	at *refusedAt
 }
 
 func (e *Error) Error() string {

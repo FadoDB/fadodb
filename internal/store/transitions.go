@@ -270,27 +270,32 @@ func (s *Store) guard(c *class, t *model.Transition, row *docRow, evalCtx *formu
 		// The guard's text stays with the class (ADR-0127, item 2).
 		e = plainRefusal(CodeGuardFalse, "", plainGuard(c, t))
 	}
+	e.ruled("/transitions/" + t.Name + "/guard")
 	if len(brought) > 0 {
 		cells := c.cells(row.state)
 		for _, cv := range brought {
 			if cv.leaf < 0 && cv.child == nil {
 				continue
 			}
+			// What the caller may not read is left out of what they are
+			// told, and kept in the entry (ADR-0136), whose readers are
+			// asked their own rights.
+			told := &e.Brought
 			if c.rights != nil && cells[cv.idx].read != nil {
 				if may, _ := s.wev.allowed(c, cells[cv.idx].read, row, evalCtx); !may {
-					continue
+					told = &e.at.brought
 				}
 			}
-			if e.Brought == nil {
-				e.Brought = &Values{}
+			if *told == nil {
+				*told = &Values{}
 			}
 			if cv.child != nil {
 				// A list that is kept (item 5): the rows the guard saw.
 				rows, _ := s.wev.listRows(c, cv.child, row)
-				(*e.Brought)[cv.v.Name] = cv.child.out(rows)
+				(**told)[cv.v.Name] = cv.child.out(rows)
 				continue
 			}
-			(*e.Brought)[cv.v.Name] = valueOut(row.vals[cv.leaf])
+			(**told)[cv.v.Name] = valueOut(row.vals[cv.leaf])
 		}
 	}
 	return e
@@ -342,9 +347,9 @@ func resolveTransition(c *class, name, from string, p Principal) (*model.Transit
 		// Nobody takes it by name (ADR-0116, item 9).
 		if p.Outside {
 			label, _ := c.transitionWords(t)
-			return nil, plainRefusal(CodeForbidden, "", label+" is taken by the engine by itself, not by a caller.")
+			return nil, plainRefusal(CodeForbidden, "", label+" is taken by the engine by itself, not by a caller.").ruled("/transitions/" + t.Name)
 		}
-		return nil, hintf(CodeForbidden, "", t.Name+" is automatic: the engine takes it by itself when its guard holds", "the guard: "+t.GuardSrc)
+		return nil, hintf(CodeForbidden, "", t.Name+" is automatic: the engine takes it by itself when its guard holds", "the guard: "+t.GuardSrc).ruled("/transitions/" + t.Name)
 	}
 	if !state.From(t, from) {
 		hint := "no transition leaves " + from

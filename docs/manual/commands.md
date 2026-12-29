@@ -1547,6 +1547,7 @@ It answers:
 | [`check_blobs`](#check_blobs) | Recomputes the hash of every file the database holds, and looks for every file a document holds. | reads |
 | [`check_log`](#check_log) | Works the seal of every event out again from what the event wrote, and names every place where the log does not match its seals. | reads |
 | [`reads`](#reads) | Lists the log of reads: what a content administrator saw past a rule, with the reason, and every SQL statement. It is a database administrator's. | reads |
+| [`refusals`](#refusals) | Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values. | reads |
 
 ### table_rows
 
@@ -1722,7 +1723,8 @@ It answers:
 | `events` | how many events the log holds |
 | `sealed` | how many of them carry a seal |
 | `sealed_from` | the moment of the first sealed event, in seconds since 1970; 0 when none is |
-| `faults` | the places where the log does not match, in the order of the log, each {"what", "event", "kind", "name", "at", "class", "id", "version", "message"}; what is changed, unsealed, carried, stray or current |
+| `refusals` | how many entries the log of refusals holds, which has seals of its own |
+| `faults` | the places where the log does not match, in the order of the log, each {"what", "event", "refusal", "kind", "name", "at", "class", "id", "version", "message"}, with event the event or refusal the seq of the refusal; what is changed, unsealed, carried, stray or current |
 
 ### reads
 
@@ -1747,6 +1749,31 @@ It answers:
 | Member | What it holds |
 |---|---|
 | `reads` | the entries, oldest first: seq, when, who, of what kind and for whom, the command, the class or the table, the documents it showed past a rule and the rules, the reason; for a count how many it counted past a rule; for a table how many rows; for SQL the statement, its arguments and how many rows it returned or the code it failed with |
+
+### refusals
+
+Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values. It reads; in Go it is the call `Refusals`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `by` | text |  | only what this caller was refused |
+| `class` | text |  | only what was tried on this class; with id, on one document |
+| `id` | text |  | only what was tried on this document; needs class |
+| `table` | text |  | only what was tried on this table |
+| `command` | text |  | only refusals of this command, such as transition or set |
+| `codes` | list of texts |  | only refusals with one of these codes, such as guard_false and forbidden |
+| `since` | moment |  | the first moment of the period |
+| `until` | moment |  | the moment the period ends before |
+| `after` | whole number |  | the seq of the last entry already read, to read on from |
+| `limit` | whole number |  | the most entries to answer: 1,000 when left out, at most 10,000 |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `refusals` | the entries, oldest first: seq, at, by, of what kind and for whom; the command, and under name the transition or what else it named; the class, the id, the version and the state of the document as it stood, or the table, the user or the group; the code, the variable, the path of the rule and class_version, the version of the class that has it; hidden true for a document the caller was told does not exist; values, brought (what was brought for the guard) and rows with row_count, as they were tried, variables for the names of those the reader may not read, left_out for those too long to keep; times on an entry that counts: how often the refusal of the entry of came again within a minute |
 
 ## Users, groups and keys
 
@@ -1990,7 +2017,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `changes` | the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it |
+| `changes` | the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it, or the client the person did not allow to act for them |
 
 ### create_key
 
@@ -2256,7 +2283,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `sign_ins` | the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through |
+| `sign_ins` | the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through; tries on an entry for a wait after too many failures: how often somebody tried meanwhile |
 
 ### add_client
 
@@ -2500,6 +2527,7 @@ A few calls of the Go package have no command.
 | `EnterByPhone` | it signs in the browser that showed the code, at /auth/phone/enter, with the secret of its cookie |
 | `Exchange` | a code and a pass never travel in a command: the server's address /auth/token takes them |
 | `Exec` | it is the door the commands come through |
+| `ExecNoted` | it is Exec, for a server that also logs how many documents of a batch were refused (ADR-0136) |
 | `ExportApp` | the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108) |
 | `FeedCopy` | the copy in the analytical engine is fed by the database itself, and by the program that opened it when it will not wait; a caller of the server never sees the copy |
 | `FinishSignIn` | it belongs to a sign-in under way on the server's page /auth/signin |
@@ -2513,6 +2541,9 @@ A few calls of the Go package have no command.
 | `InvitationQuestion` | it is the question the server's page /auth/invite gives the browser, to make a passkey |
 | `InvitationSignInQuestion` | it is the question the server's page /auth/invite gives a device that holds a passkey already, to use it |
 | `Invited` | it belongs to the server's page /auth/invite, which an invitation opens |
+| `KeepGone` | the door of a server tells the database of a key or a pass that no longer holds (ADR-0136); refusals reads the entry |
+| `KeepWithheld` | the door for agents tells the database of a command it does not offer them (ADR-0136); refusals reads the entry |
+| `KeepWrongKey` | the pages of a server tell the database of a wrong key an agent or a service signed in with (ADR-0136); sign_ins reads the entry |
 | `KnownClient` | it answers a client to the server's page /auth/authorize; list_clients lists them |
 | `LivePage` | it is live with the page of a list given, for a Go program: the command takes the page in the same call |
 | `MarkTold` | it is for the program that tells people: it writes that a person was reached |

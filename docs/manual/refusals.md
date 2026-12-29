@@ -40,7 +40,7 @@ not read actions and inlets (ADR-0127).
 
 ## Refusals of a call
 
-What a call is answered with when the engine does not carry it out: a create, a set, a transition, a read. Nothing is written when a command is refused.
+What a call is answered with when the engine does not carry it out: a create, a set, a transition, a read. A refused command changes nothing, and leaves an entry in [the log of refusals](the-log-of-refusals.md).
 
 | Code | Meaning |
 |---|---|

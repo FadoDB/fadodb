@@ -429,10 +429,11 @@ func TestTheChapterOnContainers(t *testing.T) {
 		if got := strings.Join(holds, " "); got != "etc/ssl/certs/ca-certificates.crt fadodb-core licenses/LICENSE licenses/THIRD_PARTY_NOTICES.md" {
 			t.Errorf("the small image holds %s", got)
 		}
-		// "about 19 MB": the tool has its own budget of 20 MiB, which the
-		// size gate holds (ADR-0072).
-		if total < 15<<20 || total > 20<<20 {
-			t.Errorf("the files of the small image are %d bytes, and the chapter says about 19 MB", total)
+		// "about 20 MB", with the certificates and the licences: the tool
+		// has its own budget of 20 MiB, which the size gate holds
+		// (ADR-0072).
+		if total < 18<<20 || total > 21<<20 {
+			t.Errorf("the files of the small image are %d bytes, and the chapter says about 20 MB", total)
 		}
 		// It makes a database, as the other does.
 		volume2 := p.name + "-core"

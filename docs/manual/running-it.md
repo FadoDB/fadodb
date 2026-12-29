@@ -304,6 +304,11 @@ the log: 2 events, all sealed, every seal matches
   after it again, and the check then finds nothing. The latest seal
   signed with a key that is not in the file, and handed out of it, is
   what stops that: planned, not built (ADR-0103).
+- **The refusals have seals of their own.** A database that has
+  refused something says how many entries its
+  [log of refusals](the-log-of-refusals.md) holds, and an entry that
+  does not match its seal is named by its number. The check does not
+  notice when the holder of the file cuts off the last entries.
 - **A database made before the seal** is sealed from the first event
   an engine with the seal wrote; the check says from when, and how
   many events before that are not sealed.

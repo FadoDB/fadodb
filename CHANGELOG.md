@@ -8,6 +8,31 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A refusal is kept (ADR-0136, accepted). Every command the database
+  refuses leaves an entry: who sent it and for whom, the document as it
+  stood, the values that were tried, the code and the place of the rule.
+  - The command `refusals` answers the entries: of a document to whoever
+    may read it, of a table to whoever may read that, and all of them to
+    a database administrator, with the names of the variables in place
+    of the values. In Go, `DB.Refusals`.
+  - It holds for every way in: HTTP, the door for agents, an inlet, a
+    call of the Go package, and each document of a batch. A preview, a
+    command that could not be read and a failure of the server leave
+    none.
+  - A key that was revoked, a pass whose leave was ended and a tool the
+    door for agents does not offer leave an entry too.
+  - The same refusal again within a minute is counted, not written each
+    time. The entries carry seals, which `check_log` and `fadodb check`
+    go over. A secret, a password, a key or the bytes of a file are
+    never in one.
+  - `sign_ins` keeps an agent's sign-in with a wrong key, with the way
+    `key`, and under `tries` what was tried during a wait.
+    `user_changes` keeps a person's No to a client, `client_denied`.
+  - The line a server writes for a request says how many documents of a
+    batch were refused, `refused`, and gives a tool that is not offered
+    its name and the code `not_allowed`.
+  - A host program that serves the commands itself calls `ExecNoted`,
+    `KeepWithheld`, `KeepGone` and `KeepWrongKey`.
 - Whose secret a request goes with, and what it used (ADR-0134,
   accepted).
   - The operator of a server names the connections it lends its secrets
