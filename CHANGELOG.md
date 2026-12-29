@@ -23,6 +23,9 @@ All notable changes to FadoDB are recorded here. The format follows
     class or a table of that name keeps it, and goes without the list.
   - A list over one class may show and compare `created_by`,
     `updated_by` and `state_entered_by`.
+- `waiting` says of each document its `version` and `created_by`, who
+  made it (ADR-0123), so that a page shows the list and its buttons with
+  one request.
 - `MIN` and `MAX` over rows take days and moments, and give the earliest
   and the latest: `LOOKUP(Rates, MAX(day), currency = THIS.currency AND
   day < THIS.spent_on)` is the newest day the table has before the day
