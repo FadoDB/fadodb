@@ -693,6 +693,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- Reads that come to a server all at once no longer slow each other.
+  The store keeps eight connections ready for reading and opened one
+  more for each read beyond them, which costs far more than the read
+  and more the more classes a database has: forty reads of a page that
+  opens took 0.8 to 0.9 seconds on a database of forty classes, and
+  0.6 seconds when they came again at once. Reads sent to a server now
+  take turns, eight at a time, and the same forty take 0.1 seconds, and
+  0.01 when they come again. A read waits for its turn for a tenth of a
+  second at the most and then begins beside the others, so slow reads
+  hold back no quick one, and none is refused for it.
+
 - A write whose caller leaves is made whole or taken back whole, and
   the store goes on writing. A caller that closed its request while a
   write ran, or a write whose time ran out, could leave a database two
