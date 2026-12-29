@@ -343,6 +343,14 @@ figures work over it as over a class. It stands in a live variable
 alone. The chapter on the system tables has [its columns and a page
 played step by step](system-tables.md#the-documents-of-every-class).
 
+A `LOOKUP` compares the column, `created_by = USER()`: its condition
+stands in the document that asks, so `CREATEDBY()` there is who made
+that document, and in a `QUERY` it is who made the row.
+
+```jsonc
+"last_started": {"type": "datetime", "mode": "live", "formula": "LOOKUP(SystemDocuments, MAX(created_at), created_by = USER())"}
+```
+
 ## A list that is kept
 
 A live list is for browsing: it is asked again for every reader, and

@@ -349,6 +349,8 @@ const everyDesk = `{"name": "Desk", "app": "People", "title": "name", "variables
 	"mine": {"mode": "live", "formula": "QUERY(SystemDocuments, {app, title, state, created_at, created_by, finished}, CREATEDBY() = USER(), -created_at)"},
 	"open": {"mode": "live", "formula": "QUERY(systemdocuments, {class, title}, NOT finished AND class = THIS.only, title)"},
 	"by_app": {"mode": "live", "formula": "QUERY(SystemDocuments, {app, finished, COUNT(id), MAX(version)}, class <> \"Desk\", {app, finished})"},
+	"lately": {"mode": "live", "formula": "QUERY(SystemDocuments, {app, MAX(created_at)}, CREATEDBY() = USER(), {app})"},
+	"last": {"type": "datetime", "mode": "live", "formula": "LOOKUP(SystemDocuments, MAX(created_at), created_by = USER())"},
 	"how_many": {"type": "number", "mode": "live", "formula": "COUNT(mine)"},
 	"expenses": {"type": "number", "mode": "live", "formula": "COUNTIF(mine, app = \"Expenses\")"},
 	"anybody": {"type": "number", "mode": "live", "formula": "LOOKUP(SystemDocuments, COUNT(id), class = THIS.only)"},
@@ -432,6 +434,13 @@ func TestEvery_InALiveVariable(t *testing.T) {
 		if got := totals(read("by_app", tc.who, LiveRead{}, tc.more...)); got != tc.want {
 			t.Errorf("%s totals %s; want %s", tc.who.ID, got, tc.want)
 		}
+	}
+	// The latest moment is a total too: of each app, and of all of them.
+	if got, want := text(read("lately", everyJan, LiveRead{})), fmt.Sprintf(`{"columns":[{"name":"app","type":"text"},{"name":"max_created_at","type":"datetime"}],"rows":[{"app":null,"max_created_at":%d},{"app":"Expenses","max_created_at":%d}],"more":false}`, at("Memo", "1"), at("Expense", "2")); got != want {
+		t.Errorf("the latest of jan's documents in each app are\n%s\nwant\n%s", got, want)
+	}
+	if v := read("last", everyJan, LiveRead{}); v.Value != at("Expense", "2") {
+		t.Errorf("the latest of jan's documents is of %v; want %d", v.Value, at("Expense", "2"))
 	}
 	// Figures over the list, and a LOOKUP of its own.
 	for _, tc := range []struct {
