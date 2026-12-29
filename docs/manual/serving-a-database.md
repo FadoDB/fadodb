@@ -1033,6 +1033,12 @@ A request of at most 16 MiB, a command that runs at most 30 seconds,
 [the commands over HTTP](commands.md#over-http) says what a caller is
 answered beyond them.
 
+Commands that read take turns, eight at a time, so that a page that
+asks forty things at once is answered from the connections the store
+keeps ready. A read waits for its turn for a tenth of a second at the
+most and then begins beside the others: a slow question holds back no
+quick one for longer than that.
+
 ## Not here yet
 
 - **A face at an address of its own.** A page that another server
