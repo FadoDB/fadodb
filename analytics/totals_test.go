@@ -24,7 +24,7 @@ const totalsBooks = `{
     "name": {"type": "text", "required": true},
     "by_customer": {"mode": "live", "formula": "QUERY(Invoice, {customer, COUNT(id), SUM(net)})"},
     "largest":     {"mode": "live", "formula": "QUERY(Invoice, {customer, SUM(net)}, NOT urgent, {-SUM(net)})"},
-    "whole":       {"mode": "live", "formula": "QUERY(Invoice, {COUNT(id), SUM(net), MIN(net), MAX(net), AVERAGE(net), COUNTUNIQUE(customer)})"},
+    "whole":       {"mode": "live", "formula": "QUERY(Invoice, {COUNT(id), SUM(net), MIN(net), MAX(net), AVERAGE(net), COUNTUNIQUE(customer), MIN(due), MAX(due)})"},
     "by_state":    {"mode": "live", "formula": "QUERY(Invoice, {state, urgent, COUNT(id)})"},
     "by_day":      {"mode": "live", "formula": "QUERY(Invoice, {due, COUNT(id), SUM(net)}, net > 0, {-due})"},
     "in_review":   {"mode": "live", "formula": "QUERY(Invoice, {customer, COUNT(id)}, state = \"review\")"}

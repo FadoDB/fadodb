@@ -384,6 +384,35 @@
    "expected": 4
   },
   {
+   "name": "MAX of days is the latest, blanks skipped",
+   "formula": "MAX(lines.day)",
+   "type": "date",
+   "expected": "2026-01-07"
+  },
+  {
+   "name": "MIN of days is the earliest",
+   "formula": "MIN(lines.day)",
+   "type": "date",
+   "expected": "2026-01-05"
+  },
+  {
+   "name": "MAXIF of days",
+   "formula": "MAXIF(lines, sku = \"A\", day)",
+   "type": "date",
+   "expected": "2026-01-05"
+  },
+  {
+   "name": "MINIF of days, with no row, is blank",
+   "formula": "MINIF(lines, sku = \"Z\", day)",
+   "type": "date",
+   "expected": null
+  },
+  {
+   "name": "MAX of days among the first rows",
+   "formula": "MAX(TOP(lines, 1).day)",
+   "expected": "2026-01-05"
+  },
+  {
    "name": "MEDIAN of an array",
    "formula": "MEDIAN(amounts)",
    "expected": 2.5
