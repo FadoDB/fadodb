@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -280,6 +281,9 @@ func TestEvery_WhatEachReaderIsGiven(t *testing.T) {
 	}
 }
 
+// The parts of the statement hold together past the number of them one
+// statement of SQLite takes, and the literal of each class's rule stays
+// that class's: every second document has the word its rule asks for.
 func TestEvery_OverManyClasses(t *testing.T) {
 	if testing.Short() {
 		t.Skip("defines more classes than one statement of SQLite holds parts")
@@ -290,7 +294,7 @@ func TestEvery_OverManyClasses(t *testing.T) {
 	const classes = maxParts + 20
 	set := [][]byte{}
 	for i := 0; i < classes; i++ {
-		set = append(set, []byte(fmt.Sprintf(`{"name": "C%d", "variables": {"kind": {"type": "text", "index": true}}, "states": {"initial": "a", "list": ["a"]}, "access": {"read": "kind = \"k%d\" OR CREATEDBY() = USER()", "create": "TRUE"}}`, i, i)))
+		set = append(set, []byte(fmt.Sprintf(`{"name": "C%d", "variables": {"kind": {"type": "text", "index": true}}, "states": {"initial": "a", "list": ["a"]}, "access": {"read": "kind = \"k%d\"", "create": "TRUE"}}`, i, i)))
 	}
 	if _, err := s.DefineClasses(ctx, set, asSetup); err != nil {
 		t.Fatal(err)
@@ -302,14 +306,314 @@ func TestEvery_OverManyClasses(t *testing.T) {
 		}
 	}
 	got, err := s.Query(ctx, Filter{Class: "SystemDocuments", Order: []string{"-created_at"}, Limit: 3}, As(everyJan))
-	if want := fmt.Sprintf("C%d 1, C%d 1, C%d 1", classes-1, classes-2, classes-3); err != nil || everyNamed(got) != want {
+	if want := fmt.Sprintf("C%d 1, C%d 1, C%d 1", classes-2, classes-4, classes-6); err != nil || everyNamed(got) != want {
 		t.Errorf("the newest three of %d classes: %s, %v; want %s", classes, everyNamed(got), err, want)
 	}
-	// Ewa made none: she reads the even ones, by the word in each rule.
 	if n, err := s.Count(ctx, Filter{Class: "SystemDocuments"}, As(everyEwa)); err != nil || n != classes/2 {
 		t.Errorf("ewa counts %d, %v; want %d", n, err, classes/2)
 	}
-	if n, err := s.Count(ctx, Filter{Class: "SystemDocuments", Where: `class = "C7"`}, As(everyJan)); err != nil || n != 1 {
-		t.Errorf("jan counts %d in the one class, %v; want 1", n, err)
+	if n, err := s.Count(ctx, Filter{Class: "SystemDocuments", Where: `class = "C8" OR class = "C7"`}, As(everyJan)); err != nil || n != 1 {
+		t.Errorf("jan counts %d in two classes, %v; want 1", n, err)
+	}
+}
+
+// everyDesk is a class with the lists, the totals and the figures over
+// every class that a live variable may hold.
+const everyDesk = `{"name": "Desk", "app": "People", "title": "name", "variables": {
+	"name": {"type": "text"},
+	"only": {"type": "text"},
+	"mine": {"mode": "live", "formula": "QUERY(SystemDocuments, {app, title, state, created_at, created_by, finished}, CREATEDBY() = USER(), -created_at)"},
+	"open": {"mode": "live", "formula": "QUERY(systemdocuments, {class, title}, NOT finished AND class = THIS.only, title)"},
+	"by_app": {"mode": "live", "formula": "QUERY(SystemDocuments, {app, finished, COUNT(id), MAX(version)}, class <> \"Desk\", {app, finished})"},
+	"how_many": {"type": "number", "mode": "live", "formula": "COUNT(mine)"},
+	"expenses": {"type": "number", "mode": "live", "formula": "COUNTIF(mine, app = \"Expenses\")"},
+	"anybody": {"type": "number", "mode": "live", "formula": "LOOKUP(SystemDocuments, COUNT(id), class = THIS.only)"},
+	"first": {"type": "text", "mode": "live", "formula": "LOOKUP(SystemDocuments, title, id = \"1\" AND class = THIS.only)"},
+	"near": {"mode": "live", "formula": "QUERY(Expense, {number, created_by, updated_by, state_entered_by})"}},
+ "states": {"initial": "kept", "list": ["kept"]},
+ "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE"}}`
+
+// A live variable lists the documents of every class for whoever reads
+// it: the columns, the condition, the order and the page are a list's,
+// and each row says its class beside its id.
+func TestEvery_InALiveVariable(t *testing.T) {
+	s, ctx, cl := openEvery(t)
+	if _, err := s.DefineClass(ctx, []byte(everyDesk), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	cl.now = cl.now.Add(61e9)
+	if _, err := s.Create(ctx, "Desk", Values{"name": "the desk", "only": "Expense"}, As(Principal{ID: "olga"}), WithID("d")); err != nil {
+		t.Fatal(err)
+	}
+	read := func(variable string, who Principal, r LiveRead, more ...Option) *LiveValue {
+		t.Helper()
+		r.Class, r.ID, r.Variable = "Desk", "d", variable
+		v, err := s.LivePage(ctx, r, append([]Option{As(who)}, more...)...)
+		if err != nil {
+			t.Fatalf("%s reads %s: %v", who.ID, variable, err)
+		}
+		return v
+	}
+	text := func(v *LiveValue) string {
+		out, _ := json.Marshal(v)
+		return string(out)
+	}
+	at := func(class, id string) int64 {
+		t.Helper()
+		d, err := s.Get(ctx, class, id, As(everyRoot), Reason("the test reads the moment"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.CreatedAt
+	}
+	want := fmt.Sprintf(`{"columns":[{"name":"app","type":"text"},{"name":"title","type":"text"},{"name":"state","type":"text"},{"name":"created_at","type":"datetime"},{"name":"created_by","type":"text"},{"name":"finished","type":"bool"}],`+
+		`"rows":[{"id":"2","class":"Expense","app":"Expenses","title":"EXP-2","state":"approval","created_at":%d,"created_by":"jan","finished":false},`+
+		`{"id":"1","class":"Memo","app":null,"title":"1","state":"open","created_at":%d,"created_by":"jan","finished":false},`+
+		`{"id":"1","class":"Expense","app":"Expenses","title":"EXP-1","state":"draft","created_at":%d,"created_by":"jan","finished":false}],"more":false}`,
+		at("Expense", "2"), at("Memo", "1"), at("Expense", "1"))
+	if got := text(read("mine", everyJan, LiveRead{})); got != want {
+		t.Errorf("jan's own documents are\n%s\nwant\n%s", got, want)
+	}
+	// The column class is the row's class, said once.
+	if got, want := text(read("open", everyJan, LiveRead{})), `{"columns":[{"name":"class","type":"text"},{"name":"title","type":"text"}],"rows":[{"id":"1","class":"Expense","title":"EXP-1"},{"id":"2","class":"Expense","title":"EXP-2"}],"more":false}`; got != want {
+		t.Errorf("jan's open expenses are\n%s\nwant\n%s", got, want)
+	}
+	// The page, the order, the columns and a condition of the reader's.
+	if got, want := text(read("mine", everyJan, LiveRead{Limit: 1, Offset: 1, Order: []string{"title"}, Fields: []string{"title"}, Where: `class = "Expense"`})), `{"columns":[{"name":"title","type":"text"}],"rows":[{"id":"2","class":"Expense","title":"EXP-2"}],"more":false}`; got != want {
+		t.Errorf("a page of jan's documents is\n%s\nwant\n%s", got, want)
+	}
+	if v := read("mine", everyJan, LiveRead{Limit: 2}); len(v.Rows) != 2 || !v.More {
+		t.Errorf("the first two of three: %s", text(v))
+	}
+	// The totals, by group, of what each reader may read.
+	totals := func(v *LiveValue) string {
+		var out []string
+		for _, r := range v.Rows {
+			out = append(out, fmt.Sprint(r.Values["app"], " ", r.Values["finished"], " ", r.Values["count_id"]))
+			if r.ID != "" || r.Class != "" {
+				t.Errorf("a line of totals names the document %s %s", r.Class, r.ID)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	for _, tc := range []struct {
+		who  Principal
+		more []Option
+		want string
+	}{
+		{everyJan, nil, "<nil> false 2, Expenses false 2, People false 1"},
+		{everyHana, nil, "<nil> false 2, Expenses false 2, Expenses true 2, People false 1, People true 1"},
+		{everyRoot, []Option{Reason("an audit")}, "<nil> false 3, Expenses false 2, Expenses true 2, People false 1, People true 1"},
+	} {
+		if got := totals(read("by_app", tc.who, LiveRead{}, tc.more...)); got != tc.want {
+			t.Errorf("%s totals %s; want %s", tc.who.ID, got, tc.want)
+		}
+	}
+	// Figures over the list, and a LOOKUP of its own.
+	for _, tc := range []struct {
+		variable string
+		who      Principal
+		want     any
+	}{
+		{"how_many", everyJan, 3.0}, {"how_many", everyHana, 3.0}, {"how_many", Principal{ID: "olga"}, 1.0}, {"how_many", Principal{ID: "none"}, 0.0},
+		{"expenses", everyJan, 2.0}, {"expenses", everyHana, 1.0},
+		{"anybody", everyJan, 2.0}, {"anybody", everyEwa, 3.0}, {"anybody", everyHana, 4.0},
+		{"first", everyJan, "EXP-1"}, {"first", Principal{ID: "none"}, nil},
+	} {
+		if v := read(tc.variable, tc.who, LiveRead{}); v.Value != tc.want {
+			t.Errorf("%s reads %s as %v; want %v", tc.who.ID, tc.variable, v.Value, tc.want)
+		}
+	}
+	// A list over one class has who made, changed and moved a document.
+	if got, want := text(read("near", everyJan, LiveRead{})), `{"columns":[{"name":"number","type":"text"},{"name":"created_by","type":"text"},{"name":"updated_by","type":"text"},{"name":"state_entered_by","type":"text"}],`+
+		`"rows":[{"id":"1","number":"EXP-1","created_by":"jan","updated_by":"jan","state_entered_by":"jan"},{"id":"2","number":"EXP-2","created_by":"jan","updated_by":"hana","state_entered_by":"hana"}],"more":false}`; got != want {
+		t.Errorf("the list over one class is\n%s\nwant\n%s", got, want)
+	}
+	// The class is stored and read again with its database.
+	if _, err := s.Lineage(ctx, "Desk", "d", "anybody", LineageAsk{}, As(everyJan)); code(err) != CodeNotAllowed {
+		t.Errorf("the lineage of a figure over every class: %v; want not_allowed", err)
+	}
+}
+
+// What a content administrator sees past a rule is written down class by
+// class, as a question over one class writes it (ADR-0067).
+func TestEvery_TheLogOfReads(t *testing.T) {
+	s, ctx, _ := openEvery(t)
+	if _, err := s.DefineClass(ctx, []byte(everyDesk), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, "Desk", Values{"only": "Expense"}, As(everyJan), WithID("d")); err != nil {
+		t.Fatal(err)
+	}
+	why := []Option{As(everyRoot), Reason("an audit")}
+	seen := int64(0)
+	since := func() string {
+		t.Helper()
+		reads, err := s.Reads(ctx, ReadsFilter{After: seen}, As(Principal{ID: "adm", System: []string{GroupAdministrators}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, r := range reads {
+			line := r.Command + " " + r.Class + " " + strings.Join(r.Documents, "+") + strings.Join(r.Rules, "+")
+			if r.Counted != nil {
+				line += fmt.Sprint(*r.Counted)
+			}
+			out, seen = append(out, line), r.Seq
+			if r.Reason != "an audit" || r.By != "rita" {
+				t.Errorf("the entry is %+v", r)
+			}
+		}
+		sort.Strings(out)
+		return strings.Join(out, ", ")
+	}
+	if _, err := s.Query(ctx, Filter{Class: "SystemDocuments"}, why...); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := since(), "query Dismissal 4/access/read, query Expense 1+2+3+5/access/read, query Hidden 1/access/read"; got != want {
+		t.Errorf("a query is written down as %q; want %q", got, want)
+	}
+	if _, err := s.Count(ctx, Filter{Class: "SystemDocuments", Where: "finished"}, why...); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := since(), "count Dismissal 1, count Expense 2"; got != want {
+		t.Errorf("a count is written down as %q; want %q", got, want)
+	}
+	for _, tc := range []struct{ variable, want string }{
+		{"by_app", "live Dismissal 1, live Expense 4, live Hidden 1"}, {"anybody", "live Dismissal 1, live Expense 4, live Hidden 1"}, {"open", "live Expense 1+2/access/read"}, {"mine", ""}, {"how_many", ""},
+	} {
+		if _, err := s.Live(ctx, "Desk", "d", tc.variable, why...); err != nil {
+			t.Fatal(err)
+		}
+		if got := since(); got != tc.want {
+			t.Errorf("%s is written down as %q; want %q", tc.variable, got, tc.want)
+		}
+	}
+	// Without a reason the administrator is held to the rules as anybody,
+	// and nothing is written down.
+	if docs, err := s.Query(ctx, Filter{Class: "SystemDocuments", Order: []string{"created_at"}}, As(everyRoot)); err != nil || everyNamed(docs) != "Memo 1, Dismissal 1, Memo 2, Desk d" {
+		t.Errorf("without a reason: %s, %v", everyNamed(docs), err)
+	}
+	if got := since(); got != "" {
+		t.Errorf("without a reason it wrote %q", got)
+	}
+}
+
+// Whoever acts for somebody is given the classes the substitution
+// covers, and refused where it covers none.
+func TestEvery_ForSomebody(t *testing.T) {
+	s, _ := subStore(t, Options{})
+	ctx := context.Background()
+	for _, tc := range []struct{ class, id string }{{"Trip", "t1"}, {"Memo", "m1"}} {
+		if _, err := s.Create(ctx, tc.class, Values{}, As(subAnn), WithID(tc.id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	every := Filter{Class: "SystemDocuments"}
+	if _, err := s.Query(ctx, every, As(bobForAn)); code(err) != CodeForbidden {
+		t.Errorf("bob for ann with no substitution: %v; want forbidden", err)
+	}
+	if _, err := s.Count(ctx, every, As(bobForAn)); code(err) != CodeForbidden {
+		t.Errorf("bob counts for ann with no substitution: %v; want forbidden", err)
+	}
+	if _, err := s.Create(ctx, model.SubstitutionClass, Values{"by": "bob", "classes": []string{"Trip"}}, As(subAnn)); err != nil {
+		t.Fatal(err)
+	}
+	if docs, err := s.Query(ctx, every, As(bobForAn)); err != nil || everyNamed(docs) != "Trip t1" {
+		t.Errorf("bob for ann, for her trips: %s, %v; want the trip alone", everyNamed(docs), err)
+	}
+	if n, err := s.Count(ctx, every, As(bobForAn)); err != nil || n != 1 {
+		t.Errorf("bob counts %d for ann, %v; want 1", n, err)
+	}
+}
+
+// Where the list may not stand, what a question over it may not say, and
+// what the commands that name a table answer.
+func TestEvery_Refusals(t *testing.T) {
+	s, ctx, _ := openEvery(t)
+	class := func(rest string) string {
+		return `{"name": "Bad", "variables": {"n": {"type": "number"}` + rest + `, "states": {"initial": "a", "list": ["a", "b"]}, "access": {"read": "TRUE", "create": "TRUE"}}`
+	}
+	guard := `{"name": "Bad", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"name": "go", "from": "a", "to": "b", "guard": "LOOKUP(SystemDocuments, COUNT(id), state = \"open\") > 0"}], "access": {"read": "TRUE", "create": "TRUE"}}`
+	rule := `{"name": "Bad", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "rules": [{"on": "enter:a", "if": "LOOKUP(SystemDocuments, COUNT(id), state = \"open\") > 0", "do": [{"action": "set", "set": {"n": "1"}}]}], "access": {"read": "TRUE", "create": "TRUE"}}`
+	for _, tc := range []struct{ name, def, path string }{
+		{"a value that is kept", class(`, "k": {"type": "number", "mode": "triggered", "on": ["refresh"], "formula": "LOOKUP(SystemDocuments, COUNT(id), state = \"open\")"}}`), "/variables/k/formula"},
+		{"a value worked out with the document", class(`, "k": {"type": "number", "formula": "LOOKUP(SystemDocuments, COUNT(id), state = \"open\")"}}`), "/variables/k/formula"},
+		{"a list that is kept", class(`, "k": {"type": "rows", "schema": {"title": "text"}, "mode": "triggered", "on": ["refresh"], "formula": "QUERY(SystemDocuments, title)"}}`), "/variables/k/formula"},
+		{"a guard", guard, "/transitions/0/guard"},
+		{"the condition of a rule", rule, "/rules/0/if"},
+	} {
+		_, err := s.DefineClass(ctx, []byte(tc.def), asSetup)
+		diags, ok := err.(model.Diagnostics)
+		found := false
+		for _, d := range diags {
+			found = found || d.Code == model.CodeNotAllowed && d.Path == tc.path && strings.Contains(d.Message, "stands only in a live variable") && strings.Contains(d.Hint, `"mode": "live"`)
+		}
+		if !ok || !found {
+			t.Errorf("%s: %v; want not_allowed at %s", tc.name, err, tc.path)
+		}
+	}
+	// The name is the engine's.
+	if _, err := s.DefineClass(ctx, []byte(`{"name": "systemdocuments", "variables": {}, "states": {"initial": "a", "list": ["a"]}}`), asSetup); err == nil || !strings.Contains(err.Error(), model.CodeReservedName) {
+		t.Errorf("a class of the name: %v; want reserved_name", err)
+	}
+	if _, err := s.DefineTable(ctx, []byte(`{"name": "SystemDocuments", "columns": {"a": {"type": "text"}}, "key": ["a"], "access": {"read": "TRUE"}}`), asSetup); err == nil || !strings.Contains(err.Error(), model.CodeReservedName) {
+		t.Errorf("a table of the name: %v; want reserved_name", err)
+	}
+	// It is named among the tables, and is none.
+	if got := s.Tables(); got[len(got)-1] != model.SystemDocuments {
+		t.Errorf("the tables are %v", got)
+	}
+	if got, err := s.TablesOf("System"); err != nil || got[len(got)-1] != model.SystemDocuments {
+		t.Errorf("the tables of System are %v, %v", got, err)
+	}
+	if got, err := s.TablesOf("People"); err != nil || len(got) != 0 {
+		t.Errorf("the tables of People are %v, %v", got, err)
+	}
+	def, err := s.Definition(ctx, DefinitionTable, "systemdocuments", 0)
+	if err != nil || def.Name != model.SystemDocuments || !def.Predefined {
+		t.Fatalf("its definition: %+v, %v", def, err)
+	}
+	var words struct {
+		Columns map[string]json.RawMessage `json:"columns"`
+	}
+	if err := json.Unmarshal(def.Definition, &words); err != nil {
+		t.Fatal(err)
+	}
+	src := model.DocumentsClass().Source()
+	for name := range words.Columns {
+		if _, ok := src.Column(name); !ok {
+			t.Errorf("its definition names the column %s, which a formula does not know", name)
+		}
+	}
+	for _, v := range model.DocumentsClass().Variables {
+		if words.Columns[v.Name] == nil {
+			t.Errorf("its definition leaves out the column %s", v.Name)
+		}
+	}
+	if _, err := s.TableRows(ctx, "SystemDocuments", asSetup); code(err) != CodeNotSupported || !strings.Contains(err.Error(), "query") {
+		t.Errorf("its rows: %v; want not_supported and the word of query", err)
+	}
+	if _, err := s.Get(ctx, "SystemDocuments", "1", asSetup); code(err) != CodeUnknownClass || !strings.Contains(err.Error(), "no class") {
+		t.Errorf("a document of it: %v; want unknown_class", err)
+	}
+	// A question over it.
+	for _, tc := range []struct {
+		name string
+		f    Filter
+		code string
+	}{
+		{"a variable of one class", Filter{Where: `number = "EXP-1"`}, CodeBadFormula},
+		{"the pointer to the row", Filter{Where: `REF() = REF("Expense", "1")`}, CodeBadFormula},
+		{"an order by what no document has", Filter{Order: []string{"number"}}, CodeUnknownVariable},
+		{"a field of one class", Filter{Fields: []string{"number"}}, CodeUnknownVariable},
+	} {
+		tc.f.Class = "SystemDocuments"
+		if _, err := s.Query(ctx, tc.f, As(everyJan)); code(err) != tc.code {
+			t.Errorf("%s: %v; want %s", tc.name, err, tc.code)
+		}
+	}
+	if docs, err := s.Query(ctx, Filter{Class: "SystemDocuments", Fields: []string{"CLASS"}, Where: `ID() = "2" AND STATE() = "open"`}, As(everyJan)); err != nil || len(docs) != 1 || !reflect.DeepEqual(docs[0].Values, Values{"class": "Memo"}) {
+		t.Errorf("one field of one document: %s, %v", told(docs), err)
 	}
 }
