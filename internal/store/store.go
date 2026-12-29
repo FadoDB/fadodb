@@ -341,10 +341,13 @@ type Store struct {
 	// writer's lock: the eventless commits, the custom events to append,
 	// the values of a set before they are assigned, the composites a reset
 	// emptied, and the variables and the composites that changed.
-	hops    []hop
-	emits   []emitted
-	queued  []queued // the actions for the outbox one command asked for
-	lists   []list   // the composites the creates with each of one command read
+	hops   []hop
+	emits  []emitted
+	queued []queued // the actions for the outbox one command asked for
+	lists  []list   // the composites the creates with each of one command read
+	// stood is the document as the command in progress found it, for the
+	// entry of its refusal (ADR-0136); nil before it is read.
+	stood   *docRow
 	setVals []formula.Value
 	emptied []*child
 	// listEmptied says the reset that just ran emptied a list.
@@ -525,6 +528,9 @@ type Store struct {
 	// it gives clients (ADR-0071).
 	sign signing
 	auth passing
+	// refusing counts the refusals and the sign-ins that are not written
+	// one by one (ADR-0136).
+	refusing refusing
 	// subs is what the check of "for" keeps (ADR-0053), and bringing says
 	// Open is defining a class of the engine's own, which may carry a
 	// name the engine keeps.
@@ -934,6 +940,8 @@ func open(path string, o Options) (*Store, error) {
 	s.startCopy(ctx, o.Analytics, o.CopyEvery)
 	// The writer of the messages of the inlets.
 	s.startInletLog(o.InletKeepDays)
+	// What is counted of the refusals is written when its minute is over.
+	s.startRefusals()
 	return s, nil
 }
 
@@ -1039,7 +1047,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...), refusalsDDL...), triesDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a
@@ -1849,6 +1857,8 @@ func (s *Store) Close() error {
 	// The messages of the inlets that wait are written, while the
 	// database is open.
 	s.stopInletLog()
+	// So is what is counted of the refusals.
+	s.stopRefusals()
 	// The copy is brought up to the database a last time, while the
 	// database is open, and closed.
 	s.stopCopy()

@@ -127,6 +127,18 @@ type UserChange struct {
 	Invitation *Invitation `json:"invitation,omitempty"`
 	Passkey    *Passkey    `json:"passkey,omitempty"`
 	Phone      *Phone      `json:"phone,omitempty"`
+	// Client is the client the person did not allow to act for them.
+	Client *DeniedClient `json:"client,omitempty"`
+}
+
+// DeniedClient is a client that asked a person to let it act for them,
+// and was not allowed (ADR-0136, item 5): its id, the name it gave
+// itself, and the address it asked for, the commands or the door for
+// agents.
+type DeniedClient struct {
+	ID      string `json:"id"`
+	Name    string `json:"name,omitempty"`
+	Address string `json:"address,omitempty"`
 }
 
 // The kinds of change to a user.
@@ -135,6 +147,9 @@ const (
 	UserChanged = "changed"
 	KeyCreated  = "key_created"
 	KeyRevoked  = "key_revoked"
+	// ClientDenied is a person's No to a client that asked to act for
+	// them: nothing of the person changed.
+	ClientDenied = "client_denied"
 )
 
 // UserFilter narrows a list of users: to the members of a group, of
@@ -776,6 +791,9 @@ func (s *Store) UserChanges(ctx context.Context, id string, opts ...Option) ([]U
 			err = json.Unmarshal([]byte(detail), &fell)
 			c.Passkey = &Passkey{ID: fell.ID, User: id}
 		case InvitationWithdrawn:
+		case ClientDenied:
+			c.Client = &DeniedClient{}
+			err = json.Unmarshal([]byte(detail), c.Client)
 		default:
 			c.User = &User{}
 			err = json.Unmarshal([]byte(detail), c.User)

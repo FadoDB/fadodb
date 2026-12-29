@@ -676,9 +676,11 @@ func (s *Store) Allow(ctx context.Context, id string, opts ...Option) (string, *
 }
 
 // Deny answers a request the person did not allow, which the client is
-// told.
+// told. It is kept among the person's changes: which client asked, and
+// that it was not allowed (ADR-0136, item 5).
 func (s *Store) Deny(ctx context.Context, id string, opts ...Option) (*Asked, error) {
-	if _, e := s.askedPerson(ctx, opts); e != nil {
+	p, e := s.askedPerson(ctx, opts)
+	if e != nil {
 		return nil, e
 	}
 	a := s.takeAsked(id)
@@ -686,6 +688,11 @@ func (s *Store) Deny(ctx context.Context, id string, opts ...Option) (*Asked, er
 		return nil, &Error{Code: CodeUnknownGrant, Path: "/request", Message: "the request of the client ended, or is not one"}
 	}
 	shown := a.Asked
+	if err := s.writeUsers(context.WithoutCancel(ctx), func(w execer, now int64) error {
+		return recordUserChange(ctx, w, p.ID, ClientDenied, p, now, DeniedClient{ID: a.Client.ID, Name: a.Client.Name, Address: a.Client.Address})
+	}, func() {}); err != nil {
+		return nil, err
+	}
 	return &shown, nil
 }
 

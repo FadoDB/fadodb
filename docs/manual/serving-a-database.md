@@ -872,13 +872,16 @@ health, as JSON:
 | `door` | `mcp` for a request to the door for agents; left out otherwise |
 | `user` | the id of who sent it, empty when the server could not tell; for a message from outside, the user its inlet acts as |
 | `status` | the status of the reply; 499 when the caller left before the command ended |
-| `code` | the code of the refusal; left out when the command ran |
+| `code` | the code of the refusal; left out when the command ran. A tool that [the door for agents](the-door-for-agents.md#what-is-no-tool) does not offer has its name under `command` and the code `not_allowed` here |
+| `refused` | how many documents of a `transition_many` were refused, when some were: the command itself ran, with the status 200 |
 | `ms` | how long it took, in milliseconds |
 | `ignored` | true for a message from outside that its inlet does not act on; left out otherwise |
+| `entry_missing` | why the entry of a refusal could not be written into [the log of refusals](the-log-of-refusals.md); left out otherwise |
 | `error` | for a command that failed in the engine, with the code `internal`: what failed. The caller is not told. For a message from outside that was refused, the words of the refusal, which its sender is not given |
 
 A line never holds the body of a request, a value of a document or a
-key.
+key. Which document was refused, and with which values, is in the
+database, in [the log of refusals](the-log-of-refusals.md).
 
 A command whose caller left before it ended is stopped, as one that
 ran out of time is. Olga's assistant stops waiting for a slow

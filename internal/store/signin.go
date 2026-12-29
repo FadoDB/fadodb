@@ -33,6 +33,9 @@ const (
 	WayPassword   = "password"
 	WaySecondStep = "second_step"
 	WayLink       = "link"
+	// WayKey is an agent or a service that signs in as itself, with one
+	// of its keys (ADR-0122); the log keeps the refused ones (ADR-0136).
+	WayKey = "key"
 )
 
 // What comes after the password of a sign-in.
@@ -128,6 +131,12 @@ type SignInEntry struct {
 	Way     string `json:"way"`
 	Address string `json:"address,omitempty"`
 	OK      bool   `json:"ok"`
+	// Tries, when there is one, is how many sign-ins the entry counts:
+	// those refused because the user or the address had to wait, one
+	// entry for each wait, and the wrong keys of an agent or a service
+	// that came again within a minute (ADR-0136, item 4). At is then the
+	// moment of the last.
+	Tries int64 `json:"tries,omitempty"`
 }
 
 // SignInFilter narrows the log of sign-ins: to one user, from a moment,
@@ -164,6 +173,13 @@ var signinDDL = []string{
 	`CREATE TABLE IF NOT EXISTS fado_sessions (id TEXT PRIMARY KEY, user TEXT NOT NULL, hash BLOB NOT NULL, way TEXT NOT NULL, address TEXT NOT NULL, created_at INTEGER NOT NULL, used_at INTEGER NOT NULL, ends INTEGER NOT NULL, idle INTEGER NOT NULL, ended_at INTEGER NOT NULL, ended_by TEXT NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS fado_password_links (id TEXT PRIMARY KEY, user TEXT NOT NULL, hash BLOB NOT NULL, made_at INTEGER NOT NULL, made_by TEXT NOT NULL, ends INTEGER NOT NULL, used_at INTEGER NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS fado_sign_ins (seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, user TEXT NOT NULL, way TEXT NOT NULL, address TEXT NOT NULL, ok INTEGER NOT NULL)`,
+}
+
+// triesDDL makes the table of how many tries an entry of the log of
+// sign-ins counts, beside the log, so that a database made before opens
+// as it is (ADR-0136, item 4).
+var triesDDL = []string{
+	`CREATE TABLE IF NOT EXISTS fado_sign_in_tries (seq INTEGER PRIMARY KEY, tries INTEGER NOT NULL)`,
 }
 
 // signing is what the store holds of signing in, under its own lock:
@@ -292,11 +308,13 @@ func splitToken(token, prefix string) (string, [sha256.Size]byte, bool) {
 // waitFor says how long sign-ins for a user or from an address wait:
 // after five failures for a user, or twenty from an address, which many
 // people of one office share, within a quarter of an hour, one second,
-// then twice as long after each failure, up to a quarter of an hour.
-func (g *signing) waitFor(now int64, keys ...string) int64 {
+// then twice as long after each failure, up to a quarter of an hour. It
+// says too which of them has to wait the longest.
+func (g *signing) waitFor(now int64, keys ...string) (int64, string) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	var wait int64
+	var who string
 	for _, k := range keys {
 		f := g.fails[k]
 		if f == nil || now-f.last > 15*60 {
@@ -317,11 +335,109 @@ func (g *signing) waitFor(now int64, keys ...string) int64 {
 			// nothing when the clock turns a second between a failure
 			// and the next try.
 			if now <= f.last+d {
-				wait = max(wait, f.last+d-now, 1)
+				if d := max(f.last+d-now, 1); d > wait {
+					wait, who = d, k
+				}
 			}
 		}
 	}
-	return wait
+	return wait, who
+}
+
+// mayTry refuses a sign-in while its user or its address has to wait.
+// The refused tries of one wait are counted, and are one entry of the
+// log when the wait is over (ADR-0136, item 4).
+func (s *Store) mayTry(now int64, user, way, address string, keys ...string) error {
+	wait, who := s.signingIn().waitFor(now, keys...)
+	if wait == 0 {
+		return nil
+	}
+	s.refusing.signIn(who, user, way, address, now, now+wait, true)
+	return tooMany(wait)
+}
+
+// KeepWrongKey keeps in the log of sign-ins that an agent or a service
+// of the database signed in as itself with a key that is not one of its
+// own that holds (ADR-0136, item 4): the first at once, and those of the
+// minute after it as one entry. An id that is no agent and no service
+// leaves nothing.
+func (s *Store) KeepWrongKey(ctx context.Context, id, address string) error {
+	if !s.people.on {
+		return nil
+	}
+	s.people.mu.RLock()
+	u := s.people.users[id]
+	s.people.mu.RUnlock()
+	if u == nil || u.Kind != ActorAgent && u.Kind != ActorService {
+		return nil
+	}
+	now := s.now().Unix()
+	if !s.refusing.signIn("k:"+id, id, WayKey, address, now, now+refusalMinute, false) {
+		return nil
+	}
+	return s.writeUsers(context.WithoutCancel(ctx), func(w execer, now int64) error {
+		return s.logSignIn(ctx, w, now, id, WayKey, address, false)
+	}, func() {})
+}
+
+// countedSignIn is what the tries of one wait have in common: a member
+// that differs among them is left blank.
+type countedSignIn struct {
+	user, way, address string
+	until, last, tries int64
+}
+
+// signIn counts a refused sign-in under what makes it wait, and reports
+// whether it is the first of its time. count says whether the first is
+// counted too.
+func (g *refusing) signIn(key, user, way, address string, now, until int64, count bool) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	have := g.signIns[key]
+	first := have == nil
+	if have != nil && now > have.until && have.tries == 0 {
+		first = true
+	}
+	if first {
+		have = &countedSignIn{user: user, way: way, address: address, until: until}
+		if g.signIns == nil {
+			g.signIns = map[string]*countedSignIn{}
+		}
+		g.signIns[key] = have
+		g.later()
+		if !count {
+			return true
+		}
+	}
+	if have.user != user {
+		have.user = ""
+	}
+	if have.address != address {
+		have.address = ""
+	}
+	have.last = now
+	have.until = max(have.until, until)
+	have.tries++
+	return first
+}
+
+// writeCountedSignIns writes the entries of the sign-ins that were
+// counted.
+func (s *Store) writeCountedSignIns(ctx context.Context, counted []*countedSignIn) {
+	if len(counted) == 0 {
+		return
+	}
+	_ = s.writeUsers(ctx, func(w execer, _ int64) error {
+		for _, one := range counted {
+			if err := s.logSignIn(ctx, w, one.last, one.user, one.way, one.address, false); err != nil {
+				return err
+			}
+			if _, err := w.ExecContext(ctx, "INSERT INTO fado_sign_in_tries (seq, tries) SELECT max(seq), ? FROM fado_sign_ins", one.tries); err != nil {
+				return storageErr("record the tries of a sign-in", err)
+			}
+		}
+		return nil
+	}, func() {})
 }
 
 func (g *signing) failed(now int64, keys ...string) {
@@ -427,8 +543,8 @@ func (s *Store) BeginSignIn(ctx context.Context, user, password, address string)
 		return nil, notKept()
 	}
 	g := s.signingIn()
-	if wait := g.waitFor(s.now().Unix(), "u:"+user, "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(s.now().Unix(), user, WayPassword, address, "u:"+user, "a:"+address); err != nil {
+		return nil, err
 	}
 	s.people.mu.RLock()
 	u := s.people.users[user]
@@ -605,8 +721,8 @@ func (s *Store) FinishSignIn(ctx context.Context, signIn, code, address string, 
 	if p == nil {
 		return nil, refused()
 	}
-	if wait := g.waitFor(now, "u:"+p.user, "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(now, p.user, WaySecondStep, address, "u:"+p.user, "a:"+address); err != nil {
+		return nil, err
 	}
 	s.people.mu.RLock()
 	u := s.people.users[p.user]
@@ -908,9 +1024,8 @@ func (s *Store) ChangePassword(ctx context.Context, old, password, address strin
 		return e
 	}
 	user := o.principal.ID
-	g := s.signingIn()
-	if wait := g.waitFor(s.now().Unix(), "u:"+user, "a:"+address); wait > 0 {
-		return tooMany(wait)
+	if err := s.mayTry(s.now().Unix(), user, WayPassword, address, "u:"+user, "a:"+address); err != nil {
+		return err
 	}
 	var hash, salt []byte
 	var rounds int
@@ -1180,7 +1295,8 @@ func (s *Store) SignIns(ctx context.Context, f SignInFilter, opts ...Option) ([]
 	if f.Limit <= 0 || f.Limit > 1000 {
 		f.Limit = 1000
 	}
-	query := "SELECT seq, at, user, way, address, ok FROM fado_sign_ins WHERE seq > ? AND at >= ?"
+	s.keepCounts(context.WithoutCancel(ctx), false)
+	query := "SELECT seq, at, user, way, address, ok, (SELECT tries FROM fado_sign_in_tries t WHERE t.seq = fado_sign_ins.seq) FROM fado_sign_ins WHERE seq > ? AND at >= ?"
 	args := []any{f.After, f.Since}
 	if f.User != "" {
 		query += " AND user = ?"
@@ -1196,9 +1312,11 @@ func (s *Store) SignIns(ctx context.Context, f SignInFilter, opts ...Option) ([]
 	out := []SignInEntry{}
 	for rows.Next() {
 		var e SignInEntry
-		if err := rows.Scan(&e.Seq, &e.At, &e.User, &e.Way, &e.Address, &e.OK); err != nil {
+		var tries sql.NullInt64
+		if err := rows.Scan(&e.Seq, &e.At, &e.User, &e.Way, &e.Address, &e.OK, &tries); err != nil {
 			return nil, storageErr("read a sign-in", err)
 		}
+		e.Tries = tries.Int64
 		out = append(out, e)
 	}
 	return out, rows.Err()

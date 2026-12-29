@@ -320,7 +320,7 @@ func (s *Store) checkBrings(c *class, cmd *command, row *docRow, targets []*cvar
 // not let the caller bring its value again.
 func forbiddenBring(c *class, p Principal, variable, state string, rule *model.RightRule, err error) *Error {
 	if p.Outside {
-		return plainRefusal(CodeForbidden, variable, plainWrite(c, []string{variable}, state, true))
+		return plainRefusal(CodeForbidden, variable, plainWrite(c, []string{variable}, state, true)).ruled(rule.Path("write"))
 	}
 	msg := fmt.Sprintf("%s may not bring %s again", who(p), variable)
 	if state != "" {
@@ -329,7 +329,7 @@ func forbiddenBring(c *class, p Principal, variable, state string, rule *model.R
 	if err != nil {
 		msg += ": the write right failed, " + guardFailure(err)
 	}
-	return hintf(CodeForbidden, variable, msg, "the write right of "+variable+", which says who may bring its value again, from the cell "+rule.Cell()+": "+ruleText(rule))
+	return hintf(CodeForbidden, variable, msg, "the write right of "+variable+", which says who may bring its value again, from the cell "+rule.Cell()+": "+ruleText(rule)).ruled(rule.Path("write"))
 }
 
 // givenFor returns the store's flags of the variables a command sets, one
@@ -389,7 +389,7 @@ func (s *Store) checkTransition(c *class, t *model.Transition, row *docRow, eval
 	if transitionRule(c, t) == nil {
 		// The update rule answered for a transition that has none.
 		if p.Outside {
-			return plainRefusal(CodeForbidden, "", plainTransition(c, t, row.state))
+			return plainRefusal(CodeForbidden, "", plainTransition(c, t, row.state)).ruled("/access/update")
 		}
 		e := forbiddenBy(c, ruleUpdate, p, row.id, err)
 		e.Message = fmt.Sprintf("%s may not take %s from %s: the transition has no rule of its own, and %s", who(p), t.Name, row.state, e.Message)
@@ -417,7 +417,7 @@ func who(p Principal) string {
 
 func forbiddenWrite(c *class, p Principal, variable, state string, rule *model.RightRule, err error) *Error {
 	if p.Outside {
-		return plainRefusal(CodeForbidden, variable, plainWrite(c, []string{variable}, state, false))
+		return plainRefusal(CodeForbidden, variable, plainWrite(c, []string{variable}, state, false)).ruled(rule.Path("write"))
 	}
 	msg := fmt.Sprintf("%s may not set %s", who(p), variable)
 	if state != "" {
@@ -426,12 +426,12 @@ func forbiddenWrite(c *class, p Principal, variable, state string, rule *model.R
 	if err != nil {
 		msg += ": the write right failed, " + guardFailure(err)
 	}
-	return hintf(CodeForbidden, variable, msg, "the write right of "+variable+", from the cell "+rule.Cell()+": "+ruleText(rule))
+	return hintf(CodeForbidden, variable, msg, "the write right of "+variable+", from the cell "+rule.Cell()+": "+ruleText(rule)).ruled(rule.Path("write"))
 }
 
 func forbiddenTransition(c *class, p Principal, t *model.Transition, state, src string, err error) *Error {
 	if p.Outside {
-		return plainRefusal(CodeForbidden, "", plainTransition(c, t, state))
+		return plainRefusal(CodeForbidden, "", plainTransition(c, t, state)).ruled("/access/transition/" + t.Name)
 	}
 	msg := fmt.Sprintf("%s may not take %s from %s", who(p), t.Name, state)
 	if err != nil {

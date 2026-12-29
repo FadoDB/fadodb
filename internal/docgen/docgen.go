@@ -111,7 +111,7 @@ type source struct {
 
 var sources = []source{
 	{"store/errors.go", "Code", "Refusals of a call",
-		"What a call is answered with when the engine does not carry it out: a create, a set, a transition, a read. Nothing is written when a command is refused."},
+		"What a call is answered with when the engine does not carry it out: a create, a set, a transition, a read. A refused command changes nothing, and leaves an entry in [the log of refusals](the-log-of-refusals.md)."},
 	{"model/diagnostic.go", "Code", "Findings in a definition",
 		"What the engine reports when it checks a class, a table, a schema or an action before defining it. Every finding of a definition is reported at once, each with its place in the definition."},
 	{"command/object.go", "Code", "Refusals of a command",

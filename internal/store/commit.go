@@ -329,10 +329,24 @@ func (s *Store) commit(ctx context.Context, cmd command) (*result, error) {
 		return nil, storageErr("begin", err)
 	}
 	res, err := s.run(ctx, cmd, now)
+	stood := s.stood
 	if err == nil && cmd.then != nil && (!cmd.preview || cmd.op == opDelete) && !res.noop {
 		err = cmd.then(ctx, res, now)
 	}
 	if err != nil || cmd.preview || res.noop {
+		switch {
+		case cmd.preview:
+			// What a preview says would be refused is no refusal, and
+			// leaves no entry (ADR-0136).
+			takePlace(err)
+			if res != nil {
+				for _, e := range res.errs {
+					e.at = nil
+				}
+			}
+		case err != nil && !cmd.internal && !cmd.engine:
+			refusedOn(err, cmd.c, stood)
+		}
 		if rerr := s.rollbackWriter(); rerr != nil && err == nil {
 			return nil, storageErr("rollback", rerr)
 		}
@@ -364,6 +378,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		clock = cmd.o.at.Unix()
 	}
 	res := &result{now: clock}
+	s.stood = nil
 	if e := checkPrincipal(cmd.o.principal); e != nil {
 		return nil, e
 	}
@@ -484,6 +499,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			}
 			beforeClass = old
 		}
+		s.stood = before
 		// A caller who may not see the document is told it does not exist,
 		// before anything else is said of it (ADR-0049, item 3).
 		if e := s.checkRead(c, beforeClass, before, &cmd, evalCtx); e != nil {
@@ -1284,6 +1300,7 @@ func (s *Store) endCommit() {
 	// The lists of the commit are let go with it: the next commit starts
 	// with none, and no row of this one is held on to.
 	clear(s.kids)
+	s.stood = nil
 	s.mu.Unlock()
 }
 

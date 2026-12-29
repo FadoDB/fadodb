@@ -795,6 +795,9 @@ func (s *Store) Receive(ctx context.Context, name string, m *Message) (*Receipt,
 		doc, err = s.Transition(ctx, spec.Class, made.id, spec.Transition, made.values, opts...)
 	}
 	if err != nil {
+		// A refusal of what a proven message asked for is kept as that of
+		// any caller (ADR-0136), by the user the inlet acts as.
+		_ = s.KeepRefusal(ctx, p, Tried{Command: spec.Command, Change: true, Name: spec.Transition, Class: spec.Class, ID: made.id, Values: made.values}, err)
 		return receipt, err
 	}
 	receipt.Document = doc

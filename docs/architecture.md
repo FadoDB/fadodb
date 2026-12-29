@@ -573,6 +573,13 @@ from the file, so a change made to the file behind the engine's back is
 found. The latest seal signed with a key outside the file, which stops
 the holder of the file too, is planned.
 
+A refused command is no event (ADR-0136). It leaves one row in
+`fado_refusals`, written in a small transaction of its own before the
+refusal is answered: who tried what, for whom, on which document as it
+stood, with which values, the code and the place of the rule. The rows
+have a chain of seals of their own. The same refusal again within a
+minute is counted in memory and written once.
+
 What users see are views, never the physical names:
 
 | View | One row per |

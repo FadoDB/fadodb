@@ -930,6 +930,16 @@ func (l *requestLog) write(r httpdoor.Request) {
 	if r.Ignored {
 		b = append(b, `,"ignored":true`...)
 	}
+	if r.Note.Refused > 0 {
+		// Of a batch, whose status is 200: how many of its documents
+		// were refused (ADR-0136).
+		b = append(b, `,"refused":`...)
+		b = strconv.AppendInt(b, int64(r.Note.Refused), 10)
+	}
+	if r.Note.Missing != nil {
+		b = append(b, `,"entry_missing":`...)
+		b = strconv.AppendQuote(b, r.Note.Missing.Error())
+	}
 	if r.Err != nil {
 		// What failed in the engine is said here and not to the caller.
 		b = append(b, `,"error":`...)

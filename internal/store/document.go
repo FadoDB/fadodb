@@ -430,6 +430,7 @@ func (s *Store) History(ctx context.Context, class, id string, opts ...Option) (
 	if seen, err := s.lookID(ctx, c, id, o, r); err != nil {
 		return nil, err
 	} else if !seen {
+		s.keepUnseen(ctx, "history", c, id, o)
 		return []*HistoryRow{}, nil
 	}
 	rows, err := c.r.listHistory.QueryContext(ctx, id)
@@ -491,6 +492,7 @@ func (s *Store) Events(ctx context.Context, class, id string, opts ...Option) ([
 	if seen, err := s.lookID(ctx, c, id, o, r); err != nil {
 		return nil, err
 	} else if !seen {
+		s.keepUnseen(ctx, "events", c, id, o)
 		return nil, nil
 	}
 	rows, err := s.stmts.listEvents.QueryContext(ctx, c.cls.Name, id)

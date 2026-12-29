@@ -1,6 +1,6 @@
 # ADR-0136: A refusal is kept: who tried what, on which document, and why it was refused
 
-- Status: Proposed; nothing built. The owner ruled its three weightiest choices on 2026-12-29 (see "The owner's words"). Amends ADR-0048 (item 9: a refusal is now kept, and still uses up no key), ADR-0067 (its log holds reads that showed something; a refused read is kept here), ADR-0071 (`sign_ins` also keeps a refused sign-in of an agent or a service), ADR-0103 (a second chain of seals), ADR-0055 (one command more) and ADR-0059 (the server's line for a batch says how many were refused)
+- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0136 and build both steps"); both steps built on 2026-12-29 (see "Settled while building"). Amends ADR-0048 (item 9: a refusal is now kept, and still uses up no key), ADR-0067 (its log holds reads that showed something; a refused read is kept here), ADR-0071 (`sign_ins` also keeps a refused sign-in of an agent or a service), ADR-0103 (a second chain of seals), ADR-0055 (one command more) and ADR-0059 (the server's line for a batch says how many were refused)
 - Date: 2026-12-28
 
 ## Context
@@ -198,6 +198,47 @@ are not.
     commands and refuses each one. A command that leaves no entry fails
     it, and so does a new command nobody wrote a case for.
 
+## Settled while building
+
+What the decision left open, or what the code showed:
+
+- **A refused create belongs to a document that was never made**, so
+  nobody may read it, and nobody is shown the values that were tried.
+  An administrator sees the names of the variables. If a document with
+  that id is made later, its readers see the values too.
+- **A batch of creates is refused as a whole.** Its one entry keeps the
+  document that was refused, and says how many there were
+  (`row_count`). A `transition_many` that is refused as a whole, such as
+  for a step the class does not have, leaves an entry for every document
+  it named.
+- **A batch with more than 60 refused documents** has an entry for the
+  first 60, and one that counts the rest by their code and names none of
+  them (items 1 and 11 together). The answer of the batch names them
+  all. Whether such a batch should have an entry for each is the
+  owner's to say.
+- **What does not fit into 4 KB is left out whole**, a list of groups
+  too, and the names of what was left out take at most 1 KB.
+- **A list that is empty because the document is hidden is a refused
+  read too.** `history`, `events` and `comments` answer an empty list
+  for a document the caller may not see, and are kept all the same.
+- **A preview of a hidden document leaves none**, as no preview does.
+- **`fadodb mcp` on the caller's own machine** answers a call of a
+  withheld tool by itself, and the database does not hear of it. The
+  door at the server, `/mcp`, keeps it.
+- **What a withheld tool carried is not kept**: the entry has its name,
+  and what it was about.
+- **A sign-in refused inside a command**, such as a wrong password when a
+  person changes theirs, stays in `sign_ins` alone.
+- **A key that no longer holds is counted apart** from its user's own
+  refusals, so whoever has it takes no entry from that user.
+- **Waits that follow each other closely are one row** of `sign_ins`,
+  with the tries of all of them.
+- **An action of a rule** that its person may not do stays an event of the
+  document, as before, and leaves no second entry.
+- **What the seal does not see.** An entry that was changed, taken out or
+  put in is found. The last entries, cut off by somebody who holds the
+  file, are not. The signed seal that ADR-0103 plans would show it.
+
 ## Consequences
 
 - Marek opens the payment and sees the attempt, the agent, the person it
@@ -211,8 +252,10 @@ are not.
   new, and people should know it.
 - A refused value may be personal, or typed by mistake. It is under the
   same read rights as the document, and like the history it stays.
-- An entry takes some 400 bytes, an estimate. A caller at the limit of
-  item 11 all day writes some 35 MB.
+- An entry takes some 250 bytes, and 360 with one value (measured, see
+  "Performance"). A caller at the limit of item 11 all day writes some
+  20 to 30 MB. One that sends 4 KB of new values each time, at the same
+  limit, some 370 MB.
 - The manual, and the skills for agents, say in several places that a
   refusal writes nothing. They change with the code.
 - The shape is that of the log of reads, so the two can later be parts
@@ -221,11 +264,23 @@ are not.
 ## Performance
 
 - **A command that is carried out pays nothing.** The entry is made only
-  after a refusal. The gate (`make benchgate`) must show no allocation
-  more on any benchmark.
-- **A refused command pays one small transaction.** An entry of the log
-  of reads, written the same way, cost about 30 µs (ADR-0067). This one
-  is measured when it is built, and the numbers are added here.
+  after a refusal. The gate (`make benchgate`) shows no allocation more
+  on any benchmark, and no time: a transition takes 57 µs through the
+  door before and after, with 193 allocations.
+- **A refused command pays one small transaction.** Measured on
+  2026-12-29 on a disk, the middle of six runs of 2,000, with a payment
+  its guard refuses (`BenchmarkRefusedMove` and its two relatives):
+
+  | | Time | Allocations |
+  |---|---|---|
+  | the refusal alone, as before | 7.3 µs | 85 |
+  | with its entry | 46 µs | 189 |
+  | the same again within the minute, counted | 9.0 µs | 127 |
+
+  An entry of the log of reads costs about the same: 36 µs with the read.
+- **An entry takes 254 bytes of the file** for a step whose guard does not
+  hold, and 356 for a `set` of one value, its indexes included
+  (`TestTheSizeOfARefusal`, 20,000 of each).
 
 ## What was weighed
 
@@ -270,7 +325,9 @@ answered with "yes" on 2026-12-29:
    and not only those a rule stopped (items 1 and 2).
 3. Whoever may read a document also sees what was refused on it (item 8).
 
-Everything else is the writer's, each the owner's to strike.
+Everything else is the writer's, each the owner's to strike. The owner
+accepted the record on 2026-12-29: "yes, accept ADR-0136 and build both
+steps".
 
 ## The order of building
 

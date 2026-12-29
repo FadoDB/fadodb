@@ -56,6 +56,9 @@ func (s *Store) CreateMany(ctx context.Context, class string, docs []Values, opt
 					at += "." + se.Variable
 				}
 				se.Variable = at
+				// The entry of the refusal keeps the document that was
+				// refused, out of all of them (ADR-0136).
+				se.place().one = i + 1
 			}
 			return nil, err
 		}
@@ -182,7 +185,10 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 		_ = s.rollbackWriter()
 		s.wakeAt = 0
 	}
-	defer s.aheadEnd()
+	defer func() {
+		s.aheadEnd()
+		s.stood = nil
+	}()
 	if err := s.readAhead(ctx, c, ids, false); err != nil {
 		undo()
 		return nil, err
@@ -225,6 +231,11 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 			if err := s.backToMany(ctx); err != nil {
 				undo()
 				return nil, storageErr("take a refused document back", err)
+			}
+			if preview {
+				refusal.at = nil
+			} else {
+				refusedOn(refusal, c, s.stood)
 			}
 			out[i].Refusal = refusal
 			continue

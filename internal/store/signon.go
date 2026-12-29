@@ -111,8 +111,8 @@ func (s *Store) SignOn(ctx context.Context, who SignedOn, address string, length
 		return nil, notKept()
 	}
 	g := s.signingIn()
-	if wait := g.waitFor(s.now().Unix(), "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(s.now().Unix(), "", WaySignOn, address, "a:"+address); err != nil {
+		return nil, err
 	}
 	if who.Issuer == "" || who.Subject == "" {
 		return nil, s.refuseSignIn(ctx, "", WaySignOn, address)

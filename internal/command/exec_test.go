@@ -183,7 +183,7 @@ func TestACommandIsTheCallOfTheGoAPI(t *testing.T) {
 	// The refusal is the Go API's, word for word.
 	_, goErr := s.Transition(ctx, "Invoice", "FV/2026/11/0042", "approve", nil, store.As(bob))
 	e := refused(t, s, bob, "transition", `{"class": "Invoice", "id": "FV/2026/11/0042", "transition": "approve"}`)
-	if !reflect.DeepEqual(e, goErr) || e.Code != store.CodeForbidden || e.Path != "/access/transition/approve" {
+	if e.Error() != goErr.Error() || e.Code != store.CodeForbidden || e.Path != "/access/transition/approve" {
 		t.Fatalf("the command was refused with %+v, the call with %+v", e, goErr)
 	}
 

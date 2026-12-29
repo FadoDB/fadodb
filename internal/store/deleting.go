@@ -184,7 +184,7 @@ func (s *Store) checkDeleting(c *class, row *docRow, cmd *command, res *result) 
 	}
 	var e *Error
 	if cmd.o.principal.Outside {
-		e = plainRefusal(CodeNotAllowed, "", "This "+c.classWords()+" cannot be deleted.")
+		e = plainRefusal(CodeNotAllowed, "", "This "+c.classWords()+" cannot be deleted.").ruled("/deleting")
 	} else {
 		e = hintf(CodeNotAllowed, "", "the document "+row.id+" of "+c.cls.Name+" cannot be deleted: "+notDeletable(c, row.state),
 			`the class says "deleting": "`+c.cls.Deleting+`", which holds for everybody; only a new version of the class says otherwise`)

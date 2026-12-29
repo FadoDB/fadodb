@@ -31,6 +31,8 @@ type Accounts interface {
 	SessionCaller(ctx context.Context, token string) (store.Principal, *store.Session, error)
 	SignOut(ctx context.Context, token string) error
 	ChangePassword(ctx context.Context, old, password, address string, opts ...store.Option) error
+	KeepWrongKey(ctx context.Context, id, address string) error
+	KeepGone(ctx context.Context, name, credential string) error
 	PasswordLinkUser(ctx context.Context, token string) (string, error)
 	UsePasswordLink(ctx context.Context, token, password, address string) error
 	SetUpMySecondStep(ctx context.Context, opts ...store.Option) (*store.SecondStep, error)

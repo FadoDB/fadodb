@@ -522,9 +522,8 @@ func newPasskey(user, name, with string, m *webauthn.Made) (*Passkey, error) {
 // the request came from. An invitation that does not hold and a passkey
 // that does not are refused in the same words.
 func (s *Store) UseInvitation(ctx context.Context, token string, answer []byte, device, origin, address string, lengths SessionLengths) (*Session, error) {
-	g := s.signingIn()
-	if wait := g.waitFor(s.now().Unix(), "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(s.now().Unix(), "", WayPasskey, address, "a:"+address); err != nil {
+		return nil, err
 	}
 	id, u, ok := s.invitation(ctx, token)
 	if !ok {
@@ -632,8 +631,8 @@ func (s *Store) SignInWithPasskey(ctx context.Context, answer []byte, origin, ad
 	}
 	g := s.signingIn()
 	now := s.now().Unix()
-	if wait := g.waitFor(now, "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(now, "", WayPasskey, address, "a:"+address); err != nil {
+		return nil, err
 	}
 	use, err := s.checkUse(ctx, answer, origin, askSignIn, "", address, now)
 	if err != nil {
@@ -681,8 +680,8 @@ func (s *Store) SignInWithInvitation(ctx context.Context, token string, answer [
 	if !s.people.on {
 		return nil, notKept()
 	}
-	if wait := s.signingIn().waitFor(s.now().Unix(), "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(s.now().Unix(), "", WayPasskey, address, "a:"+address); err != nil {
+		return nil, err
 	}
 	id, u, ok := s.invitation(ctx, token)
 	if !ok {
@@ -759,8 +758,8 @@ func (s *Store) checkUse(ctx context.Context, answer []byte, origin string, ask 
 	if err != nil {
 		return nil, storageErr("read the passkey", err)
 	}
-	if wait := g.waitFor(now, "u:"+user); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(now, user, WayPasskey, address, "u:"+user); err != nil {
+		return nil, err
 	}
 	if _, e := s.person(user); e != nil || !bytes.Equal(a.UserHandle, handle) {
 		return nil, s.refuseSignIn(ctx, user, WayPasskey, address)

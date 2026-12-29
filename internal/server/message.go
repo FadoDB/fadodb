@@ -159,6 +159,7 @@ func (d *Door) message(out *reply, r *http.Request, told *Request, name string) 
 	if receipt != nil && code != store.CodeSecretUnavailable {
 		// The proof held, and the database refused what its user sent.
 		told.User = receipt.As
+		told.Note.Missing = store.EntryMissing(err)
 	}
 	broke := code == command.CodeInternal || code == store.CodeStorage
 	status := 0

@@ -549,6 +549,7 @@ func (s *Store) Comments(ctx context.Context, class, id string, opts ...Option) 
 	if seen, err := s.lookID(ctx, c, id, o, r); err != nil {
 		return nil, err
 	} else if !seen {
+		s.keepUnseen(ctx, "comments", c, id, o)
 		return nil, nil
 	}
 	q := commentsSQL + " WHERE c.class = ? AND c.doc_id = ?"
