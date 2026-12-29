@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"math"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -24,9 +25,18 @@ import (
 // model, "" when there is none, and Counts gives the path to each number
 // by the name it is kept under. A path goes into the body of the reply as
 // JSONVALUE's does.
+//
+// Cost says what a reply costs that came for the server's secrets, nil
+// for nothing. Total names the counts that a limit in counts adds up, all
+// of them when it is empty. Limit is how much a month may use with the
+// server's secrets until a person sets another limit, in the cost, or in
+// the counts of Total without one; nil for no limit (ADR-0138).
 type UsageOf struct {
-	What   string            `json:"what,omitempty"`
-	Counts map[string]string `json:"counts"`
+	What   string
+	Counts map[string]string
+	Total  []string
+	Cost   *UsageCost
+	Limit  *float64
 }
 
 // usageOf is a UsageOf as checked, its counts by name.
@@ -34,6 +44,25 @@ type usageOf struct {
 	connection string
 	what       string
 	counts     []usageCount
+	// total are the names a limit in counts adds up, and costed the one
+	// name a limit in the cost does; cost is nil and costed empty when
+	// nothing says what a reply costs. first is the limit the host
+	// program gives, nil for none.
+	total  []string
+	costed []string
+	cost   *costOf
+	first  *monthLimit
+}
+
+// measure is what a limit is kept in for requests that go with these
+// secrets: the cost for the server's when there is one, else the counts
+// (ADR-0138, item 6). The rates are the operator's, and say nothing of
+// what the organisation's own secrets cost.
+func (u *usageOf) measure(secrets string) []string {
+	if secrets == SecretsServer && u.cost != nil {
+		return u.costed
+	}
+	return u.total
 }
 
 type usageCount struct{ name, path string }
@@ -110,6 +139,27 @@ func readUsage(given map[string]UsageOf) (map[string]*usageOf, *Error) {
 			kept.counts = append(kept.counts, usageCount{name, path})
 		}
 		sort.Slice(kept.counts, func(i, j int) bool { return kept.counts[i].name < kept.counts[j].name })
+		for _, c := range kept.counts {
+			if len(u.Total) == 0 || slices.Contains(u.Total, c.name) {
+				kept.total = append(kept.total, c.name)
+			}
+		}
+		if len(u.Total) > 0 && len(kept.total) != len(u.Total) {
+			return nil, errf(CodeBadValue, "", "the total of %s adds up each of the counts at most once, and it has one that is none of them or is there twice", connection)
+		}
+		if u.Cost != nil {
+			cost, e := readCost(connection, kept.counts, u.Cost)
+			if e != nil {
+				return nil, e
+			}
+			kept.cost, kept.costed = cost, []string{cost.name}
+		}
+		if u.Limit != nil {
+			if !(*u.Limit >= 0) || math.IsInf(*u.Limit, 0) {
+				return nil, errf(CodeBadValue, "", "the limit of %s is not a number of 0 or more", connection)
+			}
+			kept.first = &monthLimit{connection: connection, amount: *u.Limit, of: kept.measure(SecretsServer)}
+		}
 		out[key] = kept
 	}
 	return out, nil
@@ -154,6 +204,20 @@ func (x *sending) countUse(ctx context.Context, body formula.Value) {
 		}
 	}
 	now := s.now()
+	day := s.dayIn(now)
+	numbers := make([]usedNumber, 0, len(u.counts)+1)
+	for i, c := range u.counts {
+		if amounts[i] >= 0 {
+			numbers = append(numbers, usedNumber{c.name, amounts[i]})
+		}
+	}
+	// What it cost is one more number, worked out once, with the rates of
+	// this day (ADR-0138, item 3).
+	if u.cost != nil && x.whose == SecretsServer && len(numbers) > 0 {
+		if cost := u.cost.of(what, day, amounts); !math.IsInf(cost, 0) {
+			numbers = append(numbers, usedNumber{u.cost.name, cost})
+		}
+	}
 	var class, app, document string
 	if ev := x.call.Event; ev != nil {
 		class, document = ev.Class, ev.Class+"/"+ev.DocID
@@ -165,23 +229,30 @@ func (x *sending) countUse(ctx context.Context, body formula.Value) {
 	// The caller may have given up, as a server that stops does; what was
 	// used was used all the same.
 	ctx = context.WithoutCancel(ctx)
-	_ = s.saveLog(ctx, 1, func(ctx context.Context, w *logTo) error {
+	var seq int64
+	if s.saveLog(ctx, 1, func(ctx context.Context, w *logTo) error {
 		if _, err := w.ExecContext(ctx, "INSERT INTO fado_usage (at, day, connection, secrets, what, action, app, class, document, by_id, by_kind, by_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-			now.Unix(), s.dayIn(now), u.connection, x.whose, what, x.spec.Name, app, class, document, by.ID, by.Kind, by.For); err != nil {
+			now.Unix(), day, u.connection, x.whose, what, x.spec.Name, app, class, document, by.ID, by.Kind, by.For); err != nil {
 			return storageErr("keep what a request used", err)
 		}
-		for i, c := range u.counts {
-			if amounts[i] < 0 {
-				continue
-			}
-			// The reply is the last row: one save of the log's writer runs at
-			// a time.
-			if _, err := w.ExecContext(ctx, "INSERT INTO fado_usage_counts (reply, name, amount) VALUES ((SELECT max(seq) FROM fado_usage), ?, ?)", c.name, amounts[i]); err != nil {
+		// The reply is the last row: one save of the log's writer runs at a
+		// time.
+		if err := w.conn.QueryRowContext(ctx, "SELECT MAX(seq) FROM fado_usage").Scan(&seq); err != nil {
+			return storageErr("keep what a request used", err)
+		}
+		for _, n := range numbers {
+			if _, err := w.ExecContext(ctx, "INSERT INTO fado_usage_counts (reply, name, amount) VALUES (?, ?, ?)", seq, n.name, n.amount); err != nil {
 				return storageErr("keep what a request used", err)
 			}
 		}
 		return nil
-	})
+	}) == nil {
+		// Before the action goes on, so that the next request over the
+		// connection finds this one in the month (ADR-0138). Of the replies
+		// one save took along, each adds its own, in any order: a month that
+		// was read meanwhile says by its last reply which it holds.
+		s.month.add(day, seq, u.connection, x.whose, numbers)
+	}
 }
 
 // dayIn is the day of a moment in the database's time zone, in days

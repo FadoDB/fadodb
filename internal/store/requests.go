@@ -117,6 +117,9 @@ type outcome struct {
 	retry     bool
 	after     time.Duration
 	badResult *Error
+	// rests says that nothing was asked: the connection is at its limit
+	// (ADR-0138, item 9).
+	rests bool
 }
 
 func refusal(e *Error) outcome { return outcome{failure: e} }
@@ -145,8 +148,11 @@ type sending struct {
 	secrets map[string]string
 	tainted []string
 	// whose says whose secrets they are, the server's or the
-	// organisation's own (ADR-0134, item 3).
+	// organisation's own (ADR-0134, item 3), and find reads them. Both are
+	// asked once, so that no request goes with some of each (item 4), nor
+	// is held against the limit of the others (ADR-0138).
 	whose string
+	find  secretFunc
 	e     *evaluator
 	// files are the facts of the file parameters, by parameter as
 	// declared (ADR-0107); preview says the request is only shown, so no
@@ -181,6 +187,12 @@ func (s *Store) send(ctx context.Context, a *action, call *ActionCall) outcome {
 	}
 	x := &sending{s: s, spec: a.spec, call: call, e: s.reader(), ctx: ctx}
 	defer s.release(x.e)
+	if connection := a.spec.Connection; connection != "" {
+		x.whose, x.find = s.secretsOf(connection)
+		if e := s.atLimit(ctx, s.now(), connection, x.whose, true); e != nil {
+			return outcome{failure: e, retry: true, rests: e.Code == CodeLimitReached}
+		}
+	}
 	fail, retry := x.fetchSecrets(ctx, a.reads, false)
 	if fail != nil {
 		return outcome{failure: fail, retry: retry}
@@ -318,22 +330,16 @@ var replySlots = []string{model.ReplyStatus, model.ReplyBody}
 // value, is no answer. A preview asks for none and shows the mask.
 func (x *sending) fetchSecrets(ctx context.Context, names []string, preview bool) (*Error, bool) {
 	x.secrets = make(map[string]string, len(names))
-	// Whose secrets they are is asked once, so that no request goes with
-	// some of each (ADR-0134, item 4).
-	var find secretFunc
-	if !preview && x.spec.Connection != "" {
-		x.whose, find = x.s.secretsOf(x.spec.Connection)
-	}
 	for _, name := range names {
 		if preview {
 			x.secrets[strings.ToUpper(name)] = secretMask
 			continue
 		}
-		if find == nil {
+		if x.find == nil {
 			return hintf(CodeSecretUnavailable, name, "this process supplies no secrets, and "+x.spec.Name+" reads "+name+" of the connection "+x.spec.Connection,
 				"the host program gives Open a function for them, Options.Secrets"), true
 		}
-		value, err := find(ctx, x.spec.Connection, name)
+		value, err := x.find(ctx, x.spec.Connection, name)
 		if err == nil && value == "" {
 			err = errors.New("it has no value")
 		}

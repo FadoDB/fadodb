@@ -64,16 +64,14 @@ func TestLog_WhatWaitsIsSavedTogether(t *testing.T) {
 	release := holdLog(t, s, path)
 	defer release()
 	const callers = 25
-	// How many callers each save took along, as its first entry sees it.
+	// How many callers the save took along, as each entry of it sees it.
 	var saves []int
 	answers := make(chan error, callers)
 	for i := range callers {
 		go func() {
 			r := aStatement(fmt.Sprintf("SELECT %d", i))
 			answers <- s.saveLog(ctx, 1, func(ctx context.Context, w *logTo) error {
-				if s.log.group[0].turn == nil && len(saves) == 0 || len(saves) > 0 {
-					saves = append(saves, len(s.log.group))
-				}
+				saves = append(saves, len(s.log.group))
 				return s.insertRead(ctx, w, options{principal: acmeMarek}, r)
 			})
 		}()

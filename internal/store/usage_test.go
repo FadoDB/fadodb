@@ -135,7 +135,7 @@ func TestWhatTheRequestsUsed(t *testing.T) {
 	if err := s.SetSecret(ctx, "model", "key", "own", olga); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetConnection(ctx, "model", "own", olga); err != nil {
+	if _, err := s.SetConnection(ctx, "model", ConnectionChange{Secrets: "own"}, olga); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(time.Minute)
