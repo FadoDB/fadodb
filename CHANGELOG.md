@@ -762,6 +762,18 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- Log entries no longer hold up documents on Postgres (ADR-0139,
+  accepted, items 4 to 6). A read past a rule, an SQL statement, a
+  refusal, a refused sign-in, the use of a request and the messages of an
+  inlet each took a turn of the documents' writer and waited for the
+  disk. Those that wait at the same moment are now saved together, on a
+  connection of their own. With 1,000 refusals a second beside them, a
+  document's steps went from 22 a second to about 380. A file has one
+  writer, so there only the saving together helps, and only in a database
+  made with `Synchronous: "FULL"`. Nobody is answered before the entry is
+  saved, as before. A quiet database on Postgres that has kept such an
+  entry holds three connections, where it held two.
+
 - Reads that come to a server all at once no longer slow each other.
   The store keeps eight connections ready for reading and opened one
   more for each read beyond them, which costs far more than the read

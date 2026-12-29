@@ -1,6 +1,6 @@
 # ADR-0104: The Postgres store: one store, and Postgres under it
 
-- Status: Proposed; amends ADR-0035 (item 4) and, for Postgres, ADR-0038 (item 5, how the read-only SQL endpoint is guarded)
+- Status: Proposed; amends ADR-0035 (item 4) and, for Postgres, ADR-0038 (item 5, how the read-only SQL endpoint is guarded); amended by ADR-0139 (items 43 and 45: the log's writer has a connection and a lock of its own)
 - Date: 2026-11-28
 
 ## Context

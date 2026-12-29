@@ -696,22 +696,12 @@ func (s *Store) addRefusals(ctx context.Context, rows []*refusalRow) error {
 	if len(rows) == 0 {
 		return nil
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return errf(CodeClosed, "", "the store is closed")
-	}
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return storageErr("begin the log of refusals", err)
-	}
-	seq, err := s.insertRefusals(ctx, rows)
-	if err == nil {
-		// The log of events did not grow, so no stream is woken.
-		err = s.endQuietly(ctx)
-	}
-	if err != nil {
-		_ = s.rollbackWriter()
-		return storageErr("write the log of refusals", err)
+	var seq int64
+	if err := s.saveLog(ctx, len(rows), func(ctx context.Context, w *logTo) (err error) {
+		seq, err = w.refusals(ctx, rows)
+		return err
+	}); err != nil {
+		return logErr("write the log of refusals", err)
 	}
 	for i := len(rows) - 1; i >= 0; i-- {
 		rows[i].seq = seq
@@ -720,22 +710,31 @@ func (s *Store) addRefusals(ctx context.Context, rows []*refusalRow) error {
 	return nil
 }
 
-func (s *Store) insertRefusals(ctx context.Context, rows []*refusalRow) (int64, error) {
-	var seq int64
+// refusals writes entries of the log of refusals, each sealed after the
+// one before, and answers the number of the last. The one before the
+// first is asked of the database once in a save: only the log's writer
+// writes this log, and it holds the log's lock.
+func (w *logTo) refusals(ctx context.Context, rows []*refusalRow) (int64, error) {
+	last := &w.lastRefusal
 	var prev []byte
-	if err := s.writer.QueryRowContext(ctx, "SELECT seq, seal FROM fado_refusals ORDER BY seq DESC LIMIT 1").Scan(&seq, &prev); err != nil && err != sql.ErrNoRows {
-		return 0, err
-	}
-	for _, r := range rows {
-		seq++
-		args := r.args(seq)
-		seal := sealRefusal(prev, logRow{names: refusalCols, vals: args})
-		prev = seal[:]
-		if _, err := s.stmts.insertRefusal.ExecContext(ctx, append(args, seal[:])...); err != nil {
+	if last.known {
+		prev = last.seal[:]
+	} else {
+		last.seq = 0
+		if err := w.conn.QueryRowContext(ctx, "SELECT seq, seal FROM fado_refusals ORDER BY seq DESC LIMIT 1").Scan(&last.seq, &prev); err != nil && err != sql.ErrNoRows {
 			return 0, err
 		}
 	}
-	return seq, nil
+	for _, r := range rows {
+		last.seq++
+		args := r.args(last.seq)
+		last.seal = sealRefusal(prev, logRow{names: refusalCols, vals: args})
+		prev, last.known = last.seal[:], true
+		if _, err := w.ExecContext(ctx, insertRefusal, append(args, last.seal[:])...); err != nil {
+			return 0, err
+		}
+	}
+	return last.seq, nil
 }
 
 // Counting (ADR-0136, item 11).

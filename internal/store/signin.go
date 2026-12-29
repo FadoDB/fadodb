@@ -375,9 +375,7 @@ func (s *Store) KeepWrongKey(ctx context.Context, id, address string) error {
 	if !s.refusing.signIn("k:"+id, id, WayKey, address, now, now+refusalMinute, false) {
 		return nil
 	}
-	return s.writeUsers(context.WithoutCancel(ctx), func(w execer, now int64) error {
-		return s.logSignIn(ctx, w, now, id, WayKey, address, false)
-	}, func() {})
+	return s.keepSignIn(ctx, id, WayKey, address)
 }
 
 // countedSignIn is what the tries of one wait have in common: a member
@@ -427,7 +425,7 @@ func (s *Store) writeCountedSignIns(ctx context.Context, counted []*countedSignI
 	if len(counted) == 0 {
 		return
 	}
-	_ = s.writeUsers(ctx, func(w execer, _ int64) error {
+	_ = s.saveLog(ctx, len(counted), func(ctx context.Context, w *logTo) error {
 		for _, one := range counted {
 			if err := s.logSignIn(ctx, w, one.last, one.user, one.way, one.address, false); err != nil {
 				return err
@@ -437,7 +435,7 @@ func (s *Store) writeCountedSignIns(ctx context.Context, counted []*countedSignI
 			}
 		}
 		return nil
-	}, func() {})
+	})
 }
 
 func (g *signing) failed(now int64, keys ...string) {
@@ -488,11 +486,29 @@ func checkPassword(password string) *Error {
 	return nil
 }
 
+// logSignIn writes an entry of the log of sign-ins. One that was let
+// through is written with the session it made, by the writer, which takes
+// the log's turn for it (ADR-0139, item 5); one that was refused belongs
+// to no change, and is the log's writer's (keepSignIn).
 func (s *Store) logSignIn(ctx context.Context, w execer, now int64, user, way, address string, ok bool) error {
+	if ok {
+		if err := s.logsTurn(ctx); err != nil {
+			return storageErr("record the sign-in", err)
+		}
+	}
 	if _, err := w.ExecContext(ctx, "INSERT INTO fado_sign_ins (at, user, way, address, ok) VALUES (?, ?, ?, ?, ?)", now, user, way, address, ok); err != nil {
 		return storageErr("record the sign-in", err)
 	}
 	return nil
+}
+
+// keepSignIn has the log's writer save the entry of a sign-in that was
+// refused, whether or not the caller still waits.
+func (s *Store) keepSignIn(ctx context.Context, user, way, address string) error {
+	now := s.now().Unix()
+	return logErr("record the sign-in", s.saveLog(context.WithoutCancel(ctx), 1, func(ctx context.Context, w *logTo) error {
+		return s.logSignIn(ctx, w, now, user, way, address, false)
+	}))
 }
 
 // refuseSignIn records a refused sign-in, counts it and answers the
@@ -500,9 +516,7 @@ func (s *Store) logSignIn(ctx context.Context, w execer, now int64, user, way, a
 func (s *Store) refuseSignIn(ctx context.Context, user, way, address string) error {
 	now := s.now().Unix()
 	s.signingIn().failed(now, "u:"+user, "a:"+address)
-	if err := s.writeUsers(ctx, func(w execer, now int64) error {
-		return s.logSignIn(ctx, w, now, user, way, address, false)
-	}, func() {}); err != nil {
+	if err := s.keepSignIn(ctx, user, way, address); err != nil {
 		return err
 	}
 	return refused()

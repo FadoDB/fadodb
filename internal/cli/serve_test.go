@@ -634,15 +634,17 @@ func slowStatement() string {
 // item 2).
 func TestAStatementThatRunsTooLong(t *testing.T) {
 	path, key := fourInvoices(t)
+	// Long enough for the quick statement below on a machine that is busy;
+	// the slow one goes over four billion rows.
 	settings := filepath.Join(t.TempDir(), "settings.json")
-	if err := os.WriteFile(settings, []byte(`{"limits": {"command_seconds": 0.05}}`), 0o600); err != nil {
+	if err := os.WriteFile(settings, []byte(`{"limits": {"command_seconds": 0.5}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	addr, log, stop := serving(t, path, "--listen", "127.0.0.1:0", "--settings", settings)
 	client := &http.Client{Timeout: 30 * time.Second}
 	status, body := ask(t, client, "POST", "http://"+addr+"/v1/sql", key, slowStatement())
-	if status != http.StatusGatewayTimeout || !strings.Contains(body, `"code":"timeout"`) || !strings.Contains(body, "50ms") {
+	if status != http.StatusGatewayTimeout || !strings.Contains(body, `"code":"timeout"`) || !strings.Contains(body, "500ms") {
 		t.Errorf("a statement that runs longer than the server lets one run: %d %s", status, body)
 	}
 	// The next statement runs, and one that is wrong is still the

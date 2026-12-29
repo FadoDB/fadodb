@@ -165,6 +165,7 @@ and needs no backup: the engine makes it again when it is lost.
 |---|---|---|
 | A commit that was answered | is there after the program crashes; the last ones may be lost when the power fails (`NORMAL`) | is on disk before it is answered (`FULL`), as Postgres itself confirms a commit. A program in Go may make the database the fast way, with `Synchronous: "NORMAL"` |
 | Two programs that write | take turns: the file lets one write at a time | take turns: a write waits up to five seconds for another program's, and is then refused with `storage` |
+| Changes of documents, and entries of what was read, refused or used | take turns, since a file has one writer | do not wait for each other: those entries are saved on a connection of their own, the third a quiet database holds |
 | A program that holds it alone, as a server does | by a file beside the database | by a lock in Postgres, which goes with the server's connection however the server ends |
 | The files documents hold | in the database, or in a directory beside it | in the database. A directory is not there yet: it is planned, and `--blobs dir` is refused |
 | The copy for the analytical engine | beside the file | in the folder the settings name |

@@ -48,7 +48,7 @@ run: build
 	$(CORE) version
 
 test:
-	go test -race -count=1 ./...
+	scripts/racetest.sh
 
 # The DuckDB module is a separate Go module and needs cgo and a C compiler.
 analytics:
