@@ -1,6 +1,6 @@
 # ADR-0081: Functions over a list, each with its SQL from the start
 
-- Status: Proposed; amends ADR-0046 (item 4: `AVERAGE`, `MEDIAN` and `COUNTUNIQUE` stand in the column position of a `LOOKUP`). Items 1, 2 and 5 and the set of item 6 are the owner's word of 2026-11-23; the rest is settled by me for him to veto, and marked so. Steps 1, 2 and 3 are built: see "What is built".
+- Status: Proposed; amends ADR-0046 (item 4: `AVERAGE`, `MEDIAN` and `COUNTUNIQUE` stand in the column position of a `LOOKUP`, and `MIN` and `MAX` take days and moments there). Items 1, 2 and 5 and the set of item 6 are the owner's word of 2026-11-23; the rest is settled by me for him to veto, and marked so. Steps 1, 2 and 3 are built, and so are `MIN` and `MAX` of days, the owner's word of 2026-12-29: see "What is built".
 - Date: 2026-11-23
 
 ## Context
@@ -284,6 +284,10 @@ only inside another function or also as a variable of its own, with
 the proposal "only inside another function, for now": "Question 4: go
 ahead with your proposal".
 
+2026-12-29, asked whether the newest day in a table should be built in
+the engine now, with a table of exchange rates as its case: "yes, build
+the newest day fix now".
+
 ## What is built
 
 Step 1, the figures over a list that is a `QUERY`: `COUNT`, `SUM`,
@@ -368,6 +372,27 @@ Step 3, its second group (item 11): `FILTER`, `SORT`, `TOP` and
 - Fifty-three more cases in `conformance/formula/held.json`, 147 in
   all, prove one answer on the Go fold, on SQLite and on DuckDB.
 - With these every function of the catalogue is built.
+
+`MIN` and `MAX` of days and of moments (2026-12-29), over rows alone: in
+the column position of a `LOOKUP`, over a list of either kind, and as a
+total of a group (ADR-0090).
+
+- The earliest and the latest, blanks skipped, and blank for none. The
+  answer has the type of the rows: a day of days, a moment of moments.
+  Before this, "the newest rate before a day" needed the days counted
+  from a day of the past, and the count of no rows, a blank, came back
+  from `ADDDAYS` as that day.
+- This is the one place where a function over rows takes what the same
+  function over the values of one document does not: `MAX(a, b)` of two
+  days is refused as before, and `IF(a > b, a, b)` says it. ADR-0046,
+  item 4, gave an aggregate the answer of the function of one document.
+- `SUM`, `AVERAGE` and `MEDIAN` of days stay refused.
+- The statements are those of numbers, since a day and a moment are
+  kept as numbers in every database. Eighteen cases in
+  `conformance/formula/lookup.json` and five in `held.json` prove one
+  answer on the Go fold, on SQLite, on DuckDB, on Postgres and on the
+  store.
+- The format of an encoded program does not change.
 
 Not built, each decided above:
 

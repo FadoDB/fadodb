@@ -8,6 +8,13 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- `MIN` and `MAX` over rows take days and moments, and give the earliest
+  and the latest: `LOOKUP(Rates, MAX(day), currency = THIS.currency AND
+  day < THIS.spent_on)` is the newest day the table has before the day
+  asked for, and blank when it has none (ADR-0081). They do so in a
+  `LOOKUP` over a table or a class, over a list of the document, and as a
+  total of a group in a `QUERY`. `MIN` and `MAX` of the values of one
+  document take numbers alone, as before.
 - A refusal is kept (ADR-0136, accepted). Every command the database
   refuses leaves an entry: who sent it and for whom, the document as it
   stood, the values that were tried, the code and the place of the rule.
