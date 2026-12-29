@@ -4,6 +4,7 @@
   #394 when green"), after he asked for the building the same day:
   "yes, start building it, begin with the engine". Built on 2026-12-22
   (see "Built").
+  Amended by ADR-0139 (a use is saved by the log's writer).
 - Date: 2026-12-22
 
 ## Context

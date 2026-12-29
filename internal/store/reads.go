@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -224,43 +225,49 @@ func (s *Store) pastRow(ev *evaluator, c, vc *class, row *docRow, p Principal, n
 	return rules
 }
 
-// logRead writes the entries in a transaction of their own through the
-// writer, before the call answers (ADR-0067, item 6). An entry that
-// showed nothing past a rule is not written.
+// logRead has the log's writer save the entries before the call answers
+// (ADR-0067, item 6; ADR-0139, item 4). An entry that showed nothing
+// past a rule is not written. The caller does not hold the writer's
+// lock.
 func (s *Store) logRead(ctx context.Context, o options, entries ...*readLog) error {
 	if !anyPast(entries) {
 		return nil
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.logReadHeld(ctx, o, entries...)
+	return logErr("write the log of reads", s.saveLog(ctx, len(entries), s.readsToWrite(o, slices.Clone(entries))))
 }
 
 // logReadHeld is logRead for a caller that holds the writer's lock and
-// no transaction.
+// no transaction, and goes on with it afterwards. On SQLite the turn is
+// that caller's; on Postgres the log's writer needs none of its locks.
 func (s *Store) logReadHeld(ctx context.Context, o options, entries ...*readLog) error {
-	if !anyPast(entries) {
+	if s.be.postgres || !anyPast(entries) {
+		return s.logRead(ctx, o, entries...)
+	}
+	_, err := s.saveHeld(&logWork{write: s.readsToWrite(o, slices.Clone(entries))})
+	return logErr("write the log of reads", err)
+}
+
+func (s *Store) readsToWrite(o options, entries []*readLog) func(context.Context, *logTo) error {
+	return func(ctx context.Context, w *logTo) error {
+		for _, r := range entries {
+			if err := s.insertRead(ctx, w, o, r); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
-	if s.closed {
-		return errf(CodeClosed, "", "the store is closed")
+}
+
+// readInChange writes an entry inside the transaction of the change it
+// belongs to, by the writer.
+func (s *Store) readInChange(ctx context.Context, o options, r *readLog) error {
+	if r == nil || !r.past {
+		return nil
 	}
-	w := s.writer
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return storageErr("begin the log of reads", err)
-	}
-	for _, r := range entries {
-		if err := s.insertRead(ctx, w, o, r); err != nil {
-			_ = s.rollbackWriter()
-			return err
-		}
-	}
-	// The log of events did not grow, so no stream is woken.
-	if err := s.endQuietly(ctx); err != nil {
-		_ = s.rollbackWriter()
+	if err := s.logsTurn(ctx); err != nil {
 		return storageErr("write the log of reads", err)
 	}
-	return nil
+	return s.insertRead(ctx, s.writer, o, r)
 }
 
 func anyPast(entries []*readLog) bool {

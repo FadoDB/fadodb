@@ -1,6 +1,6 @@
 # ADR-0136: A refusal is kept: who tried what, on which document, and why it was refused
 
-- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0136 and build both steps"); both steps built on 2026-12-29 (see "Settled while building"). Item 11 amended the same day (the owner: "yes, every refused document gets its own entry"). Amends ADR-0048 (item 9: a refusal is now kept, and still uses up no key), ADR-0067 (its log holds reads that showed something; a refused read is kept here), ADR-0071 (`sign_ins` also keeps a refused sign-in of an agent or a service), ADR-0103 (a second chain of seals), ADR-0055 (one command more) and ADR-0059 (the server's line for a batch says how many were refused)
+- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0136 and build both steps"); both steps built on 2026-12-29 (see "Settled while building"). Item 11 amended the same day (the owner: "yes, every refused document gets its own entry"). Amends ADR-0048 (item 9: a refusal is now kept, and still uses up no key), ADR-0067 (its log holds reads that showed something; a refused read is kept here), ADR-0071 (`sign_ins` also keeps a refused sign-in of an agent or a service), ADR-0103 (a second chain of seals), ADR-0055 (one command more) and ADR-0059 (the server's line for a batch says how many were refused); amended by ADR-0139 (item 10: an entry is saved by the log's writer)
 - Date: 2026-12-28
 
 ## Context

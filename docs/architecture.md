@@ -1129,6 +1129,17 @@ or the embedder's store; `PutBlob` returns the `File` fact a commit sets,
 a commit that names a blob the store does not hold is refused, and
 `OpenFile` serves a blob through the document that holds it.
 
+The logs are tables of the same database (ADR-0139). An entry of a
+change, such as an event, is written in the transaction of the change.
+Five logs hold entries that belong to no change: reads past a rule and
+SQL statements, refusals, refused sign-ins, what requests used, and the
+messages of the inlets. The log's writer saves those
+(`internal/store/logwriter.go`): whoever comes first saves, and takes
+along every entry that waits by then, up to 1,000; those who come during
+a save wait for the next. Nobody is answered before the entry is saved.
+On SQLite the log's writer takes its turn with the documents, since a
+file has one writer.
+
 ### Analytical engine: DuckDB
 
 The design had DuckDB hold native explicit tables, attach external
@@ -1184,7 +1195,9 @@ Postgres driver. The
 writes of a commit travel to Postgres together with its `COMMIT`, in
 one trip, a batch reads its documents in one question, and a database
 that is made is not made again when it is opened (items 46, 49 and
-50). The read-only SQL endpoint has no authorizer there: it connects as a second
+50). The log's writer has a connection of its own there, made for the
+first entry, and a lock of its own, so that documents and logs do not
+wait for each other (ADR-0139). The read-only SQL endpoint has no authorizer there: it connects as a second
 user of Postgres, made by the operator, that may read the views and
 nothing else, and Postgres refuses the rest (ADR-0104, items 33 to 40).
 

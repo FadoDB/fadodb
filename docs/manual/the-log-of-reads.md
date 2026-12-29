@@ -121,8 +121,11 @@ file reads everything in it.
 
 The entry is written before the answer leaves. If it cannot be written,
 the call fails with `storage` and shows nothing. A read that is
-recorded therefore waits for the database's one writer, as a small
-change does. A read nobody records takes the path it always took.
+recorded therefore waits for a save, as a small change does. Entries
+that come at the same moment are saved together. In a file that save
+takes turns with the changes of documents; on Postgres the two do not
+wait for each other. A read nobody records takes the path it always
+took.
 
 Nothing deletes an entry.
 

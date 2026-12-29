@@ -825,7 +825,7 @@ func (s *Store) ImportRows(ctx context.Context, name string, rows []Values, opts
 	}
 	if past {
 		r := &readLog{command: "import_rows", table: t.def.Name, rules: []string{"/access/write"}, rows: int64(len(rows)), hasRows: true, past: true}
-		if err := s.insertRead(ctx, w, o, r); err != nil {
+		if err := s.readInChange(ctx, o, r); err != nil {
 			return rollback(err)
 		}
 	}
