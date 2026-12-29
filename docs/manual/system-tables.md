@@ -27,7 +27,8 @@ one of them.
 `SystemDocuments` as the last, and `list_tables` with `"app": "System"`
 lists these alone. `get_table`
 reads the definition of one back; the engine defined it, and
-`defined.by` says `fadodb`.
+`defined.by` says `fadodb`. Of `SystemDocuments` it answers the columns
+and says `predefined`.
 
 ## The columns
 
