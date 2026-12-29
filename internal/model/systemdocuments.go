@@ -67,6 +67,6 @@ func documentsSource() *formula.Source {
 func SystemDocumentsDefinition() []byte { return []byte(systemDocumentsJSON) }
 
 const systemDocumentsJSON = `{"name":"SystemDocuments","app":"System","label":"Documents","description":"The documents of every class that has states, one row each, but those of the engine's own classes: each reader gets the documents the read rule of each class gives them. Read it with query or count, naming SystemDocuments as the class, or list it in a live variable.",` +
-	`"columns":{"class":{"type":"text"},"app":{"type":"text"},"id":{"type":"text"},"title":{"type":"text"},"state":{"type":"text"},"finished":{"type":"bool"},"version":{"type":"int"},` +
+	`"columns":{"class":{"type":"text"},"app":{"type":"text"},"id":{"type":"text"},"title":{"type":"text"},"state":{"type":"text"},"finished":{"type":"bool"},"version":{"type":"number"},` +
 	`"created_at":{"type":"datetime"},"updated_at":{"type":"datetime"},"state_entered_at":{"type":"datetime"},` +
 	`"created_by":{"type":"text"},"updated_by":{"type":"text"},"state_entered_by":{"type":"text"}},"key":["class","id"],"access":{"read":"TRUE"}}`

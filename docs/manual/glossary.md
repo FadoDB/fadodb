@@ -37,6 +37,7 @@ exactly so in a class or a formula.
 | table | a list of reference data, such as exchange rates, that formulas look values up in; see [Tables](tables.md) |
 | app | a name for the classes and the tables that belong together, such as the expenses of a company. It holds no document and decides nothing; see [Apps](apps.md) |
 | system table | one of the four tables of the app `System`, the engine's own: `SystemApps`, `SystemClasses`, `SystemUsers` and `SystemGroups`, what the database holds at the moment they are read. A formula reads them as any table, and nobody writes them; see [The system tables](system-tables.md) |
+| `SystemDocuments` | the documents of every class at once, a source for `QUERY`, `LOOKUP`, `query` and `count`: what every document has, its class, its app and whether it is finished, for each reader the ones they may read; see [The documents of every class](system-tables.md#the-documents-of-every-class) |
 | schema | a named set of fields, defined on its own, for a variable that holds an object such as an address; see [Schemas and objects](schemas-and-objects.md) |
 | file | a file attached to a document: the document holds its facts, the hash, the name, the kind and the size, in an object of the schema `File`, and the bytes are kept beside under the hash; see [Files](files.md) |
 | object | one value with named fields, by a schema. It has no id and no life of its own, and a formula reads its fields one at a time, as `depot.address.city` |

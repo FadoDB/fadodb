@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FadoDB/fadodb/internal/model"
 )
@@ -535,7 +536,7 @@ func TestEvery_Refusals(t *testing.T) {
 		return `{"name": "Bad", "variables": {"n": {"type": "number"}` + rest + `, "states": {"initial": "a", "list": ["a", "b"]}, "access": {"read": "TRUE", "create": "TRUE"}}`
 	}
 	guard := `{"name": "Bad", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"name": "go", "from": "a", "to": "b", "guard": "LOOKUP(SystemDocuments, COUNT(id), state = \"open\") > 0"}], "access": {"read": "TRUE", "create": "TRUE"}}`
-	rule := `{"name": "Bad", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "rules": [{"on": "enter:a", "if": "LOOKUP(SystemDocuments, COUNT(id), state = \"open\") > 0", "do": [{"action": "set", "set": {"n": "1"}}]}], "access": {"read": "TRUE", "create": "TRUE"}}`
+	rule := `{"name": "Bad", "variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "rules": [{"on": "enter", "state": "a", "if": "LOOKUP(SystemDocuments, COUNT(id), state = \"open\") > 0", "do": [{"action": "set", "set": {"n": "1"}}]}], "access": {"read": "TRUE", "create": "TRUE"}}`
 	for _, tc := range []struct{ name, def, path string }{
 		{"a value that is kept", class(`, "k": {"type": "number", "mode": "triggered", "on": ["refresh"], "formula": "LOOKUP(SystemDocuments, COUNT(id), state = \"open\")"}}`), "/variables/k/formula"},
 		{"a value worked out with the document", class(`, "k": {"type": "number", "formula": "LOOKUP(SystemDocuments, COUNT(id), state = \"open\")"}}`), "/variables/k/formula"},
@@ -741,5 +742,144 @@ func TestEvery_TheNameWasTaken(t *testing.T) {
 	}
 	if _, err := s.DefineClass(ctx, []byte(strings.Replace(everyBoard, `COUNT(id), state = \"a\"`, `COUNT(code), code = \"A\"`, 1)), asSetup); err != nil {
 		t.Errorf("a class that reads the database's own table: %v", err)
+	}
+}
+
+// The case of ADR-0135: the first page of Acme, which shows the expenses
+// of a month, what somebody started in any class, and how much is not
+// finished in each app. Its Desk has a state here, a final one, since a
+// class without states is not read yet (items 7 to 9 of the record).
+const (
+	caseExpense = `{
+  "name": "Expense",
+  "app": "Expenses",
+  "label": "Expense",
+  "title": "number",
+  "variables": {
+    "number":   {"type": "text", "required": true, "label": "Number"},
+    "spent_on": {"type": "date", "required": true, "label": "Spent on"},
+    "amount":   {"type": "money(2)", "required": true, "label": "Amount"},
+    "project":  {"type": "text", "label": "Project"}
+  },
+  "states": {"initial": "draft", "list": ["draft", "submitted", "approved"], "final": ["approved"]},
+  "transitions": [
+    {"name": "submit", "from": "draft", "to": "submitted", "label": "Ask for approval"},
+    {"name": "approve", "from": "submitted", "to": "approved", "label": "Approve"}
+  ],
+  "access": {
+    "read": "CREATEDBY() = USER() OR INGROUP(\"approvers\")",
+    "create": "TRUE",
+    "update": "STATE() = \"draft\" AND CREATEDBY() = USER()",
+    "delete": "FALSE",
+    "transition": {"submit": "CREATEDBY() = USER()", "approve": "INGROUP(\"approvers\")"}
+  }
+}`
+	caseDesk = `{
+  "name": "Desk",
+  "label": "Desk",
+  "description": "What a person picks on the first page, and the lists worked out from it.",
+  "variables": {
+    "month":    {"type": "date", "label": "Month", "default": "DATE(YEAR(TODAY()), MONTH(TODAY()), 1)"},
+    "project":  {"type": "text", "label": "Project"},
+    "expenses": {"label": "Expenses of the month", "mode": "live",
+                 "formula": "QUERY(Expense, {number, spent_on, amount, project, state}, spent_on >= THIS.month AND spent_on < ADDMONTHS(THIS.month, 1) AND (ISBLANK(THIS.project) OR project = THIS.project), {-spent_on})"},
+    "started":  {"label": "Started by me", "mode": "live",
+                 "formula": "QUERY(SystemDocuments, {title, class, state, created_at}, CREATEDBY() = USER(), {-created_at})"},
+    "open":     {"label": "Not finished", "mode": "live",
+                 "formula": "QUERY(SystemDocuments, {app, COUNT(id)}, NOT finished)"}
+  },
+  "states": {"initial": "shown", "list": ["shown"], "final": ["shown"]},
+  "access": {"read": "TRUE", "create": "TRUE", "update": "FALSE", "delete": "FALSE"}
+}`
+)
+
+func TestEvery_TheCaseOfTheRecord(t *testing.T) {
+	cl := &clock{now: time.Date(2026, 11, 20, 8, 0, 0, 0, time.UTC)}
+	s, _ := openStore(t, Options{Now: cl.Now})
+	ctx := context.Background()
+	if _, err := s.DefineApp(ctx, []byte(`{"name": "Expenses"}`), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DefineClasses(ctx, [][]byte{[]byte(caseExpense), []byte(caseDesk)}, asSetup); err != nil {
+		t.Fatal(err)
+	}
+	ann, marek := Principal{ID: "ann"}, Principal{ID: "marek", Groups: []string{"approvers"}}
+	for i, e := range []struct {
+		who   Principal
+		month time.Month
+		v     Values
+		moves []string
+	}{
+		{ann, 11, Values{"number": "E-1", "spent_on": "2026-11-18", "amount": "40.00 PLN", "project": "P7"}, []string{"submit", "approve"}},
+		{ann, 12, Values{"number": "E-2", "spent_on": "2026-12-03", "amount": "80.00 PLN", "project": "P7"}, []string{"submit"}},
+		{ann, 12, Values{"number": "E-3", "spent_on": "2026-12-05", "amount": "15.00 PLN"}, nil},
+		{marek, 12, Values{"number": "E-4", "spent_on": "2026-12-04", "amount": "99.00 PLN"}, []string{"submit"}},
+	} {
+		cl.now = time.Date(2026, e.month, 6, 9, i, 0, 0, time.UTC)
+		if _, err := s.Create(ctx, "Expense", e.v, As(e.who), WithID(e.v["number"].(string))); err != nil {
+			t.Fatal(err)
+		}
+		for _, move := range e.moves {
+			who := e.who
+			if move == "approve" {
+				who = marek
+			}
+			if _, err := s.Transition(ctx, "Expense", e.v["number"].(string), move, nil, As(who)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	cl.now = time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	for id, v := range map[string]Values{"now": {}, "p7": {"project": "P7"}, "nov": {"month": "2026-11-01"}} {
+		if _, err := s.Create(ctx, "Desk", v, As(Principal{ID: "dan"}), WithID(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	shows := func(who Principal, desk, variable, column string) string {
+		t.Helper()
+		v, err := s.LivePage(ctx, LiveRead{Class: "Desk", ID: desk, Variable: variable}, As(who))
+		if err != nil {
+			t.Fatalf("%s reads %s: %v", who.ID, variable, err)
+		}
+		var out []string
+		for _, r := range v.Rows {
+			out = append(out, fmt.Sprint(r.Values[column]))
+		}
+		return strings.Join(out, " ")
+	}
+	for _, tc := range []struct {
+		who                          Principal
+		desk, variable, column, want string
+	}{
+		{ann, "now", "expenses", "number", "E-3 E-2"},
+		{ann, "p7", "expenses", "number", "E-2"},
+		{ann, "nov", "expenses", "number", "E-1"},
+		{marek, "now", "expenses", "number", "E-3 E-4 E-2"},
+		{ann, "now", "started", "title", "E-3 E-2 E-1"},
+		{marek, "now", "started", "title", "E-4"},
+		{ann, "now", "open", "app", "Expenses"},
+		{ann, "now", "open", "count_id", "2"},
+		{marek, "now", "open", "count_id", "3"},
+	} {
+		if got := shows(tc.who, tc.desk, tc.variable, tc.column); got != tc.want {
+			t.Errorf("%s on the desk %s reads %s as %q; want %q", tc.who.ID, tc.desk, tc.variable, got, tc.want)
+		}
+	}
+	// A class somebody adds is in both lists, and the desk is as it was.
+	if _, err := s.DefineClass(ctx, []byte(`{"name": "Leave", "variables": {"days": {"type": "text"}}, "states": {"initial": "asked", "list": ["asked"]}, "access": {"read": "CREATEDBY() = USER()", "create": "TRUE"}}`), asSetup); err != nil {
+		t.Fatal(err)
+	}
+	cl.now = cl.now.Add(time.Hour)
+	if _, err := s.Create(ctx, "Leave", Values{"days": "3 to 7"}, As(ann), WithID("L-1")); err != nil {
+		t.Fatal(err)
+	}
+	if got := shows(ann, "now", "started", "title"); got != "L-1 E-3 E-2 E-1" {
+		t.Errorf("ann started %s after a class was added", got)
+	}
+	if got := shows(ann, "now", "open", "count_id"); got != "1 2" {
+		t.Errorf("not finished, for ann: %s", got)
+	}
+	if got := shows(marek, "now", "open", "count_id"); got != "3" {
+		t.Errorf("not finished, for marek, who may not read her leave: %s", got)
 	}
 }

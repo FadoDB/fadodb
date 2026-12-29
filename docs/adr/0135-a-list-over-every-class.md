@@ -1,6 +1,6 @@
 # ADR-0135: A list over every class, and a class that is read and keeps nothing
 
-- Status: Accepted (the owner, 2026-12-29: "yes, record accepted"); nothing of it is built; amends ADR-0040 (item 5: a class without states is read with `live` too), ADR-0076 (items 7 and 9: `live` takes `values`, and `QUERY` a source that is every class), ADR-0092 (item 7: one more name is the engine's), ADR-0038 (`query` and `count` over every class), ADR-0073 (files that are kept for good, and sent compressed) and ADR-0055 (every answer tells how long it took)
+- Status: Accepted (the owner, 2026-12-29: "yes, record accepted"); items 1 to 6, the list over every class, are built, and the rest is not; amends ADR-0040 (item 5: a class without states is read with `live` too), ADR-0076 (items 7 and 9: `live` takes `values`, and `QUERY` a source that is every class), ADR-0092 (item 7: one more name is the engine's), ADR-0038 (`query` and `count` over every class), ADR-0073 (files that are kept for good, and sent compressed) and ADR-0055 (every answer tells how long it took)
 - Date: 2026-12-29
 
 ## Context
@@ -253,8 +253,7 @@ it is built:
   list on a stored document;
 - no budget of a commit changes: nothing here is in a commit.
 
-Not measured: a database on Postgres, and a program that keeps the copy
-in DuckDB (ADR-0089).
+Not measured: a database on Postgres.
 
 ## How it is proved
 
@@ -275,6 +274,43 @@ in DuckDB (ADR-0089).
 - A class that lists `SystemDocuments` depends on no class by name, so it
   holds none in place when one is removed (ADR-0133).
 - An agent asks "what did I start" of every class in one call.
+
+## What the building showed
+
+Items 1 to 6 were built on 2026-12-29. Where the building differs from
+what stands above, or adds to it:
+
+- **One statement past 500 classes too** (item 4). SQLite joins at most
+  500 parts in one statement, and takes parts of parts, so nothing is
+  put in order twice. A test asks over 520 classes.
+- **A row of a list says its class beside its id**, whatever columns the
+  list names: an id is one document's in its class alone. A row of
+  totals says neither, as in a list over one class.
+- **`REF()` in a condition over every class is refused** with
+  `bad_formula`: a pointer names one class. `ID()`, `STATE()` and the
+  functions that say who and when read the row, as in every list.
+- **The lineage of a value worked out of `SystemDocuments`** (ADR-0099)
+  is refused with `not_allowed` for now.
+- **Every table command refuses it** with `not_supported`, not
+  `table_rows` alone.
+- **The case is played with a state on Desk**, a final one, until a class
+  without states can be read (items 7 to 9).
+
+Measured on the developer's machine in the engine's own benchmarks, on
+100 classes with 150,000 documents made over two years, 60,000 of them in
+one class, each class with a read rule. The middle of the runs, without
+a server between:
+
+| What is asked | Time |
+|---|---|
+| the newest 50 | 6 ms |
+| the newest 50 that somebody started, of the 500 they did | 24 ms |
+| the same, for somebody who started nothing | 34 ms |
+| not finished, by app | 18 ms |
+
+The first is in the gate, `BenchmarkEveryNewest`; its budget is 50 ms.
+A program that keeps the copy in DuckDB answers this list from the store,
+and a test holds its answers to those of a program without the copy.
 
 ## What was weighed
 

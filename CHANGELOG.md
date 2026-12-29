@@ -8,6 +8,21 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- The documents of every class in one list (ADR-0135, accepted; its
+  first part).
+  - `SystemDocuments` is a source for `QUERY` and `LOOKUP` in a live
+    variable, and a class for the commands `query` and `count`. Its
+    columns are what every document has, and `class`, `app` and
+    `finished`. Each reader gets the documents the read rule of each
+    class lets them read.
+  - A page that shows what somebody started, or how much is not finished
+    in each app, asks once and not once for each class. The newest 50 of
+    150,000 documents in 100 classes take about 6 ms.
+  - `list_tables` names it after the system tables, and `get_table`
+    answers its columns. The name is reserved; a database that has a
+    class or a table of that name keeps it, and goes without the list.
+  - A list over one class may show and compare `created_by`,
+    `updated_by` and `state_entered_by`.
 - A refusal is kept (ADR-0136, accepted). Every command the database
   refuses leaves an entry: who sent it and for whom, the document as it
   stood, the values that were tried, the code and the place of the rule.
