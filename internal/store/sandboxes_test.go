@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -50,6 +51,7 @@ var (
 type hereKeeper struct {
 	t       *testing.T
 	folder  string
+	made    map[string]int
 	most    int
 	clock   *still
 	people  func() []SandboxMember
@@ -60,9 +62,15 @@ type hereKeeper struct {
 func (k *hereKeeper) Most() int                  { return k.most }
 func (k *hereKeeper) Of() string                 { return "acme" }
 func (k *hereKeeper) Address(name string) string { return "https://" + name + "-acme.fado.example" }
-func (k *hereKeeper) path(name string) string    { return filepath.Join(k.folder, name, name+".fado") }
+
+// path is where the database of a sandbox is: a new place each time one
+// is made, since on Postgres what was at the old one stays.
+func (k *hereKeeper) path(name string) string {
+	return filepath.Join(k.folder, name, strconv.Itoa(k.made[name])+".fado")
+}
 
 func (k *hereKeeper) Make(_ context.Context, name string, fill func(string) error) error {
+	k.made[name]++
 	if err := os.MkdirAll(filepath.Dir(k.path(name)), 0o700); err != nil {
 		return err
 	}
@@ -77,11 +85,16 @@ func (k *hereKeeper) Make(_ context.Context, name string, fill func(string) erro
 }
 
 func (k *hereKeeper) Look(name string) SandboxLook {
-	fi, err := os.Stat(k.path(name))
-	if err != nil {
+	if _, err := os.Stat(filepath.Dir(k.path(name))); err != nil {
 		return SandboxLook{Asleep: true, Missing: true}
 	}
-	return SandboxLook{Asleep: true, Size: fi.Size()}
+	// A store of these tests may stand on Postgres, where a database is
+	// no file: its size is then said to be 1.
+	look := SandboxLook{Asleep: true, Size: 1}
+	if fi, err := os.Stat(k.path(name)); err == nil {
+		look.Size = fi.Size()
+	}
+	return look
 }
 
 // open opens a sandbox as the program that serves it does.
@@ -137,7 +150,7 @@ func serverOfAcme(t *testing.T, most int) (*Store, *hereKeeper) {
 	t.Helper()
 	ctx := context.Background()
 	clock := &still{now: time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)}
-	k := &hereKeeper{t: t, folder: t.TempDir(), most: most, clock: clock}
+	k := &hereKeeper{t: t, folder: t.TempDir(), most: most, clock: clock, made: map[string]int{}}
 	s, err := Open(filepath.Join(t.TempDir(), "acme.fado"), Options{Users: true, Now: clock.Now, Outbox: OutboxOptions{Manual: true}, Inbound: true, MaxText: 5000, TimeZone: "Europe/Warsaw", Sandboxes: k,
 		Outbound: &fakeOutbound{connections: map[string][]string{"bank": {"bank.example"}}},
 		Secrets:  func(context.Context, string, string) (string, error) { return bankSecret, nil }})
