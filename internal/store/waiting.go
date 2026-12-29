@@ -235,12 +235,7 @@ func (s *Store) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*W
 				return nil, e
 			}
 		} else {
-			covered := make([]*class, 0, len(classes))
-			for _, c := range classes {
-				if s.substituted(ctx, o.principal.ID, o.principal.For, c.cls.Name, now, s.now().Unix()) == nil {
-					covered = append(covered, c)
-				}
-			}
+			covered := s.covered(ctx, o, classes)
 			if len(covered) == 0 {
 				// It acts for the person in none of the classes asked: the
 				// refusal of a call for somebody that names no class.

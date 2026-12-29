@@ -288,6 +288,9 @@ func (s *Store) table(name string) (*table, *Error) {
 	defer s.cmu.RUnlock()
 	t, ok := s.tables[strings.ToUpper(name)]
 	if !ok {
+		if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
+			return nil, everySource()
+		}
 		return nil, errf(CodeUnknownTable, "", "unknown table %q", name)
 	}
 	return t, nil
@@ -299,7 +302,17 @@ func (s *Store) table(name string) (*table, *Error) {
 func (s *Store) Tables() []string {
 	s.cmu.RLock()
 	defer s.cmu.RUnlock()
-	return s.listed(func(*table) bool { return true })
+	return s.withEvery(s.listed(func(*table) bool { return true }))
+}
+
+// withEvery is the tables with SystemDocuments after them: it is no
+// table, and is listed among the engine's, where whoever looks for what
+// a formula can read finds it (ADR-0135).
+func (s *Store) withEvery(names []string) []string {
+	if s.listsEveryHeld() {
+		names = append(names, model.SystemDocuments)
+	}
+	return names
 }
 
 // listed lists the tables that pass keep, the database's own first.
@@ -336,7 +349,11 @@ func (s *Store) TablesOf(name string) ([]string, error) {
 	if _, ok := s.apps[strings.ToUpper(name)]; !ok {
 		return nil, s.noSuchApp(name)
 	}
-	return s.listed(func(t *table) bool { return strings.EqualFold(t.def.App, name) }), nil
+	names := s.listed(func(t *table) bool { return strings.EqualFold(t.def.App, name) })
+	if strings.EqualFold(name, model.SystemApp) {
+		names = s.withEvery(names)
+	}
+	return names, nil
 }
 
 // Table returns a compiled table definition by name.

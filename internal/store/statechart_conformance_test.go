@@ -1084,6 +1084,11 @@ func runStatechartSuite(t *testing.T, suite *statechartSuite, through func(testi
 			}
 		}
 	}
+	if _, inGo := d.(goDoor); inGo {
+		// The list over every class holds what each reader of the suite is
+		// given class by class (ADR-0135).
+		everyAgrees(t, s, everySuiteReaders(suite))
+	}
 }
 
 // readVisits reads the _states view of a document: state, entry version

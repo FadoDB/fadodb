@@ -41,6 +41,10 @@ type class struct {
 	// its rules hold for a content administrator too, and a commit of it
 	// is told to the check of "for".
 	brought bool
+	// every says it is no class but SystemDocuments, the documents of
+	// every class, as a question over a class takes it (ADR-0135): cls is
+	// then the shape of a row, and nothing else here is set but be.
+	every bool
 	// design says the class is the engine's class of design records
 	// (ADR-0114): one a designer made under the name before this engine
 	// is not.

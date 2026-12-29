@@ -159,6 +159,11 @@ func (s *Store) stored(ctx context.Context, what, name string, version int) (*St
 	case DefinitionTable:
 		t, ok := s.tables[key]
 		if !ok {
+			if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
+				// The list over every class, which the engine has and nobody
+				// defined (ADR-0135).
+				return &StoredDefinition{Name: model.SystemDocuments, Predefined: true, Definition: model.SystemDocumentsDefinition()}, nil
+			}
 			return nil, errf(CodeUnknownTable, "", "unknown table %q", name)
 		}
 		if version != 0 && version != t.def.Version {

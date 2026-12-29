@@ -44,7 +44,11 @@ type LiveColumn struct {
 // A row of a list over a table (item 9) is no document: its ID is
 // empty, and it is written with its columns alone.
 type LiveRow struct {
-	ID     string
+	ID string
+	// Class is the class of the document, in a list over the documents
+	// of every class (ADR-0135), where the id alone names none; empty
+	// otherwise.
+	Class  string
 	Values Values
 	// columns are the columns in the order of the list, for the wire.
 	columns []string
@@ -58,6 +62,12 @@ func (r LiveRow) MarshalJSON() ([]byte, error) {
 	if r.ID != "" {
 		out = append(out, `"id":`...)
 		if out, err = appendPlain(out, r.ID); err != nil {
+			return nil, err
+		}
+	}
+	if r.Class != "" {
+		out = append(out, `,"class":`...)
+		if out, err = appendPlain(out, r.Class); err != nil {
 			return nil, err
 		}
 	}
@@ -198,13 +208,13 @@ func (s *Store) LivePage(ctx context.Context, r LiveRead, opts ...Option) (*Live
 		if lists, e = s.figureLists(ctx, c, cv, opts); e != nil {
 			return nil, e
 		}
-	} else if src, e = s.class(q.Source); e != nil {
+	} else if src, e = s.source(q.Source); e != nil {
 		// No class of that name: the source is a table.
 		var te *Error
 		if tbl, te = s.table(q.Source); te != nil {
 			return nil, e
 		}
-	} else if _, e = s.asked(ctx, opts, src.cls.Name); e != nil {
+	} else if _, e = s.askedOf(ctx, opts, src); e != nil {
 		// Whoever acts for somebody needs the substitution for the class
 		// whose documents they read, too (ADR-0053).
 		return nil, e
@@ -434,7 +444,7 @@ func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on 
 	}
 	var docs []*Document
 	var more bool
-	if s.feeder != nil {
+	if s.feeder != nil && !src.every {
 		docs, more, err = s.pageWithCopy(ctx, src, o, plan, f, on, "live", true)
 	} else {
 		docs, more, err = s.answer(ctx, src, o, plan, "live", true)
@@ -445,10 +455,19 @@ func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on 
 	out.More, out.Rows = more, make([]LiveRow, len(docs))
 	for i, d := range docs {
 		row := LiveRow{ID: d.ID, Values: make(Values, len(cols)), columns: cols}
+		if src.every {
+			row.Class = d.Class
+		}
 		for _, name := range cols {
 			switch name {
 			case "id":
 				// Every row says it (ADR-0076, item 8).
+			case model.DocumentsClassColumn:
+				// And in a list over every class, its class (ADR-0135);
+				// elsewhere it is a variable as any other.
+				if val, ok := d.Values[name]; ok && !src.every {
+					row.Values[name] = val
+				}
 			case "title":
 				row.Values[name] = d.Title
 			case "state":
@@ -463,6 +482,12 @@ func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on 
 				row.Values[name] = d.UpdatedAt
 			case "state_entered_at":
 				row.Values[name] = d.StateEnteredAt
+			case "created_by":
+				row.Values[name] = blankText(d.CreatedBy)
+			case "updated_by":
+				row.Values[name] = blankText(d.UpdatedBy)
+			case "state_entered_by":
+				row.Values[name] = blankText(d.StateEnteredBy)
 			default:
 				if val, ok := d.Values[name]; ok {
 					row.Values[name] = val
@@ -472,4 +497,12 @@ func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on 
 		out.Rows[i] = row
 	}
 	return out, nil
+}
+
+// blankText is a text in the wire shape of a value: a blank one is nil.
+func blankText(text string) any {
+	if text == "" {
+		return nil
+	}
+	return text
 }

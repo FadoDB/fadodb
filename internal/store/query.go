@@ -34,13 +34,14 @@ const MaxSQLRows = 10000
 // for the principal (ADR-0041): a variable the principal may not read in
 // a row's state is absent from that document, and a variable the where
 // or the order names matches and sorts only where the principal may read
-// it.
+// it. The class SystemDocuments is the documents of every class
+// (ADR-0135): each document found says its class.
 func (s *Store) Query(ctx context.Context, f Filter, opts ...Option) ([]*Document, error) {
-	c, e := s.class(f.Class)
+	c, e := s.source(f.Class)
 	if e != nil {
 		return nil, e
 	}
-	o, e := s.asked(ctx, opts, c.cls.Name)
+	o, e := s.askedOf(ctx, opts, c)
 	if e != nil {
 		return nil, e
 	}
@@ -48,7 +49,7 @@ func (s *Store) Query(ctx context.Context, f Filter, opts ...Option) ([]*Documen
 	if err != nil {
 		return nil, filterErr(err)
 	}
-	if s.feeder != nil {
+	if s.feeder != nil && !c.every {
 		docs, _, err := s.pageWithCopy(ctx, c, o, plan, f, nil, "query", false)
 		return docs, err
 	}
@@ -136,6 +137,9 @@ func (s *Store) stopped(ctx, asked context.Context, c *class, plan *query.Plan, 
 	if asked == ctx || asked.Err() != context.DeadlineExceeded || ctx.Err() != nil {
 		return failure
 	}
+	if c.every {
+		return s.everyTooWide()
+	}
 	message := "the question was stopped after " + shortTime(s.maxQuestion) + ": no index serves it, so it reads the documents of " + c.cls.Name + " one by one"
 	if plan.Lacks == "" {
 		return hintf(CodeTooWide, "where", message, "begin the where with a comparison of a variable that has an index with a value, as order = REF(\"Order\", \"ORD-17\"); a question over everything is asked with sql")
@@ -158,6 +162,9 @@ func shortTime(d time.Duration) string {
 // leaves it out, and says whether there was one: the caller of a page
 // then knows that rows follow, and nothing else was fetched to learn it.
 func (s *Store) answer(ctx context.Context, c *class, o options, plan *query.Plan, command string, probe bool) ([]*Document, bool, error) {
+	if c.every {
+		return s.everyPage(ctx, o, plan, command, probe)
+	}
 	found, more, err := s.find(ctx, c, o, plan, command, probe)
 	if err != nil {
 		return nil, false, err
@@ -316,9 +323,10 @@ func (s *Store) shown(ctx context.Context, c *class, o options, plan *query.Plan
 // caller is the principal as the filter compiler sees it over the class:
 // a content administrator past the rules only where they pass them
 // (ADR-0067, item 2), and otherwise held by the read rule and the rights
-// as anybody.
+// as anybody. Over the documents of every class the read rule of each is
+// put into its own part of the statement, and SystemDocuments has none.
 func caller(o options, c *class) query.Principal {
-	return query.Principal{ID: o.principal.ID, Groups: o.principal.Groups, System: o.principal.System, Content: o.passes(c)}
+	return query.Principal{ID: o.principal.ID, Groups: o.principal.Groups, System: o.principal.System, Content: c.every || o.passes(c)}
 }
 
 // pastCount is how many of the documents a statement over the class
@@ -373,13 +381,14 @@ func (s *Store) countInStore(ctx context.Context, c *class, plan *query.Plan, o 
 	return n, nil
 }
 
-// Count counts the documents of a class that match a filter's where.
+// Count counts the documents of a class that match a filter's where, or
+// of every class under the name SystemDocuments (ADR-0135).
 func (s *Store) Count(ctx context.Context, f Filter, opts ...Option) (int64, error) {
-	c, e := s.class(f.Class)
+	c, e := s.source(f.Class)
 	if e != nil {
 		return 0, e
 	}
-	o, e := s.asked(ctx, opts, c.cls.Name)
+	o, e := s.askedOf(ctx, opts, c)
 	if e != nil {
 		return 0, e
 	}
@@ -387,6 +396,9 @@ func (s *Store) Count(ctx context.Context, f Filter, opts ...Option) (int64, err
 	plan, err := s.compile(f, c.cls, s.sources(), caller(o, c))
 	if err != nil {
 		return 0, filterErr(err)
+	}
+	if c.every {
+		return s.countEvery(ctx, o, plan)
 	}
 	// In a program that keeps the copy (ADR-0089, item 6): a count that
 	// no index narrows reads the class, and is the copy's at once. One
