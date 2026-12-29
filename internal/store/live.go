@@ -238,17 +238,30 @@ func (s *Store) LivePage(ctx context.Context, r LiveRead, opts ...Option) (*Live
 // not worked out here: held is then what its figures and its formula
 // need of the document, taken while the row is the writer's to read.
 func (s *Store) liveOn(ctx context.Context, c *class, cv *cvar, id string, o options, lists []*cvar) (any, *query.On, *liveHeld, error) {
+	val, on, held, r, err := s.liveTurn(ctx, c, cv, id, o, lists)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := s.logRead(ctx, o, r); err != nil {
+		return nil, nil, nil, err
+	}
+	return val, on, held, nil
+}
+
+// liveTurn is the writer's part of liveOn. The entry is what it showed
+// past a rule.
+func (s *Store) liveTurn(ctx context.Context, c *class, cv *cvar, id string, o options, lists []*cvar) (any, *query.On, *liveHeld, *readLog, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, nil, nil, errf(CodeClosed, "", "the store is closed")
+		return nil, nil, nil, nil, errf(CodeClosed, "", "the store is closed")
 	}
 	row, err := c.scanW(c.w.selectCurrent.QueryRowContext(ctx, id), false)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, nil, nil, noDocument(c, id)
+			return nil, nil, nil, nil, noDocument(c, id)
 		}
-		return nil, nil, nil, storageErr("read the document", err)
+		return nil, nil, nil, nil, storageErr("read the document", err)
 	}
 	ctxOf := contextOf(o.principal, s.clock(o))
 	evalCtx := &ctxOf
@@ -271,24 +284,21 @@ func (s *Store) liveOn(ctx context.Context, c *class, cv *cvar, id string, o opt
 	}
 	if ok, _ := s.wev.may(c, ruleRead, row, evalCtx); !ok && !(c.brought && o.principal.content()) {
 		if !o.principal.content() {
-			return nil, nil, nil, noDocument(c, id)
+			return nil, nil, nil, nil, noDocument(c, id)
 		}
 		if e := past("the document "+id+" of "+c.cls.Name, "/access/read"); e != nil {
-			return nil, nil, nil, e
+			return nil, nil, nil, nil, e
 		}
 	}
 	if err := s.mayReadLive(c, cv, row, evalCtx, o, id, past); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 	if q := cv.v.Query; q != nil {
 		on, err := listOn(c, q, row)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
-		if err := s.logReadHeld(ctx, o, r); err != nil {
-			return nil, nil, nil, err
-		}
-		return nil, on, nil, nil
+		return nil, on, nil, r, nil
 	}
 	if len(lists) > 0 || cv.v.Formula != nil && len(cv.v.Formula.Queries) > 0 {
 		// A figure over a list is the list's to its reader: whoever may
@@ -298,11 +308,11 @@ func (s *Store) liveOn(ctx context.Context, c *class, cv *cvar, id string, o opt
 		held := &liveHeld{row: row, ctx: ctxOf, on: make(map[string]*query.On, len(lists))}
 		for _, lv := range lists {
 			if err := s.mayReadLive(c, lv, row, evalCtx, o, id, past); err != nil {
-				return nil, nil, nil, err
+				return nil, nil, nil, nil, err
 			}
 			on, err := listOn(c, lv.v.Query, row)
 			if err != nil {
-				return nil, nil, nil, err
+				return nil, nil, nil, nil, err
 			}
 			held.on[strings.ToUpper(lv.v.Name)] = on
 		}
@@ -310,22 +320,16 @@ func (s *Store) liveOn(ctx context.Context, c *class, cv *cvar, id string, o opt
 		// read: it is told to the row here, for a formula that asks.
 		if cv.v.Formula.ReadsStates && !row.told {
 			if err := s.wev.tell(c, row); err != nil {
-				return nil, nil, nil, evalErr(cv.v.Name, err)
+				return nil, nil, nil, nil, evalErr(cv.v.Name, err)
 			}
 		}
-		if err := s.logReadHeld(ctx, o, r); err != nil {
-			return nil, nil, nil, err
-		}
-		return nil, nil, held, nil
+		return nil, nil, held, r, nil
 	}
 	val, err := s.wev.run(c, cv.v.Formula, row, evalCtx)
 	if err != nil {
-		return nil, nil, nil, evalErr(cv.v.Name, err)
+		return nil, nil, nil, nil, evalErr(cv.v.Name, err)
 	}
-	if err := s.logReadHeld(ctx, o, r); err != nil {
-		return nil, nil, nil, err
-	}
-	return valueOut(val), nil, nil, nil
+	return valueOut(val), nil, nil, r, nil
 }
 
 // mayReadLive holds a live variable to its read right in the document's

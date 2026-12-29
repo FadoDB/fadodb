@@ -53,10 +53,23 @@ func (s *Store) Transitions(ctx context.Context, class, id string, opts ...Optio
 	if e != nil {
 		return nil, e
 	}
+	out, r, err := s.transitionsTurn(ctx, c, id, o)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.logRead(ctx, o, r); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// transitionsTurn is the writer's part of Transitions. The entry is what
+// the listing showed past a rule.
+func (s *Store) transitionsTurn(ctx context.Context, c *class, id string, o options) ([]TransitionInfo, *readLog, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, errf(CodeClosed, "", "the store is closed")
+		return nil, nil, errf(CodeClosed, "", "the store is closed")
 	}
 	// The listing returns no document, so it reads who made it only when
 	// a formula of the class asks.
@@ -67,9 +80,9 @@ func (s *Store) Transitions(ctx context.Context, class, id string, opts ...Optio
 	row, err := c.scanW(read.QueryRowContext(ctx, id), !c.who)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, noDocument(c, id)
+			return nil, nil, noDocument(c, id)
 		}
-		return nil, storageErr("read the document", err)
+		return nil, nil, storageErr("read the document", err)
 	}
 	ctxOf := contextOf(o.principal, s.clock(o))
 	evalCtx := &ctxOf
@@ -81,9 +94,9 @@ func (s *Store) Transitions(ctx context.Context, class, id string, opts ...Optio
 	if ok, _ := s.wev.may(c, ruleRead, row, evalCtx); !ok && !(c.brought && o.principal.content()) {
 		switch {
 		case !o.principal.content():
-			return nil, noDocument(c, id)
+			return nil, nil, noDocument(c, id)
 		case o.reason == "":
-			return nil, reasonToRead(o.principal, "the document "+id+" of "+c.cls.Name, "/access/read")
+			return nil, nil, reasonToRead(o.principal, "the document "+id+" of "+c.cls.Name, "/access/read")
 		}
 		r = newRead("transitions", c)
 		r.saw(id, "/access/read")
@@ -92,10 +105,7 @@ func (s *Store) Transitions(ctx context.Context, class, id string, opts ...Optio
 	if c.cls.States != nil {
 		out = s.listTransitions(c, row, evalCtx, o.principal, false)
 	}
-	if err := s.logReadHeld(ctx, o, r); err != nil {
-		return nil, err
-	}
-	return out, nil
+	return out, r, nil
 }
 
 // listTransitions is the listing of Transitions and Preview over a row in

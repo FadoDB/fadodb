@@ -59,9 +59,10 @@ func hasPostgres() bool {
 // the file (busy_timeout).
 var writerWait = 5 * time.Second
 
-// postgresWriter makes the table the one writer of a database on
-// Postgres is kept by. It holds nothing: it is there to be locked.
-const postgresWriter = `CREATE TABLE IF NOT EXISTS fado_writer ()`
+// postgresWriter makes the tables the writers of a database on Postgres
+// are kept by, the one of the documents and the one of the logs beside
+// it (ADR-0139, item 5). They hold nothing: they are there to be locked.
+const postgresWriter = `CREATE TABLE IF NOT EXISTS fado_writer (); CREATE TABLE IF NOT EXISTS fado_log_writer ()`
 
 // Exists says whether there is a database at the path: the file of one
 // on SQLite, or on Postgres a schema that holds the engine's tables.
@@ -129,8 +130,23 @@ func (b backend) begin(stmt string) string {
 	if !b.postgres {
 		return stmt
 	}
-	return "BEGIN; SET LOCAL lock_timeout = " + strconv.FormatInt(writerWait.Milliseconds(), 10) +
-		"; LOCK TABLE fado_writer IN EXCLUSIVE MODE; SET LOCAL lock_timeout TO DEFAULT"
+	return lockTable("BEGIN; ", "fado_writer")
+}
+
+// beginLog spells the start of a save of the log's writer on Postgres,
+// which takes a lock of its own and not the one of the documents
+// (ADR-0139, item 5).
+func (b backend) beginLog() string { return lockTable("BEGIN; ", "fado_log_writer") }
+
+// lockLog takes the lock of the log's writer inside a transaction.
+func (b backend) lockLog() string { return lockTable("", "fado_log_writer") }
+
+// lockTable takes a lock that two transactions cannot have at once, and
+// waits for it as long as writerWait. What comes before it is joined
+// here and not by the caller, so that a write makes one text.
+func lockTable(before, name string) string {
+	return before + "SET LOCAL lock_timeout = " + strconv.FormatInt(writerWait.Milliseconds(), 10) +
+		"; LOCK TABLE " + name + " IN EXCLUSIVE MODE; SET LOCAL lock_timeout TO DEFAULT"
 }
 
 // sqlType is the type of a column that holds values of the kind.

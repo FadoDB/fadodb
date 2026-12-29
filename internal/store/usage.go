@@ -230,13 +230,14 @@ func (x *sending) countUse(ctx context.Context, body formula.Value) {
 	// used was used all the same.
 	ctx = context.WithoutCancel(ctx)
 	var seq int64
-	_ = s.writeUsers(ctx, func(w execer, _ int64) error {
+	if s.saveLog(ctx, 1, func(ctx context.Context, w *logTo) error {
 		if _, err := w.ExecContext(ctx, "INSERT INTO fado_usage (at, day, connection, secrets, what, action, app, class, document, by_id, by_kind, by_for) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 			now.Unix(), day, u.connection, x.whose, what, x.spec.Name, app, class, document, by.ID, by.Kind, by.For); err != nil {
 			return storageErr("keep what a request used", err)
 		}
-		// The reply is the last row: one transaction writes at a time.
-		if err := s.writer.QueryRowContext(ctx, "SELECT MAX(seq) FROM fado_usage").Scan(&seq); err != nil {
+		// The reply is the last row: one save of the log's writer runs at a
+		// time.
+		if err := w.conn.QueryRowContext(ctx, "SELECT MAX(seq) FROM fado_usage").Scan(&seq); err != nil {
 			return storageErr("keep what a request used", err)
 		}
 		for _, n := range numbers {
@@ -245,7 +246,13 @@ func (x *sending) countUse(ctx context.Context, body formula.Value) {
 			}
 		}
 		return nil
-	}, func() { s.month.add(day, seq, u.connection, x.whose, numbers) })
+	}) == nil {
+		// Before the action goes on, so that the next request over the
+		// connection finds this one in the month (ADR-0138). Of the replies
+		// one save took along, each adds its own, in any order: a month that
+		// was read meanwhile says by its last reply which it holds.
+		s.month.add(day, seq, u.connection, x.whose, numbers)
+	}
 }
 
 // dayIn is the day of a moment in the database's time zone, in days
