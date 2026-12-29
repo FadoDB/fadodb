@@ -42,6 +42,8 @@ type PackageDocument struct {
 	Values    Values `json:"values"`
 	CreatedBy string `json:"created_by,omitempty"`
 	CreatedAt int64  `json:"created_at"`
+	// version is the version the document was read at.
+	version int64
 }
 
 // PackageRows are the rows of one table of a package.
@@ -123,30 +125,13 @@ func (s *Store) readData(ctx context.Context, pkg *AppPackage) ([]*readLog, erro
 	s.cmu.RLock()
 	defer s.cmu.RUnlock()
 	var entries []*readLog
-	sizes := map[string]int64{}
-	var hashes []string
-	named := func(vals []formula.Value, pairs []filePair) {
-		for _, fp := range pairs {
-			if fp.hash < 0 || vals[fp.hash].IsBlank() {
-				continue
-			}
-			h := vals[fp.hash].Str()
-			if _, ok := sizes[h]; !ok {
-				var size int64
-				if fp.size >= 0 && !vals[fp.size].IsBlank() {
-					size = vals[fp.size].Mant()
-				}
-				sizes[h] = size
-				hashes = append(hashes, h)
-			}
-		}
-	}
+	var files filesNamed
 	for _, def := range pkg.Definitions.Classes {
 		c := s.classes[strings.ToUpper(nameOf(def))]
 		if c == nil {
 			continue
 		}
-		docs, err := s.documentsOf(ctx, c, named)
+		docs, err := s.documentsOf(ctx, c, files.named)
 		if err != nil {
 			return nil, err
 		}
@@ -165,31 +150,74 @@ func (s *Store) readData(ctx context.Context, pkg *AppPackage) ([]*readLog, erro
 		if t == nil {
 			continue
 		}
-		rows, _, err := t.scanRows(ctx, t.readAll, 0)
+		out, err := t.everyRow(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if len(rows) == 0 {
+		if len(out) == 0 {
 			continue
 		}
-		out := make([]Values, len(rows))
-		for i, row := range rows {
-			out[i], _ = getFields(row, t.leafIndex, "", t.def.Fields)
-		}
 		pkg.Rows = append(pkg.Rows, PackageRows{Table: t.def.Name, Rows: out})
-		entries = append(entries, &readLog{command: "export_app", table: t.def.Name, rules: []string{"/access/read"}, rows: int64(len(rows)), hasRows: true, past: true})
+		entries = append(entries, &readLog{command: "export_app", table: t.def.Name, rules: []string{"/access/read"}, rows: int64(len(out)), hasRows: true, past: true})
 	}
+	var err error
+	if pkg.Files, err = s.filesHeld(ctx, files.hashes); err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+// everyRow reads every row of a table, in the order of its key.
+func (t *table) everyRow(ctx context.Context) ([]Values, error) {
+	rows, _, err := t.scanRows(ctx, t.readAll, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Values, len(rows))
+	for i, row := range rows {
+		out[i], _ = getFields(row, t.leafIndex, "", t.def.Fields)
+	}
+	return out, nil
+}
+
+// filesNamed collects the files the documents that are read name, each
+// once.
+type filesNamed struct {
+	seen   map[string]bool
+	hashes []string
+}
+
+func (f *filesNamed) named(vals []formula.Value, pairs []filePair) {
+	for _, fp := range pairs {
+		if fp.hash < 0 || vals[fp.hash].IsBlank() {
+			continue
+		}
+		h := vals[fp.hash].Str()
+		if !f.seen[h] {
+			if f.seen == nil {
+				f.seen = map[string]bool{}
+			}
+			f.seen[h] = true
+			f.hashes = append(f.hashes, h)
+		}
+	}
+}
+
+// filesHeld answers the size of each of the files, all of which the blob
+// store holds.
+func (s *Store) filesHeld(ctx context.Context, hashes []string) ([]PackageFile, error) {
+	var out []PackageFile
 	for _, h := range hashes {
 		size, ok, err := s.blobs.Stat(ctx, h)
 		if err != nil {
 			return nil, &Error{Code: CodeStorage, Message: "read the file " + h + ": " + err.Error()}
 		}
 		if !ok {
-			return nil, hintf(CodeUnknownBlob, "", "a document of the app names the file "+h+", which the blob store does not hold", "check_blobs names the documents that name a file the store lacks")
+			return nil, hintf(CodeUnknownBlob, "", "a document names the file "+h+", which the blob store does not hold", "check_blobs names the documents that name a file the store lacks")
 		}
-		pkg.Files = append(pkg.Files, PackageFile{Hash: h, Size: size})
+		out = append(out, PackageFile{Hash: h, Size: size})
 	}
-	return entries, nil
+	return out, nil
 }
 
 // documentsOf reads every document of a class as it stands, under the
@@ -241,7 +269,7 @@ func (s *Store) documentsAre(ctx context.Context, c *class, ids []string, named 
 			}
 		}
 		d := vc.document(row, kids)
-		docs = append(docs, PackageDocument{ID: row.id, Title: row.title, State: row.state, Values: d.Values, CreatedBy: row.life.CreatedBy, CreatedAt: row.life.CreatedAt})
+		docs = append(docs, PackageDocument{ID: row.id, Title: row.title, State: row.state, Values: d.Values, CreatedBy: row.life.CreatedBy, CreatedAt: row.life.CreatedAt, version: row.version})
 	}
 	return docs, nil
 }
@@ -412,10 +440,10 @@ func (s *Store) putFiles(ctx context.Context, z *zip.Reader, pkg *AppPackage) er
 // document comes as it stands, under the class as the import leaves it:
 // its id, its values and its state are the package's; it is created by
 // the importer now, enters its state now, and its one event, imported,
-// keeps in its reason the package's hash and who created it and when. It
-// fires no rule and queues no action; a timer of its state counts from
-// now. The caller holds mu and cmu.
-func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPreview, o options, tx *inOne, hash string) error {
+// keeps in its reason where it came from, as source says it, and who
+// created it and when. It fires no rule and queues no action; a timer of
+// its state counts from now. The caller holds mu and cmu.
+func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPreview, o options, tx *inOne, source string) error {
 	target := map[string]string{}
 	for _, t := range plan.Things {
 		if t.Kind == ImportDocuments || t.Kind == ImportRows {
@@ -499,7 +527,7 @@ func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPre
 				}
 			}
 		}
-		err := s.importDocuments(ctx, c, pd, o, hash, actor, now, secs, day, &wakes)
+		err := s.importDocuments(ctx, c, pd, o, source, actor, now, secs, day, &wakes)
 		if made {
 			c.close()
 		}
@@ -517,7 +545,7 @@ func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPre
 }
 
 // importDocuments writes the documents of one class.
-func (s *Store) importDocuments(ctx context.Context, c *class, pd PackageDocuments, o options, hash, actor string, now time.Time, secs, day int64, wakes *bool) error {
+func (s *Store) importDocuments(ctx context.Context, c *class, pd PackageDocuments, o options, source, actor string, now time.Time, secs, day int64, wakes *bool) error {
 	for _, d := range pd.Documents {
 		row, kids, e := c.importedRow(d, s.limits)
 		if e != nil {
@@ -533,7 +561,7 @@ func (s *Store) importDocuments(ctx context.Context, c *class, pd PackageDocumen
 			return e
 		}
 		row.life = formula.Life{Version: 1, CreatedAt: secs, UpdatedAt: secs, EnteredAt: secs, CreatedBy: actor, UpdatedBy: actor, EnteredBy: actor}
-		from := "imported from the package " + hash
+		from := "imported from " + source
 		if d.CreatedBy != "" {
 			from += "; created by " + d.CreatedBy
 		}

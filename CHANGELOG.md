@@ -15,6 +15,32 @@ All notable changes to FadoDB are recorded here. The format follows
   `LOOKUP` over a table or a class, over a list of the document, and as a
   total of a group in a `QUERY`. `MIN` and `MAX` of the values of one
   document take numbers alone, as before.
+- A server makes sandboxes of its own database (ADR-0137, accepted; the
+  first of its five steps). A sandbox is a second database at an address
+  of its own, where a change is tried and reaches nobody.
+  - The operator says how many: `"sandboxes": {"most": 3}` in the
+    settings of `fadodb serve`, with `url`, the form of their addresses,
+    and `folder`. Without it a server makes none, as before. The first,
+    named `sandbox`, the server makes itself.
+  - `make_sandbox` and `list_sandboxes` are for designers and
+    administrators, `remove_sandbox` for an administrator, and
+    `preview_remove` takes a `sandbox`. `open_sandbox` answers a person
+    an address that opens one in their browser, once, with no second
+    sign-in, at the page of the sandbox it names under `next`; it is no
+    tool of an agent.
+  - Everything defined goes in, of an app or of none, with the groups by
+    name and the design records. A class says with `design_of` that its
+    documents are part of the design of an app, as screens are, and they
+    go in too. A table says with `sandbox_rows` that its rows do. No
+    other document or row, and no user, key or secret.
+  - Each sandbox runs as a program of its own, is ended when nobody used
+    it for 30 minutes and wakes at the next request. It sends nothing
+    outside and takes no message.
+  - A database on Postgres makes none; `fadodb sandbox new` is as it was.
+  - In Go: `Options.Sandboxes`, a `SandboxKeeper` of the host program's,
+    `DB.MakeSandbox`, `DB.Sandboxes`, `DB.OpenSandbox`,
+    `DB.RemoveSandbox`, `DB.SandboxSide` and `DB.EnterWithTicket`. The
+    new code is `unknown_sandbox`.
 - A refusal is kept (ADR-0136, accepted). Every command the database
   refuses leaves an entry: who sent it and for whom, the document as it
   stood, the values that were tried, the code and the place of the rule.
@@ -661,6 +687,8 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- The core program, `fadodb-core`, may be 25 MB, where it was 20
+  (ADR-0140, accepted).
 - **A finished document can be deleted** where its class does not say
   `"deleting": "unfinished"` or `"never"`; it was refused with
   `terminal` before. **A document another one names is no longer

@@ -393,7 +393,11 @@ imported on the machine; and Studio's "Promote to production".
 
 **Status on 2026-12-01.** On main for Phase 11, not yet in a release:
 [ADR-0110](../adr/0110-a-sandbox-made-from-a-database.md), which is
-proposed. A sandbox is made without the documents of the database.
+proposed. A sandbox is made without the documents of the database. This
+section is of a sandbox made on the machine, by a command, while no
+server holds the database. A server makes sandboxes of its own database
+while it runs: [The sandboxes of a
+server](serving-a-database.md#the-sandboxes-of-a-server).
 
 A sandbox is a second database where a change to the apps is tried,
 with test documents that nobody at the database itself sees, before the
@@ -467,8 +471,7 @@ fadodb sandbox new acme-sandbox.fado --of acme.fado --admin olga --with-document
 Each app comes with its data as [With its documents](#with-its-documents)
 says; without a reason the sandbox is refused, and nothing is made.
 
-Not yet: sample documents; a sandbox made from a server's address while
-the server runs; and Studio's "Promote to production".
+Not yet: sample documents, and Studio's "Promote to production".
 
 ## What an app does not do yet
 

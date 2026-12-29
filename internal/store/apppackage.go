@@ -582,7 +582,7 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 		return undo(err)
 	}
 	if o.data {
-		if err := s.importData(ctx, pkg, plan, o, tx, packageHash(raw)); err != nil {
+		if err := s.importData(ctx, pkg, plan, o, tx, "the package "+packageHash(raw)); err != nil {
 			return undo(err)
 		}
 	}

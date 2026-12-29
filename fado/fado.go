@@ -97,6 +97,18 @@ type (
 	RemovalOf    = store.RemovalOf
 	RemovedClass = store.RemovedClass
 	RemovedTable = store.RemovedTable
+	// SandboxKeeper is the part a host program has in the sandboxes a
+	// server makes of its database, in Options.Sandboxes (ADR-0137):
+	// SandboxLook, SandboxEntry and SandboxMember are what the two tell
+	// each other. SandboxInfo is a sandbox as Sandboxes lists it, and
+	// SandboxSide what the program that serves one does in it.
+	SandboxKeeper = store.SandboxKeeper
+	SandboxLook   = store.SandboxLook
+	SandboxEntry  = store.SandboxEntry
+	SandboxMember = store.SandboxMember
+	SandboxInfo   = store.SandboxInfo
+	SandboxList   = store.Sandboxes
+	SandboxSide   = store.SandboxSide
 	// RuleRun is one rule whose trigger a previewed command raised, and
 	// ActionRun one action of a rule that ran (ADR-0043).
 	RuleRun   = store.RuleRun
@@ -963,11 +975,67 @@ func (db *DB) RemoveApp(ctx context.Context, name string, opts ...Option) (*Remo
 	return out, err
 }
 
-// PreviewRemove answers what the removal of a class, an app or a table
-// would take away, and under Blocked the refusal it would get. It writes
+// PreviewRemove answers what the removal of a class, an app, a table or a
+// sandbox would take away, and under Blocked the refusal it would get. It writes
 // nothing.
 func (db *DB) PreviewRemove(ctx context.Context, of RemovalOf, opts ...Option) (*Removal, error) {
 	return db.s.PreviewRemove(ctx, of, opts...)
+}
+
+// MakeSandbox makes a sandbox of the database, with everything defined
+// at this moment (ADR-0137): a second database, which the program that
+// opened this one serves beside it, as Options.Sandboxes says. The
+// commits of this one wait while it is read. It is for a designer or an
+// administrator.
+func (db *DB) MakeSandbox(ctx context.Context, name string, opts ...Option) (*SandboxInfo, error) {
+	out, err := db.s.MakeSandbox(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "make_sandbox", Change: true, Name: name})
+	}
+	return out, err
+}
+
+// Sandboxes lists the sandboxes the server made of this database, and
+// how many it may have. It is for a designer or an administrator.
+func (db *DB) Sandboxes(ctx context.Context, opts ...Option) (*SandboxList, error) {
+	out, err := db.s.Sandboxes(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_sandboxes"})
+	}
+	return out, err
+}
+
+// OpenSandbox answers an address that opens a sandbox for the caller,
+// once and within a minute, without signing in again. It is for a person
+// who is a designer or an administrator, and never for an agent.
+func (db *DB) OpenSandbox(ctx context.Context, name string, opts ...Option) (*SandboxEntry, error) {
+	out, err := db.s.OpenSandbox(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "open_sandbox", Change: true, Name: name})
+	}
+	return out, err
+}
+
+// RemoveSandbox takes a sandbox away with everything in it, and answers
+// how many documents of each class went. It is for a database
+// administrator.
+func (db *DB) RemoveSandbox(ctx context.Context, name string, opts ...Option) (*Removal, error) {
+	out, err := db.s.RemoveSandbox(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_sandbox", Change: true, Name: name})
+	}
+	return out, err
+}
+
+// SandboxSide is what the program that serves a sandbox does in it for
+// the server that made it; false for a database that is no sandbox, or
+// that keeps no users.
+func (db *DB) SandboxSide() (*SandboxSide, bool) { return db.s.SandboxSide() }
+
+// EnterWithTicket gives the session of the person a ticket of
+// SandboxSide was made for, once.
+func (db *DB) EnterWithTicket(ctx context.Context, ticket, address string, lengths SessionLengths) (*Session, error) {
+	return db.s.EnterWithTicket(ctx, ticket, address, lengths)
 }
 
 // TableRows reads every row of a table in key order, for a principal the

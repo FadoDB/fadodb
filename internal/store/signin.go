@@ -201,6 +201,9 @@ type signing struct {
 	codes     map[string]*phoneCode
 	links     map[[sha256.Size]byte]*phoneCode
 	computers map[[sha256.Size]byte]*phoneCode
+	// The tickets that open this database, a sandbox, for a person of its
+	// server, by their hashes (sandboxfill.go).
+	tickets map[[sha256.Size]byte]wayIn
 }
 
 type heldSession struct {
@@ -244,6 +247,7 @@ func (s *Store) signingIn() *signing {
 		s.sign.codes = map[string]*phoneCode{}
 		s.sign.links = map[[sha256.Size]byte]*phoneCode{}
 		s.sign.computers = map[[sha256.Size]byte]*phoneCode{}
+		s.sign.tickets = map[[sha256.Size]byte]wayIn{}
 		if _, err := rand.Read(s.sign.key[:]); err != nil {
 			// The system's source of random bytes does not fail; if it
 			// did, no challenge it signs would be let through.

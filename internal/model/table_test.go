@@ -46,6 +46,7 @@ func TestDefineTable_Diagnostics(t *testing.T) {
 		{"unknown binding", `{"name": "T", "columns": {"a": "text"}, "key": ["a"], "binding": "postgres"}`, CodeBadValue, "/binding"},
 		{"duckdb binding", `{"name": "T", "columns": {"a": "text"}, "key": ["a"], "binding": "duckdb"}`, CodeNotSupported, "/binding"},
 		{"index column", `{"name": "T", "columns": {"a": "text"}, "key": ["a"], "indexes": [["z"]]}`, CodeUnknownVariable, "/indexes/0/0"},
+		{"rows into a sandbox, not true or false", `{"name": "T", "columns": {"a": "text"}, "key": ["a"], "sandbox_rows": "all"}`, CodeBadJSON, ""},
 		{"unknown property", `{"name": "T", "columns": {"a": "text"}, "key": ["a"], "rows": []}`, CodeBadJSON, ""},
 	}
 	for _, tc := range cases {

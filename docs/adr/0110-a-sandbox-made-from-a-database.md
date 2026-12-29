@@ -1,6 +1,6 @@
 # ADR-0110: A sandbox made from a database
 
-- Status: Proposed; built on 2026-12-01 without the database's documents (items 1 to 9); with them, by an administrator's choice, on 2026-12-02: `--with-documents` and a reason, through an export and an import with data (ADR-0108, step 2); amends ADR-0108 (the second of the three steps its context names, a sandbox made from a server), ADR-0055 (`whoami` answers one member more) and ADR-0059 (one command more on the machine that holds a database)
+- Status: Proposed; built on 2026-12-01 without the database's documents (items 1 to 9); with them, by an administrator's choice, on 2026-12-02: `--with-documents` and a reason, through an export and an import with data (ADR-0108, step 2); amends ADR-0108 (the second of the three steps its context names, a sandbox made from a server), ADR-0055 (`whoami` answers one member more) and ADR-0059 (one command more on the machine that holds a database); amended by ADR-0137 (a server makes sandboxes of its own database while it runs, with everything defined)
 - Date: 2026-12-01
 
 ## Context

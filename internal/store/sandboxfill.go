@@ -1,0 +1,520 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"strings"
+	"time"
+
+	"github.com/FadoDB/fadodb/internal/model"
+)
+
+// What a sandbox holds when it is made (ADR-0137, items 7 to 10):
+// everything the server defines, as it stands at one moment, the
+// documents that are part of a design, and the rows of the tables that
+// say theirs go along. Each thing is taken as it is stored: it was
+// checked when it was defined, and whether a program can carry it out is
+// asked when it runs.
+
+// The kinds of thing a sandbox remembers the origin of, beside the kinds
+// of definition: the group of a name, a document of a design as
+// Class:id, and the rows of a table, whose mark is the change they were
+// read at.
+const (
+	sandboxGroup    = "group"
+	sandboxDocument = "document"
+	sandboxRows     = "rows"
+)
+
+// sandboxContents is everything defined in a database at one moment.
+type sandboxContents struct {
+	schemas, apps, tables, actions, classes, inlets, words []storedThing
+	groups                                                 []Group
+	// data holds the documents of the designs, the rows that go along
+	// and the files the documents name; the bytes of the files are read
+	// after, since a file never changes under its hash.
+	data AppPackage
+	// marks are the last change of each table whose rows go along.
+	marks map[string]string
+	// empty are the tables that hold rows and come without them.
+	empty []string
+}
+
+// storedThing is a definition as the database stores it.
+type storedThing struct {
+	name    string
+	version int
+	def     []byte
+}
+
+// everythingDefined reads what a sandbox is made of. The commits of the
+// database wait meanwhile, so that it is the database at one moment.
+func (s *Store) everythingDefined(ctx context.Context) (*sandboxContents, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errf(CodeClosed, "", "the store is closed")
+	}
+	s.cmu.RLock()
+	defer s.cmu.RUnlock()
+	all := &sandboxContents{marks: map[string]string{}, empty: []string{}}
+	for _, name := range s.schemas.Names() {
+		// The vocabulary is in every database.
+		if def, own := s.schemaJSON[strings.ToUpper(name)]; own {
+			sch, _ := s.schemas.Lookup(name)
+			all.schemas = append(all.schemas, storedThing{sch.Name, sch.Version, def})
+		}
+	}
+	for _, name := range s.appOrder {
+		if a := s.apps[strings.ToUpper(name)]; a != nil && !strings.EqualFold(a.Name, model.SystemApp) {
+			all.apps = append(all.apps, storedThing{a.Name, a.Version, withoutVersion(a.json)})
+		}
+	}
+	for _, name := range s.actionOrder {
+		a := s.actions[strings.ToUpper(name)]
+		all.actions = append(all.actions, storedThing{a.spec.Name, a.spec.Version, withoutVersion(a.json)})
+	}
+	for _, name := range s.inletOrder {
+		if in := s.inlets[strings.ToUpper(name)]; !in.removed {
+			all.inlets = append(all.inlets, storedThing{in.spec.Name, in.spec.Version, withoutVersion(in.json)})
+		}
+	}
+	for _, key := range s.wordsOrder {
+		if w := s.words[key]; !w.removed {
+			all.words = append(all.words, storedThing{model.WordsName(w.kind, w.target, w.def.Language), w.version, withoutVersion(w.json)})
+		}
+	}
+	s.people.mu.RLock()
+	for _, name := range sortedKeys(s.people.groups) {
+		all.groups = append(all.groups, *s.people.groups[name])
+	}
+	s.people.mu.RUnlock()
+
+	var files filesNamed
+	take := func(c *class) error {
+		docs, err := s.documentsOf(ctx, c, files.named)
+		if err == nil && len(docs) > 0 {
+			all.data.Documents = append(all.data.Documents, PackageDocuments{Class: c.cls.Name, Documents: docs})
+		}
+		return err
+	}
+	for _, name := range s.order {
+		c := s.classes[strings.ToUpper(name)]
+		if c == nil {
+			continue
+		}
+		if c.brought {
+			// The engine brings the class to the sandbox too. The design
+			// records are part of the design of their apps (ADR-0114).
+			if c.design {
+				if err := take(c); err != nil {
+					return nil, err
+				}
+			}
+			continue
+		}
+		if strings.EqualFold(c.cls.Name, model.DesignRecordClass) {
+			return nil, hintf(CodeNotSupported, "", "the database keeps a class "+c.cls.Name+" of its own, from before the engine had one, and a sandbox has the engine's", "")
+		}
+		all.classes = append(all.classes, storedThing{c.cls.Name, c.cls.Version, withoutVersion(c.json)})
+		if c.cls.DesignOf != nil && c.cls.States != nil {
+			if err := take(c); err != nil {
+				return nil, err
+			}
+		}
+	}
+	for _, name := range s.tableOrder {
+		t := s.tables[strings.ToUpper(name)]
+		if t == nil || t.system {
+			continue
+		}
+		all.tables = append(all.tables, storedThing{t.def.Name, t.def.Version, withoutVersion(t.json)})
+		if !t.def.SandboxRows {
+			var holds bool
+			if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+quote(t.name)+")").Scan(&holds); err != nil {
+				return nil, storageErr("read "+t.def.Name, err)
+			}
+			if holds {
+				all.empty = append(all.empty, t.def.Name)
+			}
+			continue
+		}
+		rows, err := t.everyRow(ctx)
+		if err != nil {
+			return nil, err
+		}
+		var mark string
+		if err := s.db.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key = ?", rowsKey+t.tableKey()).Scan(&mark); err != nil && err != sql.ErrNoRows {
+			return nil, storageErr("read the last change of "+t.def.Name, err)
+		}
+		all.marks[t.def.Name] = mark
+		all.data.Rows = append(all.data.Rows, PackageRows{Table: t.def.Name, Rows: rows})
+	}
+	var err error
+	all.data.Files, err = s.filesHeld(ctx, files.hashes)
+	return all, err
+}
+
+// fillSandbox makes the database of a sandbox at the path and brings
+// everything into it, defined by whoever makes it. Whatever fails, the
+// database is closed, for the keeper to take away.
+func (s *Store) fillSandbox(ctx context.Context, path string, all *sandboxContents, by Principal) error {
+	to, err := Open(path, Options{Users: true, Alone: "the server that makes the sandbox", Outbox: OutboxOptions{Manual: true}, SandboxOf: s.sandboxes.Of(),
+		MaxText: s.limits.MaxText, MaxBlob: s.maxBlob, TimeZone: s.TimeZone(), MaxQuestion: s.maxQuestion, Now: s.now})
+	if err != nil {
+		return err
+	}
+	to.asStored = true
+	err = to.fillFrom(ctx, s, all, by)
+	if cerr := to.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+func (s *Store) fillFrom(ctx context.Context, from *Store, all *sandboxContents, by Principal) error {
+	// Who made the sandbox defines in it what it is made with, with the
+	// work the making needs, whatever they hold on the server.
+	p := Principal{ID: by.ID, Kind: by.Kind, System: []string{GroupAdministrators, GroupDesigners}}
+	as := As(p)
+	in := func(what string, things []storedThing, define func(def []byte) error) error {
+		for _, t := range things {
+			if err := define(t.def); err != nil {
+				return notTaken(what, t.name, err)
+			}
+		}
+		return nil
+	}
+	for _, g := range all.groups {
+		if _, err := s.CreateGroup(ctx, Group{Name: g.Name, Label: g.Label, Description: g.Description}, as); err != nil {
+			return notTaken("group", g.Name, err)
+		}
+	}
+	if err := in(DefinitionSchema, all.schemas, func(def []byte) error { _, err := s.DefineSchema(ctx, def, as); return err }); err != nil {
+		return err
+	}
+	if err := in(DefinitionApp, all.apps, func(def []byte) error { _, err := s.DefineApp(ctx, def, as); return err }); err != nil {
+		return err
+	}
+	if err := in(DefinitionTable, all.tables, func(def []byte) error { _, err := s.DefineTable(ctx, def, as); return err }); err != nil {
+		return err
+	}
+	if err := in(DefinitionAction, all.actions, func(def []byte) error { _, err := s.DefineAction(ctx, def, as); return err }); err != nil {
+		return err
+	}
+	if len(all.classes) > 0 {
+		// All at once: they name each other, whatever apps they are in.
+		defs := make([][]byte, len(all.classes))
+		for i, c := range all.classes {
+			defs[i] = c.def
+		}
+		if _, err := s.DefineClasses(ctx, defs, as); err != nil {
+			return notTaken("classes", "", err)
+		}
+	}
+	if err := in(DefinitionInlet, all.inlets, func(def []byte) error { _, err := s.DefineInlet(ctx, def, as); return err }); err != nil {
+		return err
+	}
+	if err := in(DefinitionWords, all.words, func(def []byte) error { _, err := s.DefineWords(ctx, def, as); return err }); err != nil {
+		return err
+	}
+	for _, f := range all.data.Files {
+		if err := bringFile(ctx, from, s, f.Hash); err != nil {
+			return err
+		}
+	}
+	return s.fillData(ctx, all, p)
+}
+
+// notTaken says which thing of the server its sandbox did not take: a
+// fault of the engine, since the server holds it.
+func notTaken(what, name string, err error) error {
+	return &Error{Code: CodeStorage, Message: "make the sandbox: the " + strings.TrimSpace(what+" "+name) + " of the server was not taken as it is stored: " + err.Error()}
+}
+
+func bringFile(ctx context.Context, from, to *Store, hash string) error {
+	r, _, err := from.blobs.Open(ctx, hash)
+	if err != nil {
+		return &Error{Code: CodeStorage, Message: "read the file " + hash + ": " + err.Error()}
+	}
+	defer r.Close()
+	if _, _, err := to.blobs.Put(ctx, r, to.maxBlob); err != nil {
+		return &Error{Code: CodeStorage, Message: "keep the file " + hash + ": " + err.Error()}
+	}
+	return nil
+}
+
+// fillData brings the documents and the rows in one transaction, as an
+// import with data does (importData), and beside them where everything
+// in the sandbox came from.
+func (s *Store) fillData(ctx context.Context, all *sandboxContents, by Principal) error {
+	plan := &ImportPreview{}
+	for _, d := range all.data.Documents {
+		plan.Things = append(plan.Things, ImportThing{Kind: ImportDocuments, Name: d.Class})
+	}
+	for _, r := range all.data.Rows {
+		plan.Things = append(plan.Things, ImportThing{Kind: ImportRows, Name: r.Table})
+	}
+	s.mu.Lock()
+	defer s.endCommit()
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
+		return storageErr("begin", err)
+	}
+	tx := &inOne{apps: map[string]bool{}, tables: map[string]*table{}, actions: map[string]*model.ActionSpec{}, classes: map[string]*class{}}
+	err := s.importData(ctx, &all.data, plan, options{principal: by}, tx, s.sandboxOf)
+	if err == nil {
+		err = s.keepOrigins(ctx, all)
+	}
+	if err == nil {
+		err = storageErr("commit", s.endTransaction(ctx))
+	}
+	if err != nil {
+		_ = s.rollbackWriter()
+		return err
+	}
+	for _, adopt := range tx.after {
+		if err := adopt(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keepOrigins writes, for each thing of the sandbox, the version it had
+// on the server and the version it has here, so that a change on either
+// side is known from then on (ADR-0137, items 7 and 18).
+func (s *Store) keepOrigins(ctx context.Context, all *sandboxContents) error {
+	keep := func(what, name string, there int64, mark string) error {
+		_, err := s.writer.ExecContext(ctx, "INSERT INTO fado_sandbox_things (what, name, there, here, mark) VALUES (?, ?, ?, 1, ?)", what, name, there, mark)
+		return storageErr("keep where the "+what+" "+name+" came from", err)
+	}
+	for _, kind := range []struct {
+		what   string
+		things []storedThing
+	}{{DefinitionSchema, all.schemas}, {DefinitionApp, all.apps}, {DefinitionTable, all.tables}, {DefinitionAction, all.actions},
+		{DefinitionClass, all.classes}, {DefinitionInlet, all.inlets}, {DefinitionWords, all.words}} {
+		for _, t := range kind.things {
+			if err := keep(kind.what, t.name, int64(t.version), ""); err != nil {
+				return err
+			}
+		}
+	}
+	for _, g := range all.groups {
+		if err := keep(sandboxGroup, g.Name, 0, ""); err != nil {
+			return err
+		}
+	}
+	for _, d := range all.data.Documents {
+		for _, doc := range d.Documents {
+			if err := keep(sandboxDocument, d.Class+":"+doc.ID, doc.version, ""); err != nil {
+				return err
+			}
+		}
+	}
+	for _, r := range all.data.Rows {
+		if err := keep(sandboxRows, r.Table, 0, all.marks[r.Table]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// SandboxSide is what the program that serves a sandbox of a server does
+// with it for the server (ADR-0137): it keeps the people of the server in
+// it, lets one of them in without signing in again, and counts what it
+// holds.
+type SandboxSide struct{ s *Store }
+
+// SandboxSide answers it for a database that is a sandbox and keeps
+// users, false for any other.
+func (s *Store) SandboxSide() (*SandboxSide, bool) {
+	if s.sandboxOf == "" || !s.people.on {
+		return nil, false
+	}
+	return &SandboxSide{s}, true
+}
+
+// Documents counts the documents of each class that holds one.
+func (b *SandboxSide) Documents(ctx context.Context) ([]RemovedClass, error) {
+	s := b.s
+	s.cmu.RLock()
+	defer s.cmu.RUnlock()
+	out := []RemovedClass{}
+	for _, name := range s.order {
+		c := s.classes[strings.ToUpper(name)]
+		if c == nil || c.cls.States == nil {
+			continue
+		}
+		n := RemovedClass{Name: c.cls.Name}
+		if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM "+quote(c.table)).Scan(&n.Documents); err != nil {
+			return nil, storageErr("count the documents of "+c.cls.Name, err)
+		}
+		if n.Documents > 0 {
+			out = append(out, n)
+		}
+	}
+	return out, nil
+}
+
+// Members makes the people in the sandbox those of the list: each is an
+// administrator and a designer of it, with the groups they had on the
+// server the day they first came. One who came so and is no longer on
+// the list is disabled, which ends what they have open there. A person
+// made in the sandbox itself is left alone.
+func (b *SandboxSide) Members(ctx context.Context, members []SandboxMember) error {
+	s := b.s
+	came := map[string]bool{}
+	rows, err := s.db.QueryContext(ctx, "SELECT user FROM fado_sandbox_members")
+	if err != nil {
+		return storageErr("read who came from the server", err)
+	}
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return storageErr("read who came from the server", err)
+		}
+		came[id] = true
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return storageErr("read who came from the server", err)
+	}
+	s.people.mu.RLock()
+	var changed []*User
+	fresh := map[string]bool{}
+	on := map[string]bool{}
+	for _, m := range members {
+		on[m.ID] = true
+		old := s.people.users[m.ID]
+		if old == nil {
+			fresh[m.ID] = true
+			changed = append(changed, &User{ID: m.ID, Kind: ActorPerson, Name: m.Name, Groups: once(m.Groups), System: []string{GroupAdministrators, GroupDesigners}})
+			continue
+		}
+		u := *old
+		u.Name, u.Disabled, u.System = m.Name, false, once(append([]string{GroupAdministrators, GroupDesigners}, old.System...))
+		if !came[m.ID] || old.Disabled || old.Name != u.Name || len(old.System) != len(u.System) {
+			changed = append(changed, &u)
+		}
+	}
+	for id := range came {
+		if old := s.people.users[id]; !on[id] && old != nil && !old.Disabled {
+			u := *old
+			u.Disabled = true
+			changed = append(changed, &u)
+		}
+	}
+	s.people.mu.RUnlock()
+	if len(changed) == 0 {
+		return nil
+	}
+	var made []*Group
+	return s.writeUsers(ctx, func(w execer, now int64) error {
+		made = nil
+		for _, u := range changed {
+			what := UserChanged
+			var err error
+			if fresh[u.ID] {
+				what = UserCreated
+				_, err = w.ExecContext(ctx, "INSERT INTO fado_users (id, kind, name, groups, system_groups, disabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)",
+					u.ID, u.Kind, u.Name, listJSON(u.Groups), listJSON(u.System), now, now)
+			} else {
+				_, err = w.ExecContext(ctx, "UPDATE fado_users SET name = ?, system_groups = ?, disabled = ?, updated_at = ? WHERE id = ?", u.Name, listJSON(u.System), u.Disabled, now, u.ID)
+			}
+			if err != nil {
+				return storageErr("store the user", err)
+			}
+			if _, err := w.ExecContext(ctx, "INSERT INTO fado_sandbox_members (user) VALUES (?) ON CONFLICT (user) DO NOTHING", u.ID); err != nil {
+				return storageErr("store who came from the server", err)
+			}
+			groups, err := s.newGroups(ctx, w, u.Groups, Principal{}, now)
+			if err != nil {
+				return err
+			}
+			made = append(made, groups...)
+			if err := recordUserChange(ctx, w, u.ID, what, Principal{}, now, u); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, func() {
+		for _, u := range changed {
+			s.people.users[u.ID] = u
+		}
+		s.publishGroups(made)
+	})
+}
+
+// ticketPrefix begins the secret that opens a sandbox once, and
+// ticketLasts is for how long it does.
+const (
+	ticketPrefix = "fadot_"
+	ticketLasts  = time.Minute
+)
+
+// wayIn is what a ticket opens: the sandbox, for one person, once.
+type wayIn struct {
+	user string
+	ends int64
+}
+
+// Ticket answers a secret that opens the sandbox for one of its people,
+// once and within a minute, and until when.
+func (b *SandboxSide) Ticket(user string) (string, int64, error) {
+	s := b.s
+	s.people.mu.RLock()
+	u := s.people.users[user]
+	s.people.mu.RUnlock()
+	if u == nil || u.Disabled || u.Kind != ActorPerson {
+		return "", 0, unknownUser(user)
+	}
+	id, secret, err := secretText()
+	if err != nil {
+		return "", 0, &Error{Code: CodeStorage, Message: "make the way in: " + err.Error()}
+	}
+	now := s.now()
+	t := wayIn{user: user, ends: now.Add(ticketLasts).Unix()}
+	g := s.signingIn()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	for k, held := range g.tickets {
+		if held.ends <= now.Unix() {
+			delete(g.tickets, k)
+		}
+	}
+	text := ticketPrefix + id + "_" + secret
+	g.tickets[sha256.Sum256([]byte(text))] = t
+	return text, t.ends, nil
+}
+
+// WayServer is the way in of a person of the server into its sandbox,
+// who signed in there (ADR-0137, item 11).
+const WayServer = "server"
+
+// EnterWithTicket gives the session of the person a ticket was made for,
+// and uses it up. A ticket that ended, or was used, is refused in the
+// words of a sign-in.
+func (s *Store) EnterWithTicket(ctx context.Context, text, address string, lengths SessionLengths) (*Session, error) {
+	g := s.signingIn()
+	g.mu.Lock()
+	hash := sha256.Sum256([]byte(text))
+	t, ok := g.tickets[hash]
+	delete(g.tickets, hash)
+	g.mu.Unlock()
+	if !ok || t.ends <= s.now().Unix() {
+		return nil, refused()
+	}
+	return s.beginSession(ctx, t.user, "", WayServer, address, lengths, func(execer, int64) error {
+		s.people.mu.RLock()
+		defer s.people.mu.RUnlock()
+		if u := s.people.users[t.user]; u == nil || u.Disabled {
+			return refused()
+		}
+		return nil
+	})
+}
