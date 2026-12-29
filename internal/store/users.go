@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -176,6 +177,9 @@ type people struct {
 	users  map[string]*User
 	keys   map[string]*heldKey
 	groups map[string]*Group
+	// changes counts the changes, for whoever keeps something made of
+	// the users (ADR-0137).
+	changes atomic.Int64
 }
 
 // heldKey is a key as the check of a key needs it.
@@ -455,6 +459,7 @@ func (s *Store) writeUsers(ctx context.Context, write func(w execer, now int64) 
 	s.people.mu.Lock()
 	publish()
 	s.people.mu.Unlock()
+	s.people.changes.Add(1)
 	return nil
 }
 

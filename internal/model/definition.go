@@ -42,6 +42,11 @@ type Definition struct {
 	// deleted (ADR-0133): any, never, finished or unfinished; any when
 	// left out.
 	Deleting string `json:"deleting,omitempty"`
+	// DesignOf names the variable that says which app a document of the
+	// class belongs to the design of (ADR-0137): its documents are part
+	// of what is defined, as the screens of an app are, and come into a
+	// sandbox with it. Empty for a class whose documents are not.
+	DesignOf string `json:"design_of,omitempty"`
 	// VariableOrder lists the variables in the order they were written,
 	// SectionOrder the sections of the top level.
 	VariableOrder []string `json:"-"`

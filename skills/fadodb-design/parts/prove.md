@@ -40,10 +40,22 @@ could not.
 ## The sandbox
 
 A sandbox is a second database with every app and group of the
-production one and none of its documents (ADR-0110): its operator makes
-it, at the machine, with `fadodb sandbox new`, and `whoami` there
-answers `"sandbox": {"of": ...}`. Build and try there, with sample
-documents and with the people who do the work, before production. When
+production one and none of its documents; `whoami` there answers
+`"sandbox": {"of": ...}`. A server whose operator allows it makes its
+own (ADR-0137, on main, not yet in a release): `list_sandboxes` answers
+which there are and how many it may have, the one named `sandbox` is
+there from the start, and `make_sandbox` with a `name` makes another. A
+person opens one on the server's page; you reach it at its own `url`,
+connected there as to any server. On other servers the operator makes
+one at the machine, with `fadodb sandbox new` (ADR-0110). Build and try
+there, with sample
+documents and with the people who do the work, before production. Before
+a sandbox is made, say what goes in with it: `"design_of": "app"` in a
+class whose documents are screens of an app, and `"sandbox_rows": true`
+in a table everybody needs and that names no person's money, such as
+cost centres; `empty_tables` names the tables that came without rows,
+which you fill with made-up ones. A server's sandbox sends nothing
+outside: an action there ends with `outbound_off`. When
 it holds, the app goes to production with its design records:
 the export from the sandbox (`fadodb app export`, or
 `GET /v1/export_app` at a server), then `preview_import` and

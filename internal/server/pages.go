@@ -80,6 +80,8 @@ type Accounts interface {
 	SignInByPhoneLink(ctx context.Context, link string, answer []byte, origin, address string, lengths store.SessionLengths) (*store.Session, error)
 	PhoneCodeState(computer string) string
 	EnterByPhone(ctx context.Context, computer, address string, lengths store.SessionLengths) (*store.Session, error)
+	// The way of a person of a server into its sandbox (ADR-0137).
+	EnterWithTicket(ctx context.Context, ticket, address string, lengths store.SessionLengths) (*store.Session, error)
 }
 
 // SignOn is a company's sign-on as the pages ask it (ADR-0071, item 4):
@@ -153,6 +155,9 @@ const (
 	PagePhone      = "/auth/phone"
 	PagePhoneState = "/auth/phone/state"
 	PagePhoneEnter = "/auth/phone/enter"
+	// PageEnter lets a person of a server into its sandbox with a ticket,
+	// on the sandbox's own address (ADR-0137, item 11).
+	PageEnter = "/auth/enter"
 )
 
 // phoneCookie keeps the secret of the code for the phone in the browser
@@ -259,6 +264,10 @@ func (p *Pages) Who(keys Who) Who {
 // address is where a request came from, for the log of sign-ins and the
 // count of failures.
 func (p *Pages) address(r *http.Request) string { return callerAddress(r, p.proxies) }
+
+// CallerAddress is the address a request came from, for a program that
+// passes the request on to a server behind it: as the pages read it.
+func CallerAddress(r *http.Request, proxies []netip.Prefix) string { return callerAddress(r, proxies) }
 
 // callerAddress is the address a request came from: the address of the
 // connection, or, when that is one of the proxies, the last address of
@@ -475,6 +484,8 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.beginSignOn(out, r, &told)
 	case PageCallback:
 		p.callback(out, r, &told)
+	case PageEnter:
+		p.enter(out, r, &told)
 	case PageAuthorize:
 		p.authorize(out, r, &told)
 	case PageAllow:
@@ -1046,6 +1057,30 @@ func (p *Pages) callback(out *reply, r *http.Request, told *Request) {
 	if to == "" || to[0] != '/' || strings.HasPrefix(to, "//") {
 		to = p.home
 	}
+	p.draw(out, told, http.StatusOK, "signedOn", &page{Title: "Signed in", User: sess.User, Next: to, Refresh: to})
+}
+
+// enter lets a person into a sandbox with the ticket its server gave
+// them (ADR-0137, item 11): once, and within a minute. Like callback, it
+// ends on a page that sends them on by itself, since their browser comes
+// from another site, the server's, and holds the new cookie back on a
+// redirect. They go on to the path under next, as from the sign-in page.
+func (p *Pages) enter(out *reply, r *http.Request, told *Request) {
+	// A look at the address, as a program that checks links takes one, is
+	// no opening of it.
+	if r.Method != http.MethodGet {
+		p.draw(out, told, http.StatusNotFound, "notHere", &page{Title: "Not here"})
+		return
+	}
+	sess, err := p.accounts.EnterWithTicket(r.Context(), r.URL.Query().Get("ticket"), p.address(r), p.lengths)
+	if err != nil {
+		told.Code = codeOf(err)
+		p.draw(out, told, http.StatusUnauthorized, "signIn", p.signInPage(r, "the address you came with opens this sandbox once, and within a minute; open the sandbox again from the server it is of"))
+		return
+	}
+	told.User = sess.User
+	p.setSession(out, sess)
+	to := p.next(r)
 	p.draw(out, told, http.StatusOK, "signedOn", &page{Title: "Signed in", User: sess.User, Next: to, Refresh: to})
 }
 

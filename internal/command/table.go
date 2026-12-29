@@ -238,6 +238,7 @@ const (
 	theDefinition = "the definition, as JSON"
 	thePreview    = "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run"
 	theStored     = "the definition as it was given, with its name, its version and who defined it"
+	theSandbox    = "its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them"
 	theRemoval    = "what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied"
 	theUser       = "the user: its id, its kind, its name, its groups, its system groups, whether it is disabled and whether it talks to outsiders"
 	theGroup      = "the group: its name, its label, what it is for, when and by whom it was made, and how many users are in it"
@@ -439,9 +440,20 @@ var commands = []*Command{
 	{Group: Definitions, Name: "remove_app", Mark: Destroys, Call: "RemoveApp", Does: "Takes an app away with its classes and their documents, its tables and their rows, its design records and its screens, all in one commit or nothing. Refused with blocked, naming each under blockers, while something outside the app depends on what is in it. For a designer; send preview_remove first.",
 		Fields: []Field{req("name", Text, "the name of the app")},
 		Answer: answer("removal", theRemoval), takes: asCaller, run: runRemoveApp},
-	{Group: Definitions, Name: "preview_remove", Mark: Reads, Call: "PreviewRemove", Does: "Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three.",
-		Fields: []Field{opt("class", Text, "the name of a class"), opt("app", Text, "the name of an app"), opt("table", Text, "the name of a table")},
+	{Group: Definitions, Name: "preview_remove", Mark: Reads, Call: "PreviewRemove", Does: "Answers what the removal of a class, an app, a table or a sandbox would take away and what holds it, and writes nothing. Name one of the four.",
+		Fields: []Field{opt("class", Text, "the name of a class"), opt("app", Text, "the name of an app"), opt("table", Text, "the name of a table"), opt("sandbox", Text, "the name of a sandbox")},
 		Answer: answer("removal", theRemoval+"; under blocked the refusal it would get, with its blockers"), takes: asCaller, run: runPreviewRemove},
+	{Group: Definitions, Users: true, Name: "make_sandbox", Mark: Writes, Call: "MakeSandbox", Does: "Makes a sandbox of the database: a second one, on the same server at an address of its own, where a change is tried and reaches nobody. Everything defined at this moment is in it, with the documents of the classes that say design_of, such as screens, the design records, and the rows of the tables that say sandbox_rows; no other document or row, and no key or secret. Refused with not_allowed at the number the server may have. For a designer or an administrator.",
+		Fields: []Field{req("name", Text, "what is tried in it, such as second-approval: small letters, digits and hyphens, at most 30")},
+		Answer: answer("sandbox", theSandbox), takes: asWriter, run: runMakeSandbox},
+	{Group: Definitions, Users: true, Name: "list_sandboxes", Mark: Reads, Call: "Sandboxes", Does: "Lists the sandboxes the server made of its database, the oldest first, and how many it may have. For a designer or an administrator.",
+		Answer: answer("most", "how many sandboxes the server may have, which its operator sets; 0 when it makes none", "sandboxes", "for each, "+theSandbox), takes: asCaller, run: runListSandboxes},
+	{Group: Definitions, Users: true, Name: "open_sandbox", Mark: Writes, Call: "OpenSandbox", Does: "Answers an address that opens a sandbox in the caller's browser without signing in again, once and within a minute. For a person who is a designer or an administrator; an agent is refused.",
+		Fields: []Field{req("name", Text, "the name of the sandbox")},
+		Answer: answer("url", "the address, for the caller's own browser", "ends", "until when it opens, in seconds since the epoch"), takes: asWriter, run: runOpenSandbox},
+	{Group: Definitions, Users: true, Name: "remove_sandbox", Mark: Destroys, Call: "RemoveSandbox", Does: "Takes a sandbox away with everything in it: its documents, and what was changed there and not brought to the server. The one named sandbox, which every server has, is never removed. It is a database administrator's; send preview_remove first.",
+		Fields: []Field{req("name", Text, "the name of the sandbox")},
+		Answer: answer("removal", "what went: the classes, each with how many documents, when the sandbox could still say"), takes: asWriter, run: runRemoveSandbox},
 	{Group: Definitions, Name: "define_action", Mark: Writes, Call: "DefineAction", Does: "Defines an action a rule may name.",
 		Fields: []Field{req("definition", JSON, theDefinition)},
 		Answer: answer("action", theStored), takes: asCaller, run: runDefineAction},
@@ -784,6 +796,7 @@ var NotCommands = map[string]string{
 	"PutBlob":             "the bytes of a file are not JSON: they travel beside the commands, with the server",
 	"OpenFile":            "the bytes of a file are not JSON: they travel beside the commands, with the server",
 	"OpenBlob":            "the bytes of a file are not JSON: they travel beside the commands, with the server",
+	"SandboxSide":         "it is what the program that serves a sandbox does for the server that made it (ADR-0137); a caller sends list_sandboxes and open_sandbox to the server",
 	"ImageOf":             "the measure of a picture is answered by the put of its bytes, which travel beside the commands, with the server (ADR-0113)",
 	"Ping":                "it asks whether the database answers; a server answers it at GET /v1/health, for anybody",
 	"OutboxCounts":        "it counts what of the queue is still to do, for whoever watches a server, which answers it at GET /v1/metrics; outbox lists the actions themselves",
@@ -843,6 +856,7 @@ var NotCommands = map[string]string{
 	"PhoneSignInQuestion": "it is the question the server's page /auth/phone gives a phone that holds a passkey already, to use it",
 	"SignInByPhoneLink":   "it takes the answer of a phone that used its passkey on the server's page /auth/phone, and gives a session",
 	"PhoneCodeState":      "the page that shows the code asks it, at /auth/phone/state, with the secret of its cookie",
+	"EnterWithTicket":     "it signs in the browser that open_sandbox sent, on the sandbox's own page /auth/enter",
 	"EnterByPhone":        "it signs in the browser that showed the code, at /auth/phone/enter, with the secret of its cookie",
 	// The passes the server gives clients (ADR-0071, item 6): a code and
 	// a pass never travel in a command. The server's addresses of OAuth

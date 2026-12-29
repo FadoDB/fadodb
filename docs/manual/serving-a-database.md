@@ -154,6 +154,9 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `notify.mail.from` | who the mails of Send mail are from: an address, or a name and the address in angle brackets, `"FadoDB at Acme <fado@acme.example>"` ([Telling people](telling-people.md#mail)) | the server sends no mail |
 | `notify.mail.service` | the sending service the mails go through, `"mailersend"`; its key is the server's secret `key` of `mail` | none: give this or `notify.mail.smtp` |
 | `notify.mail.smtp` | a mail server of your own the mails go through, with its port, `"smtp.acme.example:587"` | none |
+| `sandboxes.most` | how many [sandboxes](#the-sandboxes-of-a-server) the server may make of its database, the first among them, from 1 to 100 | the server makes none |
+| `sandboxes.url` | the address of each sandbox, with `{name}` once in the name of its host, `"https://{name}-acme.fado.example"`; needed when people reach the server from other machines | at `http://NAME.localhost` and the server's port, on this machine alone |
+| `sandboxes.folder` | the folder their files are kept in | beside the database: `acme-sandboxes` for `acme.fado` |
 | `notify.mail.user` | who the server signs in to that mail server as; the password is the server's secret `password` of `mail` | it does not sign in |
 
 - **The settings are the operator's.** Where the server listens, what
@@ -833,6 +836,103 @@ In Go, the program gives the addresses, whole, in the option `Links` of
 pages gives the same addresses within them too, `Links.Within` and
 `Links.WithinNoApp`, which a message to a phone carries when the whole
 address is not given; `DocumentWithin` answers a class's.
+
+## The sandboxes of a server
+
+On main, not yet in a release
+([ADR-0137](../adr/0137-a-server-makes-its-own-sandboxes.md), its first
+step).
+
+A sandbox is a second database, on the same server at an address of its
+own, where a change is tried and reaches nobody. Acme's server is told
+that it may have two:
+
+<!-- the settings of sandboxes -->
+```jsonc
+{"sandboxes": {"most": 2}}
+```
+
+It says so when it starts, and makes the first one itself, named
+`sandbox`:
+
+<!-- what it says of the sandboxes -->
+```
+fadodb serve: it makes sandboxes of its database, at most 2, each at http://NAME.localhost:8080, in the folder acme-sandboxes
+fadodb serve: it made the sandbox sandbox of acme, at http://sandbox.localhost:8080
+```
+
+Dan, a designer, makes another to try a second approval in:
+
+<!-- a sandbox is made -->
+```
+fadodb exec make_sandbox '{"name": "second-approval"}'
+```
+
+```jsonc
+{"sandbox":{"name":"second-approval","url":"http://second-approval.localhost:8080","made_at":1798534800,"made_by":"dan","size":1257472,"asleep":true,"empty_tables":["Vendors"]}}
+```
+
+<!-- what a sandbox of a server holds -->
+| What | In the sandbox |
+|---|---|
+| everything defined: apps, classes, tables, actions, inlets, schemas and words, of an app or of none | as the server has it at that moment |
+| the documents of a class that says [`design_of`](class.md#the-blocks), such as the screens of an app, and the [design records](design-records.md) | each as it stands, with its files |
+| the rows of a table that says [`sandbox_rows`](tables.md#the-definition) | all of them |
+| the groups | by name, label and description, with nobody in them |
+| the rows of any other table | none; `empty_tables` names each that has rows on the server |
+| every other document, users, keys, secrets, comments and histories | none |
+
+**Who works there.** The designers and the administrators of the server
+are both in each of its sandboxes, for as long as they are that on the
+server. A person opens one with `open_sandbox`, which answers an address
+for their own browser: it opens the sandbox once, within a minute, and
+nobody signs in again. The browser goes on to the first page of the
+sandbox, or to the one a program adds to the address, as
+`&next=/reports.html`. An agent is refused that address, since whoever
+opens it is signed in as the person. In a sandbox they make the test
+people they need, with `create_user`.
+
+**What a sandbox does not do.** It sends nothing outside: an action that
+would call another system ends at once, with `outbound_off`, whatever
+hosts the server may call. It takes no message from outside, sends no
+mail and reaches no phone. It has none of the server's secrets.
+
+**How it runs.** Each sandbox is a program of its own, which the server
+starts when somebody opens it and ends when nobody used it for 30
+minutes; its timers wait meanwhile. So nothing a sandbox does holds the
+server up. It stops with the server. Its lines in the server's log begin
+with its name.
+
+**How many.** The operator says it, and no command changes it. At the
+limit `make_sandbox` is refused:
+
+<!-- at the limit of sandboxes -->
+```
+2 of 2 sandboxes: remove one first
+```
+
+`list_sandboxes` answers them, with their size and the limit. An
+administrator removes one with `remove_sandbox`, and
+`preview_remove` with `{"sandbox": "second-approval"}` says first how
+many documents go with it. The one named `sandbox` is never removed.
+
+**Behind an address of your own.** With
+`"url": "https://{name}-acme.fado.example"` the sandbox
+`second-approval` is at `https://second-approval-acme.fado.example`.
+Three things are yours to arrange: that the names under
+`fado.example` lead to this server, that the certificate covers them, and
+that a proxy in front passes the name on in `Host`. Each has a name of
+its own because a browser keeps one sign-in for a name.
+
+**Back it up with its server.** Its files are in the folder of the
+sandboxes, and hold work that is nowhere else yet.
+
+Not yet: an import from a sandbox by a press, and bringing into it what
+is newer on the server; emptying it; people invited into it to accept
+the work; and test addresses for its actions. Until then an app goes
+from a sandbox to the server as a file ([An app from one database to
+another](apps.md#an-app-from-one-database-to-another)). A database on
+Postgres makes none: `fadodb sandbox new` makes one of it.
 
 ## A server with the analytical engine
 

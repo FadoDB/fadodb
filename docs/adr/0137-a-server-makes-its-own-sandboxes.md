@@ -1,0 +1,282 @@
+# ADR-0137: A server makes its own sandboxes, has one from its first day, and takes back what was built there
+
+- Status: Accepted (the owner, 2026-12-29: "accept ADR-0137, build step 1"); step 1 of its five steps, items 1 to 12, built on 2026-12-29, and nothing of steps 2 to 5 (see "Settled while building"). Amends ADR-0110 (a sandbox is also made by a running server, and holds everything defined), ADR-0108 (an import takes a sandbox in place of a file, and brings rows and pages; step 3), ADR-0130 (the agent runner works in a sandbox of its server; step 2) and ADR-0059 (the settings gain `sandboxes`)
+- Date: 2026-12-29
+
+## Context
+
+Acme's server is `acme`. Dan is a designer there, Olga an
+administrator, Bob files expenses and Ann approves them.
+
+On Friday Dan asks the agent for a second approval above 5,000 and goes
+home. The agent changes the app, plays forty expenses as people it made
+up, and mends what fails. On Monday Dan looks, lets Bob and Ann try it,
+and takes it to `acme`. Bob's real expenses never met a test expense,
+and `acme`'s log never held one.
+
+The owner's words:
+
+- 2026-12-20: "Maybe in Fado we should do it more professional and
+  everything 'development' happens in a sandbox by default?"
+- 2026-12-29: "yes, the server makes its own sandbox."
+- 2026-12-29: "actually everything should start in a sandbox. Should is
+  be a 'default' sandbox?", and then "27. yes, these four lines".
+
+What stands in the way today, tried on a copy of a test database:
+
+| Today | What it means for Dan |
+|---|---|
+| `fadodb sandbox new` is typed on the machine, while the server is stopped | neither Dan nor the agent can make one |
+| It leaves out what belongs to no app: on the copy 6 classes, 5 actions and 1 way in for messages | the class that keeps the pages is one of them, so the sandbox has no screens at all |
+| Every table arrives empty | an expense must name a cost centre, and there is none |
+| An import brings definitions, or everything with every document | a changed page or a new row of approval limits cannot come back alone |
+| The agent runner knows one server | it cannot work in the sandbox and answer Dan at home |
+
+Making the sandbox took a tenth of a second. Served, it answered within
+about a second and took 31 MB of memory at rest.
+
+## Decision
+
+### The sandbox
+
+1. **The server makes it while it runs, and serves it beside itself**,
+   as a second program with a file of its own. When the agent breaks
+   something there, `acme` keeps working. It stops and starts with its
+   server, and always runs the same version.
+2. **Every server with sandboxes has one from its first day**, named
+   `sandbox`. It is emptied, never removed.
+3. **The operator says how many**, in the server's settings. No command
+   changes it. Without the setting a server makes none, as today.
+
+   ```json
+   {
+     "sandboxes": {
+       "most": 3,
+       "folder": "/srv/fado/acme/sandboxes",
+       "url": "https://{name}-acme.fado.example",
+       "outbound": {"connections": {"bank": ["test.bank.example"]}}
+     }
+   }
+   ```
+
+   At the limit the server refuses: "3 of 3 sandboxes: remove one
+   first". Whoever runs servers for others writes the number there.
+4. **Each has a name of its own in its address**. A browser
+   keeps one sign-in for a host name, whatever the port: on `acme`'s own
+   name, signing in to the sandbox would sign Dan out of `acme`.
+5. **It sleeps when nobody uses it for 30 minutes**, and the next call
+   wakes it. Its timers wait while it sleeps.
+6. **It is backed up with its server**: it holds work that
+   is nowhere else yet.
+
+### What it holds
+
+7. **Everything defined on the server, as it stands at one moment**:
+   apps, classes, tables, actions, ways in for messages, schemas and
+   words, with an app or without one. For each thing it keeps which
+   version of the server's it came from.
+8. **The pages come too**. A class may say that its documents
+   belong to the design of an app, and which variable names the app:
+
+   ```json
+   {"name": "Face", "design_of": "app"}
+   ```
+
+   Such documents go into a sandbox, and come back with an import, as an
+   app's design records do (ADR-0114).
+9. **Each table says whether its rows go into a sandbox:**
+
+   ```json
+   {"name": "CostCentres", "app": "Expenses", "sandbox_rows": true}
+   ```
+
+   The designer decides, and the agent proposes. A table that says
+   nothing arrives empty, and the sandbox names it, so that the agent
+   fills it with made-up rows. Who may read a table does not tell:
+   everybody may read `Employees`, which holds people, and only a few
+   `ApprovalLimits`, which holds none.
+10. **Nothing else comes**: no other document, no user, key, secret or
+    comment, and no history.
+
+### Who works in it
+
+11. **Designers and administrators of the server are both in its
+    sandboxes**, for as long as they are that on the server. They open one with a
+    press and do not sign in again.
+12. **Designers and administrators make a sandbox. Only an
+    administrator removes one**, and is told first how many documents go
+    with it.
+13. **The agent stays at home and works there.** A command says where it
+    is meant for:
+
+    ```json
+    {"class": "Expense", "values": {"what": "Train"}, "sandbox": "sandbox"}
+    ```
+
+    The server hands it on, in the name of whoever sent it, and the
+    sandbox logs it as `dan~agent`. By itself the agent writes only in a
+    sandbox, as today. The conversation, the key of the model and the
+    count of its tokens stay on the server.
+14. **An agent of Dan's own reaches it the same way**, over
+    the connection Dan allowed: Claude, ChatGPT or another.
+15. **People who accept the work are let in by name.** They come with
+    the groups they have that day, by one invitation, and sign in at the
+    sandbox, which says "Sandbox of acme". Its messages go only to the
+    people in it.
+
+### Back to the server
+
+16. **Import takes a sandbox in place of a file.** It shows first what
+    would change on the server, line by line: classes, tables, actions,
+    pages, and the rows changed there in the tables of item 9. For
+    example:
+
+    ```
+    class Expense       version 8, in place of 7 by olga
+    page Expense form   changed
+    ApprovalLimits      1 new row
+    ```
+
+    Dan ticks what goes. It goes in one commit, or not at all.
+17. **Import gives Dan no right he lacks**. A row he may not
+    write on the server is refused in the list, with the reason.
+18. **What changed on both sides is said and never mixed**.
+    The line shows both versions and is not ticked. Dan chooses one.
+19. **When the server has something newer, the sandbox says so**, and one
+    press brings it in, rows included, by the same list in the other
+    direction.
+
+### Test systems and starting again
+
+20. **An action takes its address from its connection**, as it takes its
+    key. In a sandbox its administrator sets the test address and the
+    test key; until then nothing is sent. The address is shown, the key
+    never. The operator's setting names the test hosts, and no other can
+    be reached.
+21. **"Empty the sandbox" removes every document whole**, with its
+    history, its files and what waited to be sent. Apps, people, groups
+    and connections stay, and so do the pages and the rows: they are the
+    work. No other server has the command. The agent empties
+    by itself only a sandbox nobody was invited into.
+22. **A sandbox's log is no evidence.** It starts again at each emptying,
+    and its first line says who emptied it and when.
+
+## The order it is built in
+
+Each step is shown running before the next one starts.
+
+| Step | What can be seen after it |
+|---|---|
+| 1. The server makes, serves, lists and removes sandboxes; the default one; everything defined goes in, with pages and ticked rows (items 1 to 12) | Dan opens the sandbox and finds his apps there, with their screens |
+| 2. The agent works in it (items 13, 14) | the agent builds and tries by itself, and answers in Dan's own conversation |
+| 3. Import and bringing in what is newer (items 16 to 19) | the second approval arrives on the server |
+| 4. Emptying, and people who accept (items 15, 21, 22) | Bob and Ann try it |
+| 5. Test addresses (item 20) | a payment goes to the bank's test system |
+
+## The ways not taken
+
+- **A full second server with its own conversation.** Less new code. Dan
+  would have two conversations and allow the agent twice, and the key of
+  the model would lie in a second place.
+- **The sandbox inside the server's own program.** No second program to
+  start. One heavy question of the agent would then slow down or stop
+  everybody's work.
+- **No sandbox until somebody asks.** It saves a little memory. People
+  would go on building on the server, since that is what they find.
+- **All rows copied.** Nothing to tick. Real names and bank accounts
+  would lie where the agent works alone and test people sign in.
+
+## Not decided here
+
+- A server whose database is on Postgres: whether its sandbox is a file
+  or a schema.
+- Real documents in a sandbox. The command on the machine has it, for an
+  administrator with a reason (ADR-0110); a button for it is not
+  proposed.
+- What a client's plan includes, and how many sandboxes.
+
+## Consequences
+
+- A designer may still change a class on the server itself. The sandbox
+  then says that it is behind (item 19).
+- The class and the table each gain one member, `design_of` and
+  `sandbox_rows`. A database of today opens as before.
+- A sandbox shares its machine with the server. It cannot stop the
+  server's program, but it can take memory and disk from it.
+- Every table of an app that exists today must be looked at once, to say
+  whether its rows go along. The agent proposes the ticks and a designer
+  confirms them.
+
+## Settled while building
+
+Step 1, on 2026-12-29.
+
+1. **A sandbox runs as the program of its server, started again.** The
+   server tells it over its standard input which file it serves, who the
+   people of the server are and whom to let in. Nothing on the network
+   can tell it that. It ends when its standard input does, so it does
+   not outlive its server.
+2. **It gets no secret of the server**, not even in its environment, and
+   until step 5 it sends nothing outside: the action ends at once with
+   `outbound_off`, whatever hosts the server may call. It takes no
+   message from outside, sends no mail and reaches no phone.
+3. **The settings do not take `sandboxes.outbound` until step 5**, so
+   that nobody relies on what is not there.
+4. **A definition is taken as the server keeps it.** Whether a program
+   can carry an action out is asked when the action runs, not when the
+   sandbox is made: otherwise one action of a program's own function
+   would stop every sandbox.
+5. **Documents and rows come as an import with data brings them**
+   (ADR-0108): each document has one event, `imported`, whose reason
+   says "imported from acme" and who created it. No rule fires.
+6. **The people of the server come at the first opening**, each an
+   administrator and a designer of the sandbox, with the groups they had
+   that day. From then on their groups there are the sandbox's to
+   change. One who is no longer a designer or an administrator of the
+   server is disabled in the sandbox within seconds, which ends what
+   they have open there. A person made in the sandbox itself is left
+   alone.
+7. **An opening is an address that works once, within a minute**, for
+   the browser of the person who asked. An agent is refused one: whoever
+   opens it is signed in as that person.
+8. **A sandbox somebody follows is in use.** A page that listens to its
+   stream of changes keeps it awake.
+9. **The address.** `sandboxes.url` is needed when people reach the
+   server from other machines, and the server says so when it starts. A
+   server reached from its own machine alone has them at
+   `http://NAME.localhost` and its port.
+10. **The server touches no file it did not make.** A folder that stands
+    where a sandbox would go refuses the making. A sandbox is made in a
+    folder beside its place, which becomes its place when it is whole.
+11. **`design_of` names a stored variable of the type `text` or
+    `definition`.** A change of `sandbox_rows` alone is a new version of
+    the table and moves no row.
+12. **A database on Postgres makes no sandboxes**: the server refuses to
+    start with `sandboxes` in its settings. `fadodb sandbox new` makes
+    one of it, as before.
+
+What a designer meets until the later steps are built: the sandbox does
+not follow the server, and nothing goes back by itself (step 3; an app
+goes by `export_app` and `import_app`, as before), and it is not emptied
+(step 4). To start from what the server has now, make another, and
+remove it when its work is done.
+
+## Performance
+
+Measured once on 2026-12-29, on a developer's machine, on a copy of a
+demonstration database of 5.9 MB: 6 apps, 17 classes, 8 screens.
+
+| What | Measured |
+|---|---|
+| making a sandbox, from the command to its answer | 47 ms |
+| its file | 1.7 MB |
+| the first request to one that sleeps | 55 ms |
+| the memory of one that is awake, at rest | 35 MB |
+
+A server without `sandboxes` in its settings does nothing it did not do
+before; one with them compares the name in `Host` once for each request.
+The core program grows by 385,024 bytes, from 20,746,402 to 21,131,426,
+more than its budget of 20 MB had left, so ADR-0140 makes the budget 25
+MB. About two fifths of the added code is the standard library's, for
+the reverse proxy and for starting a program, and the rest is this
+decision's own.
