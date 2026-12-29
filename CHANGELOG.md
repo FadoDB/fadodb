@@ -35,6 +35,23 @@ All notable changes to FadoDB are recorded here. The format follows
     its name and the code `not_allowed`.
   - A host program that serves the commands itself calls `ExecNoted`,
     `KeepWithheld`, `KeepGone` and `KeepWrongKey`.
+- What a use costs, and the limit it stops at (ADR-0138, accepted).
+  - The operator gives rates in the settings, `outbound.usage.NAME.cost`,
+    by what was used, by the size of a request and from a day on. Each
+    reply that came for the server's secrets keeps its cost beside its
+    counts, and `usage` adds it up. The engine comes with no rate, and
+    no command answers one.
+  - `set_connection` takes `limits`: how much a calendar month may use
+    over a connection, for the server's secrets and for the
+    organisation's own. Only a person sets one. The operator may give
+    the first, `outbound.usage.NAME.limit`.
+  - At the limit nothing is sent. The actions wait in the outbox with
+    the code `limit_reached`, use up no attempt, and go on by themselves
+    when the limit is raised, the other secrets are chosen or the next
+    month begins. `list_connections` tells how much is used and how many
+    wait.
+  - In Go: `UsageOf` has `Total`, `Cost` and `Limit`, and
+    `DB.SetConnection` takes a `ConnectionChange`.
 - Whose secret a request goes with, and what it used (ADR-0134,
   accepted).
   - The operator of a server names the connections it lends its secrets

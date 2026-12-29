@@ -500,7 +500,9 @@ Claude through Anthropic's Messages API:
   `usage.cache_read_input_tokens`; in OpenAI's form they are
   `usage.prompt_tokens` and `usage.completion_tokens`. The command
   `usage` adds them up by person, model or app
-  ([What the requests used](manual/serving-a-database.md#what-the-requests-used)).
+  ([What the requests used](manual/serving-a-database.md#what-the-requests-used)),
+  and an administrator sets
+  [a limit for the month](manual/serving-a-database.md#a-limit-for-the-month).
 - **The model** is `claude-opus-5-5` unless the rule names another, and
   it works at the effort `low`, which answers a short question soonest.
 - **`fallbacks`**, with its `anthropic-beta` header: when Claude

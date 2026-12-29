@@ -1,6 +1,9 @@
 # ADR-0138: What a use costs, and the limit it stops at
 
-- Status: Proposed. Nothing of it is built.
+- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0138 and
+  build it in the engine"). Built on 2026-12-29 (see "Built"). Amends
+  ADR-0134 (`set_connection` also sets limits, and its `secrets` may be
+  left out; `outbound.usage` also says what a reply costs).
 - Date: 2026-12-29
 
 ## Context
@@ -162,10 +165,10 @@ service doesn't answer. Here it knows what it waits for.
 - The actions of one document run in order, so later actions of a
   document wait behind one that rests.
 - The settings of a server with rates are to be readable by its owner
-  only. The manual will say so.
-- What this month used is kept in memory and read from the rows when
-  the server starts, so a request waits for no query. To be measured
-  when it is built.
+  only. The manual says so.
+- What this month used is kept in memory and read from the rows once
+  after a start, so a request waits for no query (measured under
+  "Built").
 - No table and no column is added. The cost is a row of
   `fado_usage_counts`, and a limit is a change of its connection.
 - Replies counted before the rates were there have no cost.
@@ -182,3 +185,25 @@ service doesn't answer. Here it knows what it waits for.
   it shows in `list_connections`, and on the actions that wait.
 - Costs and limits through the library of C (ADR-0101), which counts
   nothing yet.
+
+## Built
+
+On 2026-12-29, all of the above. What was settled while building:
+
+- An action that is defined again while it waits is looked at again. It
+  may go over another connection now.
+- The actions that wait are looked at again when the server starts too,
+  since the settings may give another limit or count otherwise.
+- When a limit is raised at the very moment an action is put aside, the
+  action is due at once and not in the next month: both are written one
+  after the other, and the limit is asked again as the action is marked.
+- A limit of 0 lets nothing go.
+- `list_connections` also gives `cost`, the name the cost is counted
+  under.
+- A service is refused a limit as an agent is: it is no person either.
+- When the settings name no limit and nobody set one, a request costs
+  what it did before, but for two looks into memory. What the month used
+  is read from the rows once, at the first request a limit is asked for.
+  Measured on 365,000 replies with five numbers each, on SQLite: a month
+  of 31,000 of them was read in 0.13 seconds, and each look after that
+  took 0.06 millionths of a second.
