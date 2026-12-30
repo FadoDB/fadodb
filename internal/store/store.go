@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"strconv"
@@ -216,6 +217,13 @@ type Options struct {
 	// InletKeepDays is how many days the messages of the inlets are kept
 	// (ADR-0126, item 3); 0 keeps DefaultInletKeepDays.
 	InletKeepDays int
+	// KeepLogs is how many months a log is kept, by the name of the log
+	// (KeptLogs; ADR-0146). A log that is not named is kept for good. On
+	// Postgres a log with a time is kept in monthly parts from then on.
+	KeepLogs map[string]int
+	// KeepLogsFailed is told, at most once an hour, why entries that are
+	// past their time are still there. They are tried again an hour later.
+	KeepLogsFailed func(error)
 	// HostAnswersFor says the host program keeps who may act for whom
 	// itself and answers for Principal.For (ADR-0053, item 8): the engine
 	// records the "for" it is told, as ADR-0050 built, and asks no
@@ -377,6 +385,8 @@ type Store struct {
 	// log is the log's writer: the entries that belong to no change
 	// (ADR-0139).
 	log logWriter
+	// keep is how long the logs are kept, those that were given a time.
+	keep logKeep
 	// seal is the writer's part of the seal of the log (ADR-0103).
 	seal    sealer
 	plans   map[*formula.QuerySlot]*lookupPlan
@@ -724,6 +734,9 @@ func open(path string, o Options) (*Store, error) {
 	if le != nil {
 		return nil, le
 	}
+	if err := CheckKeepLogs(o.KeepLogs); err != nil {
+		return nil, err
+	}
 	uses, ue := readUsage(o.Usage)
 	if ue != nil {
 		return nil, ue
@@ -797,6 +810,7 @@ func open(path string, o Options) (*Store, error) {
 	s.unnamedFn = s.unnamed
 	s.every = newEvery(s.be)
 	s.startLog()
+	s.keep.months, s.keep.failed = maps.Clone(o.KeepLogs), o.KeepLogsFailed
 
 	s.subs.host = o.HostAnswersFor
 	s.people.on = o.Users
@@ -861,6 +875,10 @@ func open(path string, o Options) (*Store, error) {
 		return nil, err
 	}
 	if err := s.init(ctx, sync, o.MaxText, o.MaxIndexedRows, o.MaxQuestion, o.BlobStore, o.MaxBlob, o.TimeZone, o.SandboxOf); err != nil {
+		return fail(err)
+	}
+	// The logs that were given a time, in monthly parts (ADR-0146).
+	if err := s.openParts(ctx); err != nil {
 		return fail(err)
 	}
 	if s.people.on {
@@ -980,6 +998,8 @@ func open(path string, o Options) (*Store, error) {
 	s.startInletLog(o.InletKeepDays)
 	// What is counted of the refusals is written when its minute is over.
 	s.startRefusals()
+	// What the logs hold past their time goes.
+	s.startLogKeep()
 	return s, nil
 }
 
@@ -1085,7 +1105,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...), refusalsDDL...), triesDDL...), sandboxesDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...), refusalsDDL...), triesDDL...), sandboxesDDL...), letGoDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a
@@ -1910,6 +1930,7 @@ func (s *Store) Close() error {
 	s.stopInletLog()
 	// So is what is counted of the refusals.
 	s.stopRefusals()
+	s.stopLogKeep()
 	// The copy is brought up to the database a last time, while the
 	// database is open, and closed.
 	s.stopCopy()

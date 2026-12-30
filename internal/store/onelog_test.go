@@ -209,6 +209,11 @@ func TestLogReadsEveryLog(t *testing.T) {
 	}, "", "inlet_messages |  | message | inlet/bank.paid | refused wrong_state")
 	done(func() error { return s.Delete(ctx, "Note", "N/1", As(ann)) }, "",
 		"events | ann | delete | Note/N/1 | done")
+	done(func() error {
+		return s.saveLog(ctx, 1, func(ctx context.Context, w *logTo) error {
+			return s.noteLetGo(ctx, w, &keptLogs[0], goes{entries: 12, lastSeq: 12})
+		})
+	}, "", "let_go |  | let_go | log/reads | done x12")
 
 	page := theLog(t, s, LogFilter{Since: begun})
 	var got []string

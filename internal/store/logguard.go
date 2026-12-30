@@ -32,6 +32,10 @@ type guardedLog struct {
 	columns []string
 	// letsGo says that the engine removes old entries.
 	letsGo bool
+	// kept is the log that can be given a time, and seq the column with the
+	// number of its entries: what the log of what was let go says is gone
+	// may be removed on SQLite, and nothing after it (ADR-0146).
+	kept, seq string
 }
 
 // guardedLogs are the tables of the eleven logs, each with what the
@@ -50,12 +54,13 @@ var guardedLogs = []guardedLog{
 	{table: "fado_user_changes"},
 	{table: "fado_group_changes"},
 	{table: "fado_connection_changes"},
-	{table: "fado_reads"},
-	{table: "fado_refusals"},
-	{table: "fado_sign_ins"},
-	{table: "fado_sign_in_tries"},
-	{table: "fado_usage"},
-	{table: "fado_usage_counts"},
+	{table: "fado_reads", kept: LogReads, seq: "seq"},
+	{table: "fado_refusals", kept: LogRefusals, seq: "seq"},
+	{table: "fado_sign_ins", kept: LogSignIns, seq: "seq"},
+	{table: "fado_sign_in_tries", kept: LogSignIns, seq: "seq"},
+	{table: "fado_usage", kept: LogUsage, seq: "seq"},
+	{table: "fado_usage_counts", kept: LogUsage, seq: "reply"},
+	{table: "fado_let_go"},
 	// The messages of the inlets are let go after their days (ADR-0126).
 	{table: "fado_inlet_messages", letsGo: true},
 }
@@ -70,9 +75,9 @@ type guard struct{ name, ddl string }
 // that names columns costs a write of another column nothing.
 func sqliteGuards() []guard {
 	var out []guard
-	add := func(l guardedLog, what, when string) {
+	add := func(l guardedLog, what, when string, only ...string) {
 		name := guardPrefix + strings.TrimPrefix(l.table, "fado_") + "_" + what
-		out = append(out, guard{name, "CREATE TRIGGER " + name + " BEFORE " + when + " ON " + l.table + " BEGIN SELECT RAISE(ABORT, '" + guardSays + "'); END"})
+		out = append(out, guard{name, "CREATE TRIGGER " + name + " BEFORE " + when + " ON " + l.table + strings.Join(only, "") + " BEGIN SELECT RAISE(ABORT, '" + guardSays + "'); END"})
 	}
 	for _, l := range guardedLogs {
 		when := "UPDATE"
@@ -80,7 +85,11 @@ func sqliteGuards() []guard {
 			when += " OF " + strings.Join(l.columns, ", ") + ", rowid, _rowid_, oid"
 		}
 		add(l, "changed", when)
-		if !l.letsGo {
+		switch {
+		case l.letsGo:
+		case l.kept != "":
+			add(l, "removed", "DELETE", " WHEN OLD."+l.seq+" > coalesce((SELECT max(last_seq) FROM fado_let_go WHERE log = '"+l.kept+"'), 0)")
+		default:
 			add(l, "removed", "DELETE")
 		}
 	}
@@ -123,9 +132,10 @@ func postgresGuardDDL() []string {
 }
 
 // guardedSQL counts the triggers of the guard a Postgres schema holds,
-// without the ones that are switched off.
+// without the ones that are switched off, and without those of the
+// monthly parts of a log, which openParts looks after.
 const guardedSQL = `SELECT count(*) FROM pg_trigger g JOIN pg_class c ON c.oid = g.tgrelid JOIN pg_namespace n ON n.oid = c.relnamespace` +
-	` WHERE n.nspname = current_schema() AND NOT g.tgisinternal AND g.tgenabled <> 'D' AND starts_with(g.tgname::text, '` + guardPrefix + `')`
+	` WHERE n.nspname = current_schema() AND NOT c.relispartition AND NOT g.tgisinternal AND g.tgenabled <> 'D' AND starts_with(g.tgname::text, '` + guardPrefix + `')`
 
 // guardLogs makes the guard of a database on SQLite, with the
 // transaction that opens it. It asks once which triggers are there and

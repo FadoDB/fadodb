@@ -132,6 +132,9 @@ func printLog(stdout io.Writer, c *store.LogCheck) {
 	default:
 		fmt.Fprintf(stdout, ", %d refusals", c.Refusals)
 	}
+	if c.RefusalsLetGo > 0 {
+		fmt.Fprintf(stdout, " after refusal %d, up to which they were let go", c.RefusalsLetGo)
+	}
 	switch len(c.Faults) {
 	case 0:
 		fmt.Fprintln(stdout, ", every seal matches")

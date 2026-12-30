@@ -26,6 +26,9 @@ type LogCheck struct {
 	// Refusals is how many entries the log of refusals holds, which has
 	// a chain of seals of its own (ADR-0136).
 	Refusals int `json:"refusals"`
+	// RefusalsLetGo is the number of the last entry of that log that was
+	// let go when its time was over; 0 when none was (ADR-0146).
+	RefusalsLetGo int64 `json:"refusals_let_go,omitempty"`
 	// Faults are the places where the log does not match its seals, in
 	// the order of the log. None is a log that nobody altered unseen.
 	Faults []LogFault `json:"faults"`
@@ -124,10 +127,15 @@ func (s *Store) checkLog(ctx context.Context) (*LogCheck, error) {
 }
 
 // refusals walks the log of refusals in its order and works out each
-// seal again (ADR-0136, item 12).
+// seal again (ADR-0136, item 12). Where the beginning of the log was let
+// go, the first entry that stays was sealed after the last that went,
+// whose seal the log of what was let go has kept (ADR-0146).
 func (k *logChecker) refusals(ctx context.Context) error {
-	var prev []byte
-	var place int64
+	place, prev, err := letGoUpTo(ctx, k.tx, LogRefusals)
+	if err != nil {
+		return err
+	}
+	k.check.RefusalsLetGo = place
 	for {
 		batch, err := k.query(ctx, "SELECT * FROM fado_refusals WHERE seq > ? ORDER BY seq LIMIT 500", place)
 		if err != nil {
@@ -252,7 +260,10 @@ func rowBytes(b []byte, table string, r logRow, leave map[string]bool) []byte {
 }
 
 var (
-	leaveOfEvent   = map[string]bool{"rowid": true, "seal": true}
+	leaveOfEvent = map[string]bool{"rowid": true, "seal": true}
+	// The month an entry is kept under on Postgres is no part of what it
+	// says (ADR-0146).
+	leaveOfRefusal = map[string]bool{"seal": true, "month": true}
 	leaveOfHistory = map[string]bool{"valid_to": true}
 	leaveOfVersion = map[string]bool{"version": true}
 )

@@ -1,6 +1,6 @@
 # Every log at once
 
-A database keeps eleven logs: what was done to its documents, what was
+A database keeps twelve logs: what was done to its documents, what was
 refused, who read past a rule, who changed a user, and more. Each has a
 command of its own. This chapter is about `log`, the command that reads
 all of them as one list, the newest entry first: who did what, to what,
@@ -147,7 +147,7 @@ you read is on no later page: it is newer than the first.
 | `on` | what it was done to: a document as its class and its id, `Payment/P-2041`; anything else as its kind and its name, such as `user/payer` |
 | `outcome` | `done`, `refused`, `failed`, or `ignored` for a message its inlet had nothing to do with |
 | `code` | of a refusal or a failure, [why](refusals.md) |
-| `times` | on an entry that counts: how often the same came again |
+| `times` | on an entry that counts: how often the same came again. Of a log whose old entries went, how many |
 
 **It never holds a value**: nothing that is in a document, nothing that
 was tried, no reason somebody gave, no statement and no address. Each
@@ -163,6 +163,7 @@ log's own command has the rest, for whoever may read it there.
 | `events` | every commit of a document, a line for each document it changed; an action that failed | [`events`](commands.md#events) |
 | `group_changes` | groups made, changed and removed | [`group_changes`](commands.md#group_changes) |
 | `inlet_messages` | the messages other systems sent, kept for some days | [`inlet_messages`](commands.md#inlet_messages) |
+| `let_go` | the old entries of a log that went when their time was over | `log` alone |
 | `reads` | what was seen past a rule, and every SQL statement | [`reads`](commands.md#reads) |
 | `refusals` | every command the database refused | [`refusals`](commands.md#refusals) |
 | `sign_ins` | who signed in, and who was refused | [`sign_ins`](commands.md#sign_ins) |
@@ -181,6 +182,60 @@ in the order of the logs' names: that does not say which came first.
 
 An entry whose clock was wrong says the wrong moment, and stands where
 it was written.
+
+## How long a log is kept
+
+For good, unless whoever runs the server gives it a time. Four logs take
+one, in months, in [the settings of the server](serving-a-database.md#the-settings),
+and a program in Go gives it with `Options.KeepLogs`. Acme keeps what was
+refused for two months:
+
+<!-- the time -->
+```jsonc
+{"logs": {"keep_months": {"refusals": 2}}}
+```
+
+The four are `reads`, `refusals`, `sign_ins` and `usage`. Every other log
+says what was done to something that is still there, a document, a table,
+a user, and is kept as long as the database. The messages of the inlets
+have [a time of their own](a-way-in-for-messages.md#the-list-of-the-messages),
+in days.
+
+A log goes by whole months, in UTC. A month goes when all of it is older
+than the time, so an entry stays for two months at least and for three at
+most. One command was refused on 18 November, one on 10 December and one
+on 10 January:
+
+<!-- the months -->
+| On | The log of refusals has entries of |
+|---|---|
+| 2 January | November, December |
+| 2 February | December, January |
+| 2 March | January |
+
+**What went is written down**, and that stays. Tomek reads with `log`, on
+2 March:
+
+<!-- what went -->
+| At | Log | What | On | Times |
+|---|---|---|---|---|
+| 2 March | let_go | let_go | log/refusals | 1 |
+| 2 February | let_go | let_go | log/refusals | 1 |
+
+- **The month of the newest entry stays**, however old it is: the numbers
+  and the seals of a log go on from there.
+- **The seals still hold.** `check_log` begins with the first entry that
+  stays, and says up to which one the log was let go. Entries that
+  somebody took out by hand show as they did.
+- **`usage` adds up what is there.** A month that went is in no sum.
+- **The database looks once an hour**, and the server writes a line when
+  it could not let a month go.
+- **A time that is taken off again** lets nothing more go. What went does
+  not come back.
+
+In a file, the room the entries leave is used again, and the file does not
+get smaller. On Postgres the disk is given back at once
+([The logs in monthly parts](a-database-on-postgres.md#the-logs-in-monthly-parts)).
 
 ## Who reads it
 
