@@ -152,6 +152,16 @@ func TestACommandMeantForASandbox(t *testing.T) {
 		}
 	}
 
+	// What is played as a person made there goes with whom to play, and
+	// the object holds neither of the two members.
+	answer, note, err := ExecNoted(context.Background(), s, dan, "transition", []byte(`{"class": "Expense", "id": "E-1", "as": "test-ann", "transition": "approve", "sandbox": "second-approval"}`))
+	if err != nil || string(answer) != k.answer || note != (Note{Sandbox: "second-approval", As: "test-ann"}) || k.by != (store.SandboxCaller{ID: "dan", As: "test-ann"}) || k.object != `{"class":"Expense","id":"E-1","transition":"approve"}` {
+		t.Errorf("a step played as Test Ann: %s, %+v, %v, handed on by %+v as %s", answer, note, err, k.by, k.object)
+	}
+	if run(t, s, dan, "whoami", `{"sandbox": "second-approval", "as": null}`); k.by.As != "" {
+		t.Errorf("an as of null plays %q", k.by.As)
+	}
+
 	// A refusal of the sandbox is answered as it is.
 	k.err = &store.Error{Code: store.CodeForbidden, Message: "dan may not", Path: "/access/create"}
 	k.answer = `{"error":{"code":"forbidden","message":"dan may not","path":"/access/create"}}`
@@ -181,6 +191,14 @@ func TestACommandMeantForASandbox(t *testing.T) {
 		{dan, "create", `{"values": {}, "sandbox": "second-approval"}`, CodeBadJSON, "/class"},
 		{dan, "create", `{"class": "Expense", "Sandbox": "second-approval"}`, CodeBadJSON, "/Sandbox"},
 		{dan, "subscribe", `{"sandbox": "second-approval"}`, CodeBadJSON, "/sandbox"},
+		{dan, "create", `{"class": "Expense", "as": "test-ann"}`, CodeBadJSON, "/as"},
+		{dan, "create", `{"class": "Expense", "as": "test-ann", "sandbox": null}`, CodeBadJSON, "/as"},
+		{dan, "create", `{"class": "Expense", "sandbox": "second-approval", "as": ""}`, CodeBadJSON, "/as"},
+		{dan, "create", `{"class": "Expense", "sandbox": "second-approval", "as": ["test-ann"]}`, CodeBadJSON, "/as"},
+		{dan, "create", `{"class": "Expense", "sandbox": "second-approval", "as": "test-ann", "as": "test-bob"}`, CodeBadJSON, "/as"},
+		{dan, "preview_remove", `{"sandbox": "second-approval", "as": "test-ann"}`, CodeBadJSON, "/as"},
+		{dan, "subscribe", `{"as": "test-ann"}`, CodeBadJSON, "/as"},
+		{ann, "whoami", `{"sandbox": "second-approval", "as": "test-ann"}`, store.CodeForbidden, "/system/designers"},
 	} {
 		if e := refused(t, s, c.by, c.name, c.object); e.Code != c.code || e.Path != c.path {
 			t.Errorf("%s %s by %s: refused with %s at %q, want %s at %q: %s", c.name, c.object, c.by.ID, e.Code, e.Path, c.code, c.path, e.Message)
@@ -219,6 +237,12 @@ func TestTheSchemaWithASandbox(t *testing.T) {
 		member, takes := with[InSandbox].(map[string]any)
 		if takes == c.Stream {
 			t.Errorf("%s takes a sandbox: %v, and is a stream: %v", c.Name, takes, c.Stream)
+		}
+		if _, own := plain[PlayedAs]; own {
+			t.Errorf("%s has a member %s of its own", c.Name, PlayedAs)
+		}
+		if as, _ := with[PlayedAs].(map[string]any); (as != nil) != takes || takes && (as["type"] != "string" || as["description"] != playedAsDoes) {
+			t.Errorf("%s says of whom it is played as %v", c.Name, as)
 		}
 		if _, own := plain[InSandbox]; own != (c.Name == "preview_remove") {
 			t.Errorf("%s has a member %s of its own: ExecNoted takes it for the one to carry the command out in", c.Name, InSandbox)

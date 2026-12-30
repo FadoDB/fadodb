@@ -1020,6 +1020,10 @@ func (l *requestLog) write(r httpdoor.Request) {
 		// came before (ADR-0137, item 13).
 		b = append(b, `,"to_sandbox":`...)
 		b = strconv.AppendQuote(b, r.Note.Sandbox)
+		if r.Note.As != "" {
+			b = append(b, `,"played_as":`...)
+			b = strconv.AppendQuote(b, r.Note.As)
+		}
 	}
 	b = append(b, `,"status":`...)
 	b = strconv.AppendInt(b, int64(r.Status), 10)

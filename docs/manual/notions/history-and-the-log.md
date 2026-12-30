@@ -75,6 +75,7 @@ the other logs of the database, [as one list](../every-log-at-once.md).
 | `name` | the transition that was taken, the action that ran, or the name of an event of your own |
 | `from_state`, `to_state` | for a move, the state left and the state entered; for a create, the first state |
 | `actor_id`, `actor_kind`, `actor_for` | who did it, whether that was a person, an agent or a service, and for whom they acted |
+| `played_by` | in a sandbox, who [played](../serving-a-database.md#playing-a-test-person) the actor, a test person |
 | `before_version`, `after_version` | the version of the document before the event and after it |
 | `seen_version` | the version the sender of the command said it had read, when it named one; see [Act only on the version you read](../guides/act-on-what-you-read.md) |
 | `ts` | when, in seconds since 1970, UTC |

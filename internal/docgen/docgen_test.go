@@ -146,6 +146,14 @@ func TestTheDescriptionOfTheCommands(t *testing.T) {
 		if !c.Stream && !slices.ContainsFunc(c.Fields, func(f command.Field) bool { return f.Name == command.InSandbox }) {
 			members++
 		}
+		// And whom it is played as there, beside it.
+		does, _ = body.Properties[command.PlayedAs]["description"].(string)
+		if strings.Contains(does, "a test person made there") == c.Stream {
+			t.Errorf("%s: the member %s is described as %q", c.Name, command.PlayedAs, does)
+		}
+		if !c.Stream {
+			members++
+		}
 		if len(body.Properties) != members || strings.Join(body.Required, ",") != strings.Join(required, ",") {
 			t.Errorf("%s: the description has %d members and needs %v; the command has %d and needs %v", c.Name, len(body.Properties), body.Required, members, required)
 		}

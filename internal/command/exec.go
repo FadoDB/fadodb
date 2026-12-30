@@ -34,6 +34,9 @@ type call struct {
 	// sandbox is the member of that name, of a command meant for a sandbox
 	// of the server (insandbox.go); nil for every other.
 	sandbox []byte
+	// as is the member of that name beside it: whom the command is played
+	// as there.
+	as []byte
 }
 
 // given is the value of a member, nil when it was not given.
@@ -93,6 +96,17 @@ func ExecNoted(ctx context.Context, s *store.Store, p store.Principal, name stri
 	c.caller = p
 	if c.sandbox != nil {
 		return c.inSandbox(p)
+	}
+	if p.Plays() != "" {
+		// A server handed the command on to be played (ADR-0137, item 23):
+		// from here on it is of the person who is played.
+		played, err := s.Play(ctx, p, c.tried())
+		if err != nil {
+			c.kept(err)
+			answer, err := refuse(err)
+			return answer, c.note, err
+		}
+		p, c.caller = played, played
 	}
 	if e := c.options(p); e != nil {
 		c.kept(e)
@@ -207,6 +221,9 @@ func (c *call) read(object []byte) *store.Error {
 		if name == InSandbox && c.cmd.GoesToSandbox() {
 			return c.meant(value)
 		}
+		if name == PlayedAs && c.cmd.GoesToSandbox() {
+			return c.playedAs(value)
+		}
 		return badJSON(pointer(name), c.cmd.Name+" takes no "+strconv.Quote(name), c.cmd.takesText())
 	})
 	if !isObject {
@@ -221,6 +238,10 @@ func (c *call) read(object []byte) *store.Error {
 		}
 	}
 	c.ownSandbox()
+	if c.as != nil && c.sandbox == nil {
+		return badJSON(pointer(PlayedAs), "a command is played as somebody else in a sandbox alone, and this one names none",
+			"a server that makes sandboxes takes "+InSandbox+" beside "+PlayedAs+"; a command is otherwise of whoever sends it")
+	}
 	return nil
 }
 

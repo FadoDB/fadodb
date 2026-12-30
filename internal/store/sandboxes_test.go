@@ -150,7 +150,11 @@ func (k *hereKeeper) Send(ctx context.Context, name string, by SandboxCaller, co
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(map[string]any{"command": command, "object": string(object), "id": p.ID, "name": who.Name, "kind": p.Kind, "for": p.For, "groups": p.Groups, "system": p.System})
+	said := map[string]any{"command": command, "object": string(object), "id": p.ID, "name": who.Name, "kind": p.Kind, "for": p.For, "groups": p.Groups, "system": p.System}
+	if p.Plays() != "" {
+		said["as"] = p.Plays()
+	}
+	return json.Marshal(said)
 }
 
 func (k *hereKeeper) Remove(_ context.Context, name string) error {
@@ -538,7 +542,7 @@ func TestACommandInASandbox(t *testing.T) {
 	}
 	danAgent := agentOf("dan")
 	send := func(p Principal, name string) (string, error) {
-		answer, err := s.InSandbox(ctx, name, "create", []byte(`{"class":"Expense"}`), As(p))
+		answer, err := s.InSandbox(ctx, name, "", "create", []byte(`{"class":"Expense"}`), As(p))
 		return string(answer), err
 	}
 

@@ -42,6 +42,11 @@ type Principal struct {
 	// class's words. A server gives it from the user's record; a host
 	// program that says itself who is calling may give it too.
 	Outside bool
+	// as is the person the command is to be played as (Play), and played
+	// the entry of the log that says who plays the principal, 0 for one
+	// who is nobody's part. Only a sandbox sets them (ADR-0137, item 23).
+	as     string
+	played int64
 }
 
 // What a caller is, as Principal.Kind says it (ADR-0050): a person who
@@ -234,6 +239,10 @@ type Event struct {
 	// program did not say.
 	ActorKind string `json:"actor_kind,omitempty"`
 	ActorFor  string `json:"actor_for,omitempty"`
+	// PlayedBy is who played the actor, in a sandbox alone: the actor is
+	// then a test person, and this the one who works there, or their agent
+	// (ADR-0137, item 23).
+	PlayedBy string `json:"played_by,omitempty"`
 	// Override names the rules a content administrator's command got
 	// past, the place of each in the class, separated by a space, as
 	// "/access/update"; Reason is the reason the command gave (ADR-0052,

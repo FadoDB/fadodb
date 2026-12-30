@@ -33,6 +33,9 @@ func (e LogEntry) line() string {
 	if e.For != "" {
 		who += " for " + e.For
 	}
+	if e.As != "" {
+		who += " as " + e.As
+	}
 	end := e.Outcome
 	if e.Code != "" {
 		end += " " + e.Code
@@ -193,6 +196,15 @@ func TestLogReadsEveryLog(t *testing.T) {
 		err := s.SetSecret(ctx, "model", "key", hush, As(ann))
 		return keep(ann, Tried{Command: "set_secret", Change: true, Name: "model/key"}, err)
 	}, CodeForbidden, "refusals | ann | set_secret | secret/model/key | refused forbidden")
+	done(func() error {
+		// Only a sandbox plays anybody (ADR-0137, item 23).
+		s.sandboxOf = "acme"
+		defer func() { s.sandboxOf = "" }()
+		plays := desk
+		plays.as = "eve"
+		_, err := s.Play(ctx, plays, Tried{Command: "transition", Change: true, Class: "Note", ID: "N/1", Name: "ask", Values: Values{"question": hush}})
+		return err
+	}, "", "played | desk (agent) for ann as eve | ask | Note/N/1 | done")
 	done(func() error { return s.keepSignIn(ctx, "ann", WayPassword, hush) }, "",
 		"sign_ins |  | sign_in | user/ann | refused")
 	done(func() error {

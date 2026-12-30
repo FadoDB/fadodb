@@ -998,6 +998,44 @@ would.
 `show_document` and `show_flow`, which show a page in the conversation,
 show the server's own documents and classes alone.
 
+### Playing a test person
+
+Many classes ask for two people: nobody approves the expense they filed.
+To try one, Dan makes a person in the sandbox, with the groups the
+second step asks for:
+
+<!-- a test person -->
+```
+fadodb exec create_user '{"id": "test-ann", "kind": "person", "groups": ["finance"], "sandbox": "second-approval"}'
+```
+
+and takes that step as them, with `as` beside `sandbox`:
+
+<!-- a step played as them -->
+```
+fadodb exec transition '{"class": "Expense", "id": "t1", "transition": "pay", "sandbox": "second-approval", "as": "test-ann"}'
+```
+
+The step is Test Ann's, with her groups. The class sees nobody else, and
+what it refuses her is refused. The log says who played her as well:
+
+<!-- the event of a played step -->
+```jsonc
+{"kind": "transition", "name": "pay", "actor_id": "test-ann", "actor_kind": "person", "played_by": "dan"}
+```
+
+- **Only in a sandbox.** Without `sandbox` the member is refused.
+- **Only a person made in that sandbox.** A user of the server is never
+  played, nor one who came to the sandbox from the server, one who is
+  disabled there, an agent or a service.
+- **Every command played so is in a log of its own**, a read and a
+  refusal too. [`log`](every-log-at-once.md) shows it under `played`, in
+  the sandbox: who played whom, with which command, on what. In
+  [the server's own lines](#what-it-writes) it is `played_as`.
+
+The agent a person connected does it the same way, and is then named as
+the one who played.
+
 ### How they are kept
 
 **What a sandbox does not do.** It sends nothing outside: an action that
@@ -1191,6 +1229,7 @@ health, as JSON:
 | `door` | `mcp` for a request to the door for agents; left out otherwise |
 | `user` | the id of who sent it, empty when the server could not tell; for a message from outside, the user its inlet acts as |
 | `to_sandbox` | the sandbox the command was [carried out in](#working-there-from-the-server); left out for a command of the server's own |
+| `played_as` | the test person it was [played as](#playing-a-test-person) there; left out when the caller played nobody |
 | `status` | the status of the reply; 499 when the caller left before the command ended |
 | `code` | the code of the refusal; left out when the command ran. A tool that [the door for agents](the-door-for-agents.md#what-is-no-tool) does not offer has its name under `command` and the code `not_allowed` here |
 | `refused` | how many documents of a `transition_many` were refused, when some were: the command itself ran, with the status 200 |

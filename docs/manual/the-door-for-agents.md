@@ -166,10 +166,12 @@ to carry the command out in, and the sign says to build and try there
 first. The agent Dan connected needs no second connection: it says
 `"sandbox": "sandbox"`, and the class it defines, the test people it
 makes and the expenses it files are in the sandbox and not on the
-server. An agent with a key of its own is in no sandbox
+server. With `as` beside it the agent does the command as one of those
+test people ([Playing a test person](serving-a-database.md#playing-a-test-person)).
+An agent with a key of its own is in no sandbox
 ([Working there from the server](serving-a-database.md#working-there-from-the-server)).
 On main, not yet in a release. The door `fadodb mcp` starts on the
-agent's own machine does not show the member yet.
+agent's own machine does not show the two members yet.
 
 ## A document shown in the conversation
 

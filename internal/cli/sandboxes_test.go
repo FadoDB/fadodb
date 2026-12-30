@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -471,6 +472,72 @@ func TestACommandOfTheServerInItsSandbox(t *testing.T) {
 	}
 }
 
+// Dan tries a class where nobody decides on what they filed themselves
+// (ADR-0137, item 23): the expense is Dan's, and Test Ann, whom Dan made
+// in the sandbox, approves it. Olga reads there who did what, and who
+// played whom.
+func TestAStepPlayedInASandbox(t *testing.T) {
+	path, olga, dan := acmeToServe(t)
+	addr, said, _ := serving(t, path, "--listen", "127.0.0.1:0", "--settings", settingsFile(t, `{"sandboxes": {"most": 1}}`))
+	theSandboxes(t, addr, dan, 1)
+	send := func(what, key, command, object string, want int, holds ...string) string {
+		t.Helper()
+		status, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/"+command, key, object)
+		if status != want {
+			t.Errorf("%s: %d %s, want %d", what, status, body, want)
+		}
+		for _, text := range holds {
+			if !strings.Contains(body, text) {
+				t.Errorf("%s: %s, without %s", what, body, text)
+			}
+		}
+		return body
+	}
+	const there = `, "sandbox": "sandbox"}`
+	const asAnn = `, "sandbox": "sandbox", "as": "test-ann"}`
+
+	send("the class", dan, "define_class", `{"definition": {"name": "Trip", "variables": {"where": {"type": "text"}}, "states": {"initial": "filed", "list": ["filed", "approved"]},
+		"transitions": [{"name": "approve", "from": "filed", "to": "approved"}],
+		"access": {"read": "TRUE", "create": "TRUE", "update": "FALSE", "delete": "FALSE", "transition": {"approve": "AND(INGROUP(\"managers\"), CREATEDBY() <> USER())"}}}`+there, 200)
+	send("Test Ann before she is made", dan, "whoami", `{`+asAnn[2:], 404, `"code":"unknown_user"`, `"path":"/as"`)
+	send("Test Ann", dan, "create_user", `{"id": "test-ann", "kind": "person", "groups": ["managers"]`+there, 200)
+	send("who she is", dan, "whoami", `{`+asAnn[2:], 200, `"id":"test-ann"`, `"groups":["managers"]`)
+	send("Dan files a trip", dan, "create", `{"class": "Trip", "id": "t1", "values": {"where": "Lisbon"}`+there, 200, `"created_by":"dan"`)
+	send("Dan approves it", dan, "transition", `{"class": "Trip", "id": "t1", "transition": "approve"`+there, 403, `"code":"forbidden"`)
+	send("Test Ann changes it, which nobody may", dan, "set", `{"class": "Trip", "id": "t1", "values": {"where": "Oslo"}`+asAnn, 403, `test-ann may not`)
+	send("Test Ann approves it", dan, "transition", `{"class": "Trip", "id": "t1", "transition": "approve"`+asAnn, 200, `"state":"approved"`)
+	send("Ann of the server, played", dan, "whoami", `{"sandbox": "sandbox", "as": "ann"}`, 403, "ann is a person of the server, and nobody plays one", `"path":"/as"`)
+	send("Dan plays her outside a sandbox", dan, "whoami", `{"as": "test-ann"}`, 400, `"path":"/as"`)
+
+	send("the events of the trip", dan, "events", `{"class": "Trip", "id": "t1"`+there, 200, `"actor_id":"test-ann","actor_kind":"person","played_by":"dan"`)
+	page := send("the log of the sandbox", olga, "log", `{"class": "Trip", "id": "t1"`+there, 200)
+	var log struct {
+		Entries []fado.LogEntry
+	}
+	if err := json.Unmarshal([]byte(page), &log); err != nil {
+		t.Fatal(err)
+	}
+	lines := map[string]bool{}
+	for _, e := range log.Entries {
+		lines[strings.Join([]string{e.Log, e.By, e.As, e.What, e.Outcome, e.Code}, " ")] = true
+	}
+	for _, want := range []string{"events dan  create done ", "refusals dan  approve refused forbidden", "refusals test-ann  set refused forbidden", "events test-ann  approve done ",
+		"played dan test-ann set done ", "played dan test-ann approve done "} {
+		if !lines[want] {
+			t.Errorf("the log of the sandbox does not hold %q:\n%s", want, page)
+		}
+	}
+	if len(lines) != 6 {
+		t.Errorf("the log of the trip has %d lines: %s", len(lines), page)
+	}
+	send("the log of the server", olga, "log", `{"logs": ["played"]}`, 200, `"entries":[]`)
+	// What the server refused it keeps itself.
+	send("the refusals of the server", olga, "refusals", `{"limit": 10}`, 200, `"path":"/as"`, `"name":"sandbox"`)
+	if want := `"command":"transition","user":"dan","to_sandbox":"sandbox","played_as":"test-ann","status":200`; !strings.Contains(said.String(), want) {
+		t.Errorf("the lines of the server do not hold %s:\n%s", want, said.String())
+	}
+}
+
 // What the server says when a sandbox does not answer it as a sandbox
 // does: that its time was up, or that nobody knows what became of the
 // command.
@@ -758,6 +825,29 @@ func TestTheChapterOnTheSandboxes(t *testing.T) {
 	}
 	if code, out, wrong := exec(strings.TrimSuffix(typed, "}'") + `, "sandbox": "second-approval"}'`); code != 0 || !strings.Contains(out, `"id":"t1"`) {
 		t.Errorf("the expense in the sandbox: %d %s%s", code, out, wrong)
+	}
+	for _, mark := range []string{"<!-- a test person -->", "<!-- a step played as them -->"} {
+		if code, out, wrong := exec(strings.TrimSpace(fenceAfter(t, chapter, mark))); code != 0 {
+			t.Errorf("%s: %d %s%s", mark, code, out, wrong)
+		}
+	}
+	var events struct{ Events []map[string]any }
+	if code, out, wrong := tool("exec", "events", `{"class": "Expense", "id": "t1", "sandbox": "second-approval"}`); code != 0 || json.Unmarshal([]byte(out), &events) != nil {
+		t.Fatalf("the events of the expense: %d %s%s", code, out, wrong)
+	}
+	var tells map[string]any
+	if err := json.Unmarshal([]byte(fenceAfter(t, chapter, "<!-- the event of a played step -->")), &tells); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(events.Events, func(ev map[string]any) bool {
+		for member, want := range tells {
+			if ev[member] != want {
+				return false
+			}
+		}
+		return true
+	}) {
+		t.Errorf("the chapter tells of the event %v, and there are %v", tells, events.Events)
 	}
 	if code, _, wrong := tool("exec", "make_sandbox", `{"name": "third"}`); code == 0 || !strings.Contains(wrong, strings.TrimSpace(fenceAfter(t, chapter, "<!-- at the limit of sandboxes -->"))) {
 		t.Errorf("at the limit: %d %s", code, wrong)

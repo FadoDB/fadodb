@@ -20,11 +20,13 @@ import (
 // could not be written. Both are for whoever runs the server.
 //
 // Sandbox is the sandbox the command was handed on to, empty for one the
-// database carried out itself.
+// database carried out itself, and As the person it was played as there,
+// empty for one of the caller's own.
 type Note struct {
 	Refused int
 	Missing error
 	Sandbox string
+	As      string
 }
 
 // asks reports whether a command only asks what would happen, or tries

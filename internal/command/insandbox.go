@@ -15,13 +15,27 @@ import (
 // one of the name, and hands the command on without the member. What the
 // command may do is the sandbox's to say, by the groups the caller has
 // there, and it is in the sandbox's log, and in its log of refusals.
+//
+// Beside it a second member says that the command is played as a person
+// made in that sandbox (item 23): the server hands their name on with the
+// caller's, and the sandbox looks at whether they may be played, notes
+// who plays them, and carries the command out as theirs.
+//
+//	{"class": "Expense", "id": "E-1", "transition": "approve", "sandbox": "sandbox", "as": "test-ann"}
 
 // InSandbox is the member that says in which sandbox of the server a
 // command is carried out.
 const InSandbox = "sandbox"
 
-// inSandboxDoes says what the member is.
-const inSandboxDoes = "a sandbox of the server to carry it out in"
+// PlayedAs is the member that says whom a command is played as in the
+// sandbox it names.
+const PlayedAs = "as"
+
+// What the two members are.
+const (
+	inSandboxDoes = "a sandbox of the server to carry it out in"
+	playedAsDoes  = "with sandbox: a test person made there, to do it as"
+)
 
 // removesSandbox is the command that has a member of the same name with a
 // meaning of its own: the sandbox whose removal is asked about.
@@ -32,8 +46,9 @@ const removesSandbox = "preview_remove"
 // database.
 func (cmd *Command) GoesToSandbox() bool { return !cmd.Stream }
 
-// SandboxSchema adds the member that says in which sandbox the command is
-// carried out to the schema of its object.
+// SandboxSchema adds to the schema of the command's object the members
+// that say in which sandbox it is carried out, and as whom it is played
+// there.
 func (cmd *Command) SandboxSchema() map[string]any {
 	schema := cmd.Schema()
 	if !cmd.GoesToSandbox() {
@@ -44,7 +59,10 @@ func (cmd *Command) SandboxSchema() map[string]any {
 	if cmd.Name == removesSandbox {
 		member["description"] = "the name of a sandbox; beside a class, an app or a table, " + inSandboxDoes
 	}
-	schema["properties"].(map[string]any)[InSandbox] = member
+	as := Text.Schema()
+	as["description"] = playedAsDoes
+	members := schema["properties"].(map[string]any)
+	members[InSandbox], members[PlayedAs] = member, as
 	return schema
 }
 
@@ -60,6 +78,21 @@ func (c *call) meant(value []byte) *store.Error {
 		return badJSON(pointer(InSandbox), InSandbox+" is a "+Text.String()+", got "+short(value), "list_sandboxes lists the sandboxes by their names")
 	}
 	c.sandbox = value
+	return nil
+}
+
+// playedAs reads the member that says whom the command is played as.
+func (c *call) playedAs(value []byte) *store.Error {
+	if c.as != nil {
+		return badJSON(pointer(PlayedAs), PlayedAs+" is given twice", "")
+	}
+	if isNull(value) {
+		return nil
+	}
+	if !Text.fits(value) || unquote(value) == "" {
+		return badJSON(pointer(PlayedAs), PlayedAs+" is the id of a person made in the sandbox, got "+short(value), "list_users with the same sandbox lists them")
+	}
+	c.as = value
 	return nil
 }
 
@@ -80,10 +113,14 @@ func (c *call) ownSandbox() {
 // inSandbox hands the command on and answers what the sandbox answered.
 func (c *call) inSandbox(p store.Principal) ([]byte, Note, error) {
 	name := unquote(c.sandbox)
-	answer, err := c.s.InSandbox(c.ctx, name, c.cmd.Name, c.object(), store.As(p))
+	as := ""
+	if c.as != nil {
+		as = unquote(c.as)
+	}
+	answer, err := c.s.InSandbox(c.ctx, name, as, c.cmd.Name, c.object(), store.As(p))
 	if answer != nil {
 		// Its refusal is in its own log.
-		c.note.Sandbox = name
+		c.note.Sandbox, c.note.As = name, as
 		return answer, c.note, err
 	}
 	c.kept(err)

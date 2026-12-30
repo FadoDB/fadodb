@@ -888,12 +888,12 @@ func TestTheToolsWithASandbox(t *testing.T) {
 	if _, without := takes(d); strings.Join(without, " ") != "guide show_document show_flow" {
 		t.Errorf("the tools that take no sandbox: %v", without)
 	}
-	for _, want := range []string{"A command that says sandbox, the name of one, is carried out there", "list_sandboxes lists them", "Build and try there first"} {
+	for _, want := range []string{"A command that says sandbox, the name of one, is carried out there", "list_sandboxes lists them", "Build and try there first", "a command that says as, their id, beside sandbox is done as them"} {
 		if !strings.Contains(d.says, want) {
 			t.Errorf("the sign does not say %q:\n%s", want, d.says)
 		}
 	}
-	if d := door(t, acme(), Options{Sandboxes: true, Only: []string{"get"}}); strings.Contains(d.says, "list_sandboxes") {
+	if d := door(t, acme(), Options{Sandboxes: true, Only: []string{"get"}}); strings.Contains(d.says, "list_sandboxes") || strings.Contains(d.says, "create_user") {
 		t.Errorf("the sign names a tool the door does not offer:\n%s", d.says)
 	}
 

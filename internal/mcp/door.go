@@ -464,6 +464,9 @@ func says(o Options, tools map[string]bool) string {
 			b.WriteString("; list_sandboxes lists them")
 		}
 		b.WriteString(". Build and try there first, and say the sandbox in every command of that work: one that leaves it out is carried out here.")
+		if tools["create_user"] {
+			b.WriteString(" Where a step needs another person, such as a class where nobody approves what they filed, play one: create_user makes a test person in the sandbox, with the groups the step asks for, and a command that says as, their id, beside sandbox is done as them. Nobody who is a user here is played, and nobody outside a sandbox.")
+		}
 	}
 	if tools[ToolShowDocument] {
 		b.WriteString(" show_document shows a document to the person on the server's page, inside the conversation, where the agent's program shows pages; it answers what get answers. Use get to read a document for yourself.")

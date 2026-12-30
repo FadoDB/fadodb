@@ -23,8 +23,16 @@ read the rest:
 - the line of `access.transition` for each move, read with the values
   of the case, says who else may.
 
-A case played by the named people themselves needs them as users: in a
-sandbox, an administrator makes them ([`hand-over`](hand-over.md)).
+A case played by several people, such as one who files and another who
+approves, you play whole in a sandbox of the server: make each as a test
+person there with `create_user`, with the groups their steps ask for,
+and take each step as them, with `as` beside `sandbox`:
+`{"class": "Expense", "id": "E-1", "transition": "approve", "sandbox": "sandbox", "as": "test-ann"}`
+(ADR-0137, item 23, on main, not yet in a release). Give them ids nobody
+has on the server, such as `test-ann`: a user of the server is never
+played. Play what must be refused too. The log says that you played
+them. In a sandbox made at the machine an administrator makes the users
+([`hand-over`](hand-over.md)).
 
 ## The three gains, shown
 

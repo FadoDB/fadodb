@@ -360,7 +360,8 @@ What item 7 leaves open. The code is `internal/store/logguard.go`.
 - **It holds for the tables of all eleven logs**, fourteen of them: three
   logs keep a part of an entry in a second table. A test asks of every
   table of the engine whether it is a log, so a new log can't be
-  forgotten.
+  forgotten. (Since 2026-12-30 there is a twelfth, `played`, of what is
+  played in a sandbox: ADR-0137, item 23.)
 - **The order of the log is guarded too.** Where a table keeps it in the
   number of the row, a change of that number is refused.
 - **Of a definition only when it was made and by whom may be written
