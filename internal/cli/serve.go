@@ -177,7 +177,9 @@ is kept apart in DIR/.own, and say with set_connection which of the two
 the requests go with. It needs --secrets-dir. The member usage says
 what to count in the replies on a connection: the path to the name of
 what was used, and the path to each number. The database then keeps a
-row for every reply, and the command usage adds them up.
+row for every reply, and the command usage adds them up. A connection
+with {"with": "claude"} in its place is counted as claude is, at the
+same rates, and the two share one limit.
 
 The member analytics is for the program with the analytical engine,
 fadodb, which keeps a copy of the documents beside the database for
@@ -768,6 +770,11 @@ func (s *settings) mayCall() string {
 		}
 		if len(costed) > 0 {
 			said += ", and what it costs over " + strings.Join(costed, ", ")
+		}
+		for _, name := range counted {
+			if with := s.usage[name].With; with != "" {
+				said += "; " + name + " is counted with " + with + ", and they share one limit"
+			}
 		}
 	}
 	return said

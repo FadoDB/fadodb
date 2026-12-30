@@ -3,7 +3,8 @@
 - Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0138 and
   build it in the engine"). Built on 2026-12-29 (see "Built"). Amends
   ADR-0134 (`set_connection` also sets limits, and its `secrets` may be
-  left out; `outbound.usage` also says what a reply costs).
+  left out; `outbound.usage` also says what a reply costs). Amended by
+  ADR-0141 (connections that are counted together share one limit).
 - Date: 2026-12-29
 
 ## Context

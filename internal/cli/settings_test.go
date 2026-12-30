@@ -79,7 +79,7 @@ func TestTheSettings(t *testing.T) {
 	// What the operator lends and what is counted (ADR-0134, items 1 and 6).
 	if s, err := parseSettings([]byte(`{"outbound": {"connections": {"claude": ["api.anthropic.com"], "slack": ["slack.com"]}, "lent": ["claude"],
  "usage": {"claude": {"what": "model", "counts": {"tokens_in": "usage.input_tokens", "tokens_out": "usage.output_tokens"}}}}}`)); err != nil ||
-		fmt.Sprint(s.lent, s.usage) != "[claude] map[claude:{model map[tokens_in:usage.input_tokens tokens_out:usage.output_tokens] [] <nil> <nil>}]" ||
+		fmt.Sprint(s.lent, s.usage) != "[claude] map[claude:{ model map[tokens_in:usage.input_tokens tokens_out:usage.output_tokens] [] <nil> <nil>}]" ||
 		!strings.HasSuffix(s.mayCall(), "slack.com; its secrets are lent for claude; what is used is counted over claude") {
 		t.Errorf("a connection lent and counted: %v, %+v", err, s)
 	}
@@ -92,6 +92,36 @@ func TestTheSettings(t *testing.T) {
 	} else if u := s.usage["model"]; fmt.Sprint(*u.Cost) != "{points 1000 [read] [{small 2027-03-01 0 map[read:6 written:0]} {small  0 map[read:7 written:0.25]} {*  0 map[read:70 written:110]}]}" ||
 		fmt.Sprint(u.Total, *u.Limit) != "[written] 0.5" || !strings.HasSuffix(s.mayCall(), "; what is used is counted over model, and what it costs over model") {
 		t.Errorf("a cost and a limit: %+v, limit %v, %s", *u.Cost, *u.Limit, s.mayCall())
+	}
+	// One counted with another, which alone says how (ADR-0141, items 1
+	// to 3).
+	if s, err := parseSettings([]byte(`{"outbound": {"connections": {"model": ["model.example"], "chat": ["model.example"]},
+ "usage": {"chat": {"with": "model"}, "model": {"counts": {"n": "usage.n"}, "cost": {"name": "points", "rates": [{"what": "*", "each": {"n": 7}}]}}}}}`)); err != nil {
+		t.Errorf("one counted with another: %v", err)
+	} else if s.usage["chat"].With != "model" || s.usage["chat"].Counts != nil ||
+		!strings.HasSuffix(s.mayCall(), "; what is used is counted over chat, model, and what it costs over model; chat is counted with model, and they share one limit") {
+		t.Errorf("one counted with another: %+v, %s", s.usage["chat"], s.mayCall())
+	}
+	for name, c := range map[string]struct{ chat, words string }{
+		"with that is no name":          {`{"with": 5}`, "outbound.usage.chat.with is the name of the connection"},
+		"with that is null":             {`{"with": null}`, "outbound.usage.chat.with is the name of the connection"},
+		"with nothing":                  {`{"with": ""}`, "outbound.usage.chat.with is the name of the connection"},
+		"counts beside with":            {`{"with": "model", "counts": {"n": "usage.n"}}`, "outbound.usage.chat has with and counts, and with stands alone"},
+		"a limit and a cost beside it":  {`{"with": "model", "limit": 987654, "cost": {"rates": 987654}}`, "outbound.usage.chat has with and cost, limit, and with stands alone"},
+		"with one that is not counted":  {`{"with": "slack"}`, `outbound.usage: with of the usage of chat is "slack", whose replies are not counted`},
+		"with one that is not there":    {`{"with": "moon"}`, `outbound.usage: with of the usage of chat is "moon", whose replies are not counted`},
+		"with itself":                   {`{"with": "chat"}`, "outbound.usage: with of the usage of chat is chat itself"},
+		"with one with a with":          {`{"with": "mail"}`, "outbound.usage: with of the usage of chat is mail, which is counted with another itself"},
+		"with and a word not known":     {`{"with": "model", "share": 1}`, `outbound.usage.chat has "share", which is no setting`},
+		"neither with nor what to read": {`{}`, "outbound.usage.chat needs counts"},
+	} {
+		_, err := parseSettings([]byte(`{"outbound": {"connections": {"model": ["model.example"], "chat": ["model.example"], "mail": [], "slack": []},
+ "usage": {"model": {"counts": {"n": "usage.n"}}, "mail": {"with": "model"}, "chat": ` + c.chat + `}}}`))
+		if err == nil || !strings.Contains(err.Error(), c.words) {
+			t.Errorf("%s: want %q, got %v", name, c.words, err)
+		} else if strings.Contains(err.Error(), "987654") {
+			t.Errorf("%s: the figure is told: %v", name, err)
+		}
 	}
 	// A mistake in the rates is told by its place, never with a figure.
 	for name, c := range map[string]struct{ usage, words string }{
@@ -154,7 +184,7 @@ func TestTheSettings(t *testing.T) {
 		"usage of no connection":                  {`{"outbound": {"usage": {"claude": {"counts": {"n": "n"}}}}}`, `outbound.usage has "claude", which is none of outbound.connections`},
 		"usage that counts nothing":               {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"what": "model"}}}}`, "outbound.usage.claude needs counts"},
 		"usage with an empty count":               {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {}}}}}`, "counts 0 numbers"},
-		"usage with a member it does not have":    {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"model": "model"}}}}`, `outbound.usage.claude has "model", which is no setting: it may have what, counts`},
+		"usage with a member it does not have":    {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"model": "model"}}}}`, `outbound.usage.claude has "model", which is no setting: it may have with, what, counts`},
 		"usage whose what is no text":             {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"what": 1, "counts": {"n": "n"}}}}}`, "outbound.usage.claude.what is the path"},
 		"a count that is no text":                 {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {"n": 1}}}}}`, "outbound.usage.claude.counts.n is the path to a number"},
 		"a count at no path":                      {`{"outbound": {"connections": {"claude": []}, "usage": {"claude": {"counts": {"n": "usage."}}}}}`, `"usage.", which is no path`},
@@ -436,6 +466,38 @@ func TestTheChapterOnWhatAReplyCosts(t *testing.T) {
 	var want bytes.Buffer
 	if err := json.Compact(&want, []byte(blockOfTheChapter(t, "what usage answers with a cost"))); err != nil || string(got) != want.String() {
 		t.Errorf("usage answers %s, and the chapter says %s (%v)", got, want.String(), err)
+	}
+}
+
+// The settings of the chapter count two connections together, and the
+// limit set over the one holds over both (ADR-0141).
+func TestTheChapterOnOneLimitForSeveral(t *testing.T) {
+	s, err := parseSettings([]byte(blockOfTheChapter(t, "one limit for two connections")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	db, err := fado.Open(filepath.Join(t.TempDir(), "acme.fado"), fado.Options{Users: true, Usage: s.usage})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	olga := fado.As(fado.Principal{ID: "olga", Kind: fado.ActorPerson, System: []string{fado.GroupAdministrators}})
+	if _, err := db.CreateUser(ctx, fado.User{ID: "olga", Kind: fado.ActorPerson, System: []string{fado.GroupAdministrators}}, fado.As(fado.Principal{System: []string{fado.GroupAdministrators}})); err != nil {
+		t.Fatal(err)
+	}
+	limit := 500.0
+	if _, err := db.SetConnection(ctx, "chat", fado.ConnectionChange{Limits: map[string]*float64{fado.SecretsServer: &limit}}, olga); err != nil {
+		t.Fatal(err)
+	}
+	list, err := db.Connections(ctx, olga)
+	if err != nil || len(list) != 2 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	for i, with := range []string{"model", ""} {
+		if c := list[i]; c.With != with || c.Limits[fado.SecretsServer] == nil || c.Limits[fado.SecretsServer].Amount != 500 {
+			t.Errorf("the connection %s is with %q and has the limits %+v", c.Name, c.With, c.Limits)
+		}
 	}
 }
 

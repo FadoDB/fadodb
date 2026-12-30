@@ -122,6 +122,7 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `outbound.connections` | the connections a definition may name, each with the hosts its requests, and so its secrets, may go to | none |
 | `outbound.request_seconds` | how long one request of an action may wait for its answer, in seconds, at most 600; it may have a fraction. A model asked a question often needs a minute ([Asking a model](../actions.md#asking-a-model)) | 10 |
 | `outbound.lent` | the connections [the server's secrets are lent for](#a-connection-whose-secrets-you-lend), each one of `outbound.connections`; it needs `--secrets-dir` | none |
+| `outbound.usage.NAME.with` | the connection that NAME is counted with, at the same rates and up to the same limit ([One limit for several connections](#one-limit-for-several-connections)). Nothing else stands beside it | NAME is counted on its own |
 | `outbound.usage.NAME.what` | on the connection NAME, the path in a reply to the name of what was used, such as the model ([What the requests used](#what-the-requests-used)) | what was used has no name |
 | `outbound.usage.NAME.counts` | on the connection NAME, the path in a reply to each number to count, by the name it is counted under; from 1 to 20 | the replies on NAME are not counted |
 | `outbound.usage.NAME.total` | the counts that [a limit in counts](#a-limit-for-the-month) adds up | all the counts |
@@ -565,6 +566,63 @@ of `total`. `null` takes a limit away.
 - **A limit remembers what it was set in.** When you rename the cost,
   take it away or count other things, the requests wait until a person
   sets the limit again.
+
+## One limit for several connections
+
+Two connections may ask the same service and come to one bill: one for
+the agent that helps the designers, say, and one for the agent that
+answers everybody. Say in the settings that one is counted `with` the
+other:
+
+<!-- one limit for two connections -->
+```jsonc
+{
+  "outbound": {
+    "connections": {
+      "model": ["model.example"],
+      "chat": ["model.example"]
+    },
+    "usage": {
+      "model": {
+        "what": "model",
+        "counts": {
+          "read": "usage.input_tokens",
+          "written": "usage.output_tokens"
+        }
+      },
+      "chat": {"with": "model"}
+    }
+  }
+}
+```
+
+What goes over `chat` is counted as what goes over `model`, at the same
+rates when `model` has a `cost`, and the two share one limit. Any number
+of connections may be counted with one.
+
+- **`with` stands alone.** What is counted, what it costs and your first
+  limit are written once, at `model`. The server doesn't start when
+  something stands beside `with`, or when `with` names a connection that
+  is not counted, the connection itself, or one that has a `with` too.
+- **The limit is set over any of them.** `set_connection` with `chat`
+  sets the same limit as with `model`, and `null` takes it away for
+  both. At the limit nothing goes over either, and both go on when it is
+  raised.
+- **There is still one for each set of secrets.** What goes over `chat`
+  with the organisation's own secrets counts toward `own`, and what goes
+  over `model` with yours toward `server`.
+- **`list_connections` gives the shared limit with each of them**, with
+  what all of them used. `chat` has `"with": "model"` there, which says
+  that the two limits are one. `usage` by `connection` still tells what
+  went over each.
+- **What the month used before counts too.** Where the connections had
+  limits of their own, the lowest holds for all of them, until a person
+  sets one or takes it away.
+- **Without `with` again, each is on its own.** A limit that was set for
+  all of them stays with `model`.
+
+One agent can then use up what the other needs. When each is to have a
+share of its own, leave `with` out and set two limits.
 
 ## Actions that need a Go function
 

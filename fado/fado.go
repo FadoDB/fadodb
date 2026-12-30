@@ -1371,7 +1371,8 @@ func (db *DB) Connections(ctx context.Context, opts ...Option) ([]ConnectionInfo
 // SetConnection says whose secrets the requests over a lent connection
 // go with, SecretsServer or SecretsOwn (ADR-0134, item 3), and how much a
 // month may use with each (ADR-0138, item 6), for a database
-// administrator. It holds from the next request. Only a person sets a
+// administrator. Connections that are counted together share one limit
+// (UsageOf.With, ADR-0141). It holds from the next request. Only a person sets a
 // limit; at it the actions wait, until it is raised or the next month
 // begins.
 func (db *DB) SetConnection(ctx context.Context, connection string, change ConnectionChange, opts ...Option) (*ConnectionInfo, error) {
@@ -1974,7 +1975,8 @@ const AnyUse = store.AnyUse
 // what SetConnection changes. UsageOf says what to count in the replies
 // on a connection, UsageCost and UsageRate what they cost, UsageAsk is a
 // question about what was used, and UsageRow one row of its answer
-// (ADR-0134, ADR-0138).
+// (ADR-0134, ADR-0138). UsageOf.With counts a connection together with
+// another, and the two share one limit (ADR-0141).
 type (
 	ConnectionInfo   = store.ConnectionInfo
 	ConnectionLimit  = store.ConnectionLimit

@@ -81,14 +81,16 @@ func (l *limited) reopen(change func(o *Options)) {
 }
 
 // asks queues a question in a note of its own, and answers its id.
-func (l *limited) asks() string {
+func (l *limited) asks() string { return l.asksIn("Note") }
+
+func (l *limited) asksIn(class string) string {
 	l.t.Helper()
 	l.n++
 	id, ctx := fmt.Sprintf("n-%d", l.n), context.Background()
-	if _, err := l.Create(ctx, "Note", Values{"question": "is it?"}, annUser, WithID(id)); err != nil {
+	if _, err := l.Create(ctx, class, Values{"question": "is it?"}, annUser, WithID(id)); err != nil {
 		l.t.Fatal(err)
 	}
-	if _, err := l.Transition(ctx, "Note", id, "ask", nil, annUser); err != nil {
+	if _, err := l.Transition(ctx, class, id, "ask", nil, annUser); err != nil {
 		l.t.Fatal(err)
 	}
 	return id
@@ -141,9 +143,11 @@ func (l *limited) limits() string {
 
 // waits is the row of the last question: its status, its code and how
 // often it was tried.
-func (l *limited) waits(id string) string {
+func (l *limited) waits(id string) string { return l.waitsIn("Note", id) }
+
+func (l *limited) waitsIn(class, id string) string {
 	l.t.Helper()
-	rows, err := l.Outbox(context.Background(), OutboxFilter{Class: "Note", DocID: id}, asSetup)
+	rows, err := l.Outbox(context.Background(), OutboxFilter{Class: class, DocID: id}, asSetup)
 	if err != nil || len(rows) != 1 {
 		l.t.Fatalf("the row of %s: %+v %v", id, rows, err)
 	}

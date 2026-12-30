@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -239,7 +241,7 @@ var (
 	grantMembers    = []string{"idle_days"}
 	signonMembers   = []string{"label", "issuer", "client_id", "company_emails"}
 	outboundMembers = []string{"hosts", "connections", "request_seconds", "lent", "usage"}
-	usageMembers    = []string{"what", "counts", "total", "cost", "limit"}
+	usageMembers    = []string{"with", "what", "counts", "total", "cost", "limit"}
 	costMembers     = []string{"name", "per", "size", "rates"}
 	rateMembers     = []string{"what", "from", "over", "each"}
 	limitMembers    = []string{"request_bytes", "command_seconds", "commands", "streams"}
@@ -748,7 +750,8 @@ func lentList(raw []byte, connections map[string][]string) ([]string, error) {
 
 // usageOf reads what is counted in the replies on a connection (ADR-0134,
 // item 6): by connection, the path to the name of what was used and the
-// path to each number. What a path is, the store says.
+// path to each number; or the connection it is counted with, and nothing
+// else (ADR-0141, items 1 to 3). What a path is, the store says.
 func usageOf(raw []byte, connections map[string][]string) (map[string]store.UsageOf, error) {
 	named, err := members(raw, "outbound.usage", nil)
 	if err != nil {
@@ -765,6 +768,17 @@ func usageOf(raw []byte, connections map[string][]string) (map[string]store.Usag
 			return nil, err
 		}
 		var u store.UsageOf
+		if raw, has := given["with"]; has {
+			if err := json.Unmarshal(raw, &u.With); err != nil || u.With == "" {
+				return nil, fmt.Errorf(`%s.with is the name of the connection this one is counted with, such as "model", and here it is %s`, where, shown(raw))
+			}
+			delete(given, "with")
+			if len(given) > 0 {
+				return nil, fmt.Errorf("%s has with and %s, and with stands alone: what is counted, what it costs and the limit are said once, in outbound.usage.%s", where, strings.Join(slices.Sorted(maps.Keys(given)), ", "), u.With)
+			}
+			out[name] = u
+			continue
+		}
 		if raw, has := given["what"]; has {
 			if err := json.Unmarshal(raw, &u.What); err != nil || u.What == "" {
 				return nil, fmt.Errorf(`%s.what is the path to the name of what was used, such as "model", and here it is %s`, where, shown(raw))
@@ -772,7 +786,7 @@ func usageOf(raw []byte, connections map[string][]string) (map[string]store.Usag
 		}
 		raw, has := given["counts"]
 		if !has {
-			return nil, fmt.Errorf(`%s needs counts, the path to each number by its name, such as {"tokens_in": "usage.input_tokens"}`, where)
+			return nil, fmt.Errorf(`%s needs counts, the path to each number by its name, such as {"tokens_in": "usage.input_tokens"}, or with, the connection it is counted with`, where)
 		}
 		paths, err := members(raw, where+".counts", nil)
 		if err != nil {
