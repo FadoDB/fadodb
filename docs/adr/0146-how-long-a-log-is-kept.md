@@ -149,7 +149,8 @@ because its time was over? Whoever reads the log has to be able to tell.
 ## Performance
 
 Measured on 2026-12-30, on the computer of ADR-0139. **A database whose
-logs have no time does what it did**: PLAIN
+logs have no time sends the statements it sent.** Its opening asks
+Postgres one question more: which logs are in parts.
 
 On Postgres 19, a database with whole logs and one with 24 months of
 parts, in turn, three rounds, least and most:
