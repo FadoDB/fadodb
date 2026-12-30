@@ -1,7 +1,8 @@
 # ADR-0123: What waits for somebody
 
 - Status: Proposed; built on 2026-12-12 (items 1 to 10). Item 1 gained
-  `version` and `created_by` on 2026-12-29
+  `version` and `created_by` on 2026-12-29, and, under each class,
+  `agent` on 2026-12-30 (ADR-0143)
 - Date: 2026-12-12
 
 ## Context

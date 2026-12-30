@@ -1,6 +1,6 @@
 # ADR-0143: A state an agent works
 
-- Status: Proposed. Nothing of it is built. Accepted, it would amend ADR-0018 (the class format gains the word `agent` under `states`), ADR-0123 (`waiting` answers what a class asks an agent to do in a state) and ADR-0130 (an entry of the agent runner's settings gains `about`, and the runner makes its own piece of work for a document in such a state)
+- Status: Accepted (the owner, 2026-12-30: "accept ADR-0143 and build it"). Built the same day (see "Built"). Amends ADR-0018 (the class format gains the word `agent` under `states`), ADR-0123 (`waiting` answers what a class asks an agent to do in a state) and ADR-0130 (an entry of the agent runner's settings gains `about`, and the runner makes its own piece of work for a document in such a state)
 - Date: 2026-12-30
 
 ## Context
@@ -410,6 +410,94 @@ The case:
 5. Ann may take the invoice from the agent at any moment, with
    `take_over`.
 
+## Details settled while building
+
+- **The limit of an instruction** is the one a label and a description
+  are held to, 65,536 code points, the text limit of a new database:
+  the class is checked before a database and its own limit are at
+  hand. Past it the instruction is
+  refused with `bad_value`, at `/states/agent/<state>/instruction`. An
+  entry that is `null` is an instruction left out.
+- **A change of the word is a change of behaviour**, as a change of a
+  description is: it asks nothing of the documents a class holds, and
+  it makes a new version of the class.
+- **`waiting` gives the member to whoever asks**, a person as an
+  agent, and to a caller that asks for somebody. A page gives the
+  instruction of the states on it and of no other.
+- **The first turn says the state too**: the instruction, an empty
+  line, and "The document is Invoice FV-1, in the state coding." The
+  runner reads the state back from that line when it asks whether the
+  document has left it (item 11).
+- **The key of a piece of work has the state in it**: the document's
+  class, its id, the state and the moment it entered it. A document
+  that goes from one state with an instruction to another within one
+  second has a piece of work for each.
+- **One entry of the settings takes `about`.** A second is refused when
+  the settings are read, as `about` is with work for the creator.
+  Which state takes which of several is not decided.
+- **What the runner hears** (item 9). With `about` it asks to hear of
+  every document made and every state entered, in every class it may
+  read. When a document of another class entered a state, it asks
+  `waiting` for that class. When it hears nothing for a whole wait, 50
+  seconds unless it is told otherwise, it asks `waiting` for every
+  class: that finds a state that was given its instruction meanwhile.
+  It reads 10 pages of 1,000 documents at the most in one look.
+- **A piece of work the database refuses to make** is one line of the
+  runner's output, the step `make` with the code of the refusal. It is
+  tried again at the next look at every class, not before.
+- **The runner makes no work about a document of the class of the
+  work.**
+- **The row that ends the work** has the code `left_the_state`, and
+  says where the document is. A document the runner may read no more
+  has left its state too. The runner's own output has a line for the
+  step `rest`, and none for `go_on`.
+- **A piece of work the runner did not begin**, whose first turn is
+  not its own, is never ended by where a document is.
+- **Making the work is the runner's own step**, as claiming one is,
+  and is not held to `writes`. What the model asks for is, as before.
+- **The sign of the door for agents is unchanged.** It does not yet
+  tell an agent to look for the instruction under the class; the
+  answer of `waiting` holds it, and the skill for operating says where.
+
+## Built
+
+On 2026-12-30, in one pull request with this record.
+
+- **The class.** `agent` under `states`, kept with the definition and
+  checked when a class is defined (`internal/model`). Tests: what is
+  kept and answered, each refusal of item 5, that the word adds no
+  finding to a class of any process, and that a change of the word is a
+  change of behaviour alone.
+- **`waiting`.** The member `agent` under each class of the answer
+  (`internal/store`), and its words in the generated chapter of the
+  commands and in the description of the commands for other languages.
+  Tests: an agent and a person asked alike, one entry for a state
+  however many documents wait in it, a page that gives the states on
+  it alone, a class with no such state, a database opened again, a
+  class given the word while it holds documents, and a play of ten
+  steps answered the same by the class with the word and without it.
+- **The runner.** `about` in an entry of the settings, the work it
+  makes, what it hears, and where the work ends (`internal/agent`).
+  Tests against a server with a stand-in for the model: the section of
+  the manual played whole; one stay one piece of work, also for a
+  runner started anew; a person who takes the document over; a server
+  that is no sandbox without `"writes": "anywhere"`; a state given its
+  instruction while a document waits in it, and a piece of work the
+  database refused and then took; a runner whose wait lasts 40 seconds
+  making the work at once for a document that enters such a state, and
+  for one made in it.
+- **The manual.** A guide, "Give a state to an agent", whose class and
+  table a test plays; the section "Work about a document" of the
+  chapter on the agent runner; the word in the chapter on the class
+  and in the guide on what waits. The skills for designing and for
+  operating say what works.
+- **Faults planted** in each part, one at a time, were caught by the
+  tests, but for two: a refused piece of work asked about again at
+  once, which costs a request and changes no answer, and a `return`
+  that changes nothing.
+
+Not built, as "Not decided here" says, and nothing of a face.
+
 ## The owner's words, and what is the writer's
 
 The owner's: that a document enters a state in which an agent, or
@@ -482,14 +570,17 @@ The writer's, each his to strike:
 
 ## To be tried before it is claimed
 
-- **Items 9 to 11, built.** They were tried by hand: a test did what
-  the runner would, and the runner of today worked the errand it made.
+Items 9 to 11 are built, and tried with a stand-in for the model (see
+"Built"). Still to be tried:
+
 - **A model.** Every trial here had a stand-in.
 - **Many documents entering such a state at once**, and an answer of
   `waiting` longer than one page.
 - **A document that enters the state a second time**: a second piece
   of work, with a key of its own.
 - **A runner stopped between making a piece of work and working it.**
+  The work's own timer brings it back to rest, and nobody asks the
+  model again for that stay.
 
 ## Alternatives
 

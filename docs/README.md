@@ -51,6 +51,7 @@ the engine on each push.
 | [A reminder every seven days, and a deadline](manual/guides/reminders-and-deadlines.md) | **written** |
 | [Let somebody act for a person](manual/guides/acting-for-somebody.md) | **written** |
 | [Keep a step for the person](manual/guides/keep-a-step-for-the-person.md) | **written** |
+| [Give a state to an agent](manual/guides/a-state-an-agent-works.md) | **written**; on main, not yet in a release |
 | [Connect ChatGPT](manual/guides/connect-chatgpt.md) | **written**; its steps are taken in ChatGPT, so they were tried by hand, on 2026-12-12, and no test runs them |
 | [Ask several people and go on when all have agreed](manual/guides/ask-several-people.md) | **written**; record 0116, proposed, on main, not yet in a release |
 | [Do something outside when a document changes](manual/guides/act-outside.md) | **written** |

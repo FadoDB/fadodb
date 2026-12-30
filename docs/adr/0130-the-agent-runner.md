@@ -3,7 +3,9 @@
 - Status: Accepted (the owner, 2026-12-21: "accept ADR-0130"). Built
   the same day, on his "build ADR-0130" (see "Built"). Amended by
   ADR-0137 (an agent works in a sandbox of its server; its step 2, not
-  built).
+  built) and by ADR-0143 (an entry of the settings takes `about`, and
+  the runner makes its own piece of work for a document that waits in
+  a state with an instruction).
 - Date: 2026-12-21
 
 ## Context
