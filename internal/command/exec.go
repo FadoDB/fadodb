@@ -1560,6 +1560,27 @@ func runRefusals(c *call) error {
 	return c.answer("refusals", list(refusals), err)
 }
 
+func runLog(c *call) error {
+	var f store.LogFilter
+	var e *store.Error
+	if f.Since, e = c.moment("since"); e != nil {
+		return e
+	}
+	if f.Until, e = c.moment("until"); e != nil {
+		return e
+	}
+	limit, e := c.integer("limit")
+	if e != nil {
+		return e
+	}
+	if f.Logs, e = c.texts("logs"); e != nil {
+		return e
+	}
+	f.By, f.Class, f.ID, f.Table, f.After, f.Limit = c.text("by"), c.text("class"), c.text("id"), c.text("table"), c.text("after"), int(limit)
+	page, err := c.s.Log(c.ctx, f, c.opts...)
+	return c.whole(page, err)
+}
+
 func runRetryAction(c *call) error {
 	return c.empty(c.s.RetryAction(c.ctx, c.text("action_key"), c.opts...))
 }

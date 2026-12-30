@@ -88,6 +88,7 @@ exactly so in a class or a formula.
 | event | the record of one commit: what happened, who did it, when, and for a move from which state to which |
 | comment | words the engine keeps beside a document, with who wrote them, when and on which version. A comment makes no version of the document; its event is of the kind `commented`; see [Comments](comments.md) |
 | log | all the events, in order. Nothing in it is ever changed |
+| `log` | the command that reads every log of a database as one list, the newest entry first, with no value in it. Database administrators have it. [Every log at once](every-log-at-once.md) |
 | log of reads | what a content administrator saw past a rule, and every SQL statement, each with who and why. Database administrators read it. [The log of reads](the-log-of-reads.md) |
 | log of refusals | every command the database refused, each with who tried it, on which document, with which values and which rule said no. Whoever may read a document reads what was refused on it. [The log of refusals](the-log-of-refusals.md) |
 | preview | a commit tried and not made: what it would do, and whether it would be refused |
