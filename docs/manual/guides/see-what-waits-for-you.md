@@ -196,7 +196,7 @@ In Go the same question is `db.Waiting(ctx, fado.WaitingAsk{}, fado.As(ann))`.
 | `for` | whose the answer is: the caller, or whoever the caller acts for |
 | `count` | how many documents wait in the classes asked |
 | `at_least` | true when the engine stopped counting before the end, so that there may be more; left out otherwise |
-| `classes` | each class in which something waits, in the order the classes were defined, with its `class`, its `app` when it belongs to one, its `count` and its own `at_least` |
+| `classes` | each class in which something waits, in the order the classes were defined, with its `class`, its `app` when it belongs to one, its `count` and its own `at_least`; and under `agent`, by the name of the state, what the class asks an agent to do in the states in which a document of the page waits ([Give a state to an agent](a-state-an-agent-works.md)) |
 | `documents` | the page asked for, the longest waiting first |
 | `more` | true when documents follow the last one of the page |
 

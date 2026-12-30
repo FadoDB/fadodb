@@ -49,12 +49,17 @@ type Waiting struct {
 }
 
 // WaitingClass is one class in which documents wait: how many, and
-// whether that is all the engine counted.
+// whether that is all the engine counted. Agent is what the class asks
+// an agent to do in the states in which a document of the page waits,
+// by the state's name, as the class says it under the agent of its
+// states (ADR-0143, item 7); it is left out when none of those states
+// is an agent's.
 type WaitingClass struct {
-	Class   string `json:"class"`
-	App     string `json:"app,omitempty"`
-	Count   int64  `json:"count"`
-	AtLeast bool   `json:"at_least,omitempty"`
+	Class   string                    `json:"class"`
+	App     string                    `json:"app,omitempty"`
+	Count   int64                     `json:"count"`
+	AtLeast bool                      `json:"at_least,omitempty"`
+	Agent   map[string]model.AgentDef `json:"agent,omitempty"`
 }
 
 // WaitingDocument is one document that waits, at the version the answer
@@ -311,9 +316,31 @@ func (s *Store) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*W
 				markInPerson(h.c, &doc)
 			}
 			out.Documents = append(out.Documents, doc)
+			if asked, ok := h.c.cls.AgentState(doc.State); ok {
+				tellAgent(out, h.c.cls.Name, doc.State, asked)
+			}
 		}
 	}
 	return out, nil
+}
+
+// tellAgent writes into the answer what a class asks an agent to do in a
+// state in which a document of the page waits (ADR-0143, item 7): once
+// for the class and the state, however many documents wait there. It is
+// answered to whoever asks, a person or an agent: the instruction is the
+// class's, and no secret of it.
+func tellAgent(out *Waiting, class, state string, asked model.AgentDef) {
+	for i := range out.Classes {
+		wc := &out.Classes[i]
+		if wc.Class != class {
+			continue
+		}
+		if wc.Agent == nil {
+			wc.Agent = map[string]model.AgentDef{}
+		}
+		wc.Agent[state] = asked
+		return
+	}
 }
 
 // sortHits puts the documents found in the order of the answer: the

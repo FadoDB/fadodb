@@ -383,7 +383,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `waiting` | for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title, state and version, since, the moment it entered that state, created_by, who made it, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one |
+| `waiting` | for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count, and under agent what the class asks an agent to do in the states in which a document of the page waits, by the name of the state, each with its instruction; documents, the page asked for, the longest waiting first, each with its class, id, title, state and version, since, the moment it entered that state, created_by, who made it, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one |
 
 ### history
 
