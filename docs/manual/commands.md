@@ -1616,6 +1616,7 @@ It answers:
 | [`check_log`](#check_log) | Works the seal of every event out again from what the event wrote, and names every place where the log does not match its seals. | reads |
 | [`reads`](#reads) | Lists the log of reads: what a content administrator saw past a rule, with the reason, and every SQL statement. It is a database administrator's. | reads |
 | [`refusals`](#refusals) | Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values. | reads |
+| [`log`](#log) | Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used and the messages of the inlets are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when. | reads |
 
 ### table_rows
 
@@ -1842,6 +1843,31 @@ It answers:
 | Member | What it holds |
 |---|---|
 | `refusals` | the entries, oldest first: seq, at, by, of what kind and for whom; the command, and under name the transition or what else it named; the class, the id, the version and the state of the document as it stood, or the table, the user or the group; the code, the variable, the path of the rule and class_version, the version of the class that has it; hidden true for a document the caller was told does not exist; values, brought (what was brought for the guard) and rows with row_count, as they were tried, variables for the names of those the reader may not read, left_out for those too long to keep; times on an entry that counts: how often the refusal of the entry of came again within a minute, or with no of how many more had the code past 60 entries in a minute |
+
+### log
+
+Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used and the messages of the inlets are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when. It reads; in Go it is the call `Log`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `logs` | list of texts |  | only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out |
+| `by` | text |  | only what this user did |
+| `class` | text |  | only what concerns this class: its documents and its definition |
+| `id` | text |  | only what concerns this document; needs class |
+| `table` | text |  | only what concerns this table: its rows and its definition |
+| `since` | moment |  | the first moment of the period |
+| `until` | moment |  | the moment the period ends before |
+| `limit` | whole number |  | the most entries to answer: 100 when left out, at most 1,000 |
+| `after` | text |  | the next of the answer before, to read on from; the other members as they were |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `entries` | the entries, the newest first: log, the log it is in, and seq, its number there; at, the moment, to the second; by, who did it, of what kind and for whom; what, the transition, the action or the command that does such a thing, spelled the same whether it was done or refused; on, what it was done to, a document as Class/id and anything else as its kind and its name, such as user/jan; version, of a definition; outcome, one of done, refused, failed and ignored, with the code of a refusal or a failure; times on an entry that counts: how often it came again |
+| `next` | where to go on from, given back as after; left out when there is nothing more |
 
 ## Users, groups and keys
 

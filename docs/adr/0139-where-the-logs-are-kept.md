@@ -1,6 +1,6 @@
 # ADR-0139: Where the logs are kept and how they are written: SQLite in the core, Postgres in the full version
 
-- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0139 and build the second log writer"); items 4 to 6 built the same day, item 7 on 2026-12-30 (see "Settled while building"), items 9, 11 and 12 not yet. Amends ADR-0035 (item 1: the logs stay in the store, now by measurement), ADR-0067 (item 6: which writer writes the entry), ADR-0104 (items 43 and 45: one more connection and one more lock), ADR-0136 (item 10: the same), ADR-0071 and ADR-0134 (how a refused sign-in and a use are written), and ADR-0103 (the database refuses a change of an entry, besides showing it). Item 11, once built, amends ADR-0055 (one command more)
+- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0139 and build the second log writer"); items 4 to 6 built the same day, items 7, 11 and 12 on 2026-12-30 (see "Settled while building"), item 9 not yet. Amends ADR-0035 (item 1: the logs stay in the store, now by measurement), ADR-0067 (item 6: which writer writes the entry), ADR-0104 (items 43 and 45: one more connection and one more lock), ADR-0136 (item 10: the same), ADR-0071 and ADR-0134 (how a refused sign-in and a use are written), ADR-0103 (the database refuses a change of an entry, besides showing it), ADR-0055 (one command more) and ADR-0042 (one form more in which a moment is given)
 - Date: 2026-12-29
 
 ## Context
@@ -235,7 +235,7 @@ second fell to 59 / 16 / 15.
     written twice.** With a million entries on SQLite the newest 100 took
     0.4 ms, one day of 11,000 entries 2.8 ms, and the slowest question,
     what somebody did who did nothing, 56 ms. On Postgres reading was not
-    measured, and has to be before this is built.
+    measured, and has to be before this is built. (It was: Step 3, below.)
 
 ## Not in this record
 
@@ -289,6 +289,7 @@ writer's proposal.
    **Built.**
 2. Item 7, the refusal to change an entry. **Built.**
 3. Items 11 and 12, `log`, once the reading is measured on Postgres.
+   **Built.**
 4. Item 9, monthly parts, with the record on how long each log is kept.
 
 ## Settled while building
@@ -402,3 +403,70 @@ difference:
 
 The allocations of a step and of a seal are the same on both. A new
 SQLite file is 8 KB larger, 672 KB where it was 664.
+
+### Step 3, the command
+
+What items 11 and 12 leave open. The code is `internal/store/onelog.go`.
+
+- **`what` is one word for one thing.** It is the transition, the action,
+  or the command that does such a thing. A user that was made is
+  `create_user`, and so is the refusal to somebody who tried to make one,
+  though the logs write them in different words. What no command does,
+  such as a passkey that was added, keeps the word of its log.
+- **`on` names a document as `Class/id`**, and everything else as its kind
+  and its name: `user/jan`, `table/Rate`, `class/Note`, `group/night`,
+  `connection/model`, `secret/model/key`, `inlet/bank.paid`, `file/` with
+  the hash.
+- **Two members more.** `version`, of a definition, which has no number
+  in its log. `times`, of an entry that counts how often the same came
+  again.
+- **A sign-in that was refused has no `by`.** Somebody gave the name of
+  the user, and who it was is not known. The user is under `on`, and `by`
+  finds only the sign-ins that were let through.
+- **`class` finds the definitions of the class too, and `table` those of
+  the table.** What a request used and a message of an inlet are found by
+  the document they were for.
+- **One answer is of one moment**: one statement reads all the logs. An
+  entry written while somebody reads on is on no later page. An `after`
+  that belongs to a question about other logs is refused.
+- **An entry with a wrong clock stands where it was written.** By its own
+  moment, one entry of 1970 would hold back every older entry of its log
+  until the other logs have ended. To see that, 20 entries more than an
+  answer holds are read of each log.
+- **A moment is also taken as `log` answers it**, `2026-12-24T14:09:03Z`,
+  by every command that takes one. The commands took
+  `2026-12-24 14:09:03` alone, so that the moment of an entry could not be
+  given back as `since`.
+- **No index was added.** Writing an entry costs what it did.
+
+Measured on 2026-12-30 on the computer of the Context, with
+`BenchmarkLog`: a million events over a hundred days, and 100,000 entries
+in each of the five logs that are written on their own. Milliseconds, the
+middle of three runs on each store:
+
+| The question | SQLite | Postgres |
+|---|---|---|
+| the newest 100 | 1.7 | 2.7 |
+| the newest 1,000 | 10.4 | 9.5 |
+| the next 100, with `after` | 1.7 | 2.8 |
+| the last day | 1.1 | 3.3 |
+| the newest 100 refusals | 0.1 | 0.9 |
+| a class most documents are of | 0.9 | 1.6 |
+| what somebody did, one of 200 | 5.6 | 7.2 |
+| one document, 20 entries, from the first day | 50 | 54 |
+| one day, 50 days back | 51 | 56 |
+| the first day, 100 days back | 91 | 132 |
+| a class one event in 10,000 is of | 73 | 7.2 |
+| a class that has nothing | 72 | 6.4 |
+| what somebody did who did nothing | 79 | 88 |
+| a period that begins after the last entry | 95 | 45 |
+
+- **The slow ones read a whole log to its end**, since they look for
+  something that is not there or is far back: about 0.1 s for a million
+  events, and longer as the log grows. They hold up nobody who writes.
+- **An index would make them fast, and would be paid for by every step.**
+  Item 2 measured what one more table costs a step. It is not worth it for
+  a question asked now and then.
+- **Postgres has to know the size of its tables**, which it finds out by
+  itself about a minute after many rows came. In a database just filled,
+  the question for a class took 434 ms.

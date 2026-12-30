@@ -4998,6 +4998,107 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/log": {
+      "post": {
+        "description": "It reads. In Go it is the call `Log`.",
+        "operationId": "log",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "description": "the next of the answer before, to read on from; the other members as they were",
+                    "type": "string"
+                  },
+                  "by": {
+                    "description": "only what this user did",
+                    "type": "string"
+                  },
+                  "class": {
+                    "description": "only what concerns this class: its documents and its definition",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "only what concerns this document; needs class",
+                    "type": "string"
+                  },
+                  "limit": {
+                    "description": "the most entries to answer: 100 when left out, at most 1,000",
+                    "type": "integer"
+                  },
+                  "logs": {
+                    "description": "only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "since": {
+                    "description": "the first moment of the period",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "table": {
+                    "description": "only what concerns this table: its rows and its definition",
+                    "type": "string"
+                  },
+                  "until": {
+                    "description": "the moment the period ends before",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "entries": {
+                      "description": "the entries, the newest first: log, the log it is in, and seq, its number there; at, the moment, to the second; by, who did it, of what kind and for whom; what, the transition, the action or the command that does such a thing, spelled the same whether it was done or refused; on, what it was done to, a document as Class/id and anything else as its kind and its name, such as user/jan; version, of a definition; outcome, one of done, refused, failed and ignored, with the code of a refusal or a failure; times on an entry that counts: how often it came again"
+                    },
+                    "next": {
+                      "description": "where to go on from, given back as after; left out when there is nothing more"
+                    }
+                  },
+                  "required": [
+                    "entries",
+                    "next"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used and the messages of the inlets are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when.",
+        "tags": [
+          "Tables, actions and the queue"
+        ],
+        "x-fado-call": "Log",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/make_sandbox": {
       "post": {
         "description": "It writes. In Go it is the call `MakeSandbox`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",

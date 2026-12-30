@@ -1150,6 +1150,12 @@ of a version again, and lets messages go after their days. The guard
 stops a mistake. An event or a refusal that somebody who holds the
 database changes behind it, the seal shows.
 
+The command `log` reads every log as one, the newest entry first
+(`internal/store/onelog.go`). It keeps nothing of its own: one statement
+takes the newest entries of each log, and they are put in order. An
+entry says who did what, to what, when and how it ended, and no value.
+A test holds the logs it reads to the tables the guard looks after.
+
 ### Analytical engine: DuckDB
 
 The design had DuckDB hold native explicit tables, attach external

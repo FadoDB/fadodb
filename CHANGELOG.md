@@ -86,6 +86,19 @@ All notable changes to FadoDB are recorded here. The format follows
     `DB.MakeSandbox`, `DB.Sandboxes`, `DB.OpenSandbox`,
     `DB.RemoveSandbox`, `DB.SandboxSide` and `DB.EnterWithTicket`. The
     new code is `unknown_sandbox`.
+- One command reads every log (ADR-0139, accepted, items 11 and 12):
+  `log` answers the entries of all eleven logs in one list, the newest
+  first. Each says who did what, to what, when and how it ended, and
+  never a value. It is for a database administrator, who sees of a
+  document they may not read which step was taken, by whom and when.
+  - `logs`, `by`, `class` and `id`, `table`, `since` and `until` narrow
+    it. An answer has 100 entries, or up to 1,000 with `limit`, and
+    `next`, which `after` takes to read on.
+  - Who set a secret, and when, is answered for the first time.
+  - The commands of the logs answer what they did. The manual has a
+    chapter, "Every log at once". In Go it is `DB.Log`.
+- A command that takes a moment takes it as `2026-11-13T09:30:00Z` too,
+  the form in which `log` answers one.
 - The database refuses to change an entry of a log or to remove it
   (ADR-0139, accepted, item 7): `UPDATE events SET actor_id = 'olga'`,
   sent with a database tool, is answered with "the log is only added to".

@@ -96,3 +96,32 @@ func (g *idGen) make(now time.Time) [26]byte {
 	}
 	return out
 }
+
+// idsFrom is what every id made at the moment or after it is not less
+// than, as text: the ten characters of the moment.
+func idsFrom(t time.Time) string {
+	ms := uint64(max(t.UnixMilli(), 0))
+	var out [10]byte
+	for i := len(out) - 1; i >= 0; i-- {
+		out[i] = crockford[ms&31]
+		ms >>= 5
+	}
+	return string(out[:])
+}
+
+// idMoment is the moment an id was made at, the zero time for a text that
+// is no id.
+func idMoment(id string) time.Time {
+	if len(id) != 26 {
+		return time.Time{}
+	}
+	var ms int64
+	for i := range 10 {
+		n := strings.IndexByte(crockford, id[i])
+		if n < 0 {
+			return time.Time{}
+		}
+		ms = ms<<5 | int64(n)
+	}
+	return time.UnixMilli(ms)
+}

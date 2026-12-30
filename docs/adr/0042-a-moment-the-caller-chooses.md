@@ -1,6 +1,6 @@
 # ADR-0042: A moment the caller chooses, for previews and reads
 
-- Status: Accepted; amends ADR-0025 (a preview may run at a chosen moment and reports it)
+- Status: Accepted; amends ADR-0025 (a preview may run at a chosen moment and reports it); amended by ADR-0139 (a moment is also given as `2026-11-13T09:30:00Z`, the form `log` answers)
 - Date: 2026-11-09
 
 ## Context

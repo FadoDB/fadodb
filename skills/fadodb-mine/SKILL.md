@@ -249,7 +249,8 @@ next run of the same statements says whether it helped.
    the command `refusals` (ADR-0136): of one document or one table to
    whoever may read it, all of them to a database administrator, and
    never through SQL. What an action was refused with is an event,
-   `action_failed`.
+   `action_failed`. A database administrator reads both in one list,
+   with every other log, by the command `log` (ADR-0139).
 7. **Reading the versions as the present.** The view with `_history`
    has every version of every document. "Now" is the view named after
    the class.
