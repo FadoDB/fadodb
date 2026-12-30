@@ -186,9 +186,17 @@ func TestFreeClass_WhoMayDefineOne(t *testing.T) {
 	if _, err := s.DefineClass(ctx, []byte(theirs), As(outside)); !freeRefused(err, CodeForbidden, "/system/designers") {
 		t.Errorf("a caller from outside defines a free class: %v; want forbidden at /system/designers", err)
 	}
-	// Several classes in one call: each refusal says which definition.
-	if _, err := s.DefineClasses(ctx, [][]byte{[]byte(freeServices(freeMine, "")), []byte(plain)}, As(freeAnn)); !freeRefused(err, CodeForbidden, "/1/system/designers") {
-		t.Errorf("Ann defines her class and a designer's in one call: %v; want forbidden at /1/system/designers", err)
+	// Several classes in one call. A class that is a designer's refuses
+	// the call by the group, as it always has; a refusal about one
+	// definition says which.
+	if _, err := s.DefineClasses(ctx, [][]byte{[]byte(freeServices(freeMine, "")), []byte(plain)}, As(freeAnn)); !freeRefused(err, CodeForbidden, "/system/designers") {
+		t.Errorf("Ann defines her class and a designer's in one call: %v; want forbidden at /system/designers", err)
+	}
+	if _, err := s.DefineClasses(ctx, [][]byte{[]byte(freeServices(freeMine, "")), []byte(taken)}, As(freeAnn)); !freeRefused(err, CodeDuplicate, "/1/name") {
+		t.Errorf("Ann defines her class and one under a table's name in one call: %v; want duplicate at /1/name", err)
+	}
+	if _, err := s.DefineClasses(ctx, [][]byte{[]byte(bobs)}, As(freeBob)); !freeRefused(err, CodeForbidden, "/0/classes/define") {
+		t.Errorf("Bob defines a free class in a call of several: %v; want forbidden at /0/classes/define", err)
 	}
 
 	// 13. Dan takes the class as a designer's, by its next version.

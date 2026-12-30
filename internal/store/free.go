@@ -109,8 +109,11 @@ type freeHead struct {
 // name the database has is the next version of a free class the caller
 // made. Anything else is refused before it is compiled, so that a
 // finding tells such a caller nothing of a class that is not theirs. In
-// a set the path of a refusal starts with the position of its
-// definition, as the path of a finding does. The caller holds cmu.
+// a set the path of a refusal about one definition, its app's line or
+// its name, starts with the position of that definition, as the path of
+// a finding does. A refusal that names the system group is about the
+// caller, and names the group alone, as it always has. The caller holds
+// cmu.
 func (s *Store) freeDefiner(ctx context.Context, datas [][]byte, set bool, by Principal) error {
 	// A call that names nobody makes nothing, and neither does a caller
 	// who talks to people outside the company (ADR-0127): such a caller
@@ -124,7 +127,7 @@ func (s *Store) freeDefiner(ctx context.Context, datas [][]byte, set bool, by Pr
 			if e == nil {
 				return nil
 			}
-			if set {
+			if set && !strings.HasPrefix(e.Path, "/system/") {
 				e.Path = "/" + strconv.Itoa(i) + e.Path
 			}
 			return e

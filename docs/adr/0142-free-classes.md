@@ -302,8 +302,11 @@ as above.
   migrated or removed**, with the caller's groups of that moment. A
   designer who takes `classes` away from an app stops its makers at
   once; the refusal is `forbidden` at `/classes/define`.
-- **In `define_classes` the path of a refusal starts with the position
-  of its definition**, as the path of a finding does.
+- **In `define_classes` the path of a refusal about one definition**,
+  its app's line or its name, starts with the position of that
+  definition, as the path of a finding does. A refusal that names the
+  system group is about the caller: it names the group alone, as
+  before.
 - **A change of `free` alone is a change of behaviour**, and makes a
   version.
 - **A package of an app names the groups of the app's line** among the
