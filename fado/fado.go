@@ -1524,7 +1524,8 @@ func (db *DB) Transitions(ctx context.Context, class, id string, opts ...Option)
 // A live variable whose formula is a QUERY is a list of the documents of
 // another class: the answer then has Columns, Rows and More, each row a
 // document the caller may read with the columns the caller may read in
-// it. Live reads its first page; LivePage chooses the page.
+// it. Live reads its first page; LivePage chooses the page, and reads a
+// class that keeps no documents.
 func (db *DB) Live(ctx context.Context, class, id, variable string, opts ...Option) (*LiveValue, error) {
 	out, err := db.s.Live(ctx, class, id, variable, opts...)
 	if err != nil {
@@ -1544,10 +1545,15 @@ func (db *DB) Live(ctx context.Context, class, id, variable string, opts ...Opti
 // and More are of those rows. It may name what a Query of the listed
 // class lets the caller name, and nothing of the document the list is
 // read on.
+//
+// A class without states keeps no documents, so its live variables are
+// read on Values in place of ID (ADR-0135, item 7): what a caller would
+// give a document, with the defaults of what is left out. Nothing is
+// made of them.
 func (db *DB) LivePage(ctx context.Context, read LiveRead, opts ...Option) (*LiveValue, error) {
 	out, err := db.s.LivePage(ctx, read, opts...)
 	if err != nil {
-		db.refused(ctx, err, opts, store.Tried{Command: "live", Class: read.Class, ID: read.ID, Variables: one(read.Variable)})
+		db.refused(ctx, err, opts, store.Tried{Command: "live", Class: read.Class, ID: read.ID, Values: read.Values, Variables: one(read.Variable)})
 	}
 	return out, err
 }

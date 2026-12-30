@@ -142,6 +142,40 @@ func BenchmarkLiveList(b *testing.B) {
 	}
 }
 
+// BenchmarkLiveListOnValues is the list of BenchmarkLiveList read on a
+// class without states: the order is a value the caller gives in place of
+// a document that names it, and is checked to be one the caller may read
+// (ADR-0135, items 7 to 9). Its budget is the time of the same list on a
+// stored document.
+func BenchmarkLiveListOnValues(b *testing.B) {
+	s, ids := liveListStore(b)
+	ctx := context.Background()
+	if _, err := s.DefineClass(ctx, []byte(`{"name": "OrderDesk", "variables": {
+  "order": {"type": "ref", "class": "Order"},
+  "invoices": {"mode": "live", "formula": "QUERY(Invoice, {number, net, state}, order = THIS.order, {number})"}},
+  "access": {"read": "TRUE", "create": "FALSE", "update": "FALSE", "delete": "FALSE"}}`), asSetup); err != nil {
+		b.Fatal(err)
+	}
+	who := As(benchReader)
+	read := func(i int) (*LiveValue, error) {
+		return s.LivePage(ctx, LiveRead{Class: "OrderDesk", Values: Values{"order": "Order:" + ids[i*7919%len(ids)]}, Variable: "invoices"}, who)
+	}
+	warmLive(b, func(i int) error {
+		_, err := read(i)
+		return err
+	})
+	i := 0
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		v, err := read(i)
+		if err != nil || len(v.Rows) != 100 {
+			b.Fatalf("%v, %d rows", err, len(v.Rows))
+		}
+		i++
+	}
+}
+
 // BenchmarkLiveListPage is the same list read a page at a time: the
 // first twenty of the hundred, with the word that more follow.
 func BenchmarkLiveListPage(b *testing.B) {
