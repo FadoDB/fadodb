@@ -198,8 +198,9 @@ the approvers:
 }
 ```
 
-And Dan makes a page with two lists over every class. Its one state is
-a final one, so that the page itself is never "not finished":
+And Dan makes a page with two lists over every class. The page itself
+keeps nothing, so its class has [no
+states](live-variables.md#a-class-that-keeps-nothing):
 
 <!-- the desk -->
 ```json
@@ -212,8 +213,7 @@ a final one, so that the page itself is never "not finished":
     "open":    {"mode": "live", "label": "Not finished",
                 "formula": "QUERY(SystemDocuments, {class, COUNT(id)}, NOT finished)"}
   },
-  "states": {"initial": "shown", "list": ["shown"], "final": ["shown"]},
-  "access": {"read": "TRUE", "create": "INGROUP(\"designers\")", "update": "FALSE", "delete": "FALSE"}
+  "access": {"read": "TRUE", "create": "FALSE", "update": "FALSE", "delete": "FALSE"}
 }
 ```
 

@@ -8,6 +8,14 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A class that is read and keeps nothing (ADR-0135, items 7 to 9). The
+  command `live` takes `values` in place of `id` for a class without
+  states: what a person picks on a page, a month or how many days back.
+  The defaults of those left out and the computed variables are worked
+  out, the live variable on that, and nothing is written. The read rule
+  of the class and the read right of the variable are asked over the
+  values. The read runs beside the writer and waits for no commit. In Go
+  it is `LiveRead.Values`.
 - The documents of every class in one list (ADR-0135, accepted; its
   first part).
   - `SystemDocuments` is a source for `QUERY` and `LOOKUP` in a live

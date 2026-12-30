@@ -224,7 +224,9 @@ type On struct {
 	// one of them by its declared name.
 	Scope *formula.Scope
 	Value func(name string) (formula.Value, bool)
-	// Ref is the pointer to the document, in its Class:id form.
+	// Ref is the pointer to the document, in its Class:id form; empty,
+	// and blank to the condition, for a list read on values that are no
+	// document's (ADR-0135, item 8).
 	Ref string
 	// Reads are variables of the listed class that the statement reads
 	// beside the condition: the column a figure over the list adds up
@@ -289,7 +291,7 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 		// class was defined: REF() in it is the document the list is
 		// read on, of whatever class that is.
 		opts.Class, opts.Loose = "", true
-		bound, notBlank = on.bound(quoted, d, &given), func(n formula.Node) bool { return isRef(n) || isNamed(n) || p.named(n) || on.holds(n) }
+		bound, notBlank = on.bound(quoted, d, &given), func(n formula.Node) bool { return isRef(n) && on.Ref != "" || isNamed(n) || p.named(n) || on.holds(n) }
 		if strings.TrimSpace(f.Where) != "" {
 			if asked, err = formula.Parse(f.Where); err != nil {
 				return nil, formulaError(err)
@@ -747,7 +749,9 @@ func (on *On) bound(column func(formula.Slot) string, d formula.Dialect, given *
 		}
 		var val any
 		if !held {
-			val = on.Ref
+			if on.Ref != "" {
+				val = on.Ref
+			}
 		} else if v, ok := on.Value(name); ok {
 			val = v.DriverValue()
 		} else if base, isCurrency := strings.CutSuffix(name, formula.CurrencySuffix); isCurrency {
@@ -778,7 +782,8 @@ func (on *On) holds(n formula.Node) bool {
 }
 
 // isRef says a node is REF(), the pointer to the document a list is read
-// on, which is never blank.
+// on. It is never blank but where the list is read on values that are no
+// document's.
 func isRef(n formula.Node) bool {
 	call, ok := n.(*formula.Call)
 	return ok && call.Name == "REF" && len(call.Args) == 0

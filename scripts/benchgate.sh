@@ -25,7 +25,8 @@
 # projection, the write check, the rules of a commit, an action of the
 # outbox, a timer, the read of a document's life, a message from
 # outside beside the same move sent with a key (ADR-0065), the read
-# of a list of other documents (ADR-0076), a figure worked out of
+# of a list of other documents (ADR-0076), the same on values and
+# not on a document (ADR-0135), a figure worked out of
 # such a list (ADR-0081), the newest documents of every class
 # (ADR-0135), a transition with a value brought before
 # its guard (ADR-0078), a free question that two indexes fit, with
@@ -81,7 +82,7 @@ PLACEMENTS="${BENCH_PLACEMENTS:-5}"
 # How long one benchmark runs in a round; the go tool's own second when
 # it is not given.
 BENCHTIME="${BENCH_BENCHTIME:-}"
-PATTERN="${BENCH_PATTERN:-^Benchmark(VM_Arithmetic5|VM_Exact5|Recalculate|Recalculate50|LookupIndexed|LookupKeyedStatement|LookupClass|Transition|ExecTransition|DoorTransition|WhoIsCalling|TransitionAccess|TransitionMany|Transitions10|GuardLoop|Project|WriteCheck|Rules|Outbox|Timer|LifeEditors|TransitionKeyed|Receive|LiveList|LiveFigure|EveryNewest|TransitionBefore|QueryLook|DraftsOfOneOrder|ReceiveLines|RequestLines|Follow)$}"
+PATTERN="${BENCH_PATTERN:-^Benchmark(VM_Arithmetic5|VM_Exact5|Recalculate|Recalculate50|LookupIndexed|LookupKeyedStatement|LookupClass|Transition|ExecTransition|DoorTransition|WhoIsCalling|TransitionAccess|TransitionMany|Transitions10|GuardLoop|Project|WriteCheck|Rules|Outbox|Timer|LifeEditors|TransitionKeyed|Receive|LiveList|LiveListOnValues|LiveFigure|EveryNewest|TransitionBefore|QueryLook|DraftsOfOneOrder|ReceiveLines|RequestLines|Follow)$}"
 PACKAGES="${BENCH_PACKAGES:-./internal/formula/ ./internal/store/}"
 # A benchmark whose database grows with every round allocates a little
 # more or less in a later round than in an early one, so its allocations

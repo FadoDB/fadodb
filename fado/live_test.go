@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -132,6 +133,67 @@ func TestLiveVariables(t *testing.T) {
 		}
 		if got := code(ask()); got != row[2] {
 			t.Errorf("%s asks for %s: the engine answers %s, and the chapter says %s", row[0], row[1], got, row[2])
+		}
+	}
+
+	// A class that keeps nothing, read on values. The clock stands on 10
+	// December, as the chapter says.
+	if _, err := db.DefineClass(ctx, []byte(marked(t, page, "the desk")), setup); err != nil {
+		t.Fatalf("the desk: %v", err)
+	}
+	var onDesk fado.LiveRead
+	if err := json.Unmarshal(jsoncAt(t, page, "the desk is asked"), &onDesk); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := db.LivePage(ctx, onDesk, people["Jan"]); err != nil || len(v.Rows) != 0 || len(v.Columns) != 2 {
+		t.Errorf("the desk is asked: %+v, %v; no invoice was written in the 7 days before 10 December", v, err)
+	}
+	for _, row := range rows(marked(t, page, "what the desk answers")) {
+		read := fado.LiveRead{Class: "InvoiceDesk", Variable: "how_many"}
+		if row[1] != "nothing" {
+			read.Values = fado.Values{"weeks": json.Number(strings.Trim(row[1], "`"))}
+		}
+		if v, err := db.LivePage(ctx, read, people[row[0]]); err != nil || fmt.Sprint(v.Value) != row[2] {
+			t.Errorf("%s picks %s: the engine answers %+v, %v, and the chapter says %s", row[0], row[1], v, err, row[2])
+		}
+	}
+	desk := func(values fado.Values) fado.LiveRead {
+		return fado.LiveRead{Class: "InvoiceDesk", Variable: "written", Values: values}
+	}
+	onID, onValues := desk(nil), fado.LiveRead{Class: "Invoice", Variable: "waiting_days", Values: fado.Values{"number": "FV-18"}}
+	onID.ID = "FV-17"
+	deskAsks := map[string]fado.LiveRead{
+		"`weeks` of `0`":                                   desk(fado.Values{"weeks": 0}),
+		"`weeks` of `\"many\"`":                            desk(fado.Values{"weeks": "many"}),
+		"a variable the class has not":                     desk(fado.Values{"months": 1}),
+		"`days`, which is computed":                        desk(fado.Values{"days": 3}),
+		"by somebody the `read` rule does not let through": desk(nil),
+		"on an `id`":                                       onID,
+		"of an Invoice, which has states, on `values`":     onValues,
+	}
+	refused := rows(marked(t, page, "what the desk refuses"))
+	if len(refused) != len(deskAsks) {
+		t.Errorf("the chapter has %d rows of what the desk refuses, and the test %d", len(refused), len(deskAsks))
+	}
+	for _, row := range refused {
+		var read fado.LiveRead
+		found := false
+		for what, ask := range deskAsks {
+			if strings.ReplaceAll(what, "`", "") == strings.ReplaceAll(row[0], "`", "") {
+				read, found = ask, true
+			}
+		}
+		if !found {
+			t.Errorf("the test has no case for %q", row[0])
+			continue
+		}
+		who := people["Jan"]
+		if strings.HasPrefix(row[0], "by somebody") {
+			who = person("olga", "warehouse")
+		}
+		var e *fado.Error
+		if _, err := db.LivePage(ctx, read, who); !errors.As(err, &e) || "`"+e.Code+"`" != row[1] && e.Code != row[1] {
+			t.Errorf("%s: the engine answers %v, and the chapter says %s", row[0], err, row[1])
 		}
 	}
 
