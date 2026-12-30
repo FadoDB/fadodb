@@ -237,7 +237,7 @@ func TestSystemTables_WhatWasThereBefore(t *testing.T) {
 	if !ok || app.Version != 2 || app.Def.Description != "The face's own pages." {
 		t.Errorf("the app System of the designer: %+v", app)
 	}
-	if got := strings.Join(again.Tables(), ","); got != "SystemGroups,SystemApps,SystemClasses,SystemUsers" {
+	if got := strings.Join(again.Tables(), ","); got != "SystemGroups,SystemApps,SystemClasses,SystemUsers,SystemDocuments" {
 		t.Errorf("the tables: %s", got)
 	}
 	if _, err := again.DefineTable(ctx, []byte(`{"name":"SystemGroups","label":"Mine","columns":{"code":"text"},"key":["code"]}`), asSetup); err != nil {

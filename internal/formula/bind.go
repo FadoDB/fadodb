@@ -1350,6 +1350,11 @@ func (b *binder) lookup(n *Call) (Type, error) {
 	if !ok {
 		return Type{}, b.errAt(srcName.P, "unknown source %s", srcName.Name)
 	}
+	if src.Reader && !b.opts.Live {
+		err := newError(b.src, srcName.P, "%s answers each reader differently, and only a live variable is worked out for its reader (ADR-0135)", src.Name)
+		err.Reader = true
+		return Type{}, err
+	}
 	if src.Class && b.opts.Mode == ModeAuto {
 		return Type{}, b.errAt(srcName.P, "%s is a class, and an auto formula may not read other documents: its stored value is a function of its own document; make the variable triggered, with \"mode\": \"triggered\" and its triggers under \"on\" (ADR-0046)", src.Name)
 	}

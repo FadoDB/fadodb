@@ -43,9 +43,9 @@ line says so. Copy `0000-template.md` to start.
 | [0035](0035-sqlite-is-the-transactional-store.md) | SQLite is the transactional store, by measurement | Accepted, amended by 0139 |
 | [0036](0036-in-memory-index-for-lookups-in-commits.md) | An in-memory index serves LOOKUP inside commits, by measurement | Accepted |
 | [0037](0037-explicit-tables-and-the-compiled-lookup.md) | Explicit tables bound to SQLite and the compiled LOOKUP | Accepted, amended by 0046, 0051, 0080, 0082, 0084, 0099 |
-| [0038](0038-the-filter-and-the-read-only-sql-endpoint.md) | The filter and the read-only SQL endpoint | Accepted, amended by 0049, 0051, 0067, 0075, 0076 |
+| [0038](0038-the-filter-and-the-read-only-sql-endpoint.md) | The filter and the read-only SQL endpoint | Accepted, amended by 0049, 0051, 0067, 0075, 0076, 0135 |
 | [0039](0039-class-versions-terminal-states-and-migrations.md) | Class versions, terminal states and migrations | Accepted, amended by 0040, 0043, 0051 |
-| [0040](0040-transitions-as-commits.md) | Transitions as commits: the command, eventless chains and state visits | Accepted, amended by 0043, 0047, 0048, 0078 |
+| [0040](0040-transitions-as-commits.md) | Transitions as commits: the command, eventless chains and state visits | Accepted, amended by 0043, 0047, 0048, 0078, 0135 |
 | [0041](0041-field-rights-and-transition-rules-in-the-go-api.md) | Field rights and transition rules in the Go API | Accepted, amended by 0049, 0052, 0078 |
 | [0042](0042-a-moment-the-caller-chooses.md) | A moment the caller chooses, for previews and reads | Accepted |
 | [0043](0043-rules-inside-the-commit.md) | Rules inside the commit: triggers, synchronous actions and triggered variables | Accepted, amended by 0044, 0078 |
@@ -60,7 +60,7 @@ line says so. Copy `0000-template.md` to start.
 | [0052](0052-system-groups-and-the-content-administrator.md) | System groups: who runs the database, who designs, who reads everything and who may act on any document | Accepted, amended by 0057, 0059, 0067, 0083, 0120 |
 | [0053](0053-acting-for-somebody.md) | Acting for somebody: a recorded substitution for people and assistants | Accepted, amended by 0071 |
 | [0054](0054-the-screen-on-a-layout-component.md) | The screen on a layout component: `mobile` and `desktop` | Withdrawn by 0069 |
-| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099, 0105, 0106, 0108, 0120, 0136 |
+| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099, 0105, 0106, 0108, 0120, 0136, 0135 |
 | [0056](0056-one-database-for-each-customer.md) | One database for each customer, and a server that serves one database | Accepted |
 | [0057](0057-users-groups-and-keys.md) | Who is calling: users, groups and keys, kept in the database | Accepted, amended by 0071, 0086, 0088, 0106 |
 | [0058](0058-the-stream-of-changes.md) | The stream of changes: the log read forward, over plain HTTP | Accepted, amended by 0067, 0064 |
@@ -78,10 +78,10 @@ line says so. Copy `0000-template.md` to start.
 | [0070](0070-the-bundle.md) | The bundle: a class, its words and its compiled formulas in one call | Accepted, amended by 0076 |
 | [0071](0071-signing-in.md) | Signing in: passwords, company sign-on, sessions and passes for agents | Accepted, amended by 0073, 0088, 0106, 0122, 0136, 0139 |
 | [0072](0072-the-size-budget-of-the-core-program.md) | The size budget of the core program: 20 MB | Accepted, amended by 0140 |
-| [0073](0073-the-server-hands-out-the-pages-of-a-face.md) | The server hands out the pages of a face from a folder, and has none of its own | Accepted |
+| [0073](0073-the-server-hands-out-the-pages-of-a-face.md) | The server hands out the pages of a face from a folder, and has none of its own | Accepted, amended by 0135 |
 | [0074](0074-the-engine-hands-out-its-list-of-functions.md) | The engine hands out its list of functions | Accepted |
 | [0075](0075-the-engine-makes-its-own-indexes.md) | The engine makes its own indexes, and says which question it cannot serve | Accepted, amended by 0105 |
-| [0076](0076-a-value-worked-out-when-it-is-read.md) | A value worked out when it is read: the mode `live`, the list of other documents, and what a `ref` compares with | Accepted, amended by 0078, 0105 |
+| [0076](0076-a-value-worked-out-when-it-is-read.md) | A value worked out when it is read: the mode `live`, the list of other documents, and what a `ref` compares with | Accepted, amended by 0078, 0105, 0135 |
 | [0077](0077-the-app.md) | The app, a name for the classes that belong together | Accepted, amended by 0079, 0108 |
 | [0078](0078-a-decision-stands-on-what-the-document-holds.md) | A decision stands on what the document holds: the version a command saw, who may bring a value again, and what a condition saw | Accepted, amended by 0099 |
 | [0079](0079-a-table-belongs-to-an-app.md) | A table belongs to an app | Proposed |
@@ -97,7 +97,7 @@ line says so. Copy `0000-template.md` to start.
 | [0089](0089-the-copy-beside-the-documents.md) | The copy beside the documents: how the analytical engine is fed and asked | Proposed |
 | [0090](0090-totals-by-group-in-a-query.md) | A total among the columns of a QUERY: one line for each group | Proposed, amended by 0105 |
 | [0091](0091-a-kept-value-that-follows-its-table.md) | A kept value that follows its table | Proposed |
-| [0092](0092-the-app-system-and-its-tables.md) | The app System and its tables: what the database holds, read as any table | Proposed |
+| [0092](0092-the-app-system-and-its-tables.md) | The app System and its tables: what the database holds, read as any table | Proposed, amended by 0135 |
 | [0093](0093-a-kept-value-that-follows-the-clock.md) | A kept value that follows the clock, and the time zone of a database | Proposed |
 | [0094](0094-the-rows-of-a-table-stay-in-the-store.md) | The rows of a table stay in the store, and the copy holds them too | Proposed, amended by 0099 |
 | [0095](0095-how-the-stays-of-a-state-spread.md) | How the stays of a state spread: the middle stay and the slow tenth | Proposed |
@@ -133,9 +133,12 @@ line says so. Copy `0000-template.md` to start.
 | [0126](0126-a-connector-told-and-tried.md) | A connector, told and tried: whether a secret is there, `set_secret` for an administrator, the messages of an inlet kept for 30 days, and a real test message through the real way | Accepted |
 | [0127](0127-plain-refusals-for-those-who-talk-to-outsiders.md) | Plain refusals for those who talk to outsiders: one word on a user, `outside`; its refusals keep their code and lose the line, in the class's words; it reads classes without their lines | Accepted |
 | [0128](0128-a-pointers-choices.md) | A pointer's choices: one word on a `ref`, `choices`, names a live list of its class; the engine refuses a pick outside it, and a page offers its rows | Accepted |
+| [0129](0129-an-action-belongs-to-an-app.md) | An action belongs to an app: an action says its app, as a class and a table do; a package holds the app's actions, called or not, and names one of another app as needed | Withdrawn by the owner |
 | [0130](0130-the-agent-runner.md) | The agent runner: a class asks a model in a rule, a text asks for a command in a block of the kind `do`, and the program `fadodb agent` runs it through the door, for the person and never as more, by itself only in a sandbox | Accepted, amended by 0137 |
+| [0131](0131-making-and-saving-are-named-transitions.md) | Making a document and saving one are named transitions: a transition may leave `start`, the place a document is before it is made, and a transition with no `to` stays in its state; a class of today keeps both under the names `create` and `save` | Proposed |
 | [0133](0133-what-others-depend-on-is-not-deleted.md) | What others depend on is not deleted: a class says whether its documents may be deleted, a pointer says whether it blocks, goes with or is emptied, a refusal names its blockers, and a class and an app are removed with what is their own | Accepted |
 | [0134](0134-whose-secret-and-what-it-used.md) | Whose secret a request goes with, and what it used: a connection the operator lends its secrets for has the organisation's own beside them, `set_connection` chooses and a request never falls back; the settings say what to count in a reply, every reply is counted whichever action asked, and `usage` adds it up | Accepted, amended by 0139 |
+| [0135](0135-a-list-over-every-class.md) | A list over every class, `SystemDocuments`, for `QUERY`, `LOOKUP`, `query` and `count`; a class that is read and keeps nothing answers its live lists from the `values` it is given; titles and a count beside a list; what the server sends is compressed, and every answer tells how long it took | Accepted; items 1 to 6, the list over every class, are built |
 | [0136](0136-a-refusal-is-kept.md) | A refusal is kept: every refused command leaves a sealed entry with who tried what, for whom, on which document, with which values and which rule refused it; `refusals` answers them, to whoever may read the document | Accepted, amended by 0139 |
 | [0137](0137-a-server-makes-its-own-sandboxes.md) | A server makes its own sandboxes, has one from its first day, and takes back what was built there: everything defined goes in, with the pages of the apps and the rows of the tables that say so; each has an address of its own and sleeps when nobody uses it | Accepted; step 1 of 5 built |
 | [0138](0138-what-a-use-costs-and-where-it-stops.md) | What a use costs, and the limit it stops at: the operator gives rates in the settings and the engine knows none, the cost is one more number kept with each reply, a person sets a limit a month on a connection, and at it the actions wait until it is raised or the month ends | Accepted |

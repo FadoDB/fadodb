@@ -859,7 +859,7 @@
                     ]
                   },
                   "class": {
-                    "description": "the name of the class",
+                    "description": "the name of the class, or SystemDocuments for the documents of every class at once (get_table answers its columns)",
                     "type": "string"
                   },
                   "for": {
@@ -871,7 +871,7 @@
                     "type": "string"
                   },
                   "where": {
-                    "description": "a formula over the variables of the class; every document when left out",
+                    "description": "a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out",
                     "type": "string"
                   }
                 },
@@ -907,7 +907,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Counts the documents of a class that match a filter.",
+        "summary": "Counts the documents of a class that match a filter, or of every class at once.",
         "tags": [
           "Documents"
         ],
@@ -4968,7 +4968,7 @@
                       "description": "for a list: true when rows follow the last one answered"
                     },
                     "rows": {
-                      "description": "for a list: the documents the caller may read, each with its id and the columns the caller may read in it"
+                      "description": "for a list: the documents the caller may read, each with its id, in a list over every class its class, and the columns the caller may read in it"
                     },
                     "value": {
                       "description": "for one value: what the variable is for this caller at this moment"
@@ -5970,7 +5970,7 @@
                     ]
                   },
                   "class": {
-                    "description": "the name of the class",
+                    "description": "the name of the class, or SystemDocuments for the documents of every class at once (get_table answers its columns)",
                     "type": "string"
                   },
                   "fields": {
@@ -6004,7 +6004,7 @@
                     "type": "string"
                   },
                   "where": {
-                    "description": "a formula over the variables of the class; every document when left out",
+                    "description": "a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out",
                     "type": "string"
                   }
                 },
@@ -6040,7 +6040,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Reads the documents of a class that match a filter.",
+        "summary": "Reads the documents of a class that match a filter, or of every class at once.",
         "tags": [
           "Documents"
         ],
@@ -9180,7 +9180,7 @@
                 "schema": {
                   "properties": {
                     "waiting": {
-                      "description": "for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title and state, since, the moment it entered that state, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one"
+                      "description": "for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title, state and version, since, the moment it entered that state, created_by, who made it, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one"
                     }
                   },
                   "required": [

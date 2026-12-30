@@ -3,6 +3,7 @@ package query
 import (
 	"database/sql"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,10 +14,15 @@ import (
 
 // Filter is one query over a class (ADR-0038).
 type Filter struct {
+	// Class is the class asked, or SystemDocuments, the documents of
+	// every class.
 	Class string `json:"class"`
 	// Where is a formula over the class's variables and the system
 	// columns id, title, state, version, class_version, created_at,
-	// updated_at and state_entered_at; empty matches every document.
+	// updated_at, state_entered_at, created_by, updated_by and
+	// state_entered_by; empty matches every document. Over
+	// SystemDocuments it reads its columns (ADR-0135): those and class,
+	// app and finished.
 	Where string `json:"where,omitempty"`
 	// Order lists variables or system columns to sort by, a leading "-"
 	// for descending; empty is by id.
@@ -240,10 +246,11 @@ func CompileOn(f Filter, on *On, cls *model.Class, sources formula.Sources, p Pr
 // item 7). The reader's rule and rights are written into the statement
 // for either.
 func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources formula.Sources, p Principal) (*Plan, error) {
-	scope, cols, err := scopeOf(cls)
+	scope, err := keptScope(cls)
 	if err != nil {
 		return nil, err
 	}
+	cols := columnsOf(cls)
 	plan := &Plan{Limit: f.Limit, Offset: f.Offset}
 	switch {
 	case plan.Limit == 0:
@@ -259,6 +266,11 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 	// ID() is its id, and a REF that names a class writes it as the
 	// class of the filter does (ADR-0076, item 10).
 	src, opts, notBlank := f.Where, formula.BindOptions{Sources: sources, Class: cls.Name, Classes: cls, Rows: cls.Rows()}, func(n formula.Node) bool { return isNamed(n) || p.named(n) }
+	if cls == model.DocumentsClass() {
+		// The documents of every class (ADR-0135): a row's class is one
+		// of its columns, and no one class writes REF().
+		opts.Class = ""
+	}
 	// bound gives the SQL of a slot of the caller's condition: a column
 	// of the class, or a value of the document a list is read on.
 	bound := quoted
@@ -851,6 +863,9 @@ type readOutcome struct {
 	// and the analytical engine ask one class in one program, each in
 	// its own dialect (ADR-0089, item 7).
 	dialect string
+	// prefix names the parameters of the predicate, where the rules of
+	// several classes stand in one statement (ADR-0135).
+	prefix string
 }
 
 type readPlan struct {
@@ -876,12 +891,24 @@ const maxReadPlans = 256
 var readNone = &readPlan{where: "0", plain: "0"}
 
 func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column, sources formula.Sources, d formula.Dialect, quoted func(formula.Slot) string, p Principal) (*readPlan, error) {
+	rr, key, rp, err := readPlanKept(cls, d, p, "r")
+	if err != nil || rp != nil {
+		return rp, err
+	}
+	return rr.plan(key, cls, scope, cols, sources, d, quoted, p)
+}
+
+// readPlanKept answers the predicate of the read rule of a class for a
+// caller when it was made already, and otherwise what it is made from:
+// the rule, and the outcome of the caller's part of it. prefix names the
+// parameters of its literals.
+func readPlanKept(cls *model.Class, d formula.Dialect, p Principal, prefix string) (*readRule, readOutcome, *readPlan, error) {
 	if cls.Access == nil || cls.Access.Read == nil {
 		if f := d.False(); f != readNone.where {
 			// An engine that has a type for a truth spells its false.
-			return &readPlan{where: f, plain: f}, nil
+			return nil, readOutcome{}, &readPlan{where: f, plain: f}, nil
 		}
-		return readNone, nil
+		return nil, readOutcome{}, readNone, nil
 	}
 	var rr *readRule
 	if cached, ok := readRules.Load(cls); ok {
@@ -890,7 +917,7 @@ func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column,
 		src := cls.Def.Access.Read
 		node, err := formula.Parse(src)
 		if err != nil {
-			return nil, &Error{Code: CodeBadFormula, Element: "access/read", Pos: -1, Message: "the read rule of " + cls.Name + " does not read: " + err.Error()}
+			return nil, readOutcome{}, nil, &Error{Code: CodeBadFormula, Element: "access/read", Pos: -1, Message: "the read rule of " + cls.Name + " does not read: " + err.Error()}
 		}
 		rr = &readRule{src: src, node: node, plans: map[readOutcome]*readPlan{}}
 		rr.collect(node)
@@ -907,13 +934,21 @@ func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column,
 			mask |= 1 << i
 		}
 	}
-	key := readOutcome{groups: mask, named: p.ID != "", dialect: d.Name()}
+	key := readOutcome{groups: mask, named: p.ID != "", dialect: d.Name(), prefix: prefix}
+	rr.mu.Lock()
+	defer rr.mu.Unlock()
+	return rr, key, rr.plans[key], nil
+}
+
+// plan makes the predicate of the rule for one outcome of the caller's
+// part, and keeps it.
+func (rr *readRule) plan(key readOutcome, cls *model.Class, scope *formula.Scope, cols map[string]column, sources formula.Sources, d formula.Dialect, quoted func(formula.Slot) string, p Principal) (*readPlan, error) {
 	rr.mu.Lock()
 	defer rr.mu.Unlock()
 	if rp, ok := rr.plans[key]; ok {
 		return rp, nil
 	}
-	f := folder{rr: rr, mask: mask, scope: scope, sources: sources, class: cls.Name, d: d, quoted: quoted}
+	f := folder{rr: rr, mask: key.groups, scope: scope, sources: sources, class: cls.Name, d: d, quoted: quoted}
 	node := f.fold(rr.node)
 	rp := &readPlan{}
 	if lit, ok := node.(*formula.BoolLit); ok {
@@ -943,7 +978,7 @@ func readPlanFor(cls *model.Class, scope *formula.Scope, cols map[string]column,
 			where = "(" + stmt.Error + ") IS NULL AND " + where
 		}
 		rp.plain = "(" + where + ")"
-		terms, args := prefilter(node, rr.src, cols, d, constantOf(rr.src, scope, opts, d, quoted), "r", p.named)
+		terms, args := prefilter(node, rr.src, cols, d, constantOf(rr.src, scope, opts, d, quoted), key.prefix, p.named)
 		rp.terms = terms
 		if pre := (&offer{terms: terms}).bare(everyTerm); pre != "" {
 			where = pre + " AND (" + where + ")"
@@ -1147,17 +1182,57 @@ func Indexed(cls *model.Class, name string) bool {
 // system columns and the class's variables, and the stored column of
 // each name a formula may compare.
 func scopeOf(cls *model.Class) (*formula.Scope, map[string]column, error) {
-	cols := map[string]column{}
-	vars := make([]formula.Variable, 0, len(systemColumns)+len(cls.Variables))
+	scope, err := newScope(cls)
+	if err != nil {
+		return nil, nil, err
+	}
+	return scope, columnsOf(cls), nil
+}
+
+func newScope(cls *model.Class) (*formula.Scope, error) {
+	scope, err := model.FilterScope(cls)
+	if err != nil {
+		return nil, &Error{Code: CodeBadValue, Element: "class", Pos: -1, Message: err.Error()}
+	}
+	return scope, nil
+}
+
+// scopes keeps the names a filter over a class binds against, which are
+// the same for as long as the class is held; Forget drops them with it.
+// The columns are not kept: whether one has an index can change under a
+// class that stays (model.Class.Asked).
+var scopes sync.Map // *model.Class → *formula.Scope
+
+func keptScope(cls *model.Class) (*formula.Scope, error) {
+	if kept, ok := scopes.Load(cls); ok {
+		return kept.(*formula.Scope), nil
+	}
+	scope, err := newScope(cls)
+	if err != nil {
+		return nil, err
+	}
+	kept, _ := scopes.LoadOrStore(cls, scope)
+	return kept.(*formula.Scope), nil
+}
+
+// systemOf are the system columns by their names in capitals. The id has
+// an index, and so has what every class keeps one on (ADR-0075, item 2):
+// the state and the two moments.
+var systemOf = func() map[string]column {
+	cols := make(map[string]column, len(systemColumns))
 	for _, sc := range systemColumns {
-		vars = append(vars, sc)
-		// The id, and what every class has an index on (ADR-0075, item
-		// 2): the state and the two moments.
 		cols[strings.ToUpper(sc.Name)] = column{name: sc.Name, typ: sc.Type,
 			indexed: sc.Name == "id" || sc.Name == "state" || sc.Name == "created_at" || sc.Name == "updated_at"}
 	}
+	return cols
+}()
+
+// columnsOf are the stored columns of a class, by their names in
+// capitals.
+func columnsOf(cls *model.Class) map[string]column {
+	cols := make(map[string]column, len(systemOf)+len(cls.Columns))
+	maps.Copy(cols, systemOf)
 	for _, v := range cls.Variables {
-		vars = append(vars, formula.Variable{Name: v.Name, Type: v.Type})
 		if !v.Live() && v.Type.Kind == formula.KindArray && v.Type.Elem == formula.KindRef {
 			// A list of pointers, which CONTAINS asks through the index
 			// of its rows (ADR-0116, item 17).
@@ -1174,11 +1249,7 @@ func scopeOf(cls *model.Class) (*formula.Scope, map[string]column, error) {
 		// another class asks for (ADR-0075, item 2).
 		cols[strings.ToUpper(c.Path)] = column{name: c.Name, typ: c.Type, indexed: indexedColumn(cls, c.Index, c.Path, c.Variable)}
 	}
-	scope, err := formula.NewScope(vars...)
-	if err != nil {
-		return nil, nil, &Error{Code: CodeBadValue, Element: "class", Pos: -1, Message: err.Error()}
-	}
-	return scope, cols, nil
+	return cols
 }
 
 // quoter gives the SQL of the column a slot reads.
@@ -1370,11 +1441,12 @@ func rightsPlanFor(cls *model.Class, d formula.Dialect, column func(formula.Slot
 	return plan
 }
 
-// Forget drops the cached rights and read rule of a class the store no
-// longer holds.
+// Forget drops the cached rights, read rule and names of a class the
+// store no longer holds.
 func Forget(cls *model.Class) {
 	rightsPlans.Delete(cls)
 	readRules.Delete(cls)
+	scopes.Delete(cls)
 }
 
 // predicate is the condition over the row for the principal: "" when

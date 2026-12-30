@@ -27,8 +27,13 @@ func SystemTableNames() []string {
 }
 
 // IsSystemTable reports whether the name is that of a system table, in
-// any case: table names differ in more than case.
+// any case: table names differ in more than case. The list over every
+// class, SystemDocuments, has such a name too, though it is no table
+// (ADR-0135).
 func IsSystemTable(name string) bool {
+	if strings.EqualFold(SystemDocuments, name) {
+		return true
+	}
 	for _, n := range SystemTableNames() {
 		if strings.EqualFold(n, name) {
 			return true

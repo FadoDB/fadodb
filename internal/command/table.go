@@ -232,6 +232,8 @@ const (
 // Words the table says many times.
 const (
 	theClass      = "the name of the class"
+	theClassOrAll = "the name of the class, or SystemDocuments for the documents of every class at once (get_table answers its columns)"
+	theWhere      = "a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out"
 	theID         = "the id of the document"
 	theValues     = "the values to assign, by variable"
 	theDocument   = "the document after the command"
@@ -288,7 +290,7 @@ var commands = []*Command{
 			opt("fields", Texts, "for a list: the columns to answer; every one when left out")},
 		Answer: answer("value", "for one value: what the variable is for this caller at this moment",
 			"columns", "for a list: its columns in the order of the formula, each with its name, its type and the label the source gives it",
-			"rows", "for a list: the documents the caller may read, each with its id and the columns the caller may read in it",
+			"rows", "for a list: the documents the caller may read, each with its id, in a list over every class its class, and the columns the caller may read in it",
 			"more", "for a list: true when rows follow the last one answered"), takes: asReader, run: runLive},
 	{Group: Documents, Name: "due", Mark: Reads, Call: "Due", Does: "Lists the documents of a class that a commit would move now: a guard on time holds, or a timer has come.",
 		Fields: []Field{req("class", Text, theClass)},
@@ -299,7 +301,7 @@ var commands = []*Command{
 			opt("app", Text, "an app, to answer for its classes alone"),
 			opt("limit", Integer, "the most documents to answer; 50 when left out, 1,000 at the most"),
 			opt("offset", Integer, "how many documents to skip")},
-		Answer: answer("waiting", "for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title and state, since, the moment it entered that state, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one"),
+		Answer: answer("waiting", "for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title, state and version, since, the moment it entered that state, created_by, who made it, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one"),
 		takes:  asCaller, run: runWaiting},
 	{Group: Documents, Name: "history", Mark: Reads, Call: "History", Does: "Reads every committed version of a document, oldest first.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID)},
@@ -371,14 +373,14 @@ var commands = []*Command{
 		Fields: []Field{req("class", Text, theClass), req("transition", Text, "the name of the transition"), req("ids", Texts, "the ids of the documents, in order"),
 			opt("values", Object, "values to assign to each document in its commit, by variable"), opt("versions", Versions, theVersions)},
 		Answer: answer("outcomes", "one for each id, in the order given: the id, and the document as it would be or the refusal"), takes: asPreviewer, run: runPreviewMany},
-	{Group: Documents, Name: "query", Mark: Reads, Call: "Query", Does: "Reads the documents of a class that match a filter.",
-		Fields: []Field{req("class", Text, theClass), opt("where", Text, "a formula over the variables of the class; every document when left out"),
+	{Group: Documents, Name: "query", Mark: Reads, Call: "Query", Does: "Reads the documents of a class that match a filter, or of every class at once.",
+		Fields: []Field{req("class", Text, theClassOrAll), opt("where", Text, theWhere),
 			opt("order", Texts, `the variables to sort by, a leading "-" for descending; by id when left out`),
 			opt("limit", Integer, "the most documents to answer"), opt("offset", Integer, "how many documents to skip"),
 			opt("fields", Texts, "the variables to answer; every one when left out")},
 		Answer: answer("documents", "the documents, in the order asked"), takes: asReader, run: runQuery},
-	{Group: Documents, Name: "count", Mark: Reads, Call: "Count", Does: "Counts the documents of a class that match a filter.",
-		Fields: []Field{req("class", Text, theClass), opt("where", Text, "a formula over the variables of the class; every document when left out")},
+	{Group: Documents, Name: "count", Mark: Reads, Call: "Count", Does: "Counts the documents of a class that match a filter, or of every class at once.",
+		Fields: []Field{req("class", Text, theClassOrAll), opt("where", Text, theWhere)},
 		Answer: answer("count", "how many documents match"), takes: asReader, run: runCount},
 	{Group: Documents, Name: "flow", Mark: Reads, Call: "Flow", Does: "Answers the flow of a class: the documents the caller may read in each state now, and their moves along each transition.",
 		Fields: []Field{req("class", Text, theClass),

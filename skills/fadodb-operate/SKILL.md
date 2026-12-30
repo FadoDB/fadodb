@@ -97,14 +97,16 @@ its transitions as step 2 answers them.
     "classes": [{"class": "Expense", "count": 2}],
     "documents": [
       {
-        "class": "Expense", "id": "E-1", "title": "Expense of ola", "state": "filed", "since": 1794819600, "change": false,
+        "class": "Expense", "id": "E-1", "title": "Expense of ola", "state": "filed", "version": 2,
+        "since": 1794819600, "created_by": "ola", "change": false,
         "transitions": [
           {"name": "approve", "to": "approved", "enabled": true},
           {"name": "reject", "to": "rejected", "enabled": false, "code": "guard_false"}
         ]
       },
       {
-        "class": "Expense", "id": "E-2", "title": "Expense of ola", "state": "filed", "since": 1794819600, "change": false,
+        "class": "Expense", "id": "E-2", "title": "Expense of ola", "state": "filed", "version": 2,
+        "since": 1794819600, "created_by": "ola", "change": false,
         "transitions": [
           {"name": "approve", "to": "approved", "enabled": false, "code": "guard_false"},
           {"name": "reject", "to": "rejected", "enabled": false, "code": "guard_false"}

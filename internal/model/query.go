@@ -15,7 +15,8 @@ import (
 // read.
 type Query struct {
 	// Source is the class whose documents are listed, as the formula
-	// writes it.
+	// writes it, or SystemDocuments, the documents of every class
+	// (ADR-0135).
 	Source string
 	// Columns are the columns of a row in the order written: variables
 	// of the source and its system columns. A row says the id of its
@@ -117,6 +118,9 @@ var FilterColumns = []formula.Variable{
 	{Name: "created_at", Type: formula.Scalar(formula.KindDateTime)},
 	{Name: "updated_at", Type: formula.Scalar(formula.KindDateTime)},
 	{Name: "state_entered_at", Type: formula.Scalar(formula.KindDateTime)},
+	{Name: "created_by", Type: formula.Scalar(formula.KindText)},
+	{Name: "updated_by", Type: formula.Scalar(formula.KindText)},
+	{Name: "state_entered_by", Type: formula.Scalar(formula.KindText)},
 }
 
 // FilterColumn finds a system column of a filter by name, in any case.
@@ -292,12 +296,27 @@ func compileQuery(c *collector, cls *Class, v *Variable, call *formula.Call, sco
 				return
 			}
 		}
+		if upper(q.Source) == upper(SystemDocuments) {
+			// The documents of every class (ADR-0135): no class and no
+			// table of the database's own has the name.
+			src = documentsClass
+		}
+	}
+	if src == nil {
 		c.at(CodeBadFormula, path, srcName, "unknown source "+q.Source+": QUERY lists the documents of a class or the rows of a table", "define the class or the table "+q.Source+" first")
 		v.Query = nil
 		return
 	}
 	q.Source = src.Name
-	c.read(src.Name)
+	if src == documentsClass {
+		if v.Mode != ModeLive {
+			c.at(CodeNotAllowed, path, srcName, documentsReader, documentsLive)
+			v.Query = nil
+			return
+		}
+	} else {
+		c.read(src.Name)
+	}
 	bad := false
 	// rows is the source as a total reads it, for a list of totals.
 	var rows *formula.Source
@@ -414,7 +433,9 @@ func compileQuery(c *collector, cls *Class, v *Variable, call *formula.Call, sco
 		v.Query = nil
 		return
 	}
-	c.asksList(path, src, q.Cond, q.Totals != nil)
+	if src != documentsClass {
+		c.asksList(path, src, q.Cond, q.Totals != nil)
+	}
 }
 
 // compileKept holds the QUERY of a triggered variable to the list the

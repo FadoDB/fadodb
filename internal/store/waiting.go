@@ -57,8 +57,10 @@ type WaitingClass struct {
 	AtLeast bool   `json:"at_least,omitempty"`
 }
 
-// WaitingDocument is one document that waits. Since is the moment it
-// entered the state it is in, in seconds since the epoch. Change says
+// WaitingDocument is one document that waits, at the version the answer
+// is of, which a command that changes or moves it names. Since is the
+// moment it entered the state it is in, in seconds since the epoch, and
+// CreatedBy who made it, empty when nobody was named. Change says
 // the person may change a value of it now. Transitions are the
 // transitions whose rule lets the person take them, in the order of the
 // class, each as Transitions answers it: Enabled says whether its guard
@@ -72,10 +74,14 @@ type WaitingDocument struct {
 	Title string `json:"title,omitempty"`
 	// Link is the address the document opens at for people, as a
 	// document's own (ADR-0111).
-	Link   string `json:"link,omitempty"`
-	State  string `json:"state"`
-	Since  int64  `json:"since"`
-	Change bool   `json:"change"`
+	Link  string `json:"link,omitempty"`
+	State string `json:"state"`
+	// Version and CreatedBy are here so that who shows the list needs no
+	// second question for each document of it.
+	Version   int64  `json:"version"`
+	Since     int64  `json:"since"`
+	CreatedBy string `json:"created_by,omitempty"`
+	Change    bool   `json:"change"`
 	// InPerson says, to a caller that acts for somebody, that a change of
 	// the document in its state is kept in person (ADR-0124, item 7): it
 	// waits for whoever they act for, themselves.
@@ -235,12 +241,7 @@ func (s *Store) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*W
 				return nil, e
 			}
 		} else {
-			covered := make([]*class, 0, len(classes))
-			for _, c := range classes {
-				if s.substituted(ctx, o.principal.ID, o.principal.For, c.cls.Name, now, s.now().Unix()) == nil {
-					covered = append(covered, c)
-				}
-			}
+			covered := s.covered(ctx, o, classes)
 			if len(covered) == 0 {
 				// It acts for the person in none of the classes asked: the
 				// refusal of a call for somebody that names no class.
@@ -304,8 +305,8 @@ func (s *Store) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*W
 			if h.steps == nil {
 				h.steps = []TransitionInfo{}
 			}
-			doc := WaitingDocument{Class: h.c.cls.Name, ID: h.row.id, Title: h.row.title, State: h.row.state,
-				Since: h.row.life.EnteredAt, Change: h.change, Transitions: h.steps}
+			doc := WaitingDocument{Class: h.c.cls.Name, ID: h.row.id, Title: h.row.title, State: h.row.state, Version: h.row.version,
+				Since: h.row.life.EnteredAt, CreatedBy: h.row.life.CreatedBy, Change: h.change, Transitions: h.steps}
 			if o.principal.For != "" {
 				markInPerson(h.c, &doc)
 			}
@@ -369,7 +370,7 @@ func (s *Store) waitClasses(ask WaitingAsk) ([]*class, *Error) {
 	if ask.Class != "" {
 		c, ok := s.classes[strings.ToUpper(ask.Class)]
 		if !ok {
-			return nil, errf(CodeUnknownClass, "", "unknown class %q", ask.Class)
+			return nil, s.noSuchClass(ask.Class)
 		}
 		if ask.App != "" && !strings.EqualFold(c.cls.App, ask.App) {
 			return nil, &Error{Code: CodeBadValue, Path: "/app", Message: c.cls.Name + " does not belong to the app " + ask.App, Hint: "name the class or the app, or the app the class says it belongs to"}
