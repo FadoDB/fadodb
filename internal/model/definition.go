@@ -22,6 +22,10 @@ type Definition struct {
 	// App names the app the class belongs to (ADR-0077); empty for a
 	// class that belongs to none.
 	App string `json:"app,omitempty"`
+	// Free says the class is a free class (ADR-0142): one a person the
+	// app lets through defines without being a designer. It asks for its
+	// reader, keeps nothing it asked, and does not act.
+	Free bool `json:"free,omitempty"`
 	// Title is a formula over pure functions and the document's own
 	// variables (ADR-0018); empty means TITLE equals ID.
 	Title     string                  `json:"title,omitempty"`

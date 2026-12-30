@@ -296,7 +296,8 @@ func kindOf(block []byte) string {
 // because its chapter says so, by page and class: the test of that
 // chapter holds the sentence to the engine.
 var saidNotes = map[string]string{
-	"lists.md/Books": "reads_all", // a list of totals over a whole class (TestLists)
+	"lists.md/Books":       "reads_all", // a list of totals over a whole class (TestLists)
+	"free-classes.md/Peek": "reads_all", // questions over whole classes, written to see past a reader (TestFreeClasses)
 }
 
 // unsaid leaves out of the notes of an example the one its chapter

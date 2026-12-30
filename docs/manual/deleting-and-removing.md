@@ -131,7 +131,9 @@ caller may not read is counted under `unseen` and never named.
 
 ## Removing a class, an app or a table
 
-It is a designer's work, as defining them is.
+It is a designer's work, as defining them is. The maker of a
+[free class](free-classes.md#who-changes-and-removes-it) removes that
+class too.
 
 | Command | Takes away | Held by |
 |---|---|---|
