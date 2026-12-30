@@ -492,8 +492,19 @@ func (k *sandboxKeeper) serve(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	defer done()
-	k.front.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sandboxRunKey{}, run)))
+	k.pass(w, r, run)
 	return true
+}
+
+// pass has the program of a sandbox answer a request. By itself Go's
+// server throws away what is left of a request when its reply begins. A
+// program that answers at once is then answered for while the end of the
+// request is still being passed on to it: that fails, and with it goes the
+// connection, in the middle of the reply. So both go on side by side.
+func (k *sandboxKeeper) pass(w http.ResponseWriter, r *http.Request, run *sandboxRun) {
+	// Over HTTP/2 they do so already, and it says that it cannot be asked.
+	_ = http.NewResponseController(w).EnableFullDuplex()
+	k.front.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sandboxRunKey{}, run)))
 }
 
 // noSandbox is what is said at the address of a sandbox that does not

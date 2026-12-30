@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -285,6 +288,52 @@ func TestAServerMakesItsOwnSandboxes(t *testing.T) {
 	}
 	if strings.Contains(said.String(), "it made the sandbox") {
 		t.Errorf("the server made it again:\n%s", said)
+	}
+}
+
+// A sandbox answers as soon as it can, while the end of the request may
+// still be on its way to it. The reply is passed on at once, and the
+// rest of the request reaches the sandbox: neither cuts the other short.
+func TestASandboxAnswersBeforeTheRequestEnds(t *testing.T) {
+	box := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		both := http.NewResponseController(w)
+		_ = both.EnableFullDuplex()
+		first := make([]byte, len("first "))
+		_, _ = io.ReadFull(r.Body, first)
+		_, _ = io.WriteString(w, "open\n")
+		_ = both.Flush()
+		rest, err := io.ReadAll(r.Body)
+		_, _ = fmt.Fprintf(w, "%s%s, %v\n", first, rest, err)
+	}))
+	defer box.Close()
+	k, err := newSandboxKeeper(filepath.Join(t.TempDir(), "acme.fado"), &settings{sandboxes: &sandboxSetting{most: 1}}, "", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		k.pass(w, r, &sandboxRun{addr: box.Listener.Addr().String()})
+	}))
+	defer front.Close()
+
+	conn, err := net.Dial("tcp", front.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = io.WriteString(conn, "POST /v1/subscribe HTTP/1.1\r\nHost: sandbox.localhost\r\nContent-Length: 12\r\n\r\nfirst ")
+	reply, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("the reply was held back until the request ended: %v", err)
+	}
+	defer reply.Body.Close()
+	lines := bufio.NewReader(reply.Body)
+	if line, err := lines.ReadString('\n'); line != "open\n" {
+		t.Fatalf("the reply begins with %q, %v", line, err)
+	}
+	_, _ = io.WriteString(conn, "second")
+	if line, err := lines.ReadString('\n'); line != "first second, <nil>\n" {
+		t.Errorf("the reply goes on with %q, %v", line, err)
 	}
 }
 
