@@ -90,7 +90,7 @@ What a call is answered with when the engine does not carry it out: a create, a 
 | `conflict` | What is asked would override what the operator of the server keeps elsewhere: set_secret of a secret the environment gives (ADR-0126, item 2). |
 | `host_not_allowed` | The outbound rules of this process do not let a request go to that host, over that scheme or port, or to the address it resolves to; or the host is not one of the request's connection. |
 | `secret_unavailable` | The host program did not supply a secret a request reads. No answer: the request is tried again. |
-| `limit_reached` | The month has used what the limit of a request's connection gives (ADR-0138). Nothing was sent; the action waits until a person raises the limit or the next month begins. |
+| `limit_reached` | The month has used what the limit of a request's connection gives (ADR-0138), or one it shares with others (ADR-0141). Nothing was sent; the action waits until a person raises the limit or the next month begins. |
 | `no_reply` | A request got no reply: the receiver was not reached, or did not answer in time. Tried again. |
 | `try_later` | The receiver answered 408, 429 or 5xx. Tried again, no sooner than the reply's Retry-After asks. |
 | `refused` | The receiver answered with a status that is neither a success nor a request to try again. A refusal. |

@@ -1,10 +1,11 @@
 # ADR-0141: One limit for several connections
 
-- Status: Proposed. Nothing is built. The owner asked for it on
-  2026-12-30: "yes, write the ADR for one shared limit". How it works is
-  a proposal, and each item is the owner's to strike. Once accepted it
-  amends ADR-0138 (a limit belongs to one connection) and ADR-0134
-  (`outbound.usage` says for each connection what to count).
+- Status: Accepted (the owner, 2026-12-30: "yes, accept ADR-0141 and
+  build it in the engine"), after they asked for it the same day: "yes,
+  write the ADR for one shared limit". Built on 2026-12-30 (see
+  "Built"). Amends ADR-0138 (a limit belongs to one connection, or to
+  those counted together) and ADR-0134 (`outbound.usage` says for each
+  connection what to count, or which one it is counted with).
 - Date: 2026-12-30
 
 ## Context
@@ -164,3 +165,29 @@ Tests show, on SQLite and on Postgres:
 
 The manual's part on limits and the skill for operators say how to share
 one.
+
+## Built
+
+On 2026-12-30, all of the above. What was settled while building:
+
+- An older limit that was set in what is counted no more stops all of
+  the connections until a person sets one. ADR-0138 (item 11) says so of
+  one connection, and nobody can say whether a million tokens are more
+  than 500 points.
+- The operator's first limit is among the older ones: when it is the
+  lowest, it holds. Once a person sets a limit for all, that one takes
+  its place, and when they take it away the operator's holds again.
+- A limit for the organisation's own secrets may be set over any of
+  them, also over one the operator doesn't lend, as long as one of them
+  is lent.
+- The change that is kept names the connections it was for, so that it
+  replaces their older limits after a restart too. A limit that is set
+  again as it is, over another of them, is no change.
+- `with` finds its connection without regard to case, as every name is
+  found.
+- The message of `limit_reached` names all the connections that share
+  the limit, and no number.
+- When it starts, the server says which connections share a limit.
+- Measured in the program: the look at the limit before a request takes
+  57 billionths of a second for a connection counted alone, 76 for two
+  counted together and 245 for ten, and allocates nothing.

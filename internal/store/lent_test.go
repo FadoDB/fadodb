@@ -312,6 +312,12 @@ func TestWhatIsLentAndCountedIsChecked(t *testing.T) {
 		"a number with no name":               {Options{Usage: map[string]UsageOf{"slack": {Counts: map[string]string{"tokens in": "n"}}}}, `counts "tokens in"`},
 		"a number twice":                      {Options{Usage: map[string]UsageOf{"slack": {Counts: map[string]string{"n": "n", "N": "n"}}}}, "twice"},
 		"a path that is none":                 {Options{Usage: map[string]UsageOf{"slack": {Counts: map[string]string{"n": "usage..n"}}}}, `"usage..n", which is no path`},
+		"counted with one that is not":        {Options{Usage: map[string]UsageOf{"slack": {With: "model"}}}, `with of the usage of slack is "model", whose replies are not counted`},
+		"counted with itself":                 {Options{Usage: map[string]UsageOf{"slack": {With: "Slack"}}}, "is slack itself"},
+		"counted with one counted with one":   {Options{Usage: map[string]UsageOf{"model": {Counts: counts}, "chat": {With: "model"}, "slack": {With: "chat"}}}, "with of the usage of slack is chat, which is counted with another itself"},
+		"counted with each other":             {Options{Usage: map[string]UsageOf{"chat": {With: "slack"}, "slack": {With: "chat"}}}, "which is counted with another itself"},
+		"counted with one, and its own way":   {Options{Usage: map[string]UsageOf{"model": {Counts: counts}, "slack": {With: "model", Counts: counts}}}, "the usage of slack is with model and says more"},
+		"counted with one, and with a limit":  {Options{Usage: map[string]UsageOf{"model": {Counts: counts}, "slack": {With: "model", Limit: amount(1)}}}, "the usage of slack is with model and says more"},
 		"what at a path that is none":         {Options{Usage: map[string]UsageOf{"slack": {What: ".", Counts: counts}}}, `".", which is no path`},
 	} {
 		s, err := Open(t.TempDir()+"/x.fado", c.o)

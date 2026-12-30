@@ -98,6 +98,14 @@ All notable changes to FadoDB are recorded here. The format follows
     its name and the code `not_allowed`.
   - A host program that serves the commands itself calls `ExecNoted`,
     `KeepWithheld`, `KeepGone` and `KeepWrongKey`.
+- One limit for several connections (ADR-0141, accepted). In the
+  settings, `"outbound": {"usage": {"chat": {"with": "model"}}}` counts
+  the connection `chat` with `model`, at the same rates. The two share
+  one limit a month for each set of secrets: an administrator sets it
+  over either, at the limit nothing goes over any of them, and all go on
+  when it is raised. `list_connections` gives the shared limit with each
+  and says `with`. Of limits set before, the lowest holds until a person
+  sets one for all. In Go it is `UsageOf.With`.
 - What a use costs, and the limit it stops at (ADR-0138, accepted).
   - The operator gives rates in the settings, `outbound.usage.NAME.cost`,
     by what was used, by the size of a request and from a day on. Each

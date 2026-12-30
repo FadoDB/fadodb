@@ -198,7 +198,9 @@ type Options struct {
 	// Usage says, by connection, what to count in the replies to the
 	// requests that go over it (ADR-0134, item 6): every reply is then
 	// kept with who asked and what it used, for the command usage. It also
-	// says what a reply costs, and the first limit of a month (ADR-0138).
+	// says what a reply costs, and the first limit of a month (ADR-0138),
+	// or names the connection one is counted with, to share its limit
+	// (ADR-0141).
 	Usage map[string]UsageOf
 	// SendToSelf sends a message to the server's own public address, for
 	// test_inlet (ADR-0126, item 4): the path, such as /v1/in/bank.paid,

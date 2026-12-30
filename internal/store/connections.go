@@ -259,6 +259,11 @@ type ConnectionInfo struct {
 	// OwnThere whether the organisation's own are.
 	SecretsThere []SecretSeen `json:"secrets_there,omitempty"`
 	OwnThere     []SecretSeen `json:"own_there,omitempty"`
+	// With is the connection this one is counted with, by the name the
+	// list has it under, absent for one that is counted on its own. Limits
+	// are then those of both together, and Resting this one's alone
+	// (ADR-0141, item 8).
+	With string `json:"with,omitempty"`
 	// Counts are the names of what is counted in the replies, absent
 	// when the replies are not counted, and Cost the name usage has for
 	// what they cost, absent when nothing says it. The rates are told to
@@ -273,10 +278,11 @@ type ConnectionInfo struct {
 }
 
 // ConnectionLimit is how much a month may use over a connection with one
-// set of secrets. Of are the names of the numbers it adds up, the cost or
-// the counts, and Used their sum in this month. Reached says that nothing
-// more is sent, also when the numbers it was set in are counted no more.
-// Set is who set it and when, absent for the one the operator gives.
+// set of secrets, together with those counted with it. Of are the names
+// of the numbers it adds up, the cost or the counts, and Used their sum
+// in this month. Reached says that nothing more is sent, also when the
+// numbers it was set in are counted no more. Set is who set it and when,
+// absent for the one the operator gives.
 type ConnectionLimit struct {
 	Amount  float64  `json:"amount"`
 	Of      []string `json:"of"`
@@ -393,6 +399,12 @@ func (s *Store) connectionInfo(ctx context.Context, c *connectionRead) (*Connect
 		if u.cost != nil {
 			info.Cost = u.cost.name
 		}
+		if u.with != nil {
+			// The one it is counted with is counted, so that it is found.
+			if with, _ := s.connectionFor(u.with.connection, true); with != nil {
+				info.With = with.name
+			}
+		}
 	}
 	now := s.now()
 	for _, secrets := range []string{SecretsServer, SecretsOwn} {
@@ -436,11 +448,12 @@ type ConnectionChange struct {
 // SetConnection says whose secrets the requests over a connection go
 // with, the server's or the organisation's own, and how much a month may
 // use with each, for a database administrator (ADR-0134, item 3; ADR-0138,
-// item 6). It holds from the next request. The own secrets are chosen
-// once every secret the definitions read is among them, so that a choice
-// does not stop what works. A limit is set by a person and by nobody
-// else. The actions that wait at a limit are looked at again after any
-// change.
+// item 6). A limit is one for all the connections that are counted
+// together, over whichever of them it is set (ADR-0141, item 6). It holds
+// from the next request. The own secrets are chosen once every secret the
+// definitions read is among them, so that a choice does not stop what
+// works. A limit is set by a person and by nobody else. The actions that
+// wait at a limit are looked at again after any change.
 func (s *Store) SetConnection(ctx context.Context, connection string, change ConnectionChange, opts ...Option) (*ConnectionInfo, error) {
 	o, e := s.keeper(ctx, opts, "say whose secrets a connection goes with, or set its limit")
 	if e != nil {
@@ -464,7 +477,7 @@ func (s *Store) SetConnection(ctx context.Context, connection string, change Con
 	if err != nil {
 		return nil, err
 	}
-	limits, e := s.newLimits(o.principal, c.name, info, change.Limits)
+	limits, e := s.newLimits(o.principal, c.name, change.Limits)
 	if e != nil {
 		return nil, e
 	}
@@ -477,26 +490,32 @@ func (s *Store) SetConnection(ctx context.Context, connection string, change Con
 	if !switches && len(limits) == 0 {
 		return info, nil
 	}
+	// What is one for several is kept with the one the others are counted
+	// with, whichever it was set over.
+	limited := c.name
+	if u := s.uses[strings.ToLower(c.name)]; u != nil && len(u.head().keys) > 1 {
+		limited = u.head().connection
+	}
 	by := Defined{By: o.principal.ID, Kind: o.principal.Kind, For: o.principal.For}
 	made := &secretsChoice{secrets: secrets}
 	if err := s.writeUsers(ctx, func(w execer, now int64) error {
 		by.At = now
-		record := func(what string, said any) error {
+		record := func(connection, what string, said any) error {
 			detail, err := json.Marshal(said)
 			if err != nil {
 				return &Error{Code: CodeStorage, Message: "write the change of a connection: " + err.Error()}
 			}
 			_, err = w.ExecContext(ctx, "INSERT INTO fado_connection_changes (connection, what, at, by_id, by_kind, by_for, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
-				c.name, what, now, by.By, by.Kind, by.For, string(detail))
+				connection, what, now, by.By, by.Kind, by.For, string(detail))
 			return storageErr("record the change of a connection", err)
 		}
 		if switches {
-			if err := record(ConnectionSecretsUsed, map[string]string{"secrets": secrets}); err != nil {
+			if err := record(c.name, ConnectionSecretsUsed, map[string]string{"secrets": secrets}); err != nil {
 				return err
 			}
 		}
 		for _, l := range limits {
-			if err := record(ConnectionLimitSet, l); err != nil {
+			if err := record(limited, ConnectionLimitSet, l); err != nil {
 				return err
 			}
 		}
@@ -516,11 +535,7 @@ func (s *Store) SetConnection(ctx context.Context, connection string, change Con
 		if len(limits) > 0 {
 			kept := maps.Clone(*s.monthLimits.Load())
 			for _, l := range limits {
-				if key := limitKey(c.name, l.Secrets); l.Limit == nil {
-					delete(kept, key)
-				} else {
-					kept[key] = &monthLimit{connection: c.name, amount: *l.Limit, of: l.Of, by: by}
-				}
+				l.put(kept, &monthLimit{connection: limited, by: by})
 			}
 			s.monthLimits.Store(&kept)
 		}
@@ -578,8 +593,10 @@ func (s *Store) maySwitch(name string, info *ConnectionInfo, secrets string) *Er
 
 // newLimits reads the limits of a change and answers those that change
 // something, as they are kept: each in what the replies are measured in
-// now (ADR-0138, items 6, 7 and 11).
-func (s *Store) newLimits(by Principal, name string, info *ConnectionInfo, given map[string]*float64) ([]limitDetail, *Error) {
+// now (ADR-0138, items 6, 7 and 11), and for all the connections that are
+// counted together, whose older limits it replaces (ADR-0141, items 6
+// and 11).
+func (s *Store) newLimits(by Principal, name string, given map[string]*float64) ([]limitDetail, *Error) {
 	if len(given) == 0 {
 		return nil, nil
 	}
@@ -592,28 +609,37 @@ func (s *Store) newLimits(by Principal, name string, info *ConnectionInfo, given
 		// What stops an agent is not the agent's to move.
 		return bad(CodeForbidden, "", who(by)+" may not set the limit of a connection: only a person does", "an administrator sets it themselves, in Studio or at a terminal")
 	}
+	u, all, limits := s.uses[strings.ToLower(name)], s.together(name), *s.monthLimits.Load()
+	var shared []string
+	if len(all) > 1 {
+		shared = u.head().names
+	}
+	hasOwn := slices.ContainsFunc(all, func(key string) bool {
+		used, _ := s.chosenSecrets(key)
+		return used == SecretsOwn || s.isLent(key)
+	})
 	var out []limitDetail
 	for _, secrets := range slices.Sorted(maps.Keys(given)) {
-		amount, had := given[secrets], (*s.monthLimits.Load())[limitKey(name, secrets)]
-		u := s.uses[strings.ToLower(name)]
+		amount, had := given[secrets], limits[limitKey(all[0], secrets)]
+		older := slices.ContainsFunc(all[1:], func(key string) bool { return limits[limitKey(key, secrets)] != nil })
 		switch {
 		case secrets != SecretsOwn && secrets != SecretsServer:
 			return bad(CodeNotInValues, "/"+secrets, "a limit is for "+SecretsOwn+" or "+SecretsServer+" secrets, not "+strconv.Quote(secrets), "")
 		case amount == nil:
-			if had != nil {
-				out = append(out, limitDetail{Secrets: secrets})
+			if had != nil || older {
+				out = append(out, limitDetail{Secrets: secrets, For: shared})
 			}
 			continue
 		case !(*amount >= 0) || math.IsInf(*amount, 0):
 			return bad(CodeOutOfRange, "/"+secrets, "a limit is a number of 0 or more", "null takes the limit away")
 		case u == nil:
 			return bad(CodeNotAllowed, "/"+secrets, "what is used over the connection "+strconv.Quote(name)+" is not counted, so no limit can be kept", "the operator counts it in the settings, with outbound.usage")
-		case secrets == SecretsOwn && !info.Lent && info.Secrets != SecretsOwn:
+		case secrets == SecretsOwn && !hasOwn:
 			return bad(CodeNotAllowed, "/"+secrets, "the connection "+strconv.Quote(name)+" has one set of secrets, the server's", "give the limit as server")
 		}
 		of := u.measure(secrets)
-		if had == nil || had.amount != *amount || !slices.Equal(had.of, of) {
-			out = append(out, limitDetail{Secrets: secrets, Limit: amount, Of: of})
+		if older || had == nil || had.amount != *amount || !slices.Equal(had.of, of) {
+			out = append(out, limitDetail{Secrets: secrets, Limit: amount, Of: of, For: shared})
 		}
 	}
 	return out, nil
