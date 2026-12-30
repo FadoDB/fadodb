@@ -61,7 +61,8 @@ Four things happened, so there are four events. The call that was
 sent twice is there once, and Anna's refused note not at all: **a
 refusal changes nothing and is no event**. It is kept in a log of its
 own, [the log of refusals](../the-log-of-refusals.md): that Anna tried
-to book, when, and why she could not.
+to book, when, and why she could not. An administrator reads both, and
+the other logs of the database, [as one list](../every-log-at-once.md).
 
 ## What an event carries
 

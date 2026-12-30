@@ -11,7 +11,8 @@ each push.
 The decision is [ADR-0136](../adr/0136-a-refusal-is-kept.md). What was
 carried out is in the [history](notions/history-and-the-log.md) of each
 document, and who saw a document past its rules in
-[the log of reads](the-log-of-reads.md).
+[the log of reads](the-log-of-reads.md). An administrator reads all of
+it [as one list](every-log-at-once.md).
 
 ## The case
 

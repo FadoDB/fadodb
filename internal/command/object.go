@@ -385,7 +385,8 @@ func (c *call) definitions(name string) ([][]byte, *store.Error) {
 }
 
 // moment reads at (ADR-0042): a day, a day and a time in UTC, or seconds
-// since the epoch.
+// since the epoch. A time is also taken as log answers it, such as
+// 2026-11-13T09:30:00Z, so that an answer can be asked on from (ADR-0139).
 func moment(value []byte) (time.Time, *store.Error) {
 	if value[0] != '"' {
 		secs, err := strconv.ParseInt(string(value), 10, 64)
@@ -395,9 +396,9 @@ func moment(value []byte) (time.Time, *store.Error) {
 		return time.Unix(secs, 0).UTC(), nil
 	}
 	text := unquote(value)
-	for _, layout := range []string{time.DateOnly, time.DateTime} {
+	for _, layout := range []string{time.DateOnly, time.DateTime, time.RFC3339} {
 		if t, err := time.Parse(layout, text); err == nil {
-			return t, nil
+			return t.UTC(), nil
 		}
 	}
 	return time.Time{}, badMoment(strconv.Quote(text))

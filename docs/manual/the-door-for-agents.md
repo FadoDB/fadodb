@@ -616,7 +616,7 @@ before one that removes:
 <!-- the marks -->
 | The command | Tools | `readOnlyHint` | `destructiveHint` | `openWorldHint` |
 |---|---|---|---|---|
-| reads, and the guide | 74 | true | false | false |
+| reads, and the guide | 75 | true | false | false |
 | writes | 45 | false | false | false |
 | writes, and reaches outside now: `test_inlet`, `try_action`, `drain` | 3 | false | false | true |
 | removes: `delete`, `remove_class`, `remove_app`, `remove_sandbox` | 4 | false | true | false |
