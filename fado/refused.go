@@ -18,6 +18,11 @@ type (
 	// what narrows it (Refusals).
 	Refusal        = store.Refusal
 	RefusalsFilter = store.RefusalsFilter
+	// LogFilter narrows every log read as one, LogPage is an answer of it
+	// and LogEntry one entry (Log).
+	LogFilter = store.LogFilter
+	LogPage   = store.LogPage
+	LogEntry  = store.LogEntry
 	// DeniedClient is the client a person did not allow to act for them,
 	// on a UserChange.
 	DeniedClient = store.DeniedClient
@@ -44,6 +49,19 @@ func (db *DB) Refusals(ctx context.Context, f RefusalsFilter, opts ...Option) ([
 	out, err := db.s.Refusals(ctx, f, opts...)
 	if err != nil {
 		db.refused(ctx, err, opts, store.Tried{Command: "refusals", Class: f.Class, ID: f.ID, Table: f.Table})
+	}
+	return out, err
+}
+
+// Log reads every log of the database as one, the newest entry first
+// (ADR-0139, item 11): who did what, to what, when and how it ended, and
+// never a value. It is a database administrator's, who sees of a document
+// they may not read which step was taken, by whom and when. The Next of
+// an answer, given back as After, goes on from where it ended.
+func (db *DB) Log(ctx context.Context, f LogFilter, opts ...Option) (*LogPage, error) {
+	out, err := db.s.Log(ctx, f, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "log", Class: f.Class, ID: f.ID, Table: f.Table})
 	}
 	return out, err
 }

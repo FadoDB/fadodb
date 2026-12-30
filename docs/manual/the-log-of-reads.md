@@ -11,7 +11,8 @@ chapter's story and every table of it on each push.
 
 The decision is [ADR-0067](../adr/0067-the-log-of-reads.md). Changes
 past a rule are older: the event of the commit keeps the rule and the
-reason, as [Who may](notions/who-may.md) shows.
+reason, as [Who may](notions/who-may.md) shows. What stands in this log
+beside the ten others is read with [`log`](every-log-at-once.md).
 
 ## The case
 
