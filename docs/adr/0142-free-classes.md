@@ -317,6 +317,13 @@ as above.
   when a class is defined).
 - **The questions of a free class are noted as those of any class**: a
   question no index serves gets the note `reads_all`, and is defined.
+- **An older engine does not open a database whose app says
+  `classes`.** Tried with the engine of 2026-12-29: it stops with "the
+  stored app Finance cannot be read: unknown field classes". The
+  schema of the storage is unchanged; it is the stored definition the
+  older engine refuses, as it refuses any word it does not know. So a
+  server that has given an app the line does not go back to an older
+  engine.
 
 ## Built
 
