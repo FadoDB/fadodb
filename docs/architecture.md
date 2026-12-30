@@ -1403,9 +1403,12 @@ a command sent to `/v1/` does.
   server passes a request on by the name of the host it was sent to. The
   store decides who may make, open and remove one
   (`internal/store/sandboxes.go`); the program that serves keeps their
-  files and programs (`internal/cli/sandboxes.go`). An import from a
-  sandbox, an agent that works in one, emptying it and test addresses are
-  planned.
+  files and programs (`internal/cli/sandboxes.go`). A command that names
+  a sandbox in its member `sandbox` is handed on by the command layer
+  (`internal/command/insandbox.go`) with who sent it, and the sandbox
+  answers it by the groups that person has there: so an agent stays
+  connected to the server and works in the sandbox. An import from a
+  sandbox, emptying it and test addresses are planned.
 - The class bundle, `get_bundle`, and its form for a browser's cache,
   `GET /v1/bundle` (ADR-0070); the engine keeps no layouts (ADR-0069).
 

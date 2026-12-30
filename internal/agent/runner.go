@@ -465,6 +465,10 @@ func (r *runner) run(ctx context.Context, a *attendant, w Work, who whoIs, tools
 	halted := false
 	for place, b := range blocks {
 		tool, known := tools[b.Command]
+		sandbox := ""
+		if tool.inSandbox {
+			sandbox = sandboxOf(b.Args)
+		}
 		switch {
 		case halted:
 			results = append(results, result{Command: b.Command, Error: refusal(codeNotRun, "a command before it was refused, so this one was not run")})
@@ -477,8 +481,12 @@ func (r *runner) run(ctx context.Context, a *attendant, w Work, who whoIs, tools
 			results = append(results, result{Command: b.Command, Error: refusal(codeNotOffered, "the door offers this caller no command "+b.Command+" for this work")})
 			halted = true
 			continue
-		case !tool.reads && w.Writes != WritesAnywhere && !who.sandbox():
-			results = append(results, result{Command: b.Command, Error: refusal(codeNotASandbox, "not run: "+b.Command+" writes, and this server is not a sandbox. By itself the agent writes only in a sandbox; here the person does it, or an operator allows it in the runner's settings")})
+		case !tool.reads && w.Writes != WritesAnywhere && !who.sandbox() && sandbox == "":
+			says := "not run: " + b.Command + " writes, and this server is not a sandbox. By itself the agent writes only in a sandbox; here the person does it, or an operator allows it in the runner's settings"
+			if tool.inSandbox {
+				says += `. This server makes sandboxes: name one in args, as "sandbox": "sandbox", and the command is carried out there`
+			}
+			results = append(results, result{Command: b.Command, Error: refusal(codeNotASandbox, says)})
 			halted = true
 			continue
 		}
@@ -507,7 +515,7 @@ func (r *runner) run(ctx context.Context, a *attendant, w Work, who whoIs, tools
 			code, _ = refusalOf(`{"error":` + string(one.Error) + `}`)
 			halted = true
 		}
-		r.log.line(entry{For: a.person, Document: doc.Class + "/" + doc.ID, Step: "command", Command: b.Command, OK: one.OK, Code: code, Ms: r.since(began)})
+		r.log.line(entry{For: a.person, Document: doc.Class + "/" + doc.ID, Step: "command", Command: b.Command, Sandbox: sandbox, OK: one.OK, Code: code, Ms: r.since(began)})
 		results = append(results, one)
 	}
 	return results

@@ -29,6 +29,10 @@ const callTime = 2 * time.Minute
 // answerBytes is the most of an answer the runner reads.
 const answerBytes = 32 << 20
 
+// memberSandbox is the member of a command's object that names the
+// sandbox of the server to carry it out in.
+const memberSandbox = "sandbox"
+
 // errNotLetIn says the door did not take the credential: a pass that
 // ended, a grant its person ended, or a key the server does not know.
 var errNotLetIn = errors.New("the door does not take the runner's credential")
@@ -53,6 +57,9 @@ type offered struct {
 	// keyed: the tool takes a key, so sent again it makes no second
 	// commit.
 	keyed bool
+	// inSandbox: the tool takes the name of a sandbox of the server, and
+	// is then carried out there (ADR-0137, item 13).
+	inSandbox bool
 }
 
 // rpcError is the error of the protocol itself, not a refusal of the
@@ -83,7 +90,8 @@ func (d *door) tools(ctx context.Context) (map[string]offered, error) {
 	out := make(map[string]offered, len(listed.Tools))
 	for _, t := range listed.Tools {
 		_, keyed := t.InputSchema.Properties["key"]
-		out[t.Name] = offered{reads: t.Annotations.ReadOnlyHint, keyed: keyed}
+		_, inSandbox := t.InputSchema.Properties[memberSandbox]
+		out[t.Name] = offered{reads: t.Annotations.ReadOnlyHint, keyed: keyed, inSandbox: inSandbox}
 	}
 	return out, nil
 }

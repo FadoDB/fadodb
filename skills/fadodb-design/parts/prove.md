@@ -44,10 +44,14 @@ production one and none of its documents; `whoami` there answers
 `"sandbox": {"of": ...}`. A server whose operator allows it makes its
 own (ADR-0137, on main, not yet in a release): `list_sandboxes` answers
 which there are and how many it may have, the one named `sandbox` is
-there from the start, and `make_sandbox` with a `name` makes another. A
-person opens one on the server's page; you reach it at its own `url`,
-connected there as to any server. On other servers the operator makes
-one at the machine, with `fadodb sandbox new` (ADR-0110). Build and try
+there from the start, and `make_sandbox` with a `name` makes another.
+You work in it from where you are: say its name in every command,
+`{"class": "Expense", "values": {...}, "sandbox": "sandbox"}`, and the
+command is carried out there. One that leaves it out is carried out on
+the server. A person opens the sandbox on the server's page. On other
+servers the operator makes one at the machine, with
+`fadodb sandbox new` (ADR-0110), and you are connected to it as to any
+server. Build and try
 there, with sample
 documents and with the people who do the work, before production. Before
 a sandbox is made, say what goes in with it: `"design_of": "app"` in a

@@ -137,6 +137,22 @@ func (k *hereKeeper) Documents(ctx context.Context, name string) ([]RemovedClass
 	return side.Documents(ctx)
 }
 
+// Send answers whom the command runs as in the sandbox, and what it was:
+// the commands themselves are another package's.
+func (k *hereKeeper) Send(ctx context.Context, name string, by SandboxCaller, command string, object []byte) ([]byte, error) {
+	s, side := k.side(name)
+	defer s.Close()
+	p, err := side.Caller(ctx, by)
+	if err != nil {
+		return nil, err
+	}
+	who, _, err := s.Whoami(ctx, As(p))
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(map[string]any{"command": command, "object": string(object), "id": p.ID, "name": who.Name, "kind": p.Kind, "for": p.For, "groups": p.Groups, "system": p.System})
+}
+
 func (k *hereKeeper) Remove(_ context.Context, name string) error {
 	return os.RemoveAll(filepath.Dir(k.path(name)))
 }
@@ -494,5 +510,118 @@ func TestThePeopleOfTheServerInItsSandbox(t *testing.T) {
 	}
 	if got := users(); !strings.HasPrefix(got, `{"groups":["payments"],"id":"dan","off":false,`+both) {
 		t.Errorf("the users after Dan is back:\n%s", got)
+	}
+}
+
+// Dan, and the agent Dan connected, have a command carried out in a
+// sandbox of the server (ADR-0137, items 13 and 14). There the agent is
+// Dan's for as long as it is on the server, with what Dan may do there,
+// and nobody allowed it a second time.
+func TestACommandInASandbox(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 1)
+	if _, err := s.MakeSandbox(ctx, DefaultSandbox, As(sbDan)); err != nil {
+		t.Fatal(err)
+	}
+	client, err := s.AddClient(ctx, Client{ID: "agent", Name: "The agent", RedirectURIs: []string{"http://127.0.0.1:1/back"}, Address: AddressAgents}, As(sbOlga))
+	if err != nil {
+		t.Fatal(err)
+	}
+	passes := map[string]*Passes{"dan": connect(t, s, *client, As(sbDan), time.Hour), "ann": connect(t, s, *client, As(sbAnn), time.Hour)}
+	agentOf := func(person string) Principal {
+		t.Helper()
+		p, err := s.PassCaller(ctx, passes[person].Pass, AddressAgents)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	danAgent := agentOf("dan")
+	send := func(p Principal, name string) (string, error) {
+		answer, err := s.InSandbox(ctx, name, "create", []byte(`{"class":"Expense"}`), As(p))
+		return string(answer), err
+	}
+
+	const there = `"command":"create"`
+	const both = `"system":["administrators","designers"]}`
+	for _, c := range []struct {
+		by   Principal
+		want string
+	}{
+		{sbDan, `{` + there + `,"for":"","groups":["finance"],"id":"dan","kind":"person","name":"Dan","object":"{\"class\":\"Expense\"}",` + both},
+		{danAgent, `{` + there + `,"for":"dan","groups":["finance"],"id":"dan~agent","kind":"agent","name":"The agent for Dan","object":"{\"class\":\"Expense\"}",` + both},
+	} {
+		// The second time the agent is a user of the sandbox already.
+		for range 2 {
+			if got, err := send(c.by, DefaultSandbox); err != nil || got != c.want {
+				t.Errorf("%s in the sandbox: %v\n%s\nwant\n%s", c.by.ID, err, got, c.want)
+			}
+		}
+	}
+
+	for _, c := range []struct {
+		what       string
+		by         Principal
+		name       string
+		code, path string
+	}{
+		{"Ann, who designs nothing", sbAnn, DefaultSandbox, CodeForbidden, "/system/designers"},
+		{"Ann's agent", agentOf("ann"), DefaultSandbox, CodeForbidden, "/system/designers"},
+		{"a service that designs", Principal{ID: "import", Kind: ActorService, System: []string{GroupDesigners}}, DefaultSandbox, CodeForbidden, ""},
+		{"an agent with a key of its own", Principal{ID: "robot", Kind: ActorAgent, System: []string{GroupDesigners}}, DefaultSandbox, CodeForbidden, ""},
+		{"somebody with no name", Principal{System: []string{GroupDesigners}}, DefaultSandbox, CodeForbidden, ""},
+		{"a sandbox that is not there", sbDan, "second-approval", CodeUnknownSandbox, "/sandbox"},
+		{"a sandbox with no name", danAgent, "", CodeUnknownSandbox, "/sandbox"},
+	} {
+		got, err := send(c.by, c.name)
+		var e *Error
+		if !errors.As(err, &e) || e.Code != c.code || e.Path != c.path || got != "" {
+			t.Errorf("%s: %q, %v, want %s at %q", c.what, got, err, c.code, c.path)
+		}
+	}
+
+	// Only what the server says lets the agent act for Dan: it holds in
+	// the sandbox it was said to, and for that person alone.
+	box, side := k.side(DefaultSandbox)
+	p := Principal{ID: "dan~agent", Kind: ActorAgent, System: []string{GroupDesigners}, For: "dan"}
+	if _, _, err := box.Whoami(ctx, As(p)); code(err) != CodeForbidden {
+		t.Errorf("Dan's agent, of whom the server said nothing yet: %v", err)
+	}
+	if _, err := side.Caller(ctx, SandboxCaller{ID: "dan~agent", For: "dan"}); err != nil {
+		t.Fatal(err)
+	}
+	if with, err := box.ActsWith(ctx, As(Principal{ID: "dan~agent", Kind: ActorAgent, Groups: []string{"finance"}, System: []string{GroupAdministrators, GroupDesigners}, For: "dan"})); err != nil || !strings.Contains(with.Meaning, "acts with dan's groups") {
+		t.Errorf("what it is told that it acts with: %+v, %v", with, err)
+	}
+	p.For = "olga"
+	if _, _, err := box.Whoami(ctx, As(p)); code(err) != CodeForbidden {
+		t.Errorf("Dan's agent, acting for Olga: %v", err)
+	}
+	if _, ok := s.SandboxSide(); ok {
+		t.Error("the server itself takes the word of another for who calls")
+	}
+	s.subs.vouch("robot", "dan")
+	if _, _, err := s.Whoami(ctx, As(Principal{ID: "robot", Kind: ActorAgent, For: "dan"})); code(err) != CodeForbidden || s.connectedAgent("robot", "dan") {
+		t.Errorf("an agent vouched for in a database that is no sandbox: %v", err)
+	}
+
+	// Whoever is not in the sandbox, or is disabled there, is not let in.
+	off := true
+	if _, err := box.SetUser(ctx, "dan~agent", UserEdit{Disabled: &off}, As(sbOlga)); err != nil {
+		t.Fatal(err)
+	}
+	for _, by := range []SandboxCaller{{ID: "ann"}, {ID: "ann~agent", For: "ann"}, {ID: "dan~agent", For: "dan"}, {}} {
+		if p, err := side.Caller(ctx, by); !errors.Is(err, ErrUnknownKey) || p.ID != "" {
+			t.Errorf("%+v is let in as %+v, %v", by, p, err)
+		}
+	}
+	if p, err := side.Caller(ctx, SandboxCaller{ID: "dan"}); err != nil || p.ID != "dan" {
+		t.Errorf("Dan, whose agent was disabled there: %+v, %v", p, err)
+	}
+
+	// The commands of the server stay the server's: nothing it holds says
+	// that the agent worked in the sandbox but its line of the log.
+	if docs, err := s.Count(ctx, Filter{Class: "Expense"}, As(sbDan)); err != nil || docs != 1 {
+		t.Errorf("the expenses of the server: %d, %v", docs, err)
 	}
 }

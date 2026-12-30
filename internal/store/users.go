@@ -1019,8 +1019,12 @@ func (s *Store) ActsWith(ctx context.Context, opts ...Option) (*ActsWith, error)
 }
 
 // connectedAgent reports whether a grant that stands makes the agent the
-// one the person connected through a client (ADR-0071, item 7).
+// one the person connected through a client (ADR-0071, item 7), or, in a
+// sandbox, whether its server says so.
 func (s *Store) connectedAgent(agent, person string) bool {
+	if s.sandboxOf != "" && s.subs.vouchedFor(agent, person) {
+		return true
+	}
 	g := s.passing()
 	g.mu.Lock()
 	defer g.mu.Unlock()

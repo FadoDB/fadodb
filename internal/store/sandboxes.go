@@ -42,6 +42,11 @@ type SandboxKeeper interface {
 	Enter(ctx context.Context, name, person string) (*SandboxEntry, error)
 	// Documents counts the documents of the sandbox by class.
 	Documents(ctx context.Context, name string) ([]RemovedClass, error)
+	// Send has the sandbox carry a command out for a caller of the server
+	// and answers what it answered, with its refusal as a *Error. An
+	// error with no answer says that the command did not reach it, or
+	// that its answer did not come back.
+	Send(ctx context.Context, name string, by SandboxCaller, command string, object []byte) ([]byte, error)
 	// Remove stops the sandbox and takes its files away.
 	Remove(ctx context.Context, name string) error
 	// People gives the keeper the people of the server who are in its
@@ -73,6 +78,15 @@ type SandboxMember struct {
 	ID     string   `json:"id"`
 	Name   string   `json:"name,omitempty"`
 	Groups []string `json:"groups,omitempty"`
+}
+
+// SandboxCaller is who sends a command that a server hands on to its
+// sandbox (ADR-0137, item 13): a person, or the agent a person connected,
+// with the person in For.
+type SandboxCaller struct {
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	For  string `json:"for,omitempty"`
 }
 
 // SandboxInfo is a sandbox of the database as list_sandboxes answers it.
@@ -333,6 +347,42 @@ func (s *Store) OpenSandbox(ctx context.Context, name string, opts ...Option) (*
 		return nil, err
 	}
 	return s.sandboxes.Enter(ctx, name, o.principal.ID)
+}
+
+// InSandbox has a sandbox carry a command out for the caller, and answers
+// what it answered (ADR-0137, items 13 and 14). The caller is a person
+// who is a designer or an administrator, or the agent such a person
+// connected: whoever is in the sandbox. What they may do there is the
+// sandbox's to say, and so is the log.
+//
+// An error with an answer is the sandbox's refusal; one without is this
+// database's, which handed nothing on, or says that no answer came.
+func (s *Store) InSandbox(ctx context.Context, name, command string, object []byte, opts ...Option) ([]byte, error) {
+	o, e := s.sandboxer(ctx, opts, "work in a sandbox")
+	if e == nil {
+		e = s.makesSandboxes()
+	}
+	if e != nil {
+		return nil, e
+	}
+	p := o.principal
+	by := SandboxCaller{ID: p.ID, For: p.For}
+	s.people.mu.RLock()
+	if u := s.people.users[p.ID]; u != nil {
+		by.Name = u.Name
+	}
+	s.people.mu.RUnlock()
+	if p.ID == "" || p.For == "" && p.Kind != ActorPerson || p.For != "" && !s.connectedAgent(p.ID, p.For) {
+		return nil, hintf(CodeForbidden, "", who(p)+" is not in the sandboxes of the server",
+			"in them are the people who are designers or administrators, and the agent each of them connected; an agent or a service with a key of its own is not")
+	}
+	if _, err := s.sandboxHeld(ctx, name); err != nil {
+		if e, ok := err.(*Error); ok && e.Code == CodeUnknownSandbox {
+			e.Path = "/sandbox"
+		}
+		return nil, err
+	}
+	return s.sandboxes.Send(ctx, name, by, command, object)
 }
 
 // RemoveSandbox stops a sandbox and takes its files away: its documents,

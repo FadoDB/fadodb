@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -306,6 +308,61 @@ func (k *sandboxKeeper) Documents(ctx context.Context, name string) ([]store.Rem
 	return answer.Classes, err
 }
 
+// Send posts a command to the door of a sandbox, as one of the server's
+// own to hand on (sandboxserve.go), and reads its answer.
+func (k *sandboxKeeper) Send(ctx context.Context, name string, by store.SandboxCaller, command string, object []byte) ([]byte, error) {
+	run, done, err := k.wake(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	caller, err := json.Marshal(by)
+	if err != nil {
+		return nil, err
+	}
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://"+run.addr+"/v1/"+command, bytes.NewReader(object))
+	if err != nil {
+		return nil, err
+	}
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Authorization", serverScheme+run.secret)
+	r.Header.Set(serverCaller, string(caller))
+	// What went wrong on the way is said by the server, whose caller may
+	// have left or whose time for a command may be up.
+	noAnswer := func(err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return &fado.Error{Code: "storage", Message: "no answer came from the sandbox " + name + ": " + err.Error(),
+			Hint: "the command may have been carried out there: read what it would have changed before sending it again"}
+	}
+	reply, err := k.front.Transport.RoundTrip(r)
+	if err != nil {
+		return nil, noAnswer(err)
+	}
+	defer reply.Body.Close()
+	answer, err := io.ReadAll(reply.Body)
+	if err != nil {
+		return nil, noAnswer(err)
+	}
+	answer = bytes.TrimSpace(answer)
+	switch reply.StatusCode {
+	case http.StatusOK:
+		return answer, nil
+	case http.StatusUnauthorized:
+		// The server proved itself, so it is the caller who is not let in.
+		return nil, &fado.Error{Code: store.CodeForbidden, Path: "/sandbox", Message: "the sandbox " + name + " does not let " + by.ID + " in",
+			Hint: "whoever was disabled there is enabled again there, with set_user"}
+	}
+	var said struct {
+		Error *fado.Error `json:"error"`
+	}
+	if err := json.Unmarshal(answer, &said); err != nil || said.Error == nil {
+		return nil, noAnswer(fmt.Errorf("it answered with the status %d and no refusal", reply.StatusCode))
+	}
+	return answer, said.Error
+}
+
 // Remove ends the program of a sandbox and takes its files away. Its
 // place is free at once: the files are first moved out of it, so that
 // one that is half gone is never served.
@@ -517,7 +574,10 @@ func noSandbox(w http.ResponseWriter, status int, what string) {
 
 // sandboxRun is the program of a sandbox while it runs.
 type sandboxRun struct {
-	addr  string
+	addr string
+	// secret is what it knows a request of the server's own by.
+	secret string
+
 	cmd   *exec.Cmd
 	in    io.WriteCloser
 	gone  chan struct{}
@@ -556,11 +616,11 @@ func (k *sandboxKeeper) start(name string) (*sandboxRun, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	r := &sandboxRun{cmd: cmd, in: in, gone: make(chan struct{}), waits: map[int64]chan sandboxAnswer{}}
+	r := &sandboxRun{cmd: cmd, in: in, gone: make(chan struct{}), waits: map[int64]chan sandboxAnswer{}, secret: rand.Text()}
 	first := make(chan sandboxAnswer, 1)
 	go r.listen(out, first)
 	setup := k.setup
-	setup.File, setup.URL, setup.Name = k.file(name), k.Address(name), name
+	setup.File, setup.URL, setup.Name, setup.Secret = k.file(name), k.Address(name), name, r.secret
 	if err := json.NewEncoder(in).Encode(setup); err != nil {
 		r.end()
 		return nil, fmt.Errorf("its program ended at once: %w", err)

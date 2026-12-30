@@ -34,7 +34,7 @@ All notable changes to FadoDB are recorded here. The format follows
   total of a group in a `QUERY`. `MIN` and `MAX` of the values of one
   document take numbers alone, as before.
 - A server makes sandboxes of its own database (ADR-0137, accepted; the
-  first of its five steps). A sandbox is a second database at an address
+  first two of its five steps). A sandbox is a second database at an address
   of its own, where a change is tried and reaches nobody.
   - The operator says how many: `"sandboxes": {"most": 3}` in the
     settings of `fadodb serve`, with `url`, the form of their addresses,
@@ -54,6 +54,14 @@ All notable changes to FadoDB are recorded here. The format follows
   - Each sandbox runs as a program of its own, is ended when nobody used
     it for 30 minutes and wakes at the next request. It sends nothing
     outside and takes no message.
+  - A command sent to the server says with `"sandbox": "second-approval"`
+    that it is carried out there: every one but `subscribe`, for a
+    designer, an administrator and the agent such a person connected. The
+    sandbox decides what they may do and keeps it in its own log. So an
+    agent stays connected where it is and works in a sandbox: the door
+    for agents shows the member in its tools, and `fadodb agent` runs a
+    command that writes when it names a sandbox. The server's log says
+    `to_sandbox`.
   - A database on Postgres makes none; `fadodb sandbox new` is as it was.
   - In Go: `Options.Sandboxes`, a `SandboxKeeper` of the host program's,
     `DB.MakeSandbox`, `DB.Sandboxes`, `DB.OpenSandbox`,

@@ -88,9 +88,29 @@ type substitutions struct {
 	touched bool
 	mu      sync.RWMutex
 	seen    map[pair]held
+	// vouched are the agents of a sandbox's people for whom its server
+	// answers (ADR-0137, item 13): each was allowed there, by the person
+	// it acts for, and is stopped there.
+	vouched map[pair]bool
 	// reads counts the times the substitutions of a pair were read from
 	// the database, for the tests of "kept in memory".
 	reads atomic.Int64
+}
+
+// vouch notes that the server of a sandbox answers for an agent.
+func (b *substitutions) vouch(by, acts string) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.vouched == nil {
+		b.vouched = map[pair]bool{}
+	}
+	b.vouched[pair{by, acts}] = true
+}
+
+func (b *substitutions) vouchedFor(by, acts string) bool {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.vouched[pair{by, acts}]
 }
 
 // substituted refuses a call whose caller says it acts for somebody and
@@ -101,7 +121,7 @@ type substitutions struct {
 // only for a caller that names somebody: a call that acts for nobody
 // tests one empty text where it is made.
 func (s *Store) substituted(ctx context.Context, by, acts, class string, moment, now int64) *Error {
-	if s.subs.host {
+	if s.subs.host || s.sandboxOf != "" && s.subs.vouchedFor(by, acts) {
 		return nil
 	}
 	grants, e := s.grantsOf(ctx, by, acts)

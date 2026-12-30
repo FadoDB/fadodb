@@ -352,6 +352,24 @@ answers one that writes without running it:
 [{"command":"create","ok":false,"error":{"code":"not_a_sandbox","message":"not run: create writes, and this server is not a sandbox. By itself the agent writes only in a sandbox; here the person does it, or an operator allows it in the runner's settings"}}]
 ```
 
+On a server that makes sandboxes of its own
+([The sandboxes of a server](serving-a-database.md#the-sandboxes-of-a-server))
+the model names one in the command, and the runner runs it: the server
+carries it out there. The document the person asked in, its turns and
+the key of the model stay where they are.
+
+<!-- the model works in a sandbox -->
+````
+I make one in the sandbox.
+
+```do
+{"command": "create", "args": {"class": "Errand", "id": "E-2", "values": {"asked": "made by the agent"}, "sandbox": "trial"}}
+```
+````
+
+By itself the runner makes no sandbox: `make_sandbox` writes on the
+server, and a person sends it.
+
 An operator who wants the agent to write on a server says so for that
 piece of work, with `"writes": "anywhere"`. In either case the server
 refuses what the person may not do.
@@ -394,10 +412,6 @@ long. Never an argument or an answer.
 
 ## Not here yet
 
-- Work in a sandbox of the server: a server makes sandboxes of its own
-  ([The sandboxes of a server](serving-a-database.md#the-sandboxes-of-a-server)),
-  and the commands of the runner still go to the server it is asked on.
-  With `writes` at `sandbox` it does not make one either: a person does.
 - A page looked at as a picture.
 - A provider's own form for tools: the block of the kind `do` works
   with any model that answers in words.

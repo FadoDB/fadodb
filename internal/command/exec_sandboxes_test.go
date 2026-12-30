@@ -32,6 +32,9 @@ func (k oneFolder) Enter(_ context.Context, name, person string) (*store.Sandbox
 func (k oneFolder) Documents(context.Context, string) ([]store.RemovedClass, error) {
 	return []store.RemovedClass{{Name: "Expense", Documents: 3}}, nil
 }
+func (k oneFolder) Send(context.Context, string, store.SandboxCaller, string, []byte) ([]byte, error) {
+	return nil, &store.Error{Code: store.CodeStorage, Message: "no sandbox of this test is served"}
+}
 func (k oneFolder) Remove(_ context.Context, name string) error       { return os.Remove(k.file(name)) }
 func (k oneFolder) People(func() int64, func() []store.SandboxMember) {}
 
@@ -78,7 +81,7 @@ func TestTheCommandsOfSandboxes(t *testing.T) {
 		{olga, "remove_sandbox", `{"name": "third"}`, store.CodeUnknownSandbox, "/name"},
 		{olga, "open_sandbox", `{"name": "third"}`, store.CodeUnknownSandbox, "/name"},
 		{olga, "preview_remove", `{"sandbox": "third"}`, store.CodeUnknownSandbox, "/name"},
-		{olga, "preview_remove", `{"sandbox": "second-approval", "class": "Expense"}`, store.CodeBadValue, ""},
+		{olga, "preview_remove", `{"app": "Expenses", "class": "Expense"}`, store.CodeBadValue, ""},
 	} {
 		if e := refused(t, s, c.by, c.name, c.object); e.Code != c.code || e.Path != c.path {
 			t.Errorf("%s %s by %s: refused with %s at %q, want %s at %q: %s", c.name, c.object, c.by.ID, e.Code, e.Path, c.code, c.path, e.Message)
@@ -93,5 +96,140 @@ func TestTheCommandsOfSandboxes(t *testing.T) {
 	// What was refused is in the log of refusals (ADR-0136).
 	if got := string(mustJSON(run(t, s, olga, "refusals", `{"limit": 50}`))); !strings.Contains(got, `"command":"make_sandbox"`) || !strings.Contains(got, `"command":"remove_sandbox"`) {
 		t.Errorf("the refusals: %s", got)
+	}
+}
+
+// sent is what a sandbox of the test was sent last, and what it answers.
+type sent struct {
+	oneFolder
+	name, command, object string
+	by                    store.SandboxCaller
+	answer                string
+	err                   error
+}
+
+func (k *sent) Send(_ context.Context, name string, by store.SandboxCaller, command string, object []byte) ([]byte, error) {
+	k.name, k.by, k.command, k.object = name, by, command, string(object)
+	if k.answer == "" {
+		return nil, k.err
+	}
+	return []byte(k.answer), k.err
+}
+
+// A command that names a sandbox is handed on to it, whatever command it
+// is, without the member that says so (ADR-0137, item 13). What the
+// sandbox answers is the answer, and what it refuses is in its log and
+// not in the server's.
+func TestACommandMeantForASandbox(t *testing.T) {
+	k := &sent{oneFolder: oneFolder{t.TempDir()}}
+	o := store.Options{Users: true, Now: func() time.Time { return clock }, Sandboxes: k}
+	o.Outbox.Manual = true
+	s, err := store.Open(filepath.Join(t.TempDir(), "acme.fado"), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	olga := store.Principal{ID: "olga", Kind: store.ActorPerson, System: []string{store.GroupAdministrators}}
+	dan := store.Principal{ID: "dan", Kind: store.ActorPerson, System: []string{store.GroupDesigners}}
+	ann := store.Principal{ID: "ann", Kind: store.ActorPerson}
+	run(t, s, dan, "make_sandbox", `{"name": "second-approval"}`)
+
+	k.answer = `{"document":{"id":"E-1"}}`
+	for _, c := range []struct{ name, object, handed string }{
+		{"create", `{"class": "Expense", "values": {"what": "Train", "sandbox": "x"}, "sandbox": "second-approval"}`, `{"class":"Expense","values":{"what": "Train", "sandbox": "x"}}`},
+		{"create", `{"sandbox": "second-approval", "key": "k-1", "id": null, "class": "Exp\u0065nse"}`, `{"class":"Exp\u0065nse","key":"k-1"}`},
+		{"whoami", `{"sandbox": "second-approval"}`, `{}`},
+		{"create_user", `{"id": "test-ann", "kind": "person", "sandbox": "second-approval"}`, `{"id":"test-ann","kind":"person"}`},
+		{"preview_remove", `{"class": "Expense", "sandbox": "second-approval"}`, `{"class":"Expense"}`},
+		{"transition", `{"class": "Expense", "id": "E-1", "transition": "approve", "for": "ann", "sandbox": "second-approval"}`, `{"class":"Expense","id":"E-1","transition":"approve","for":"ann"}`},
+	} {
+		answer, note, err := ExecNoted(context.Background(), s, dan, c.name, []byte(c.object))
+		if err != nil || string(answer) != k.answer || note != (Note{Sandbox: "second-approval"}) {
+			t.Errorf("%s %s: %s, %+v, %v", c.name, c.object, answer, note, err)
+		}
+		if k.name != "second-approval" || k.command != c.name || k.object != c.handed || k.by != (store.SandboxCaller{ID: "dan"}) {
+			t.Errorf("%s %s\nis handed on as %s %s to %s by %+v\nwant %s", c.name, c.object, k.command, k.object, k.name, k.by, c.handed)
+		}
+	}
+
+	// A refusal of the sandbox is answered as it is.
+	k.err = &store.Error{Code: store.CodeForbidden, Message: "dan may not", Path: "/access/create"}
+	k.answer = `{"error":{"code":"forbidden","message":"dan may not","path":"/access/create"}}`
+	if e := refused(t, s, dan, "create", `{"class": "Expense", "sandbox": "second-approval"}`); e.Message != "dan may not" {
+		t.Errorf("the refusal of the sandbox: %+v", e)
+	}
+	kept := func() string {
+		t.Helper()
+		return string(mustJSON(run(t, s, olga, "refusals", `{"limit": 50}`)))
+	}
+	if got := kept(); strings.Contains(got, `"command":"create"`) {
+		t.Errorf("the server keeps what its sandbox refused: %s", got)
+	}
+
+	// What the server does not hand on, the sandbox never sees.
+	k.command = ""
+	for _, c := range []struct {
+		by                       store.Principal
+		name, object, code, path string
+	}{
+		{ann, "create", `{"class": "Expense", "sandbox": "second-approval"}`, store.CodeForbidden, "/system/designers"},
+		{dan, "create", `{"class": "Expense", "sandbox": "third"}`, store.CodeUnknownSandbox, "/sandbox"},
+		{dan, "create", `{"class": "Expense", "sandbox": ""}`, store.CodeUnknownSandbox, "/sandbox"},
+		{dan, "create", `{"class": "Expense", "sandbox": 7}`, CodeBadJSON, "/sandbox"},
+		{dan, "create", `{"class": "Expense", "sandbox": "second-approval", "sandbox": "second-approval"}`, CodeBadJSON, "/sandbox"},
+		{dan, "create", `{"class": "Expense", "sandbox": "second-approval", "vlaues": {}}`, CodeBadJSON, "/vlaues"},
+		{dan, "create", `{"values": {}, "sandbox": "second-approval"}`, CodeBadJSON, "/class"},
+		{dan, "create", `{"class": "Expense", "Sandbox": "second-approval"}`, CodeBadJSON, "/Sandbox"},
+		{dan, "subscribe", `{"sandbox": "second-approval"}`, CodeBadJSON, "/sandbox"},
+	} {
+		if e := refused(t, s, c.by, c.name, c.object); e.Code != c.code || e.Path != c.path {
+			t.Errorf("%s %s by %s: refused with %s at %q, want %s at %q: %s", c.name, c.object, c.by.ID, e.Code, e.Path, c.code, c.path, e.Message)
+		}
+	}
+	if k.command != "" {
+		t.Errorf("the sandbox was handed %s %s", k.command, k.object)
+	}
+	// Of each the server keeps which sandbox it named, and nothing of what
+	// it would have done there.
+	if got := kept(); strings.Count(got, `"command":"create"`) != 3 || !strings.Contains(got, `"name":"third"`) || strings.Contains(got, "Expense") {
+		t.Errorf("the refusals of the server: %s", got)
+	}
+
+	// Alone, the member of preview_remove is the sandbox to be removed; and
+	// one that is null is none.
+	if got := fmt.Sprint(run(t, s, dan, "preview_remove", `{"sandbox": "second-approval"}`)); !strings.Contains(got, "documents:3") {
+		t.Errorf("preview_remove of the sandbox answers %s", got)
+	}
+	if got := fmt.Sprint(run(t, s, dan, "list_apps", `{"sandbox": null}`)); k.command != "" || !strings.Contains(got, "apps") {
+		t.Errorf("a command with a sandbox of null: %s", got)
+	}
+
+	// No answer came: the server says so, and keeps no refusal.
+	k.answer, k.err = "", context.DeadlineExceeded
+	if answer, note, err := ExecNoted(context.Background(), s, dan, "create", []byte(`{"class": "Expense", "sandbox": "second-approval"}`)); err != context.DeadlineExceeded || !strings.Contains(string(answer), `"code":"internal"`) || note != (Note{}) {
+		t.Errorf("no answer from the sandbox: %s, %+v, %v", answer, note, err)
+	}
+}
+
+// Every command but a stream says in its schema that it takes the name of
+// a sandbox, where the server makes them, and keeps its own members.
+func TestTheSchemaWithASandbox(t *testing.T) {
+	for _, c := range Commands() {
+		plain, with := c.Schema()["properties"].(map[string]any), c.SandboxSchema()["properties"].(map[string]any)
+		member, takes := with[InSandbox].(map[string]any)
+		if takes == c.Stream {
+			t.Errorf("%s takes a sandbox: %v, and is a stream: %v", c.Name, takes, c.Stream)
+		}
+		if _, own := plain[InSandbox]; own != (c.Name == "preview_remove") {
+			t.Errorf("%s has a member %s of its own: ExecNoted takes it for the one to carry the command out in", c.Name, InSandbox)
+		}
+		if takes && (member["type"] != "string" || !strings.Contains(member["description"].(string), inSandboxDoes)) {
+			t.Errorf("%s says of its sandbox %v", c.Name, member)
+		}
+		for name := range plain {
+			if with[name] == nil {
+				t.Errorf("%s lost its member %s", c.Name, name)
+			}
+		}
 	}
 }

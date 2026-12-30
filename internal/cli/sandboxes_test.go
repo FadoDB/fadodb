@@ -2,7 +2,9 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,10 +17,13 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/FadoDB/fadodb/fado"
+	"github.com/FadoDB/fadodb/internal/store"
 )
 
 // The case of ADR-0137 at a server: Acme's server is started with
@@ -337,6 +342,192 @@ func TestASandboxAnswersBeforeTheRequestEnds(t *testing.T) {
 	}
 }
 
+// Dan works on the server and says of a command which sandbox it is meant
+// for (ADR-0137, item 13): it is carried out there as Dan, with what Dan
+// may do there, and the server's own expenses stay as they were.
+func TestACommandOfTheServerInItsSandbox(t *testing.T) {
+	path, olga, dan := acmeToServe(t)
+	addr, said, _ := serving(t, path, "--listen", "127.0.0.1:0", "--settings", settingsFile(t, `{"sandboxes": {"most": 1}}`))
+	_, port, _ := net.SplitHostPort(addr)
+	theSandboxes(t, addr, dan, 1)
+	server := func(key, command, object string) (int, string) {
+		t.Helper()
+		return ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/"+command, key, object)
+	}
+	is := func(what string, status int, body string, want int, holds ...string) {
+		t.Helper()
+		if status != want {
+			t.Errorf("%s: %d %s, want %d", what, status, body, want)
+		}
+		for _, text := range holds {
+			if !strings.Contains(body, text) {
+				t.Errorf("%s: %s, without %s", what, body, text)
+			}
+		}
+	}
+
+	// The sandbox sleeps, and the first command wakes it.
+	status, body := server(dan, "create", `{"class": "Expense", "id": "t1", "values": {"what": "Train to Łódź"}, "sandbox": "sandbox"}`)
+	is("an expense in the sandbox", status, body, 200, `"id":"t1"`, `"created_by":"dan"`, "Train to Łódź")
+	status, body = server(dan, "whoami", `{"sandbox": "sandbox"}`)
+	is("who Dan is there", status, body, 200, `"sandbox":{"of":"acme"}`, `"system_groups":["administrators","designers"]`)
+	status, body = server(dan, "create_user", `{"id": "test-ann", "kind": "person", "sandbox": "sandbox"}`)
+	is("a test person made there", status, body, 200, `"id":"test-ann"`)
+	status, body = server(dan, "create_user", `{"id": "test-ann", "kind": "person"}`)
+	is("a person made on the server by Dan, who administers it not", status, body, 403)
+	status, body = server(dan, "count", `{"class": "Expense", "sandbox": "sandbox"}`)
+	is("the expenses of the sandbox", status, body, 200, `"count":1`)
+	status, body = server(dan, "get", `{"class": "Expense", "id": "t1"}`)
+	is("the test expense on the server", status, body, 404)
+
+	// What changed there is waited for there.
+	status, body = server(dan, "wait_for_changes", `{"classes": ["Expense"], "seconds": 0, "sandbox": "sandbox"}`)
+	is("the end of the sandbox's log", status, body, 200, `"after":`)
+	var end struct{ After string }
+	if err := json.Unmarshal([]byte(body), &end); err != nil {
+		t.Fatal(err)
+	}
+	waited := make(chan string, 1)
+	go func() {
+		_, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/wait_for_changes", dan, `{"classes": ["Expense"], "seconds": 20, "after": "`+end.After+`", "sandbox": "sandbox"}`)
+		waited <- body
+	}()
+	status, body = server(dan, "transition", `{"class": "Expense", "id": "t1", "transition": "pay", "sandbox": "sandbox"}`)
+	is("the test expense is paid", status, body, 200, `"state":"paid"`)
+	select {
+	case body := <-waited:
+		if !strings.Contains(body, `"doc_id":"t1"`) {
+			t.Errorf("the change waited for: %s", body)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("nobody was told of the change in the sandbox")
+	}
+
+	// A refusal is the sandbox's, with its status, and in its log.
+	status, body = server(dan, "transition", `{"class": "Expense", "id": "t1", "transition": "pay", "sandbox": "sandbox"}`)
+	is("an expense paid twice", status, body, 409, `"code":"wrong_state"`)
+	status, body = server(dan, "define_class", `{"definition": {"name": "Broken", "variables": {"x": {"formula": "NOPE()"}}}, "sandbox": "sandbox"}`)
+	is("a class that is refused there", status, body, 422, `"code":"bad_definition"`, `"diagnostics":[`)
+	status, body = server(dan, "refusals", `{"limit": 10, "sandbox": "sandbox"}`)
+	is("the refusals of the sandbox", status, body, 200, `"code":"wrong_state"`)
+	status, body = server(olga, "refusals", `{"limit": 10}`)
+	if is("the refusals of the server", status, body, 200, `"code":"forbidden"`); strings.Contains(body, "wrong_state") {
+		t.Errorf("the server keeps a refusal of its sandbox: %s", body)
+	}
+
+	// Many at once, as a page or an agent sends them.
+	var all sync.WaitGroup
+	for i := range 40 {
+		all.Go(func() {
+			if status, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/create", dan, fmt.Sprintf(`{"class": "Expense", "id": "m%d", "values": {"what": "one of many"}, "sandbox": "sandbox"}`, i)); status != 200 {
+				t.Errorf("one of forty: %d %s", status, body)
+			}
+			if status, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/get", dan, fmt.Sprintf(`{"class": "Expense", "id": "m%d", "sandbox": "sandbox"}`, i)); status != 200 {
+				t.Errorf("one of forty read: %d %s", status, body)
+			}
+		})
+	}
+	all.Wait()
+	status, body = server(dan, "count", `{"class": "Expense", "sandbox": "sandbox"}`)
+	is("the expenses of the sandbox after forty more", status, body, 200, `"count":41`)
+
+	// Nobody but its server says at the sandbox who sends a command.
+	outside := inSandbox(t, addr, "http://sandbox.localhost:"+port)
+	for _, secret := range []string{"", "a guess", rand.Text()} {
+		req, _ := http.NewRequest("POST", outside.base+"/v1/whoami", strings.NewReader(`{}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", serverScheme+secret)
+		req.Header.Set(serverCaller, `{"id":"olga"}`)
+		reply, err := outside.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply.Body.Close()
+		if reply.StatusCode != 401 {
+			t.Errorf("somebody who says it is the server, with the secret %q: %d", secret, reply.StatusCode)
+		}
+	}
+
+	// Olga disables Dan there: the sandbox lets Dan in no more, and says so.
+	status, body = server(olga, "set_user", `{"id": "dan", "disabled": true, "sandbox": "sandbox"}`)
+	is("Dan is disabled in the sandbox", status, body, 200)
+	status, body = server(dan, "whoami", `{"sandbox": "sandbox"}`)
+	is("Dan in the sandbox after that", status, body, 403, `"code":"forbidden"`, "the sandbox sandbox does not let dan in")
+	status, body = server(dan, "whoami", `{}`)
+	is("Dan on the server after that", status, body, 200)
+
+	lines := said.String()
+	for _, want := range []string{
+		`"command":"create","user":"dan","to_sandbox":"sandbox","status":200`,
+		`"command":"create","user":"dan","status":200`,
+		`"command":"transition","user":"dan","to_sandbox":"sandbox","status":409,"code":"wrong_state"`,
+	} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the log does not hold %s:\n%s", want, lines)
+		}
+	}
+	if strings.Contains(lines, serverScheme) || strings.Contains(lines, "Łódź") {
+		t.Errorf("the log holds what it must not:\n%s", lines)
+	}
+}
+
+// What the server says when a sandbox does not answer it as a sandbox
+// does: that its time was up, or that nobody knows what became of the
+// command.
+func TestASandboxThatDoesNotAnswer(t *testing.T) {
+	var does atomic.Pointer[http.HandlerFunc] // one whose caller left may still be at work
+	answers := func(as http.HandlerFunc) { does.Store(&as) }
+	box := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { (*does.Load())(w, r) }))
+	defer box.Close()
+	k, err := newSandboxKeeper(filepath.Join(t.TempDir(), "acme.fado"), &settings{sandboxes: &sandboxSetting{most: 1}}, "", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k.People(func() int64 { return 0 }, func() []store.SandboxMember { return nil })
+	k.box("sandbox").runs.Store(&sandboxRun{addr: box.Listener.Addr().String(), secret: "the secret", gone: make(chan struct{})})
+	send := func(ctx context.Context) ([]byte, error) {
+		return k.Send(ctx, "sandbox", store.SandboxCaller{ID: "dan~agent", Name: "Łuć's\nagent", For: "dan"}, "create", []byte(`{"class":"Expense"}`))
+	}
+
+	answers(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_, _ = fmt.Fprintf(w, "%s %s %s %s %s\n", r.Method, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get(serverCaller), body)
+	})
+	if got, err := send(t.Context()); err != nil || string(got) != `POST /v1/create Fado-Server the secret {"id":"dan~agent","name":"Łuć's\nagent","for":"dan"} {"class":"Expense"}` {
+		t.Errorf("what a sandbox is sent: %s, %v", got, err)
+	}
+	for what, c := range map[string]struct {
+		does http.HandlerFunc
+		says string
+	}{
+		"one that breaks off": {func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }, "no answer came from the sandbox sandbox"},
+		"one that breaks off in its answer": {func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", "100")
+			_, _ = io.WriteString(w, `{"document":`)
+		}, "no answer came from the sandbox sandbox"},
+		"one that says nothing a sandbox says": {func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "bad gateway", http.StatusBadGateway) }, "with the status 502 and no refusal"},
+	} {
+		answers(c.does)
+		got, err := send(t.Context())
+		if got != nil || fado.ErrorCode(err) != "storage" || !strings.Contains(err.Error(), c.says) || !strings.Contains(err.Error(), "read what it would have changed") {
+			t.Errorf("%s: %s, %v", what, got, err)
+		}
+	}
+	answers(func(_ http.ResponseWriter, r *http.Request) {
+		// Read to its end, as a door does: the caller who leaves is seen then.
+		_, _ = io.ReadAll(r.Body)
+		<-r.Context().Done()
+	})
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	if got, err := send(ctx); got != nil || !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("one that takes longer than a command may: %s, %v", got, err)
+	}
+	if k.box("sandbox").inUse.Load() != 0 {
+		t.Error("the sandbox is held in use by commands that ended")
+	}
+}
+
 // A sandbox nobody uses is asleep, and wakes for whoever opens it; what
 // somebody follows keeps it awake.
 func TestASandboxSleeps(t *testing.T) {
@@ -547,6 +738,26 @@ func TestTheChapterOnTheSandboxes(t *testing.T) {
 	}
 	if len(got.Sandbox) != len(shown.Sandbox) {
 		t.Errorf("the server answers %v, and the chapter shows %v", got.Sandbox, shown.Sandbox)
+	}
+	exec := func(typed string) (int, string, string) {
+		t.Helper()
+		code, out, wrong := tool("exec", strings.Fields(typed)[2], typed[strings.Index(typed, "'")+1:strings.LastIndex(typed, "'")])
+		var line bytes.Buffer
+		if err := json.Compact(&line, []byte(out+wrong)); err != nil {
+			t.Errorf("%s: %v: %s%s", typed, err, out, wrong)
+		}
+		return code, line.String(), wrong
+	}
+	if code, out, wrong := exec(fenceAfter(t, chapter, "<!-- a command for a sandbox -->")); code != 0 || !strings.Contains(out, `"created_by":"dan"`) {
+		t.Errorf("the command for the sandbox: %d %s%s", code, out, wrong)
+	}
+	typed = strings.TrimSpace(fenceAfter(t, chapter, "<!-- the server has none -->"))
+	want := between(between(chapter, "<!-- the server has none -->", "This is how an agent works"), "```jsonc\n", "\n```")
+	if code, out, _ := exec(typed); code == 0 || out != want {
+		t.Errorf("%s: %d %s, and the chapter says %s", typed, code, out, want)
+	}
+	if code, out, wrong := exec(strings.TrimSuffix(typed, "}'") + `, "sandbox": "second-approval"}'`); code != 0 || !strings.Contains(out, `"id":"t1"`) {
+		t.Errorf("the expense in the sandbox: %d %s%s", code, out, wrong)
 	}
 	if code, _, wrong := tool("exec", "make_sandbox", `{"name": "third"}`); code == 0 || !strings.Contains(wrong, strings.TrimSpace(fenceAfter(t, chapter, "<!-- at the limit of sandboxes -->"))) {
 		t.Errorf("at the limit: %d %s", code, wrong)

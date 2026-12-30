@@ -73,6 +73,12 @@ under `diagnostics`.
   and the place of the member. So is a member given twice, a member of
   the wrong JSON type, and a command that lacks a member it needs. A
   member given as `null` is read as left out.
+- **On a server that makes sandboxes, a command can say where it is
+  carried out**: in the sandbox of the name it gives under `sandbox`, by
+  what the caller may do there
+  ([Working there from the server](serving-a-database.md#working-there-from-the-server),
+  ADR-0137). Every command takes it but `subscribe`, and the lists below
+  leave it out. Any other database refuses it with `not_supported`.
 - **An answer names what it holds**: a document under `document`, a
   list under its plural, a count under its name. A list that is empty is
   `[]`.

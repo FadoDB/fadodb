@@ -109,6 +109,27 @@ func TestStepsAndKeys(t *testing.T) {
 	}
 }
 
+// The sandbox a command names is read from its object, whatever else is
+// in it, and anything that is no name is none.
+func TestTheSandboxACommandNames(t *testing.T) {
+	for args, want := range map[string]string{
+		`{"class": "Errand", "sandbox": "trial"}`:              "trial",
+		`{"sandbox": "tri\u0061l"}`:                            "trial",
+		`{"class": "Errand"}`:                                  "",
+		`{"class": "Errand", "values": {"sandbox": "a word"}}`: "",
+		`{"sandbox": ""}`:                                      "",
+		`{"sandbox": null}`:                                    "",
+		`{"sandbox": 7}`:                                       "",
+		`{"sandbox": ["trial"]}`:                               "",
+		`["sandbox"]`:                                          "",
+		``:                                                     "",
+	} {
+		if got := sandboxOf(json.RawMessage(args)); got != want {
+			t.Errorf("the sandbox of %s: %q, want %q", args, got, want)
+		}
+	}
+}
+
 // whoami in a sandbox, as the manual shows it, is read as a sandbox;
 // whoami anywhere else is not.
 func TestWhoamiSaysASandbox(t *testing.T) {

@@ -131,6 +131,10 @@
                     "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "suggestion": {
                     "description": "the id of the suggestion, as comments answers it",
                     "type": "string"
@@ -218,6 +222,10 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -279,6 +287,10 @@
                   },
                   "label": {
                     "description": "which phone it is, such as \"Ann's iPhone\"",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "subscription": {
@@ -506,6 +518,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -565,6 +581,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -633,6 +653,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -706,6 +730,10 @@
                   },
                   "reply_to": {
                     "description": "makes the comment a reply in the thread of that first comment; a reply opens a resolved thread again",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "text": {
@@ -798,6 +826,10 @@
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -868,6 +900,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "where": {
@@ -949,6 +985,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "values": {
                     "description": "the values to assign, by variable",
                     "type": "object"
@@ -1019,6 +1059,10 @@
                   "name": {
                     "description": "the name of the group, which a rule names with INGROUP; it never changes",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1073,6 +1117,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -1140,6 +1188,10 @@
                   },
                   "label": {
                     "description": "where the key is used, such as laptop or nightly import",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -1219,6 +1271,10 @@
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1274,6 +1330,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -1370,6 +1430,10 @@
                     "description": "true for a user that talks to people outside the company, such as an agent customers call: its refusals keep their code and are said in the class's words, without the line, and it reads classes without their lines; such a user holds no system group",
                     "type": "boolean"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "slack": {
                     "description": "the person's id in the company's Slack; left out, they are found there by their e-mail",
                     "type": "string"
@@ -1444,6 +1508,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1503,6 +1571,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1561,6 +1633,10 @@
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1624,6 +1700,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1682,6 +1762,10 @@
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1742,6 +1826,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1800,6 +1888,10 @@
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1860,6 +1952,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1918,6 +2014,10 @@
                   },
                   "name": {
                     "description": "its name; for words, what they translate, its name and the language: class/Invoice/pl",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "what": {
@@ -2000,6 +2100,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "version": {
                     "description": "the version of the document its sender read before deciding; when the document is at another, the command is refused with stale_version and nothing is written",
                     "type": "integer"
@@ -2075,6 +2179,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "table": {
                     "description": "the name of the table",
                     "type": "string"
@@ -2133,6 +2241,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -2201,6 +2313,10 @@
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -2260,6 +2376,10 @@
                   "grant": {
                     "description": "the id of the grant, as list_grants shows it",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -2307,6 +2427,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "session": {
@@ -2378,6 +2502,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -2533,6 +2661,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "since": {
                     "description": "the first moment of the period the moves and the stays are counted in; since the class began when left out",
                     "type": [
@@ -2628,6 +2760,10 @@
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -2683,6 +2819,10 @@
                 "properties": {
                   "name": {
                     "description": "the name of the action",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -2743,6 +2883,10 @@
                   "name": {
                     "description": "the name of the app",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -2801,6 +2945,10 @@
                   },
                   "language": {
                     "description": "the person's language, a tag of BCP 47 in any case: pl, pt-BR; the class's own words when left out",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "tag": {
@@ -2906,6 +3054,10 @@
                     "description": "the name of the class",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "version": {
                     "description": "an earlier version; the current one when left out",
                     "type": "integer"
@@ -2968,6 +3120,10 @@
                   "name": {
                     "description": "the name of the group",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -3022,6 +3178,10 @@
                 "properties": {
                   "name": {
                     "description": "the name of the inlet",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -3082,6 +3242,10 @@
                   "name": {
                     "description": "the name of the schema",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -3136,6 +3300,10 @@
                 "properties": {
                   "name": {
                     "description": "the name of the table",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -3196,6 +3364,10 @@
                   "id": {
                     "description": "the id of the user",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -3254,6 +3426,10 @@
                   },
                   "language": {
                     "description": "the language, a tag of BCP 47: pl, pt-BR",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "schema": {
@@ -3325,6 +3501,10 @@
                   },
                   "name": {
                     "description": "the name of the group",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -3433,6 +3613,10 @@
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -3497,6 +3681,10 @@
                   "package": {
                     "description": "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -3567,6 +3755,10 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "table": {
                     "description": "the name of the table",
@@ -3717,6 +3909,10 @@
                     "description": "the most messages to answer: 50 when left out, at most 1,000",
                     "type": "integer"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "since": {
                     "description": "the first moment of the period; the start of the days kept when left out",
                     "type": [
@@ -3815,6 +4011,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "variable": {
                     "description": "the variable whose value is asked about; left out with guard",
                     "type": "string"
@@ -3874,7 +4074,12 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -3921,7 +4126,12 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -3971,6 +4181,10 @@
                 "properties": {
                   "app": {
                     "description": "the name of an app, for the classes that belong to it; every class when left out",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -4024,6 +4238,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -4076,6 +4294,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -4124,7 +4346,12 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -4178,6 +4405,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4235,6 +4466,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -4283,7 +4518,12 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -4333,6 +4573,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4391,6 +4635,10 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "user": {
                     "description": "the id of the user; left out, the caller",
                     "type": "string"
@@ -4445,6 +4693,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4503,6 +4755,10 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "user": {
                     "description": "the id of the user; left out, the caller",
                     "type": "string"
@@ -4558,6 +4814,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -4610,7 +4870,12 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -4660,6 +4925,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4716,6 +4985,10 @@
                 "properties": {
                   "app": {
                     "description": "the name of an app, for the tables that belong to it; every table when left out",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -4777,6 +5050,10 @@
                   "kind": {
                     "description": "only the users of this kind",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -4832,6 +5109,10 @@
                   },
                   "language": {
                     "description": "only the words in this language",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "schema": {
@@ -4935,6 +5216,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "variable": {
                     "description": "the live variable: one that says \"mode\": \"live\" in its class",
                     "type": "string"
@@ -5014,6 +5299,10 @@
                   },
                   "name": {
                     "description": "what is tried in it, such as second-approval: small letters, digits and hyphens, at most 30",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -5099,6 +5388,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -5157,6 +5450,10 @@
                   },
                   "name": {
                     "description": "the name of the sandbox",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -5230,6 +5527,10 @@
                     "description": "the most actions to answer",
                     "type": "integer"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "status": {
                     "description": "pending, done or dead; every status when left out",
                     "type": "string"
@@ -5300,6 +5601,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "since": {
@@ -5394,6 +5699,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "transition": {
                     "description": "the name of a transition to take",
                     "type": "string"
@@ -5468,6 +5777,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -5541,6 +5854,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -5622,6 +5939,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "transition": {
                     "description": "the name of a transition to take",
                     "type": "string"
@@ -5692,6 +6013,10 @@
                   "package": {
                     "description": "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -5768,6 +6093,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "transition": {
@@ -5855,7 +6184,7 @@
                     "type": "string"
                   },
                   "sandbox": {
-                    "description": "the name of a sandbox",
+                    "description": "the name of a sandbox; beside a class, an app or a table, a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "table": {
@@ -5912,6 +6241,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6003,6 +6336,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "where": {
                     "description": "a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out",
                     "type": "string"
@@ -6085,6 +6422,10 @@
                   "limit": {
                     "description": "the most entries to answer: 1,000 when left out, at most 10,000",
                     "type": "integer"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "since": {
                     "description": "the first moment of the period",
@@ -6174,6 +6515,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "variables": {
@@ -6274,6 +6619,10 @@
                     "description": "the most entries to answer: 1,000 when left out, at most 10,000",
                     "type": "integer"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "since": {
                     "description": "the first moment of the period",
                     "type": [
@@ -6360,6 +6709,10 @@
                     "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "suggestion": {
                     "description": "the id of the suggestion, as comments answers it",
                     "type": "string"
@@ -6432,6 +6785,10 @@
                   "name": {
                     "description": "the name of the app",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -6490,6 +6847,10 @@
                   },
                   "name": {
                     "description": "the name of the class",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6550,6 +6911,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -6601,6 +6966,10 @@
                   },
                   "name": {
                     "description": "the name of the group",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6654,6 +7023,10 @@
                   "name": {
                     "description": "the name of the inlet",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -6705,6 +7078,10 @@
                   },
                   "passkey": {
                     "description": "the id of the passkey, as list_passkeys shows it",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6758,6 +7135,10 @@
                   "phone": {
                     "description": "the id of the phone, as list_phones shows it",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -6809,6 +7190,10 @@
                   },
                   "name": {
                     "description": "the name of the sandbox",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6869,6 +7254,10 @@
                   "name": {
                     "description": "the name of the table",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -6924,6 +7313,10 @@
                   },
                   "language": {
                     "description": "the language",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "schema": {
@@ -7000,6 +7393,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "variables": {
@@ -7085,6 +7482,10 @@
                     "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "text": {
                     "description": "words, may be left out",
                     "type": "string"
@@ -7157,6 +7558,10 @@
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -7208,6 +7613,10 @@
                   },
                   "key": {
                     "description": "the id of the key, as list_keys shows it, and not the key itself",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -7279,6 +7688,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "table": {
@@ -7361,6 +7774,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "values": {
                     "description": "the values to assign, by variable",
                     "type": "object"
@@ -7431,6 +7848,10 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -7494,6 +7915,10 @@
                   "limits": {
                     "description": "the limits of a month, by whose secrets the requests go with, as {\"server\": 500, \"own\": 2000000}: for the server's in the cost when the settings say what a reply costs, else in the counts added up; null takes a limit away, and one left out stays",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "secrets": {
                     "description": "own or server; as it is when left out",
@@ -7565,6 +7990,10 @@
                   "name": {
                     "description": "the name of the group",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -7623,6 +8052,10 @@
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "secret": {
@@ -7718,6 +8151,10 @@
                     "description": "true for a user that talks to people outside the company, false for one that does not; such a user holds no system group",
                     "type": "boolean"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "slack": {
                     "description": "the person's id in the company's Slack, in place of the one they have; empty takes it away",
                     "type": "string"
@@ -7796,6 +8233,10 @@
                     "description": "the most entries to answer, at most 1,000",
                     "type": "integer"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "since": {
                     "description": "the first moment of the period",
                     "type": [
@@ -7873,6 +8314,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "statement": {
@@ -8019,6 +8464,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "table": {
                     "description": "the name of the table",
                     "type": "string"
@@ -8085,6 +8534,10 @@
                   "message": {
                     "description": "the message: headers and params, each an object of texts; body, the body as JSON or as one text; and form, true when the body holds the fields of a form; {\"test\": true} when left out",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "to": {
                     "description": "an email address the inlet takes mail at: the test is sent as an email",
@@ -8159,6 +8612,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "since": {
@@ -8254,6 +8711,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "transition": {
                     "description": "the name of the transition",
                     "type": "string"
@@ -8344,6 +8805,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "transition": {
@@ -8440,6 +8905,10 @@
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8503,6 +8972,10 @@
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -8571,6 +9044,10 @@
                   "message": {
                     "description": "the message: headers and params, each an object of texts; body, the body as JSON or as one text; and form, true when the body holds the fields of a form",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -8629,6 +9106,10 @@
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "since": {
@@ -8694,6 +9175,10 @@
                   "id": {
                     "description": "the id of the user",
                     "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8749,6 +9234,10 @@
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8804,6 +9293,10 @@
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8862,6 +9355,10 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8917,6 +9414,10 @@
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8990,6 +9491,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -9079,6 +9584,10 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "seconds": {
                     "description": "how long to wait when there is nothing yet, from 0 to 60; 0 when left out, which answers at once",
                     "type": "integer"
@@ -9165,6 +9674,10 @@
                   "offset": {
                     "description": "how many documents to skip",
                     "type": "integer"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -9216,6 +9729,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -9284,6 +9801,10 @@
                 "properties": {
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {

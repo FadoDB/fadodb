@@ -31,6 +31,9 @@ type call struct {
 	caller store.Principal
 	// note is what the door is told beside the answer (ExecNoted).
 	note Note
+	// sandbox is the member of that name, of a command meant for a sandbox
+	// of the server (insandbox.go); nil for every other.
+	sandbox []byte
 }
 
 // given is the value of a member, nil when it was not given.
@@ -88,6 +91,9 @@ func ExecNoted(ctx context.Context, s *store.Store, p store.Principal, name stri
 		return answer, Note{}, err
 	}
 	c.caller = p
+	if c.sandbox != nil {
+		return c.inSandbox(p)
+	}
 	if e := c.options(p); e != nil {
 		c.kept(e)
 		answer, err := refuse(e)
@@ -198,6 +204,9 @@ func (c *call) read(object []byte) *store.Error {
 			c.raw[i] = value
 			return nil
 		}
+		if name == InSandbox && c.cmd.GoesToSandbox() {
+			return c.meant(value)
+		}
 		return badJSON(pointer(name), c.cmd.Name+" takes no "+strconv.Quote(name), c.cmd.takesText())
 	})
 	if !isObject {
@@ -211,6 +220,7 @@ func (c *call) read(object []byte) *store.Error {
 			return badJSON(pointer(f.Name), c.cmd.Name+" needs "+f.Name+": "+f.Does, c.cmd.takesText())
 		}
 	}
+	c.ownSandbox()
 	return nil
 }
 

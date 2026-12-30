@@ -1,6 +1,6 @@
 # ADR-0137: A server makes its own sandboxes, has one from its first day, and takes back what was built there
 
-- Status: Accepted (the owner, 2026-12-29: "accept ADR-0137, build step 1"); step 1 of its five steps, items 1 to 12, built on 2026-12-29, and nothing of steps 2 to 5 (see "Settled while building"). Amends ADR-0110 (a sandbox is also made by a running server, and holds everything defined), ADR-0108 (an import takes a sandbox in place of a file, and brings rows and pages; step 3), ADR-0130 (the agent runner works in a sandbox of its server; step 2) and ADR-0059 (the settings gain `sandboxes`)
+- Status: Accepted (the owner, 2026-12-29: "accept ADR-0137, build step 1"); step 1 of its five steps, items 1 to 12, built on 2026-12-29, and step 2, items 13 and 14, on 2026-12-30 (the owner: "yes, start step 2, the agent working inside a sandbox"); nothing of steps 3 to 5 (see "Settled while building"). Amends ADR-0110 (a sandbox is also made by a running server, and holds everything defined), ADR-0108 (an import takes a sandbox in place of a file, and brings rows and pages; step 3), ADR-0130 (the agent runner works in a sandbox of its server; step 2) and ADR-0059 (the settings gain `sandboxes`)
 - Date: 2026-12-29
 
 ## Context
@@ -254,6 +254,50 @@ Step 1, on 2026-12-29.
 12. **A database on Postgres makes no sandboxes**: the server refuses to
     start with `sandboxes` in its settings. `fadodb sandbox new` makes
     one of it, as before.
+
+Step 2, on 2026-12-30.
+
+13. **`sandbox` is a member of every command but `subscribe`**, on a
+    server that makes sandboxes. The server takes it out and hands on the
+    rest, with the time the caller gave it. The answer is the sandbox's
+    own. The door for agents shows the member in each tool, and says on
+    its sign that work is built and tried there first.
+14. **In `preview_remove` the member had a meaning already.** Alone it
+    names the sandbox whose removal is asked about; beside `class`, `app`
+    or `table` it names the sandbox that thing is in. Step 3 names the
+    sandbox an import is taken from with another member, since `sandbox`
+    in `import_app` is where the import is carried out.
+15. **Who is handed on**: a designer or an administrator of the server,
+    and the agent such a person connected, which acts there as
+    `dan~claude.ai` for Dan. A service, and an agent with a key of its
+    own, is refused with `forbidden`: item 11 lets in people. What the
+    caller may do is decided in the sandbox, by the groups the person has
+    there.
+16. **The sandbox takes the server's word for who sends.** The server
+    gives each run of a sandbox a secret made for it, over its standard
+    input, and sends it with every command it hands on. Nobody else can
+    say at a sandbox who they are without a key, a session or a pass.
+17. **An agent becomes a user of the sandbox at its first command**, with
+    no key and no document that says it acts for Dan: the server vouches
+    for the two while the sandbox runs. When the grant ends on the
+    server, nothing more of that agent is handed on.
+18. **Where a refusal is kept.** One the sandbox gave is in the
+    sandbox's log of refusals, and one the server gave, because the
+    caller is in no sandbox or there is none of that name, in the
+    server's. The server's keeps the command and the name of the sandbox
+    and not what was in the command.
+19. **When no answer comes from the sandbox** the server answers
+    `storage` and says that nobody knows whether the command was carried
+    out. The same `key` sent again makes no second commit.
+20. **A command that leaves the member out is carried out on the
+    server.** Nothing remembers the sandbox of the command before, so one
+    command always says all there is to know about it.
+21. **The runner (ADR-0130) runs a command that writes when it names a
+    sandbox**, though its server is none, and tells a model that left the
+    name out how to give it. It makes no sandbox by itself:
+    `make_sandbox` writes on the server.
+22. **`show_document` and `show_flow` take no `sandbox`.** Their page has
+    buttons, which send their commands to the server.
 
 What a designer meets until the later steps are built: the sandbox does
 not follow the server, and nothing goes back by itself (step 3; an app

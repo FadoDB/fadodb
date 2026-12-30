@@ -3,6 +3,7 @@ package cli
 import (
 	"bufio"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,8 +34,11 @@ import (
 const sandboxProgram = "serve-sandbox-of-server"
 
 // sandboxSetup is the first line it is told: which sandbox it serves,
-// where people reach it, and how the server itself was set up.
+// where people reach it, how the server itself was set up, and the secret
+// by which it knows a request of the server's own, another one each time
+// it is started.
 type sandboxSetup struct {
+	Secret   string          `json:"secret"`
 	Name     string          `json:"name"`
 	File     string          `json:"file"`
 	URL      string          `json:"url"`
@@ -80,6 +85,31 @@ func (sendsNothing) Send(context.Context, *fado.OutboundRequest) (*fado.Outbound
 func nothingSent() error {
 	return &fado.Error{Code: store.CodeOutboundOff, Message: "this is a sandbox, and a sandbox sends nothing outside: the action was not sent",
 		Hint: "what the action would send is shown by preview_action"}
+}
+
+// How the server says that a command is its own to hand on, and for whom
+// (ADR-0137, item 13): the scheme of the header Authorization, with the
+// secret it gave the program, and the header that names the caller.
+const (
+	serverScheme = "Fado-Server "
+	serverCaller = "Fado-Caller"
+)
+
+// fromItsServer is who sends a request to a sandbox: whoever its server
+// says, when the request proves to be the server's, and otherwise whoever
+// the request itself proves to be.
+func fromItsServer(secret string, side *store.SandboxSide, who httpdoor.Who) httpdoor.Who {
+	return func(r *http.Request) (fado.Principal, error) {
+		sent, ok := strings.CutPrefix(r.Header.Get("Authorization"), serverScheme)
+		if !ok {
+			return who(r)
+		}
+		var by store.SandboxCaller
+		if secret == "" || subtle.ConstantTimeCompare([]byte(sent), []byte(secret)) != 1 || json.Unmarshal([]byte(r.Header.Get(serverCaller)), &by) != nil {
+			return fado.Principal{}, store.ErrUnknownKey
+		}
+		return side.Caller(r.Context(), by)
+	}
 }
 
 // runSandboxProgram serves one sandbox for the server that started it.
@@ -158,7 +188,7 @@ func runSandboxProgram(in io.Reader, out, stderr io.Writer) int {
 	if err != nil {
 		return failed(err)
 	}
-	who := pages.Who(httpdoor.Keys(db))
+	who := fromItsServer(setup.Secret, side, pages.Who(httpdoor.Keys(db)))
 	door, err := httpdoor.New(db, httpdoor.Options{Who: who, Limits: told.limits, Report: report,
 		Agents: true, Version: version, Origin: pages.Origin, Page: conversationPage(setup.Pages), URL: setup.URL})
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -126,12 +127,24 @@ func TestTheDescriptionOfTheCommands(t *testing.T) {
 				continue
 			}
 			members++
+			if f.Name == command.InSandbox {
+				continue // preview_remove, whose member has two meanings
+			}
 			if got := body.Properties[f.Name]["description"]; got != f.Does {
 				t.Errorf("%s: the member %s is described as %v", c.Name, f.Name, got)
 			}
 			if f.Required {
 				required = append(required, f.Name)
 			}
+		}
+		// The sandbox to carry it out in, which every command but a stream
+		// takes and no list of its own members names.
+		does, _ := body.Properties[command.InSandbox]["description"].(string)
+		if strings.Contains(does, "a sandbox of the server to carry it out in") == c.Stream {
+			t.Errorf("%s: the member %s is described as %q", c.Name, command.InSandbox, does)
+		}
+		if !c.Stream && !slices.ContainsFunc(c.Fields, func(f command.Field) bool { return f.Name == command.InSandbox }) {
+			members++
 		}
 		if len(body.Properties) != members || strings.Join(body.Required, ",") != strings.Join(required, ",") {
 			t.Errorf("%s: the description has %d members and needs %v; the command has %d and needs %v", c.Name, len(body.Properties), body.Required, members, required)
