@@ -126,9 +126,13 @@ func appendPlain(out []byte, v any) ([]byte, error) {
 // is a list, the page of it to read (ADR-0076, item 7): the formula
 // says which documents, and the reader which of them, in what order.
 type LiveRead struct {
-	Class    string `json:"class"`
-	ID       string `json:"id"`
+	Class string `json:"class"`
+	// ID is the document the variable is read on. A class without states
+	// keeps none: it is then empty, and Values are what such a document
+	// would be given (ADR-0135, item 7).
+	ID       string `json:"id,omitempty"`
 	Variable string `json:"variable"`
+	Values   Values `json:"values,omitempty"`
 	// Where is a condition of the reader's own on a list (ADR-0105), a
 	// formula over the rows as the where of a filter is: the list then
 	// has the rows that meet its own condition and this one. Empty is
@@ -193,6 +197,9 @@ func (s *Store) LivePage(ctx context.Context, r LiveRead, opts ...Option) (*Live
 		return nil, hintf(CodeNotAllowed, cv.v.Name, cv.v.Name+" is no live variable: its value is kept with the document",
 			`read the document with get; a live variable says "mode": "live" in its class`)
 	}
+	if e := livePlace(c, r); e != nil {
+		return nil, e
+	}
 	q := cv.v.Query
 	var src *class
 	// tbl is the table a list reads, when its source is one (ADR-0076,
@@ -219,7 +226,15 @@ func (s *Store) LivePage(ctx context.Context, r LiveRead, opts ...Option) (*Live
 		// whose documents they read, too (ADR-0053).
 		return nil, e
 	}
-	val, on, held, err := s.liveOn(ctx, c, cv, id, o, lists)
+	var val any
+	var on *query.On
+	var held *liveHeld
+	var err error
+	if c.cls.States == nil {
+		val, on, err = s.liveGiven(ctx, c, cv, r.Values, o, lists, opts)
+	} else {
+		val, on, held, err = s.liveOn(ctx, c, cv, id, o, lists)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +315,7 @@ func (s *Store) liveTurn(ctx context.Context, c *class, cv *cvar, id string, o o
 			return nil, nil, nil, nil, e
 		}
 	}
-	if err := s.mayReadLive(c, cv, row, evalCtx, o, id, past); err != nil {
+	if err := s.mayReadLive(&s.wev, c, cv, row, evalCtx, o, id, past); err != nil {
 		return nil, nil, nil, nil, err
 	}
 	if q := cv.v.Query; q != nil {
@@ -317,7 +332,7 @@ func (s *Store) liveTurn(ctx context.Context, c *class, cv *cvar, id string, o o
 		// (ADR-0076, item 5), beside the writer as the figures are.
 		held := &liveHeld{row: row, ctx: ctxOf, on: make(map[string]*query.On, len(lists))}
 		for _, lv := range lists {
-			if err := s.mayReadLive(c, lv, row, evalCtx, o, id, past); err != nil {
+			if err := s.mayReadLive(&s.wev, c, lv, row, evalCtx, o, id, past); err != nil {
 				return nil, nil, nil, nil, err
 			}
 			on, err := listOn(c, lv.v.Query, row)
@@ -345,7 +360,7 @@ func (s *Store) liveTurn(ctx context.Context, c *class, cv *cvar, id string, o o
 // mayReadLive holds a live variable to its read right in the document's
 // state (ADR-0041). past is what a content administrator who passes the
 // rules is written down with.
-func (s *Store) mayReadLive(c *class, v *cvar, row *docRow, evalCtx *formula.Context, o options, id string, past func(what, path string) *Error) error {
+func (s *Store) mayReadLive(ev *evaluator, c *class, v *cvar, row *docRow, evalCtx *formula.Context, o options, id string, past func(what, path string) *Error) error {
 	if c.rights == nil {
 		return nil
 	}
@@ -353,7 +368,7 @@ func (s *Store) mayReadLive(c *class, v *cvar, row *docRow, evalCtx *formula.Con
 	if rule == nil {
 		return nil
 	}
-	if held, rerr := s.wev.allowed(c, rule, row, evalCtx); !held {
+	if held, rerr := ev.allowed(c, rule, row, evalCtx); !held {
 		if !o.principal.content() || c.brought {
 			msg := fmt.Sprintf("%s may not read %s", who(o.principal), v.v.Name)
 			if row.state != "" {
@@ -364,7 +379,7 @@ func (s *Store) mayReadLive(c *class, v *cvar, row *docRow, evalCtx *formula.Con
 			}
 			return hintf(CodeForbidden, v.v.Name, msg, "the read right of "+v.v.Name+", from the cell "+rule.Cell()+": "+ruleText(rule))
 		}
-		if e := past(v.v.Name+" of the document "+id+" of "+c.cls.Name, rightRead(row.state, v.v.Name)); e != nil {
+		if e := past(livesOn(v.v, id, c.cls.Name), rightRead(row.state, v.v.Name)); e != nil {
 			return e
 		}
 	}
@@ -385,7 +400,12 @@ func listOn(c *class, q *model.Query, row *docRow) (*query.On, error) {
 			held[strings.ToUpper(name)] = row.vals[hv.leaf]
 		}
 	}
-	return &query.On{Cond: q.Cond, Src: q.Src, Scope: scope, Ref: c.cls.Name + ":" + row.id,
+	// Values no document holds have no pointer to it (ADR-0135, item 8).
+	ref := ""
+	if row.id != "" {
+		ref = c.cls.Name + ":" + row.id
+	}
+	return &query.On{Cond: q.Cond, Src: q.Src, Scope: scope, Ref: ref,
 		Value: func(name string) (formula.Value, bool) {
 			v, ok := held[strings.ToUpper(name)]
 			return v, ok

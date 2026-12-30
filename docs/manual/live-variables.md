@@ -228,6 +228,88 @@ value that is kept nowhere cannot be read afterwards.
 To decide on such a value, keep it: make the variable triggered, and
 name the moment it is worked out.
 
+## A class that keeps nothing
+
+A page shows lists, and a person picks what they are about: a month, a
+customer, how many days back. Nobody needs a history of what was
+picked. So the class of such a page has **no states**: it keeps no
+document, and its live variables are read on the values a caller gives.
+
+Dan makes a page over Acme's invoices:
+
+<!-- the desk -->
+```json
+{
+  "name": "InvoiceDesk",
+  "label": "Invoice desk",
+  "description": "What a person picks on the page of invoices, and what the page shows of it. The class has no states, so nothing of it is kept.",
+  "variables": {
+    "weeks":   {"type": "number", "default": "4", "min": 1, "max": 52, "label": "Weeks back",
+                "description": "How many weeks back the page looks."},
+    "days":    {"formula": "weeks * 7", "label": "Days back",
+                "description": "The same in days."},
+    "written": {"mode": "live", "label": "Written",
+                "formula": "QUERY(Invoice, {number, net}, state = \"review\" AND DATEOF(created_at) >= ADDDAYS(TODAY(), -THIS.days), {number})",
+                "description": "The invoices written since then that nobody has paid."},
+    "how_many": {"type": "number", "mode": "live", "label": "How many",
+                 "formula": "COUNT(written)",
+                 "description": "How many they are."}
+  },
+  "access": {
+    "read": "INGROUP(\"sales\") OR INGROUP(\"finance\")",
+    "create": "FALSE", "update": "FALSE", "delete": "FALSE"
+  }
+}
+```
+
+The command takes `values` in place of `id`:
+
+<!-- the desk is asked -->
+```jsonc
+{"class": "InvoiceDesk", "variable": "written", "values": {"weeks": 1}}
+```
+
+The values are what a caller would give a document. Those left out have
+their defaults, `days` is worked out as any computed variable is, and
+the live variable is worked out on that. A list has its page, its order
+and its `where` as [every list](lists.md) has.
+
+On 10 December, nine days after Jan wrote FV-17:
+
+<!-- what the desk answers -->
+| Who | Picks | `how_many` |
+|---|---|---|
+| Jan | nothing | 1 |
+| Jan | `1` | 0 |
+| Ewa | nothing | 1 |
+| Piotr | nothing | 0 |
+
+Piotr may not read Jan's invoice, so his page does not count it: a
+list is worked out for its reader here as everywhere.
+
+<!-- what the desk refuses -->
+| What is asked | The answer |
+|---|---|
+| `weeks` of `0` | `out_of_range` |
+| `weeks` of `"many"` | `bad_value` |
+| a variable the class has not | `unknown_variable` |
+| `days`, which is computed | `read_only` |
+| by somebody the `read` rule does not let through | `forbidden` |
+| on an `id` | `not_allowed` |
+| of an Invoice, which has states, on `values` | `not_allowed` |
+
+- **Nothing is written**: no document, no event, no id is taken. So
+  `ID()` and `REF()` are blank in its formulas, and `CREATEDBY()` is the
+  caller.
+- **What is asked of the caller** is the `read` rule of the class, over
+  the values given, and the read right of the live variable. The
+  `create` rule is not asked, and a `required` variable may be left out,
+  since nothing is made. A value that points at a document must name one
+  the caller may read.
+- **It waits for nobody.** The read runs beside the commits.
+- **What a formula looks up, it looks up with the eyes of the reader**,
+  in a computed variable of such a class too.
+
 ## When the class changes
 
 A class may turn a kept variable into a live one, or a live one into a

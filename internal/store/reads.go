@@ -153,8 +153,12 @@ func (o *options) records(c *class) bool {
 }
 
 // rightRead is the place of the read right of a variable in a state, as
-// the place of a write right is written (ADR-0052).
+// the place of a write right is written (ADR-0052). A class without
+// states has the row of every state alone.
 func rightRead(state, variable string) string {
+	if state == "" {
+		state = "*"
+	}
 	return "/rights/" + state + "/" + variable + "/read"
 }
 
