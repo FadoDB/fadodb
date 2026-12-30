@@ -1103,6 +1103,14 @@ func runGetAction(c *call) error {
 
 // runListClasses answers the classes, or those of one app (ADR-0077).
 func runListClasses(c *call) error {
+	if c.given("free") != nil {
+		// The free classes, or the designers' (ADR-0142, item 10).
+		classes, err := c.s.ClassesThat(c.text("app"), c.flag("free"))
+		if err != nil {
+			return err
+		}
+		return c.answer("classes", list(classes), nil)
+	}
 	if c.given("app") == nil {
 		return c.answer("classes", list(c.s.Classes()), nil)
 	}

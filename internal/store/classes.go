@@ -1115,12 +1115,15 @@ func (s *Store) compileClassesIn(ctx context.Context, datas [][]byte, set bool, 
 // redefinition may not do against the documents is in
 // redefinitionDiagnostics. A class with no history at all is dropped
 // and made again.
+//
+// It is for a designer. A free class is also for whoever its app lets
+// through, and its next version for its maker (ADR-0142).
 func (s *Store) DefineClass(ctx context.Context, data []byte, opts ...Option) (*model.Class, error) {
-	o, e := s.worker(ctx, workDesign, opts)
+	o, e := s.asked(ctx, opts, "")
 	if e != nil {
 		return nil, e
 	}
-	out, err := s.defineClasses(ctx, [][]byte{data}, false, o.principal)
+	out, err := s.defineClassesAs(ctx, [][]byte{data}, false, o.principal)
 	if err != nil {
 		return nil, err
 	}
@@ -1136,11 +1139,31 @@ func (s *Store) DefineClass(ctx context.Context, data []byte, opts ...Option) (*
 // Diagnostics when a definition is refused, and the path of each finding
 // starts with the position of its definition in the call.
 func (s *Store) DefineClasses(ctx context.Context, datas [][]byte, opts ...Option) ([]*model.Class, error) {
-	o, e := s.worker(ctx, workDesign, opts)
+	o, e := s.asked(ctx, opts, "")
 	if e != nil {
 		return nil, e
 	}
-	return s.defineClasses(ctx, datas, true, o.principal)
+	return s.defineClassesAs(ctx, datas, true, o.principal)
+}
+
+// defineClassesAs defines classes for a caller: a designer defines any,
+// and a caller who is none only free classes, their own or new ones in
+// an app that lets them (ADR-0142). The check and the definition are
+// under one lock, so that no class changes between them.
+func (s *Store) defineClassesAs(ctx context.Context, datas [][]byte, set bool, by Principal) ([]*model.Class, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errf(CodeClosed, "", "the store is closed")
+	}
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	if !by.in(GroupDesigners) {
+		if err := s.freeDefiner(ctx, datas, set, by); err != nil {
+			return nil, err
+		}
+	}
+	return s.defineClassesLocked(ctx, datas, set, by)
 }
 
 func (s *Store) defineClasses(ctx context.Context, datas [][]byte, set bool, by Principal) ([]*model.Class, error) {
