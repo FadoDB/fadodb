@@ -201,8 +201,8 @@ func TestLogReadsEveryLog(t *testing.T) {
 		s.sandboxOf = "acme"
 		defer func() { s.sandboxOf = "" }()
 		plays := desk
-		plays.as = "eve"
-		_, err := s.Play(ctx, plays, Tried{Command: "transition", Change: true, Class: "Note", ID: "N/1", Name: "ask", Values: Values{"question": hush}})
+		plays.handed = true
+		_, err := s.Play(ctx, plays, "eve", Tried{Command: "transition", Change: true, Class: "Note", ID: "N/1", Name: "ask", Values: Values{"question": hush}})
 		return err
 	}, "", "played | desk (agent) for ann as eve | ask | Note/N/1 | done")
 	done(func() error { return s.keepSignIn(ctx, "ann", WayPassword, hush) }, "",

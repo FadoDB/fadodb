@@ -45,18 +45,18 @@ func TestAStepPlayedAsATestPerson(t *testing.T) {
 	if _, err := box.SetUser(ctx, "test-out", UserEdit{Disabled: &off}, As(sbOlga)); err != nil {
 		t.Fatal(err)
 	}
-	calls := func(as string) Principal {
+	calls := func() Principal {
 		t.Helper()
-		p, err := side.Caller(ctx, SandboxCaller{ID: "dan~agent", Name: "The agent for Dan", For: "dan", As: as})
+		p, err := side.Caller(ctx, SandboxCaller{ID: "dan~agent", Name: "The agent for Dan", For: "dan"})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return p
 	}
 
-	agent := calls("")
-	if agent.Plays() != "" {
-		t.Errorf("a command of the agent's own plays %q", agent.Plays())
+	agent := calls()
+	if !agent.HandedOn() {
+		t.Error("a command of the server's is not known for one")
 	}
 	doc, err := box.Create(ctx, "Trip", Values{"where": "Lisbon"}, As(agent))
 	if err != nil {
@@ -68,7 +68,7 @@ func TestAStepPlayedAsATestPerson(t *testing.T) {
 	tried := Tried{Command: "transition", Change: true, Name: "approve", Class: "Trip", ID: doc.ID}
 
 	// Test Bob is in no group: the class refuses what is played as its own.
-	bob, err := box.Play(ctx, calls("test-bob"), tried)
+	bob, err := box.Play(ctx, calls(), "test-bob", tried)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,11 +76,11 @@ func TestAStepPlayedAsATestPerson(t *testing.T) {
 		t.Errorf("Test Bob approves: %v", err)
 	}
 	k.clock.now = k.clock.now.Add(time.Minute)
-	ann, err := box.Play(ctx, calls("test-ann"), tried)
+	ann, err := box.Play(ctx, calls(), "test-ann", tried)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ann.ID != "test-ann" || ann.Kind != ActorPerson || ann.For != "" || !reflect.DeepEqual(ann.Groups, []string{"managers"}) || len(ann.System) != 0 || ann.Plays() != "" {
+	if ann.ID != "test-ann" || ann.Kind != ActorPerson || ann.For != "" || !reflect.DeepEqual(ann.Groups, []string{"managers"}) || len(ann.System) != 0 || ann.HandedOn() {
 		t.Errorf("Test Ann is played as %+v", ann)
 	}
 	if doc, err = box.Transition(ctx, "Trip", doc.ID, "approve", nil, As(ann)); err != nil || doc.Values["seen_as"] != "test-ann/person/" {
@@ -143,7 +143,7 @@ func TestAStepPlayedAsATestPerson(t *testing.T) {
 		{"an agent", "test-robot", CodeForbidden, "only a person is played"},
 		{"the agent itself", "dan~agent", CodeForbidden, "only a person is played"},
 	} {
-		p, err := box.Play(ctx, calls(c.as), tried)
+		p, err := box.Play(ctx, calls(), c.as, tried)
 		var e *Error
 		if !errors.As(err, &e) || e.Code != c.code || e.Path != "/as" || !strings.Contains(e.Message, c.says) || p.ID != "" {
 			t.Errorf("%s: %+v, %v", c.who, p, err)
@@ -153,11 +153,17 @@ func TestAStepPlayedAsATestPerson(t *testing.T) {
 		t.Errorf("the log of what was played, after seven that were not: %+v, %v", page, err)
 	}
 
-	// Dan plays her too, and nobody is played where there is no sandbox.
-	if p, err := side.Caller(ctx, SandboxCaller{ID: "dan", As: "test-ann"}); err != nil || p.ID != "dan" || p.Plays() != "test-ann" {
-		t.Errorf("Dan plays Test Ann: %+v, %v", p, err)
+	// Dan plays her too, through the server and not at the sandbox's own
+	// door; and nobody is played where there is no sandbox.
+	dan, err := side.Caller(ctx, SandboxCaller{ID: "dan"})
+	if err != nil || dan.ID != "dan" || !dan.HandedOn() {
+		t.Errorf("Dan, through the server: %+v, %v", dan, err)
 	}
-	if p, err := s.Play(ctx, calls("ann"), tried); code(err) != CodeForbidden || p.ID != "" {
+	dan.handed = false
+	if p, err := box.Play(ctx, dan, "test-ann", tried); code(err) != CodeForbidden || p.ID != "" {
+		t.Errorf("Dan plays Test Ann at the sandbox's own door: %+v, %v", p, err)
+	}
+	if p, err := s.Play(ctx, calls(), "ann", tried); code(err) != CodeForbidden || p.ID != "" {
 		t.Errorf("Ann is played on the server: %+v, %v", p, err)
 	}
 
@@ -167,7 +173,7 @@ func TestAStepPlayedAsATestPerson(t *testing.T) {
 	if _, err := db.Exec("ALTER TABLE fado_played RENAME TO fado_away"); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := box.Play(ctx, calls("test-ann"), tried); code(err) != CodeStorage || p.ID != "" {
+	if p, err := box.Play(ctx, calls(), "test-ann", tried); code(err) != CodeStorage || p.ID != "" {
 		t.Errorf("Test Ann is played with no entry: %+v, %v", p, err)
 	}
 }
@@ -193,7 +199,16 @@ func TestNobodyPlaysAPersonOfTheServer(t *testing.T) {
 			t.Errorf("%s is played: %s, %v", as, answer, err)
 		}
 	}
-	if answer, err := s.InSandbox(ctx, DefaultSandbox, "test-ann", "whoami", []byte(`{}`), As(sbDan)); err != nil || !strings.Contains(string(answer), `"as":"test-ann"`) {
-		t.Errorf("who the sandbox is told to play: %s, %v", answer, err)
+	if answer, err := s.InSandbox(ctx, DefaultSandbox, "test-ann", "whoami", []byte(`{"as":"test-ann"}`), As(sbDan)); err != nil || !strings.Contains(string(answer), `"object":"{\"as\":\"test-ann\"}"`) {
+		t.Errorf("what the sandbox is told to play: %s, %v", answer, err)
+	}
+}
+
+// As keeps the caller of a call in a function. Go copies a value of up to
+// 128 bytes into one, and makes a place on the heap for a larger one: a
+// principal that grows costs every call of the engine an allocation.
+func TestACallerIsNoLargerThanACallKeeps(t *testing.T) {
+	if size := reflect.TypeOf(Principal{}).Size(); size > 128 {
+		t.Errorf("a principal is %d bytes, and what a call keeps without an allocation is 128", size)
 	}
 }

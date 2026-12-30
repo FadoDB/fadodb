@@ -42,11 +42,14 @@ type Principal struct {
 	// class's words. A server gives it from the user's record; a host
 	// program that says itself who is calling may give it too.
 	Outside bool
-	// as is the person the command is to be played as (Play), and played
-	// the entry of the log that says who plays the principal, 0 for one
-	// who is nobody's part. Only a sandbox sets them (ADR-0137, item 23).
-	as     string
-	played int64
+	// handed says that the server of a sandbox handed the command on, and
+	// played is the entry of the log that says who plays the principal, 0
+	// for one who is nobody's part. Only a sandbox sets them (ADR-0137,
+	// item 23). They stand in the room the flag above leaves, so that a
+	// principal is 128 bytes: what As keeps is copied up to that size, and
+	// one byte more would cost every call an allocation.
+	handed bool
+	played uint32
 }
 
 // What a caller is, as Principal.Kind says it (ADR-0050): a person who

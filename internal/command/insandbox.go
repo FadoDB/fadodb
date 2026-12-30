@@ -17,9 +17,10 @@ import (
 // there, and it is in the sandbox's log, and in its log of refusals.
 //
 // Beside it a second member says that the command is played as a person
-// made in that sandbox (item 23): the server hands their name on with the
-// caller's, and the sandbox looks at whether they may be played, notes
-// who plays them, and carries the command out as theirs.
+// made in that sandbox (item 23): the server hands it on with the
+// command, and the sandbox looks at whether they may be played, notes who
+// plays them, and carries the command out as theirs. A sandbox takes it
+// from its server alone.
 //
 //	{"class": "Expense", "id": "E-1", "transition": "approve", "sandbox": "sandbox", "as": "test-ann"}
 
@@ -132,9 +133,10 @@ func (c *call) inSandbox(p store.Principal) ([]byte, Note, error) {
 }
 
 // object is the object of the command as it was sent, without the member
-// that says where it is carried out.
+// that says where it is carried out. Whom it is played as goes along: the
+// sandbox reads it.
 func (c *call) object() []byte {
-	size := 2
+	size := len(c.as) + len(PlayedAs) + 6
 	for i := range c.raw {
 		if c.raw[i] != nil {
 			size += len(c.cmd.Fields[i].Name) + len(c.raw[i]) + 4
@@ -151,6 +153,12 @@ func (c *call) object() []byte {
 		out = strconv.AppendQuote(out, c.cmd.Fields[i].Name)
 		out = append(out, ':')
 		out = append(out, c.raw[i]...)
+	}
+	if c.as != nil {
+		if len(out) > 1 {
+			out = append(out, ',')
+		}
+		out = append(append(out, `"`+PlayedAs+`":`...), c.as...)
 	}
 	return append(out, '}')
 }

@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"math"
 )
 
 // A command played as a test person (ADR-0137, item 23). In a sandbox the
@@ -29,33 +31,32 @@ const (
 	insertPlayedEvent = "INSERT INTO fado_played_events (event_id, played) VALUES (?, ?)"
 )
 
-// Plays is the id of the person a command is to be played as, "" for one
-// that is the caller's own. Only the server of a sandbox can say it, of a
-// command it hands on (SandboxCaller.As).
-func (p Principal) Plays() string { return p.as }
+// HandedOn says that the command came through the server of a sandbox
+// (SandboxSide.Caller): it alone may ask to be played as somebody else.
+func (p Principal) HandedOn() bool { return p.handed }
 
 // Play answers whom a command that is played runs as: the person it
 // names, with the groups they have in the sandbox. That the caller plays
 // them is in the log by then, with what the command does. A person who is
 // not there, who is disabled, or who came from the server is refused.
-func (s *Store) Play(ctx context.Context, p Principal, t Tried) (Principal, error) {
+func (s *Store) Play(ctx context.Context, p Principal, as string, t Tried) (Principal, error) {
 	refused := func(code, message, hint string) (Principal, error) {
 		return Principal{}, &Error{Code: code, Message: message, Hint: hint, Path: "/as"}
 	}
 	const another = "make a person to play with create_user and the same sandbox"
-	if s.sandboxOf == "" || !s.people.on {
-		return refused(CodeForbidden, "a person is played in a sandbox, and this database is none", "")
+	if s.sandboxOf == "" || !s.people.on || !p.handed {
+		return refused(CodeForbidden, "a person is played in a sandbox, by a command that names it to its server", "")
 	}
 	s.people.mu.RLock()
-	u := s.people.users[p.as]
+	u := s.people.users[as]
 	s.people.mu.RUnlock()
 	switch {
 	case u == nil:
-		return refused(CodeUnknownUser, "the sandbox has no person "+p.as, another)
+		return refused(CodeUnknownUser, "the sandbox has no person "+as, another)
 	case u.Kind != ActorPerson:
-		return refused(CodeForbidden, p.as+" is of the kind "+u.Kind+", and only a person is played", another)
+		return refused(CodeForbidden, as+" is of the kind "+u.Kind+", and only a person is played", another)
 	case u.Disabled:
-		return refused(CodeForbidden, p.as+" is disabled in the sandbox", "set_user enables them again, or play another")
+		return refused(CodeForbidden, as+" is disabled in the sandbox", "set_user enables them again, or play another")
 	}
 	var came int
 	if err := s.db.QueryRowContext(ctx, "SELECT count(*) FROM fado_sandbox_members WHERE user = ?", u.ID).Scan(&came); err != nil {
@@ -64,19 +65,24 @@ func (s *Store) Play(ctx context.Context, p Principal, t Tried) (Principal, erro
 	if came > 0 {
 		return refused(CodeForbidden, neverPlayed(u.ID), another)
 	}
-	as := Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside, Today: p.Today}
+	var entry int64
+	played := Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside, Today: p.Today}
 	err := s.saveLog(ctx, 1, func(ctx context.Context, w *logTo) error {
 		if _, err := w.ExecContext(ctx, insertPlayed, s.now().Unix(), p.ID, p.Kind, p.For, u.ID, t.Command, t.Name, t.Class, t.ID, t.Table, t.User, t.Group); err != nil {
 			return err
 		}
 		// The entry is the last row: one save of the log's writer runs at a
 		// time.
-		return w.conn.QueryRowContext(ctx, "SELECT MAX(seq) FROM fado_played").Scan(&as.played)
+		return w.conn.QueryRowContext(ctx, "SELECT MAX(seq) FROM fado_played").Scan(&entry)
 	})
 	if err != nil {
 		return Principal{}, logErr("write who plays "+u.ID, err)
 	}
-	return as, nil
+	if entry > math.MaxUint32 {
+		return Principal{}, storageErr("write who plays "+u.ID, errors.New("the log of who was played is full: make the sandbox again"))
+	}
+	played.played = uint32(entry)
+	return played, nil
 }
 
 // neverPlayed says of a person of the server that they are.

@@ -152,14 +152,17 @@ func TestACommandMeantForASandbox(t *testing.T) {
 		}
 	}
 
-	// What is played as a person made there goes with whom to play, and
-	// the object holds neither of the two members.
+	// What is played as a person made there says so to the sandbox too,
+	// and the caller is who they are.
 	answer, note, err := ExecNoted(context.Background(), s, dan, "transition", []byte(`{"class": "Expense", "id": "E-1", "as": "test-ann", "transition": "approve", "sandbox": "second-approval"}`))
-	if err != nil || string(answer) != k.answer || note != (Note{Sandbox: "second-approval", As: "test-ann"}) || k.by != (store.SandboxCaller{ID: "dan", As: "test-ann"}) || k.object != `{"class":"Expense","id":"E-1","transition":"approve"}` {
+	if err != nil || string(answer) != k.answer || note != (Note{Sandbox: "second-approval", As: "test-ann"}) || k.by != (store.SandboxCaller{ID: "dan"}) || k.object != `{"class":"Expense","id":"E-1","transition":"approve","as":"test-ann"}` {
 		t.Errorf("a step played as Test Ann: %s, %+v, %v, handed on by %+v as %s", answer, note, err, k.by, k.object)
 	}
-	if run(t, s, dan, "whoami", `{"sandbox": "second-approval", "as": null}`); k.by.As != "" {
-		t.Errorf("an as of null plays %q", k.by.As)
+	if run(t, s, dan, "whoami", `{"sandbox": "second-approval", "as": null}`); k.object != `{}` {
+		t.Errorf("an as of null is handed on as %s", k.object)
+	}
+	if run(t, s, dan, "whoami", `{"sandbox": "second-approval", "as": "test-ann"}`); k.object != `{"as":"test-ann"}` {
+		t.Errorf("an as alone is handed on as %s", k.object)
 	}
 
 	// A refusal of the sandbox is answered as it is.

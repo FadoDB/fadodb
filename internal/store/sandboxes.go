@@ -82,13 +82,11 @@ type SandboxMember struct {
 
 // SandboxCaller is who sends a command that a server hands on to its
 // sandbox (ADR-0137, item 13): a person, or the agent a person connected,
-// with the person in For. As is the person made in the sandbox whom the
-// command is played as, "" for a command of the caller's own (item 23).
+// with the person in For.
 type SandboxCaller struct {
 	ID   string `json:"id"`
 	Name string `json:"name,omitempty"`
 	For  string `json:"for,omitempty"`
-	As   string `json:"as,omitempty"`
 }
 
 // SandboxInfo is a sandbox of the database as list_sandboxes answers it.
@@ -357,9 +355,9 @@ func (s *Store) OpenSandbox(ctx context.Context, name string, opts ...Option) (*
 // connected: whoever is in the sandbox. What they may do there is the
 // sandbox's to say, and so is the log.
 //
-// as is the person the command is played as, "" for the caller's own
-// (item 23). They are one made in the sandbox, which looks after that;
-// that they are none of this database is looked at here.
+// as is the person the object says the command is played as, "" for the
+// caller's own (item 23). They are one made in the sandbox, which looks
+// after that; that they are none of this database is looked at here.
 //
 // An error with an answer is the sandbox's refusal; one without is this
 // database's, which handed nothing on, or says that no answer came.
@@ -372,7 +370,7 @@ func (s *Store) InSandbox(ctx context.Context, name, as, command string, object 
 		return nil, e
 	}
 	p := o.principal
-	by := SandboxCaller{ID: p.ID, For: p.For, As: as}
+	by := SandboxCaller{ID: p.ID, For: p.For}
 	s.people.mu.RLock()
 	if u := s.people.users[p.ID]; u != nil {
 		by.Name = u.Name

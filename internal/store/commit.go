@@ -1630,7 +1630,7 @@ func staleVersion(c *class, row *docRow, saw int64) *Error {
 // an action, says so first.
 func (s *Store) actAs(p Principal) {
 	s.acting.override, s.acting.reason = nil, nil
-	s.acting.kind, s.acting.played = word(p.Kind), p.played
+	s.acting.kind, s.acting.played = word(p.Kind), int64(p.played)
 	if p.For != s.acting.forID || s.acting.acts == nil && p.For != "" {
 		s.acting.forID, s.acting.acts = p.For, nullText(p.For)
 	}

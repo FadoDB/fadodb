@@ -325,10 +325,12 @@ Item 23, on 2026-12-30.
 23. **`as` is taken only beside `sandbox`**, and is no member of any
     command otherwise: who calls is still never in the command. The
     server refuses the id of any user it has itself, whether they are in
-    its sandboxes or not, and hands the name on with the caller's. The
-    sandbox refuses whoever came to it from the server, whoever is
-    disabled, and an agent or a service. Each refusal is `forbidden` at
-    `/as`, or `unknown_user` for a person who is not there.
+    its sandboxes or not, and hands the name on with the command. The
+    sandbox takes it from its server alone, and at its own door refuses
+    it as any server does. It refuses whoever came to it from the server,
+    whoever is disabled, and an agent or a service. Each refusal is
+    `forbidden` at `/as`, or `unknown_user` for a person who is not
+    there.
 24. **Who played whom has a log of its own**, `played`, the twelfth that
     `log` reads (ADR-0139). An entry holds who played, for whom, as whom,
     which command and what it was about. It is written before the command

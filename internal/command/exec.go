@@ -97,10 +97,15 @@ func ExecNoted(ctx context.Context, s *store.Store, p store.Principal, name stri
 	if c.sandbox != nil {
 		return c.inSandbox(p)
 	}
-	if p.Plays() != "" {
+	if c.as != nil {
+		if !p.HandedOn() {
+			answer, err := refuse(badJSON(pointer(PlayedAs), "a command is played as somebody else in a sandbox alone, and this one names none",
+				"a server that makes sandboxes takes "+InSandbox+" beside "+PlayedAs+"; a command is otherwise of whoever sends it"))
+			return answer, Note{}, err
+		}
 		// A server handed the command on to be played (ADR-0137, item 23):
 		// from here on it is of the person who is played.
-		played, err := s.Play(ctx, p, c.tried())
+		played, err := s.Play(ctx, p, unquote(c.as), c.tried())
 		if err != nil {
 			c.kept(err)
 			answer, err := refuse(err)
@@ -238,10 +243,6 @@ func (c *call) read(object []byte) *store.Error {
 		}
 	}
 	c.ownSandbox()
-	if c.as != nil && c.sandbox == nil {
-		return badJSON(pointer(PlayedAs), "a command is played as somebody else in a sandbox alone, and this one names none",
-			"a server that makes sandboxes takes "+InSandbox+" beside "+PlayedAs+"; a command is otherwise of whoever sends it")
-	}
 	return nil
 }
 

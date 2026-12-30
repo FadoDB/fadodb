@@ -151,9 +151,6 @@ func (k *hereKeeper) Send(ctx context.Context, name string, by SandboxCaller, co
 		return nil, err
 	}
 	said := map[string]any{"command": command, "object": string(object), "id": p.ID, "name": who.Name, "kind": p.Kind, "for": p.For, "groups": p.Groups, "system": p.System}
-	if p.Plays() != "" {
-		said["as"] = p.Plays()
-	}
 	return json.Marshal(said)
 }
 

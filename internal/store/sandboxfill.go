@@ -457,8 +457,8 @@ func (b *SandboxSide) Members(ctx context.Context, members []SandboxMember) erro
 // its pass and vouches for it: nobody allows it a second time. It becomes
 // a user of the sandbox the first time, so that the log can name it. One
 // who was disabled here answers ErrUnknownKey, as at every door. A
-// command that is played as somebody else is theirs all the same until
-// Play has looked at whom they play (item 23).
+// command that names somebody to be played as is theirs all the same
+// until Play has looked at whom they play (item 23).
 func (b *SandboxSide) Caller(ctx context.Context, by SandboxCaller) (Principal, error) {
 	s := b.s
 	person := by.ID
@@ -471,7 +471,7 @@ func (b *SandboxSide) Caller(ctx context.Context, by SandboxCaller) (Principal, 
 	if u == nil || u.Disabled || u.Kind != ActorPerson {
 		return Principal{}, ErrUnknownKey
 	}
-	p := Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside, as: by.As}
+	p := Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside, handed: true}
 	if by.For == "" {
 		return p, nil
 	}
