@@ -564,7 +564,7 @@ func TestRunningIt(t *testing.T) {
 	checks(t, page, "the size", map[string]func([]string){
 		"a new database, with no class": func(row []string) {
 			open(sized, looking).Close()
-			if empty = size(); empty < 580<<10 || empty > 680<<10 || row[1] != "about 630 KB" {
+			if empty = size(); empty < 640<<10 || empty > 740<<10 || row[1] != "about 690 KB" {
 				t.Errorf("a new database is %d bytes", empty)
 			}
 		},

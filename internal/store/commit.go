@@ -1607,6 +1607,11 @@ func (s *Store) writeEventArgs(ctx context.Context, eventID, class, docID any, e
 	if _, err := s.stmts.insertEventDoc.ExecContext(ctx, args...); err != nil {
 		return storageErr("write the event's documents", err)
 	}
+	if s.acting.played != 0 {
+		if _, err := s.writer.ExecContext(ctx, insertPlayedEvent, eventID, s.acting.played); err != nil {
+			return storageErr("write who played", err)
+		}
+	}
 	return nil
 }
 
@@ -1625,7 +1630,7 @@ func staleVersion(c *class, row *docRow, saw int64) *Error {
 // an action, says so first.
 func (s *Store) actAs(p Principal) {
 	s.acting.override, s.acting.reason = nil, nil
-	s.acting.kind = word(p.Kind)
+	s.acting.kind, s.acting.played = word(p.Kind), int64(p.played)
 	if p.For != s.acting.forID || s.acting.acts == nil && p.For != "" {
 		s.acting.forID, s.acting.acts = p.For, nullText(p.For)
 	}

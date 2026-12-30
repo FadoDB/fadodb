@@ -524,6 +524,9 @@ func (s *Store) Events(ctx context.Context, class, id string, opts ...Option) ([
 	if err := rows.Err(); err != nil {
 		return nil, storageErr("read the events", err)
 	}
+	if err := s.notePlayed(ctx, out); err != nil {
+		return nil, err
+	}
 	if err := s.logRead(ctx, o, r); err != nil {
 		return nil, err
 	}

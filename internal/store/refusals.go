@@ -159,7 +159,8 @@ type Tried struct {
 	Change  bool
 	// Name is the transition of a move, and otherwise the thing the
 	// command names that has no member of its own: an app, an action, an
-	// inlet, a connection and its secret, a key by its id.
+	// inlet, a connection and its secret, a key by its id; and the sandbox
+	// of a command that was not handed on to it.
 	Name        string
 	Class, ID   string
 	Table       string

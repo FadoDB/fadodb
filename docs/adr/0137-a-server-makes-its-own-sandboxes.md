@@ -1,6 +1,6 @@
 # ADR-0137: A server makes its own sandboxes, has one from its first day, and takes back what was built there
 
-- Status: Accepted (the owner, 2026-12-29: "accept ADR-0137, build step 1"); step 1 of its five steps, items 1 to 12, built on 2026-12-29, and nothing of steps 2 to 5 (see "Settled while building"). Amends ADR-0110 (a sandbox is also made by a running server, and holds everything defined), ADR-0108 (an import takes a sandbox in place of a file, and brings rows and pages; step 3), ADR-0130 (the agent runner works in a sandbox of its server; step 2) and ADR-0059 (the settings gain `sandboxes`)
+- Status: Accepted (the owner, 2026-12-29: "accept ADR-0137, build step 1"); step 1 of its five steps, items 1 to 12, built on 2026-12-29, and step 2, items 13 and 14, on 2026-12-30 (the owner: "yes, start step 2, the agent working inside a sandbox"); item 23, added on 2026-12-30 (the owner: "yes, the agent may play a test person, in a sandbox only") and built the same day; nothing of steps 3 to 5 (see "Settled while building"). Amends ADR-0110 (a sandbox is also made by a running server, and holds everything defined), ADR-0108 (an import takes a sandbox in place of a file, and brings rows and pages; step 3), ADR-0130 (the agent runner works in a sandbox of its server; step 2) and ADR-0059 (the settings gain `sandboxes`)
 - Date: 2026-12-29
 
 ## Context
@@ -124,6 +124,20 @@ about a second and took 31 MB of memory at rest.
     sandbox, which says "Sandbox of acme". Its messages go only to the
     people in it.
 
+23. **The agent may play a test person, in a sandbox only.** A class
+    where nobody approves what they filed themselves takes two people to
+    try. So a command that names a sandbox may also name whom it is
+    played as there, a person made in that sandbox:
+
+    ```json
+    {"class": "Expense", "id": "E-1", "transition": "approve", "sandbox": "sandbox", "as": "test-ann"}
+    ```
+
+    The step is Test Ann's, with her groups. The sandbox's log says that
+    she took it, and also that Dan's agent played her. Nobody who is a
+    user of the server is ever played, and nobody at all outside a
+    sandbox. Dan may do the same without an agent. (Added on 2026-12-30.)
+
 ### Back to the server
 
 16. **Import takes a sandbox in place of a file.** It shows first what
@@ -185,6 +199,13 @@ Each step is shown running before the next one starts.
   would go on building on the server, since that is what they find.
 - **All rows copied.** Nothing to tick. Real names and bank accounts
   would lie where the agent works alone and test people sign in.
+
+- **The agent acts for a test person, as for Dan** (ADR-0053). It exists.
+  The one who acts stays the agent then, with the agent's own groups, so
+  the class still refuses the agent what it filed itself.
+- **A test person with a key of their own.** An administrator would hand
+  the agent a second connection for each of them, and the log would not
+  say who sits behind it.
 
 ## Not decided here
 
@@ -254,6 +275,81 @@ Step 1, on 2026-12-29.
 12. **A database on Postgres makes no sandboxes**: the server refuses to
     start with `sandboxes` in its settings. `fadodb sandbox new` makes
     one of it, as before.
+
+Step 2, on 2026-12-30.
+
+13. **`sandbox` is a member of every command but `subscribe`**, on a
+    server that makes sandboxes. The server takes it out and hands on the
+    rest, with the time the caller gave it. The answer is the sandbox's
+    own. The door for agents shows the member in each tool, and says on
+    its sign that work is built and tried there first.
+14. **In `preview_remove` the member had a meaning already.** Alone it
+    names the sandbox whose removal is asked about; beside `class`, `app`
+    or `table` it names the sandbox that thing is in. Step 3 names the
+    sandbox an import is taken from with another member, since `sandbox`
+    in `import_app` is where the import is carried out.
+15. **Who is handed on**: a designer or an administrator of the server,
+    and the agent such a person connected, which acts there as
+    `dan~claude.ai` for Dan. A service, and an agent with a key of its
+    own, is refused with `forbidden`: item 11 lets in people. What the
+    caller may do is decided in the sandbox, by the groups the person has
+    there.
+16. **The sandbox takes the server's word for who sends.** The server
+    gives each run of a sandbox a secret made for it, over its standard
+    input, and sends it with every command it hands on. Nobody else can
+    say at a sandbox who they are without a key, a session or a pass.
+17. **An agent becomes a user of the sandbox at its first command**, with
+    no key and no document that says it acts for Dan: the server vouches
+    for the two while the sandbox runs. When the grant ends on the
+    server, nothing more of that agent is handed on.
+18. **Where a refusal is kept.** One the sandbox gave is in the
+    sandbox's log of refusals, and one the server gave, because the
+    caller is in no sandbox or there is none of that name, in the
+    server's. The server's keeps the command and the name of the sandbox
+    and not what was in the command.
+19. **When no answer comes from the sandbox** the server answers
+    `storage` and says that nobody knows whether the command was carried
+    out. The same `key` sent again makes no second commit.
+20. **A command that leaves the member out is carried out on the
+    server.** Nothing remembers the sandbox of the command before, so one
+    command always says all there is to know about it.
+21. **The runner (ADR-0130) runs a command that writes when it names a
+    sandbox**, though its server is none, and tells a model that left the
+    name out how to give it. It makes no sandbox by itself:
+    `make_sandbox` writes on the server.
+22. **`show_document` and `show_flow` take no `sandbox`.** Their page has
+    buttons, which send their commands to the server.
+
+Item 23, on 2026-12-30.
+
+23. **`as` is taken only beside `sandbox`**, and is no member of any
+    command otherwise: who calls is still never in the command. The
+    server refuses the id of any user it has itself, whether they are in
+    its sandboxes or not, and hands the name on with the command. The
+    sandbox takes it from its server alone, and at its own door refuses
+    it as any server does. It refuses whoever came to it from the server,
+    whoever is disabled, and an agent or a service. Each refusal is
+    `forbidden` at `/as`, or `unknown_user` for a person who is not
+    there.
+24. **Who played whom has a log of its own**, `played`, the twelfth that
+    `log` reads (ADR-0139). An entry holds who played, for whom, as whom,
+    which command and what it was about. It is written before the command
+    is carried out, so that a read and a refusal have one too, and a
+    command whose entry cannot be written is not carried out. How the
+    command ended is in the log it wrote itself, or in the log of
+    refusals, as the test person's.
+25. **An event says it too.** Each event that a played command wrote is
+    tied to the entry in the same commit, and `events`, `subscribe` and
+    `wait_for_changes` answer `played_by` on it; the views of `SQL` do
+    not. The column `actor_for`
+    could not hold it: the engine reads that column back as whom the
+    actor acted for, when it works out how a value came about. What a
+    queued action does later names the event it came from, and no player.
+26. **The person is a user like any other**, made with `create_user` in
+    the sandbox. A class sees no difference: `USER()`, `INGROUP` and
+    `CREATEDBY()` answer the test person's, and `ACTINGFOR()` nobody.
+27. **On a database that is no sandbox the two tables stay empty.** An
+    event written there costs one comparison more.
 
 What a designer meets until the later steps are built: the sandbox does
 not follow the server, and nothing goes back by itself (step 3; an app

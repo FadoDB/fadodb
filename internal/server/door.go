@@ -156,6 +156,9 @@ type Options struct {
 	// the two tools give the page.
 	Page func() ([]byte, error)
 	URL  string
+	// Sandboxes says the database makes sandboxes, and has the door for
+	// agents say so: every tool then takes the name of one (ADR-0137).
+	Sandboxes bool
 	// Origin, when set, answers the address a request reached the server
 	// at, as people reach it: a scheme and a host, such as
 	// https://fadodb.acme.example, or false when the server does not know
@@ -282,7 +285,7 @@ func New(db Database, o Options) (*Door, error) {
 	var agents *mcp.Door
 	if o.Agents {
 		var err error
-		if agents, err = mcp.New(nil, mcp.Options{Version: o.Version, AtServer: true, Page: o.Page, URL: o.URL}); err != nil {
+		if agents, err = mcp.New(nil, mcp.Options{Version: o.Version, AtServer: true, Page: o.Page, URL: o.URL, Sandboxes: o.Sandboxes}); err != nil {
 			return nil, err
 		}
 	}
@@ -448,10 +451,18 @@ func (d *Door) command(out *reply, r *http.Request, told *Request, name string) 
 // refusal, or the door's refusal of a command that was stopped. told is
 // told the code.
 func (d *Door) run(ctx context.Context, p store.Principal, name string, object []byte, told *Request) (int, []byte) {
-	if cmd, ok := command.Lookup(name); ok && cmd.Mark == command.Reads && d.turn(ctx) {
+	if cmd, ok := command.Lookup(name); ok && cmd.Mark == command.Reads && !elsewhere(object) && d.turn(ctx) {
 		defer func() { <-d.turns }()
 	}
 	return d.runFor(ctx, d.limits.CommandTime, p, name, object, told)
+}
+
+// elsewhere reports whether a command may be meant for a sandbox of the
+// server (ADR-0137), which reads it on connections of its own: it takes no
+// turn here. One that only holds the word takes none either, which costs
+// it nothing.
+func elsewhere(object []byte) bool {
+	return bytes.Contains(object, []byte(`"`+command.InSandbox+`"`))
 }
 
 // runFor runs a command as run does, for as long as limit.

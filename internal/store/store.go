@@ -343,6 +343,9 @@ type Store struct {
 		// content administrator and why (ADR-0052, item 4), for the
 		// command's own event; nil for a command the rules let through.
 		override, reason any
+		// played is the entry that says who plays the principal, 0 for
+		// nobody: always, but in a sandbox (ADR-0137, item 23).
+		played int64
 	}
 	// stateArgs are the names of states boxed once for the statements of
 	// the write step: every commit writes its document's state, and an
@@ -1105,7 +1108,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...), refusalsDDL...), triesDDL...), sandboxesDDL...), letGoDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...), refusalsDDL...), triesDDL...), sandboxesDDL...), playedDDL...), letGoDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a

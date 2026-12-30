@@ -477,6 +477,15 @@ func (s *Store) readLog(ctx context.Context, place int64) ([]*logEntry, error) {
 	if err := rows.Err(); err != nil {
 		return nil, storageErr("read the log", err)
 	}
+	if s.sandboxOf != "" {
+		events := make([]*Event, len(batch))
+		for i, e := range batch {
+			events[i] = &e.ev
+		}
+		if err := s.notePlayed(ctx, events); err != nil {
+			return nil, err
+		}
+	}
 	return batch, nil
 }
 

@@ -318,9 +318,10 @@ the log: 2 events, all sealed, every seal matches
   of tables, definitions, users, groups and connections, the reads, the
   refusals, the sign-ins, what was used and the messages from other
   systems. The database refuses a change and a removal in all of them,
-  on Postgres `TRUNCATE` too. Three things are left to the engine: the
-  seal of an event, the line of a version that is defined again, and old
-  messages, which go after their days. A trigger that was taken off is
+  on Postgres `TRUNCATE` too. Four things are left to the engine: the
+  seal of an event, the line of a version that is defined again, old
+  messages, which go after their days, and the old entries of a log that
+  was [given a time](every-log-at-once.md#how-long-a-log-is-kept). A trigger that was taken off is
   there again at the next opening. A database made before this gets its
   triggers when it is opened (ADR-0139).
 - **The seal stops a change by anybody but the holder of the file.**
@@ -331,8 +332,10 @@ the log: 2 events, all sealed, every seal matches
 - **The refusals have seals of their own.** A database that has
   refused something says how many entries its
   [log of refusals](the-log-of-refusals.md) holds, and an entry that
-  does not match its seal is named by its number. The check does not
-  notice when the holder of the file cuts off the last entries.
+  does not match its seal is named by its number. When old refusals were
+  let go, the check begins with the first that stays, and says up to
+  which number they went. It does not notice when the holder of the file
+  cuts off the last entries.
 - **A database made before the seal** is sealed from the first event
   an engine with the seal wrote; the check says from when, and how
   many events before that are not sealed.
@@ -362,7 +365,7 @@ the log: 2 events, all sealed, every seal matches
 <!-- the size -->
 | What | The file |
 |---|---|
-| a new database, with no class | about 630 KB |
+| a new database, with no class | about 690 KB |
 | a receipt created, or changed | about half a kilobyte more each time |
 | a receipt deleted | not smaller. Its versions and its events stay |
 

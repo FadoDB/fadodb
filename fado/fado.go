@@ -100,12 +100,14 @@ type (
 	// SandboxKeeper is the part a host program has in the sandboxes a
 	// server makes of its database, in Options.Sandboxes (ADR-0137):
 	// SandboxLook, SandboxEntry and SandboxMember are what the two tell
-	// each other. SandboxInfo is a sandbox as Sandboxes lists it, and
+	// each other, and SandboxCaller is who sends a command that is meant
+	// for a sandbox. SandboxInfo is a sandbox as Sandboxes lists it, and
 	// SandboxSide what the program that serves one does in it.
 	SandboxKeeper = store.SandboxKeeper
 	SandboxLook   = store.SandboxLook
 	SandboxEntry  = store.SandboxEntry
 	SandboxMember = store.SandboxMember
+	SandboxCaller = store.SandboxCaller
 	SandboxInfo   = store.SandboxInfo
 	SandboxList   = store.Sandboxes
 	SandboxSide   = store.SandboxSide

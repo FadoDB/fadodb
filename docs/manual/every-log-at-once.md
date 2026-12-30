@@ -1,6 +1,6 @@
 # Every log at once
 
-A database keeps twelve logs: what was done to its documents, what was
+A database keeps thirteen logs: what was done to its documents, what was
 refused, who read past a rule, who changed a user, and more. Each has a
 command of its own. This chapter is about `log`, the command that reads
 all of them as one list, the newest entry first: who did what, to what,
@@ -143,6 +143,7 @@ you read is on no later page: it is newer than the first.
 | `log`, `seq` | the log it is in and its number there: with these its own command finds it. A definition has no number, and has `version` |
 | `at` | when, to the second. `since` and `until` take it as it is written here |
 | `by`, `kind`, `for` | who did it, whether that is a person, an agent or a service, and for whom they acted |
+| `as` | in the log `played`: the test person they played, in a sandbox |
 | `what` | the transition, the action, or the command that does such a thing. It is the same word whether it was done or refused |
 | `on` | what it was done to: a document as its class and its id, `Payment/P-2041`; anything else as its kind and its name, such as `user/payer` |
 | `outcome` | `done`, `refused`, `failed`, or `ignored` for a message its inlet had nothing to do with |
@@ -164,6 +165,7 @@ log's own command has the rest, for whoever may read it there.
 | `group_changes` | groups made, changed and removed | [`group_changes`](commands.md#group_changes) |
 | `inlet_messages` | the messages other systems sent, kept for some days | [`inlet_messages`](commands.md#inlet_messages) |
 | `let_go` | the old entries of a log that went when their time was over | `log` alone |
+| `played` | in a sandbox, each command somebody sent [as a test person](serving-a-database.md#playing-a-test-person). It says `done` of the playing; how the command itself ended is in the log it wrote, or among the refusals, as that person's | `log` alone |
 | `reads` | what was seen past a rule, and every SQL statement | [`reads`](commands.md#reads) |
 | `refusals` | every command the database refused | [`refusals`](commands.md#refusals) |
 | `sign_ins` | who signed in, and who was refused | [`sign_ins`](commands.md#sign_ins) |

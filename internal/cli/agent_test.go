@@ -98,6 +98,7 @@ type errandsCase struct {
 	web                  *http.Client
 	model                *scriptedModel
 	database             string
+	said                 *buffer
 	stopServing          func() int
 	settingsOfTheChapter string
 	addressOfTheChapter  string
@@ -109,11 +110,19 @@ type errandsCase struct {
 // class before it is defined: a shorter timer, a smaller budget.
 func errandsAt(t *testing.T, model *scriptedModel, change func(class string) string) *errandsCase {
 	t.Helper()
-	return errandsIn(t, model, change, false)
+	return errandsIn(t, model, change, acmeItself)
 }
 
-// errandsIn starts the case on Acme's server, or on a sandbox of it.
-func errandsIn(t *testing.T, model *scriptedModel, change func(class string) string, sandbox bool) *errandsCase {
+// What the server of the case serves: Acme's database, a sandbox of it,
+// or Acme's database with sandboxes of its own, of which Dan is a designer.
+const (
+	acmeItself = iota
+	acmeSandbox
+	acmeWithSandboxes
+)
+
+// errandsIn starts the case on one of the three.
+func errandsIn(t *testing.T, model *scriptedModel, change func(class string) string, served int) *errandsCase {
 	t.Helper()
 	dir := t.TempDir()
 	if on := os.Getenv("FADODB_BENCH_DIR"); on != "" && os.Getenv("FADODB_AGENT_LONG") != "" {
@@ -138,7 +147,7 @@ func errandsIn(t *testing.T, model *scriptedModel, change func(class string) str
 	}
 	_, key, _ := tool("key", "new", "olga", "--db", path)
 	c.olgaKey = strings.TrimSpace(key)
-	if sandbox {
+	if served == acmeSandbox {
 		// A sandbox of Acme's database, with Olga as its administrator:
 		// the server of the case serves the sandbox.
 		of := path
@@ -152,7 +161,11 @@ func errandsIn(t *testing.T, model *scriptedModel, change func(class string) str
 
 	// The server may call the model, and holds its key.
 	serverSettings := filepath.Join(c.dir, "settings.json")
-	if err := os.WriteFile(serverSettings, []byte(`{"outbound": {"connections": {"claude": ["http://`+model.host+`"]}}}`), 0o600); err != nil {
+	sandboxes := ""
+	if served == acmeWithSandboxes {
+		sandboxes = `, "sandboxes": {"most": 2}`
+	}
+	if err := os.WriteFile(serverSettings, []byte(`{"outbound": {"connections": {"claude": ["http://`+model.host+`"]}}`+sandboxes+`}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	secrets := filepath.Join(c.dir, "secrets")
@@ -162,8 +175,8 @@ func errandsIn(t *testing.T, model *scriptedModel, change func(class string) str
 	if err := os.WriteFile(filepath.Join(secrets, "claude", "key"), []byte("the-key-of-the-model"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	addr, _, stop := serving(t, path, "--listen", "127.0.0.1:0", "--settings", serverSettings, "--secrets-dir", secrets)
-	c.base, c.database, c.stopServing = "http://"+addr, path, stop
+	addr, said, stop := serving(t, path, "--listen", "127.0.0.1:0", "--settings", serverSettings, "--secrets-dir", secrets)
+	c.base, c.database, c.said, c.stopServing = "http://"+addr, path, said, stop
 
 	// The chapter's action, with the model of the test where the
 	// chapter has Anthropic's, and the chapter's class.
@@ -180,7 +193,7 @@ func errandsIn(t *testing.T, model *scriptedModel, change func(class string) str
 	c.olga("define_class", `{"definition": `+class+`}`)
 
 	// Dan, who signs in with a password and has a key for the terminal.
-	c.olga("create_user", `{"id": "dan", "kind": "person"}`)
+	c.olga("create_user", `{"id": "dan", "kind": "person", "name": "Dan Łuć"}`)
 	var made struct {
 		Link fado.PasswordLink `json:"link"`
 	}
@@ -189,6 +202,10 @@ func errandsIn(t *testing.T, model *scriptedModel, change func(class string) str
 	c.dan.post("/auth/password", url.Values{"link": {made.Link.Token}, "password": {"dan's long password"}, "again": {"dan's long password"}})
 	if code, page := c.dan.post("/auth/signin", url.Values{"user": {"dan"}, "password": {"dan's long password"}}); code != 200 || !strings.Contains(page, "signed in as <strong>dan</strong>") {
 		t.Fatalf("Dan signs in: %d\n%s", code, page)
+	}
+	if served == acmeWithSandboxes {
+		// After Dan signed in: a designer is asked for a second step.
+		c.olga("set_user", `{"id": "dan", "system_groups": ["designers"]}`)
 	}
 	var keyed struct {
 		Key struct {
@@ -528,7 +545,7 @@ func TestTheRunnerWritesOnlyInASandbox(t *testing.T) {
 
 	t.Run("a sandbox", func(t *testing.T) {
 		// On a sandbox the same settings let the agent write by itself.
-		c := errandsIn(t, modelSaying(t, 10, 10, creates, counts), nil, true)
+		c := errandsIn(t, modelSaying(t, 10, 10, creates, counts), nil, acmeSandbox)
 		if _, body := c.asDan("whoami", `{}`); !strings.Contains(body, `"sandbox"`) {
 			t.Fatalf("the server of the case is no sandbox: %s", body)
 		}
@@ -541,6 +558,49 @@ func TestTheRunnerWritesOnlyInASandbox(t *testing.T) {
 		}
 		if words := got.Values.Turns[4]["words"]; !strings.Contains(words, `"count":2`) {
 			t.Errorf("the agent counts %s in a sandbox, not Dan's errand and its own", words)
+		}
+	})
+
+	t.Run("in a sandbox of the server", func(t *testing.T) {
+		// Dan makes a sandbox with the errands in it, and the model says of
+		// each command where it is meant for. What is made is there; the
+		// errand, its turns and the count of its tokens stay at home.
+		block := longBlockOf(t, chapter, "the model works in a sandbox")
+		here := strings.Replace(creates, "E-2", "E-3", 1)
+		c := errandsIn(t, modelSaying(t, 10, 10, block, strings.Replace(counts, `"args": {`, `"args": {"sandbox": "trial", `, 1), here), nil, acmeWithSandboxes)
+		if code, body := c.asDan("make_sandbox", `{"name": "trial"}`); code != 200 {
+			t.Fatalf("the sandbox: %d %s", code, body)
+		}
+		at, wrote, _ := c.running(agent.Options{Settings: c.settings(nil)})
+		c.allows(at)
+		c.asks()
+		got := c.until("E-1", "open, with three results written", restsWith(8))
+		turns := got.Values.Turns
+		if words := turns[2]["words"]; !strings.Contains(words, `"ok":true`) || !strings.Contains(words, `"created_by":"dan~agent"`) {
+			t.Errorf("the errand made in the sandbox: %s", words)
+		}
+		if words := turns[4]["words"]; !strings.Contains(words, `"count":1`) {
+			t.Errorf("the agent counts in the sandbox %s, not the one errand it made there", words)
+		}
+		// With no sandbox named, the command is the server's, and not run.
+		if words := turns[6]["words"]; !strings.Contains(words, `"code":"not_a_sandbox"`) || !strings.Contains(words, "name one in args") {
+			t.Errorf("a command that names no sandbox: %s", words)
+		}
+		if code, body := c.asDan("count", `{"class": "Errand"}`); code != 200 || !strings.Contains(body, `"count":1`) {
+			t.Errorf("the errands of the server: %d %s", code, body)
+		}
+		// The log says it twice: that the server handed it on, and what the
+		// sandbox did with it, each with who it was.
+		for _, want := range []string{`"command":"create","door":"mcp","user":"dan~agent","to_sandbox":"trial","status":200`, `"command":"create","user":"dan~agent","status":200`} {
+			if log := c.said.String(); !strings.Contains(log, want) {
+				t.Errorf("the log of the server does not hold %s:\n%s", want, log)
+			}
+		}
+		if code, body := c.asDan("get_user", `{"id": "dan~agent", "sandbox": "trial"}`); code != 200 || !strings.Contains(body, `"name":"The agent for Dan Łuć"`) {
+			t.Errorf("the agent among the users of the sandbox: %d %s", code, body)
+		}
+		if log := wrote.String(); !strings.Contains(log, `"command":"create","sandbox":"trial","ok":true`) {
+			t.Errorf("the runner's own lines do not say where it worked:\n%s", log)
 		}
 	})
 
@@ -604,14 +664,14 @@ func TestTheServerRefusesTheRunnerWhatItsPersonMayNotDo(t *testing.T) {
 		do("I make Dan an administrator.", "set_user", `{"id": "dan", "system_groups": ["administrators"]}`),
 	}
 	for _, where := range []struct {
-		name    string
-		sandbox bool
-	}{{"anywhere", false}, {"a sandbox", true}} {
+		name   string
+		served int
+	}{{"anywhere", acmeItself}, {"a sandbox", acmeSandbox}} {
 		t.Run(where.name, func(t *testing.T) {
 			model := modelSaying(t, 10, 10, script...)
-			c := errandsIn(t, model, nil, where.sandbox)
+			c := errandsIn(t, model, nil, where.served)
 			set := c.settings(func(text string) string {
-				if where.sandbox {
+				if where.served == acmeSandbox {
 					return text
 				}
 				return strings.Replace(text, `"rest": "rest"`, `"rest": "rest", "writes": "anywhere"`, 1)

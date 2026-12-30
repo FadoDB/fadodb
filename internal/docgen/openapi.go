@@ -84,7 +84,7 @@ func OpenAPI(root string) (string, error) {
 	marks := map[command.Mark]string{command.Reads: "reads", command.Writes: "writes", command.Destroys: "destroys"}
 	paths := object{}
 	for _, c := range command.Commands() {
-		body := c.Schema()
+		body := c.SandboxSchema()
 		does := "It " + marks[c.Mark] + ". In Go it is the call `" + c.Call + "`."
 		if c.Users {
 			does += " It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`."

@@ -38,7 +38,7 @@ type guardedLog struct {
 	kept, seq string
 }
 
-// guardedLogs are the tables of the eleven logs, each with what the
+// guardedLogs are the tables of the thirteen logs, each with what the
 // engine itself does there again. A new log is a line here
 // (TestEveryLogIsGuarded).
 var guardedLogs = []guardedLog{
@@ -56,6 +56,8 @@ var guardedLogs = []guardedLog{
 	{table: "fado_connection_changes"},
 	{table: "fado_reads", kept: LogReads, seq: "seq"},
 	{table: "fado_refusals", kept: LogRefusals, seq: "seq"},
+	{table: "fado_played"},
+	{table: "fado_played_events"},
 	{table: "fado_sign_ins", kept: LogSignIns, seq: "seq"},
 	{table: "fado_sign_in_tries", kept: LogSignIns, seq: "seq"},
 	{table: "fado_usage", kept: LogUsage, seq: "seq"},
