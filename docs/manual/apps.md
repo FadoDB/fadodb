@@ -5,8 +5,9 @@ the expenses of a company, its help desk. A person sees the app as one place of
 work; a designer keeps its classes together; an agent that is asked to
 build something for the help desk finds what is there already.
 
-An app holds no document and decides nothing. Who may do what is said
-by each class, as before.
+An app holds no document. Who may do what with a document is said by
+its class, as before. The app says one thing of its own: who may make
+a [free class](free-classes.md) in it.
 
 ## Defining an app
 
@@ -27,6 +28,7 @@ Dan is a designer at Acme. He makes the app for expenses:
 | `label` | what people read in its place | no; the name, where it is left out |
 | `description` | what the app is for, in a sentence | no |
 | `icon`, `color` | how a face shows it, as in the header of a class; nothing to the engine | no |
+| `classes` | who may make a free class in the app, under `define`: a list of groups, or a condition over the caller and the clock; see [Free classes](free-classes.md#the-app-says-who-may) | no; the app then has no free classes |
 
 `define_app` takes the definition and answers it as it was stored,
 with its version and who defined it. It is for a designer, as
@@ -99,7 +101,7 @@ the expenses, so Dan puts them into Expenses:
   that has rows, or that a class reads, is refused as before
   ([changing a table](tables.md#changing-a-table)).
 - **A class of one app reads a table of another**, as it reads one of
-  none. The app decides nothing.
+  none. The app says nothing about it.
 - **`list_tables` with `app`** answers the tables of the app.
 
 ## Reading what there is

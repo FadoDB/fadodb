@@ -1672,7 +1672,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Defines a class, or the next version of one.",
+        "summary": "Defines a class, or the next version of one. For a designer; a free class is also for whoever its app lets through, and its next version for its maker.",
         "tags": [
           "Definitions"
         ],
@@ -3079,7 +3079,7 @@
                 "schema": {
                   "properties": {
                     "class": {
-                      "description": "the definition as it was given, with its name, its version and who defined it, the notes of the class, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them"
+                      "description": "the definition as it was given, with its name, its version and who defined it, the notes of the class, for a free class under maker who made it, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them"
                     }
                   },
                   "required": [
@@ -4183,6 +4183,10 @@
                     "description": "the name of an app, for the classes that belong to it; every class when left out",
                     "type": "string"
                   },
+                  "free": {
+                    "description": "true for the free classes, which people make in an app without being designers; false for the designers'; both when left out",
+                    "type": "boolean"
+                  },
                   "sandbox": {
                     "description": "a sandbox of the server to carry it out in",
                     "type": "string"
@@ -4217,7 +4221,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Lists the classes: all of them, or those of one app.",
+        "summary": "Lists the classes: all of them, those of one app, the free classes or the designers'.",
         "tags": [
           "Definitions"
         ],
@@ -6994,7 +6998,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first.",
+        "summary": "Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer, and for the maker of a free class; send preview_remove first.",
         "tags": [
           "Definitions"
         ],

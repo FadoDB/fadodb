@@ -102,6 +102,19 @@ func (s *Store) wordsTarget(kind, target string) (model.WordsTarget, string, *Er
 	return model.WordsTarget{}, "", hintf(CodeBadValue, "", "words are of a class, a table or a schema", `name one: "class": "Invoice"`)
 }
 
+// wordsMay says whether a caller may define or remove the words of a
+// thing: a designer may, and the maker of a free class the words of that
+// class (ADR-0142, item 6). The caller holds cmu.
+func (s *Store) wordsMay(ctx context.Context, kind, target string, p Principal) *Error {
+	if p.in(GroupDesigners) {
+		return nil
+	}
+	if kind != model.WordsOfClass {
+		return s.permits(workDesign, p)
+	}
+	return s.makerMay(ctx, s.classes[strings.ToUpper(target)], p)
+}
+
 // wordsInfo is a definition as a list shows it, with its notes against
 // the current version of what it translates. The caller holds cmu.
 func (s *Store) wordsInfo(w *wordsDef) WordsInfo {
@@ -129,8 +142,10 @@ func (s *Store) wordsInfo(w *wordsDef) WordsInfo {
 // stores them as the next version of those words: a path that thing
 // does not have is refused with bad_value. The same words again are a
 // no-op. It is for the system group designers, as defining a class is.
+//
+// The words of a free class are also its maker's (ADR-0142, item 6).
 func (s *Store) DefineWords(ctx context.Context, data []byte, opts ...Option) (*WordsInfo, error) {
-	o, e := s.worker(ctx, workDesign, opts)
+	o, e := s.asked(ctx, opts, "")
 	if e != nil {
 		return nil, e
 	}
@@ -152,6 +167,9 @@ func (s *Store) DefineWords(ctx context.Context, data []byte, opts ...Option) (*
 		return nil, diags
 	}
 	kind, given := def.Kind()
+	if e := s.wordsMay(ctx, kind, given, o.principal); e != nil {
+		return nil, e
+	}
 	t, target, te := s.wordsTarget(kind, given)
 	if te != nil {
 		return nil, model.Diagnostics{{Code: te.Code, Path: te.Path, Pos: -1, Message: te.Message, Hint: te.Hint}}
@@ -247,7 +265,7 @@ func (of WordsOf) kind() (string, string) {
 // definitions records who removed them and when, on the version they had
 // (ADR-0083). It is for the system group designers.
 func (s *Store) RemoveWords(ctx context.Context, of WordsOf, opts ...Option) error {
-	o, e := s.worker(ctx, workDesign, opts)
+	o, e := s.asked(ctx, opts, "")
 	if e != nil {
 		return e
 	}
@@ -263,6 +281,9 @@ func (s *Store) RemoveWords(ctx context.Context, of WordsOf, opts ...Option) err
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	if e := s.wordsMay(ctx, kind, target, o.principal); e != nil {
+		return e
+	}
 	// A bundle built before this definition is built again (ADR-0070).
 	s.defined++
 	w := s.findWords(kind, target, of.Language)
