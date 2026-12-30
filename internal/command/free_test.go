@@ -93,6 +93,15 @@ func TestTheCommandsOfAFreeClass(t *testing.T) {
 		t.Fatal(err)
 	}
 	named, _ := json.Marshal(map[string]any{"package": facts})
+	// The package names the group the app lets make free classes, among
+	// the groups the other database is to have.
+	groups := ""
+	for _, g := range run(t, globex, olga, "preview_import", string(named))["import"].(map[string]any)["groups"].([]any) {
+		groups += g.(map[string]any)["name"].(string) + " "
+	}
+	if groups != "controlling " {
+		t.Errorf("the groups the package names: %q; want controlling", groups)
+	}
 	if done := run(t, globex, olga, "import_app", string(named))["import"].(map[string]any); done["refused"] != false {
 		t.Fatalf("import_app answers %v", done)
 	}

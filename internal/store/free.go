@@ -112,7 +112,10 @@ type freeHead struct {
 // a set the path of a refusal starts with the position of its
 // definition, as the path of a finding does. The caller holds cmu.
 func (s *Store) freeDefiner(ctx context.Context, datas [][]byte, set bool, by Principal) error {
-	if by.ID == "" {
+	// A call that names nobody makes nothing, and neither does a caller
+	// who talks to people outside the company (ADR-0127): such a caller
+	// reads a class without its lines, and writes none.
+	if by.ID == "" || by.Outside {
 		return s.permits(workDesign, by)
 	}
 	now := s.now().Unix()
@@ -183,7 +186,7 @@ func (s *Store) makerMay(ctx context.Context, c *class, p Principal) *Error {
 	if p.in(GroupDesigners) {
 		return nil
 	}
-	if c == nil || !c.cls.Free || p.ID == "" {
+	if c == nil || !c.cls.Free || p.ID == "" || p.Outside {
 		return s.permits(workDesign, p)
 	}
 	maker, err := s.makerOf(ctx, c.cls.Name)

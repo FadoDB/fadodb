@@ -199,7 +199,13 @@ complete; the engine accepts it as it stands, with no note.
    write the table. Whether you may define at all is the host
    program's to say: defining is for the system group `designers`,
    which it gives a caller in `Principal.System`. Without it expect
-   `forbidden`, naming the group. Every version you define is recorded
+   `forbidden`, naming the group. One kind of class needs no designer:
+   a free class, which says `"free": true` and names an app whose
+   `classes.define` lets you, or the person you work for, through. It
+   looks at other documents and tables in live variables only, has no
+   rules, and each of its pointers says `"on_delete": "empty"` or
+   `"cascade"`. It is the way to keep a page of questions for a person
+   who is no designer: `docs/manual/free-classes.md`. Every version you define is recorded
    with your id, what you are and for whom you act, and
    `Definitions(ctx, "class", name)` lists them for every caller. A class may speak of a system group
    as of any group, and `INGROUP("everyone")` is true for every caller

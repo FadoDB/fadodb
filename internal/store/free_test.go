@@ -179,6 +179,13 @@ func TestFreeClass_WhoMayDefineOne(t *testing.T) {
 	if _, err := s.DefineClass(ctx, []byte(anybody), As(freeBob)); err != nil {
 		t.Errorf("Bob defines a free class in an app that lets everybody: %v", err)
 	}
+	// A caller who talks to people outside the company makes no class,
+	// whatever group it is in.
+	outside := Principal{ID: "desk-agent", Kind: ActorAgent, Groups: []string{"controlling"}, Outside: true}
+	theirs := strings.Replace(freeServices(freeMine, ""), `"ServicesByMonth"`, `"OutsidePage"`, 1)
+	if _, err := s.DefineClass(ctx, []byte(theirs), As(outside)); !freeRefused(err, CodeForbidden, "/system/designers") {
+		t.Errorf("a caller from outside defines a free class: %v; want forbidden at /system/designers", err)
+	}
 	// Several classes in one call: each refusal says which definition.
 	if _, err := s.DefineClasses(ctx, [][]byte{[]byte(freeServices(freeMine, "")), []byte(plain)}, As(freeAnn)); !freeRefused(err, CodeForbidden, "/1/system/designers") {
 		t.Errorf("Ann defines her class and a designer's in one call: %v; want forbidden at /1/system/designers", err)
