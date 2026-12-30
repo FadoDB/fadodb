@@ -35,6 +35,29 @@ All notable changes to FadoDB are recorded here. The format follows
     [Work about a document](docs/manual/the-agent-runner.md#work-about-a-document),
     play it. Not built: several agents on one document at the same
     time.
+- Free classes (ADR-0142, accepted): a class a person makes in an app
+  without being a designer, or an agent makes for them.
+  - An app says who may, in `classes.define`: a list of groups, or a
+    condition over the caller and the clock. A class says `"free":
+    true` and names its app.
+  - A free class reads other documents and tables in a live variable
+    only, so each reader is answered what they may read. A lookup or a
+    list anywhere else, `rules`, a pointer that holds what it names and
+    `design_of` are refused when it is defined, each with its place.
+  - Whoever the app's line lets through defines one with
+    `define_class`. Its maker is whoever defined its first version, or
+    the person an agent acted for. The maker and the designers define
+    its next version, migrate it, define its words and remove it. A
+    designer makes it a designer's class by its next version without
+    `free`.
+  - `get_class` answers `maker`, and `list_classes` takes `free`. In Go
+    it is `StoredDefinition.Maker` and `ClassesThat`.
+  - A package of an app carries the line and the free classes, and
+    names the groups of the line. On the other database the maker is
+    whoever imported it.
+  - The manual has a chapter, `docs/manual/free-classes.md`, which a
+    test plays.
+
 - A class that is read and keeps nothing (ADR-0135, items 7 to 9). The
   command `live` takes `values` in place of `id` for a class without
   states: what a person picks on a page, a month or how many days back.

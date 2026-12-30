@@ -37,6 +37,10 @@ type StoredDefinition struct {
 	Imported    *Imported         `json:"imported,omitempty"`
 	Notes       model.Diagnostics `json:"notes,omitempty"`
 	PointedAtBy []Pointer         `json:"pointed_at_by,omitempty"`
+	// Maker is, for a free class, who made it (ADR-0142, item 5): the
+	// one who defined its first version, or the person an agent acted
+	// for when it did. Its maker and the designers change and remove it.
+	Maker string `json:"maker,omitempty"`
 	// Design is, for an app, a class or a table, how many design records
 	// are about it in each state (ADR-0114, item 10): only to a caller
 	// who may read them, and left out otherwise.
@@ -96,6 +100,12 @@ func (s *Store) Definition(ctx context.Context, what, name string, version int) 
 	}
 	if out.Predefined {
 		return out, nil
+	}
+	if what == DefinitionClass && isFree(out.Definition) {
+		var err error
+		if out.Maker, err = s.makerOf(ctx, out.Name); err != nil {
+			return nil, err
+		}
 	}
 	var d Defined
 	var by, kind, acts, pkg, madeAt, madeBy sql.NullString

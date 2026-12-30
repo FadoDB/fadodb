@@ -236,6 +236,10 @@ its own groups.
   is refused with `bad_value`.
 - **A designer does not see documents.** Who may rewrite the rules is
   kept apart from who may see what the rules protect.
+- **One kind of class needs no designer.** An app may say who makes
+  free classes in it. Such a class reads other documents for its
+  reader alone, so whoever writes one sees no more through it than
+  they may read; see [Free classes](../free-classes.md).
 
 ## The content administrator
 

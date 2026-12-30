@@ -276,11 +276,18 @@ func (s *Store) packageOf(name string, by Principal) (*AppPackage, error) {
 			}
 		}
 	}
-	// The groups its formulas name, by name and description.
+	// The groups its formulas name, by name and description, and those
+	// the app lets make a free class (ADR-0142), written as a list or in
+	// a condition.
 	named := map[string]bool{}
-	for _, text := range texts {
+	for _, text := range append(texts, a.json) {
 		for _, m := range ingroupLiteral.FindAllSubmatch(text, -1) {
 			named[string(m[1])] = true
+		}
+	}
+	if cl := a.Def.Classes; cl != nil && cl.Who != nil {
+		for _, g := range cl.Who.Groups {
+			named[g] = true
 		}
 	}
 	system := map[string]bool{GroupAdministrators: true, GroupDesigners: true, GroupContentAdministrators: true, GroupAnalysts: true, GroupEveryone: true}

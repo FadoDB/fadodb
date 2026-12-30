@@ -575,7 +575,15 @@ func (s *Store) Migrate(ctx context.Context, class string, opts ...Option) (int,
 	if e != nil {
 		return 0, e
 	}
-	o, e := s.worker(ctx, workDesign, opts)
+	o, e := s.asked(ctx, opts, "")
+	if e != nil {
+		return 0, e
+	}
+	// A migration is a designer's work, and the maker's for a free class
+	// (ADR-0142, item 6).
+	s.cmu.RLock()
+	e = s.makerMay(ctx, c, o.principal)
+	s.cmu.RUnlock()
 	if e != nil {
 		return 0, e
 	}

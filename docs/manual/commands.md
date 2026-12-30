@@ -771,12 +771,12 @@ It answers:
 
 | Command | What it does | |
 |---|---|---|
-| [`define_class`](#define_class) | Defines a class, or the next version of one. | writes |
+| [`define_class`](#define_class) | Defines a class, or the next version of one. For a designer; a free class is also for whoever its app lets through, and its next version for its maker. | writes |
 | [`define_classes`](#define_classes) | Defines several classes in one call, all or none: how classes that name each other are defined. | writes |
 | [`define_schema`](#define_schema) | Defines a named schema of an object. | writes |
 | [`define_table`](#define_table) | Defines a table of reference data. | writes |
 | [`remove_table`](#remove_table) | Takes a table away with its rows, its definition and its words; refused with blocked, naming each under blockers, while a class reads it, an action writes it or a document that names it holds it. The log of definitions says who removed it. | writes |
-| [`remove_class`](#remove_class) | Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first. | destroys |
+| [`remove_class`](#remove_class) | Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer, and for the maker of a free class; send preview_remove first. | destroys |
 | [`remove_app`](#remove_app) | Takes an app away with its classes and their documents, its tables and their rows, its design records and its screens, all in one commit or nothing. Refused with blocked, naming each under blockers, while something outside the app depends on what is in it. For a designer; send preview_remove first. | destroys |
 | [`preview_remove`](#preview_remove) | Answers what the removal of a class, an app, a table or a sandbox would take away and what holds it, and writes nothing. Name one of the four. | reads |
 | [`make_sandbox`](#make_sandbox) | Makes a sandbox of the database: a second one, on the same server at an address of its own, where a change is tried and reaches nobody. Everything defined at this moment is in it, with the documents of the classes that say design_of, such as screens, the design records, and the rows of the tables that say sandbox_rows; no other document or row, and no key or secret. Refused with not_allowed at the number the server may have. For a designer or an administrator. | writes |
@@ -796,7 +796,7 @@ It answers:
 | [`get_table`](#get_table) | Reads a table's definition back as it was defined. | reads |
 | [`get_action`](#get_action) | Reads an action's definition back as it was defined. | reads |
 | [`get_app`](#get_app) | Reads an app back as it was defined. | reads |
-| [`list_classes`](#list_classes) | Lists the classes: all of them, or those of one app. | reads |
+| [`list_classes`](#list_classes) | Lists the classes: all of them, those of one app, the free classes or the designers'. | reads |
 | [`list_apps`](#list_apps) | Lists the apps. | reads |
 | [`list_schemas`](#list_schemas) | Lists the schemas. | reads |
 | [`list_tables`](#list_tables) | Lists the tables: all of them, or those of one app. | reads |
@@ -824,7 +824,7 @@ It answers:
 
 ### define_class
 
-Defines a class, or the next version of one. It writes; in Go it is the call `DefineClass`.
+Defines a class, or the next version of one. For a designer; a free class is also for whoever its app lets through, and its next version for its maker. It writes; in Go it is the call `DefineClass`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -900,7 +900,7 @@ It answers `{}`.
 
 ### remove_class
 
-Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first. It destroys; in Go it is the call `RemoveClass`.
+Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer, and for the maker of a free class; send preview_remove first. It destroys; in Go it is the call `RemoveClass`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1132,7 +1132,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `class` | the definition as it was given, with its name, its version and who defined it, the notes of the class, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them |
+| `class` | the definition as it was given, with its name, its version and who defined it, the notes of the class, for a free class under maker who made it, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them |
 
 ### get_bundle
 
@@ -1220,11 +1220,12 @@ It answers:
 
 ### list_classes
 
-Lists the classes: all of them, or those of one app. It reads; in Go it is the call `Classes`.
+Lists the classes: all of them, those of one app, the free classes or the designers'. It reads; in Go it is the call `Classes`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `app` | text |  | the name of an app, for the classes that belong to it; every class when left out |
+| `free` | true or false |  | true for the free classes, which people make in an app without being designers; false for the designers'; both when left out |
 
 It answers:
 

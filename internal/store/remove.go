@@ -105,7 +105,7 @@ type removing struct {
 }
 
 func (s *Store) remove(ctx context.Context, of RemovalOf, preview bool, opts []Option) (*Removal, error) {
-	o, e := s.worker(ctx, workDesign, opts)
+	o, e := s.asked(ctx, opts, "")
 	if e != nil {
 		return nil, e
 	}
@@ -113,6 +113,17 @@ func (s *Store) remove(ctx context.Context, of RemovalOf, preview bool, opts []O
 	defer s.endCommit()
 	if s.closed {
 		return nil, errf(CodeClosed, "", "the store is closed")
+	}
+	// A removal is a designer's work. The maker of a free class removes
+	// that class too (ADR-0142, item 6), and nothing else.
+	if !o.principal.in(GroupDesigners) {
+		var c *class
+		if of.Class != "" && of.App == "" && of.Table == "" {
+			c = s.classes[strings.ToUpper(of.Class)]
+		}
+		if e := s.makerMay(ctx, c, o.principal); e != nil {
+			return nil, e
+		}
 	}
 	// Nobody defines anything while the writer's lock is held, so the
 	// definitions are read without theirs; it is taken once they change.
