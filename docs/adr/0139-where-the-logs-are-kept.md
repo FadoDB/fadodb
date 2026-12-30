@@ -1,6 +1,6 @@
 # ADR-0139: Where the logs are kept and how they are written: SQLite in the core, Postgres in the full version
 
-- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0139 and build the second log writer"); items 4 to 6 built the same day (see "Settled while building"), items 7, 9, 11 and 12 not yet. Amends ADR-0035 (item 1: the logs stay in the store, now by measurement), ADR-0067 (item 6: which writer writes the entry), ADR-0104 (items 43 and 45: one more connection and one more lock), ADR-0136 (item 10: the same), and ADR-0071 and ADR-0134 (how a refused sign-in and a use are written). Items 7 and 11, once built, amend ADR-0103 (the database refuses a change of an entry, besides showing it) and ADR-0055 (one command more)
+- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0139 and build the second log writer"); items 4 to 6 built the same day, item 7 on 2026-12-30 (see "Settled while building"), items 9, 11 and 12 not yet. Amends ADR-0035 (item 1: the logs stay in the store, now by measurement), ADR-0067 (item 6: which writer writes the entry), ADR-0104 (items 43 and 45: one more connection and one more lock), ADR-0136 (item 10: the same), ADR-0071 and ADR-0134 (how a refused sign-in and a use are written), and ADR-0103 (the database refuses a change of an entry, besides showing it). Item 11, once built, amends ADR-0055 (one command more)
 - Date: 2026-12-29
 
 ## Context
@@ -155,7 +155,8 @@ second fell to 59 / 16 / 15.
 
    - It costs a step nothing that can be measured, and no allocation.
      Measured on SQLite; on Postgres it was tried and refused all three,
-     changing, removing and emptying, and its cost was not measured.
+     changing, removing and emptying, and its cost was not measured
+     until it was built (Step 2, below).
    - It stops a mistake: a fault in the engine, or an administrator with a
      database tool who means another table. It doesn't stop somebody who
      holds the database and wants to cheat, since they can take the
@@ -260,7 +261,7 @@ second fell to 59 / 16 / 15.
   it. The entries that are there are not touched.
 - Whoever removes entries by hand today, with a database tool, is refused.
 - An engine that is older should open such a database as before. That was
-  not tried, and the build has to.
+  not tried, and the build has to. (It did: Step 2, below.)
 
 ## Performance
 
@@ -286,13 +287,15 @@ writer's proposal.
 
 1. Items 4 to 6, the log's writer: the fault that holds documents up.
    **Built.**
-2. Item 7, the refusal to change an entry.
+2. Item 7, the refusal to change an entry. **Built.**
 3. Items 11 and 12, `log`, once the reading is measured on Postgres.
 4. Item 9, monthly parts, with the record on how long each log is kept.
 
 ## Settled while building
 
-What step 1 settled that the items above leave open. The code is
+### Step 1, the log's writer
+
+What the items above leave open. The code is
 `internal/store/logwriter.go`.
 
 - **The connection is made for the first entry**, not when the database
@@ -348,3 +351,54 @@ other entries are refusals, made by up to 16 callers at once:
   allocations for 157; a refusal 3.8 to 4.8 ms where it took 3.6 to 4.5,
   with 255 for 226. That is the price of giving up a save after a time.
 - **A step by itself allocates what it did**, on both stores.
+
+### Step 2, the guard
+
+What item 7 leaves open. The code is `internal/store/logguard.go`.
+
+- **It holds for the tables of all eleven logs**, fourteen of them: three
+  logs keep a part of an entry in a second table. A test asks of every
+  table of the engine whether it is a log, so a new log can't be
+  forgotten.
+- **The order of the log is guarded too.** Where a table keeps it in the
+  number of the row, a change of that number is refused.
+- **Of a definition only when it was made and by whom may be written
+  again.** What was defined, its name and its version stay.
+- **Messages may be removed, and not changed.** The database does not ask
+  how old a message is: the engine does.
+- **On Postgres a statement is refused before it looks for entries**, so
+  also when it would find none. Asking for each row would read the event
+  once more each time its seal is written again.
+- **A guard that somebody took off is there again at the next opening**,
+  and so is one that was switched off on Postgres. An opening that finds it
+  whole writes nothing.
+- **What it does not catch.** Removing the whole table, and on SQLite
+  `INSERT OR REPLACE` with the number of an entry that is there: SQLite
+  tells no trigger of the row it takes out. The check of the log names an
+  event or a refusal that was replaced so, since they carry seals, and
+  names every version whose event is gone when the table of the events
+  is. That another log was removed whole, the refusals too, nothing
+  shows.
+- **Older engines open such a database as before.** Main before this step
+  and the branch opened one database in turn, five times on Postgres and
+  four on SQLite, and moved a document each time. The engine of v0.10.0 did
+  the same on an SQLite file that was given the triggers by hand. The
+  check of the log found no fault.
+
+Measured on 2026-12-30, main at a87f5ba and the branch in turn, on the
+computer of the Context. The median, with the least and the most; the
+first row is from the comparison of every hot path, which found no
+difference:
+
+| | Main | With the guard |
+|---|---|---|
+| A step, SQLite as the core makes it (`BenchmarkTransition`) | 52.5 µs | 52.4 µs |
+| A step, SQLite made `FULL` | 4.13 ms (3.48 to 4.43) | 4.11 ms (3.55 to 4.36) |
+| A step, Postgres | 2.69 ms (2.47 to 3.01) | 2.70 ms (2.45 to 2.93) |
+| A seal written again, SQLite | 0.78 µs (0.76 to 0.79) | 0.77 µs (0.77 to 0.78) |
+| A seal written again, Postgres | 24.2 µs (24.1 to 24.6) | 24.3 µs (24.2 to 25.2) |
+| An opening, SQLite | 3.85 ms (3.82 to 4.01) | 4.01 ms (3.96 to 4.07) |
+| An opening, Postgres | 79.5 ms (77.4 to 81.9) | 80.9 ms (80.0 to 82.5) |
+
+The allocations of a step and of a seal are the same on both. A new
+SQLite file is 8 KB larger, 672 KB where it was 664.

@@ -94,8 +94,9 @@ func tellSealStory(t *testing.T) *sealStory {
 	return &sealStory{s: s, path: path, clock: cl, approval: evs[2], history: c.history, lines: c.children[0].table}
 }
 
-// behindTheBack closes the database, runs the statements on its file as
-// an SQLite tool would, and opens it again.
+// behindTheBack closes the database, takes the guard of its logs off and
+// runs the statements on its file, as somebody who holds it and means to
+// would, and opens it again.
 func (st *sealStory) behindTheBack(t *testing.T, stmts ...string) {
 	t.Helper()
 	if err := st.s.Close(); err != nil {
@@ -103,6 +104,7 @@ func (st *sealStory) behindTheBack(t *testing.T, stmts ...string) {
 	}
 	alteredOnPurpose(st.path)
 	raw := behind(t, st.path)
+	takeGuardOff(t, raw)
 	for _, stmt := range stmts {
 		if _, err := raw.Exec(stmt); err != nil {
 			raw.Close()

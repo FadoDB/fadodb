@@ -1096,7 +1096,7 @@ const layoutKey = "postgres_layout"
 // before.
 func postgresLayout() string {
 	h := sha256.New()
-	for _, list := range [][]string{postgresSetup, engineTables(), postgresEngineTriggers, postgresEngineIndexes} {
+	for _, list := range [][]string{postgresSetup, engineTables(), postgresEngineTriggers, postgresEngineIndexes, postgresGuardDDL()} {
 		for _, stmt := range list {
 			h.Write([]byte(stmt))
 			h.Write([]byte{0})
@@ -1106,9 +1106,10 @@ func postgresLayout() string {
 }
 
 // laidOut says whether the schema holds the engine's own tables as
-// this engine makes them. It asks without failing, in the transaction
-// that opens the database: a schema with no table of metadata yet is
-// simply not laid out.
+// this engine makes them, and the guard of the logs, which somebody may
+// have taken off by hand (ADR-0139). It asks without failing, in the
+// transaction that opens the database: a schema with no table of
+// metadata yet is simply not laid out.
 func (s *Store) laidOut(ctx context.Context, layout string) bool {
 	var there bool
 	if err := s.writer.QueryRowContext(ctx, "SELECT to_regclass('metadata') IS NOT NULL").Scan(&there); err != nil || !there {
@@ -1118,7 +1119,12 @@ func (s *Store) laidOut(ctx context.Context, layout string) bool {
 	if err := s.writer.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key = ?", layoutKey).Scan(&have); err != nil {
 		return false
 	}
-	return have == layout
+	if have != layout {
+		return false
+	}
+	var guards int
+	err := s.writer.QueryRowContext(ctx, guardedSQL).Scan(&guards)
+	return err == nil && guards >= len(guardedLogs)
 }
 
 // init creates the engine's tables when the database is new and reads
@@ -1162,7 +1168,7 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 	}
 	if s.be.postgres {
 		if !laid {
-			for _, stmt := range append(append([]string(nil), postgresEngineTriggers...), postgresEngineIndexes...) {
+			for _, stmt := range append(append(append([]string(nil), postgresEngineTriggers...), postgresEngineIndexes...), postgresGuardDDL()...) {
 				if _, err := w.ExecContext(ctx, stmt); err != nil {
 					return rollback(storageErr("create the engine tables", err))
 				}
@@ -1234,6 +1240,13 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 			fmt.Sprintf("a database is brought to this schema from schema %d on, the one of v0.7.0; an earlier file is recreated", oldestUpgraded)))
 	case version < engineSchema:
 		if err := upgradeSchema(ctx, w, version); err != nil {
+			return rollback(err)
+		}
+	}
+	// The guard of the logs (ADR-0139, item 7). On Postgres it was made
+	// with the engine's tables.
+	if !s.be.postgres {
+		if err := guardLogs(ctx, w); err != nil {
 			return rollback(err)
 		}
 	}
