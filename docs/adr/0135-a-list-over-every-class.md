@@ -1,6 +1,6 @@
 # ADR-0135: A list over every class, and a class that is read and keeps nothing
 
-- Status: Accepted (the owner, 2026-12-29: "yes, record accepted"); items 1 to 6, the list over every class, are built, and the rest is not; amends ADR-0040 (item 5: a class without states is read with `live` too), ADR-0076 (items 7 and 9: `live` takes `values`, and `QUERY` a source that is every class), ADR-0092 (item 7: one more name is the engine's), ADR-0038 (`query` and `count` over every class), ADR-0073 (files that are kept for good, and sent compressed) and ADR-0055 (every answer tells how long it took)
+- Status: Accepted (the owner, 2026-12-29: "yes, record accepted"); items 1 to 6, the list over every class, and 7 to 9, a class that is read and keeps nothing, are built, and the rest is not; amends ADR-0040 (item 5: a class without states is read with `live` too), ADR-0076 (items 7 and 9: `live` takes `values`, and `QUERY` a source that is every class), ADR-0092 (item 7: one more name is the engine's), ADR-0038 (`query` and `count` over every class), ADR-0073 (files that are kept for good, and sent compressed) and ADR-0055 (every answer tells how long it took)
 - Date: 2026-12-29
 
 ## Context
@@ -293,8 +293,8 @@ what stands above, or adds to it:
   is refused with `not_allowed` for now.
 - **Every table command refuses it** with `not_supported`, not
   `table_rows` alone.
-- **The case is played with a state on Desk**, a final one, until a class
-  without states can be read (items 7 to 9).
+- **The case was played with a state on Desk**, a final one, until a
+  class without states could be read.
 
 Measured on the developer's machine in the engine's own benchmarks, on
 100 classes with 150,000 documents made over two years, 60,000 of them in
@@ -311,6 +311,26 @@ a server between:
 The first is in the gate, `BenchmarkEveryNewest`; its budget is 50 ms.
 A program that keeps the copy in DuckDB answers this list from the store,
 and a test holds its answers to those of a program without the copy.
+
+Items 7 to 9 were built on 2026-12-30. Where they add to what stands
+above:
+
+- **Only what is read is worked out**: the defaults and the computed
+  variables that the live variable and the rules over it read. One that
+  fails is refused where a list reads it, and stands in no other list's
+  way.
+- **A lookup in a default is made with the eyes of the reader**, as the
+  live variable's own is, since no commit makes it. A reader the `read`
+  line of a table does not let through is refused.
+- **An `id` on a class without states is refused** with `not_allowed`, as
+  `values` on a class with states is.
+- **The `choices` of a pointer** (ADR-0128) are not asked: they are a
+  list of the class, and what a page offers to pick from.
+- **A file named in a value is not looked for.**
+
+`BenchmarkLiveListOnValues` is in the gate. The hundred invoices of one
+order take 0.57 ms on a class without states, given the order as a value,
+and 0.55 ms on the order itself: the same within what two runs differ by.
 
 ## What was weighed
 
