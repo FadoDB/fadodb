@@ -180,6 +180,9 @@ func forbiddenBy(c *class, k accessRule, p Principal, id string, err error) *Err
 		what = "delete the document " + id + " of " + name
 	default:
 		what = "see the document " + id + " of " + name
+		if id == "" {
+			what = "read " + name
+		}
 	}
 	msg := who(p) + " may not " + what
 	if err != nil {
