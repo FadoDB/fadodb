@@ -1,6 +1,7 @@
 # ADR-0123: What waits for somebody
 
-- Status: Proposed; built on 2026-12-12 (items 1 to 10)
+- Status: Proposed; built on 2026-12-12 (items 1 to 10). Item 1 gained
+  `version` and `created_by` on 2026-12-29
 - Date: 2026-12-12
 
 ## Context
@@ -80,6 +81,11 @@ what Ann asked is what waits for Ann.
    as the command `transitions` answers it: its `name`, the state it
    leads `to`, `enabled`, whether its guard holds as the document
    stands, and the `code` that says why where it does not.
+
+   Since 2026-12-29 a document also says its `version`, which a command
+   that changes or moves it names, and `created_by`, who made it. A page
+   that shows the list with its buttons then asks nothing more: before,
+   it read each document again to learn the two.
 
 2. **A document waits for a person when** it is in a state that is not
    final, the person may read it, and one of two holds:

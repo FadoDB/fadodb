@@ -545,6 +545,9 @@ func (s *Store) lineageLookup(ctx context.Context, q *formula.QuerySlot, args []
 		}
 		return l, v, nil
 	}
+	if every, e := s.source(q.Source); e == nil && every.every {
+		return l, formula.Blank(), &Error{Code: CodeNotAllowed, Message: "lineage does not yet open a LOOKUP over " + q.Source + ", the documents of every class: read them with query", Hint: "ask query for the class " + q.Source + " with the condition of the LOOKUP"}
+	}
 	src, e := s.class(q.Source)
 	if e != nil {
 		return l, formula.Value{}, e

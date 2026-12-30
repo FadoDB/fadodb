@@ -86,14 +86,16 @@ process, not a list of anything the story names. The tables:
 
 <!-- answer -->
 ```jsonc
-{"tables": ["People", "Departments", "SystemApps", "SystemClasses", "SystemUsers", "SystemGroups"]}
+{"tables": ["People", "Departments", "SystemApps", "SystemClasses", "SystemUsers", "SystemGroups", "SystemDocuments"]}
 ```
 
-The four `System` tables are the engine's own, in every database: the
-apps, the classes, the users who sign in and the groups, read as any
-table and written by nobody. A user who signs in is not an employee:
+The first four `System` names are the engine's own tables, in every
+database: the apps, the classes, the users who sign in and the groups,
+read as any table and written by nobody. `SystemDocuments` is no table:
+it lists the documents of every class, for each reader the ones they may
+read. A user who signs in is not an employee:
 `SystemUsers` says who may call, not who works here. Nothing is called
-"employee". Read the other two: the label and the description
+"employee". Read the first two: the label and the description
 say what a table holds, where it is born and who owns it.
 
 <!-- command: get_table -->

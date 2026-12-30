@@ -1,6 +1,6 @@
 # ADR-0073: The server hands out the pages of a face from a folder, and has none of its own
 
-- Status: Accepted; amends ADR-0071 (item 1: the pages the server serves beside its own are those of a face, handed out from a folder the operator names; no kit is built into the server)
+- Status: Accepted; amends ADR-0071 (item 1: the pages the server serves beside its own are those of a face, handed out from a folder the operator names; no kit is built into the server); amended by ADR-0135 (not built yet: files are sent compressed, and one whose name carries its version is kept for good)
 - Date: 2026-11-19
 
 ## Context

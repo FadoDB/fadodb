@@ -198,7 +198,7 @@ func (s *Store) toRemove(of RemovalOf) (*removing, *Error) {
 	case of.Class != "":
 		c, ok := s.classes[strings.ToUpper(of.Class)]
 		if !ok {
-			return nil, errf(CodeUnknownClass, "", "unknown class %q", of.Class)
+			return nil, s.noSuchClass(of.Class)
 		}
 		if c.brought {
 			e := hintf(CodeReadOnly, "", c.cls.Name+" is a class the engine brings to every database, and nobody removes it", "remove the classes of the database's own")
@@ -210,7 +210,7 @@ func (s *Store) toRemove(of RemovalOf) (*removing, *Error) {
 	case of.Table != "":
 		t, ok := s.tables[strings.ToUpper(of.Table)]
 		if !ok {
-			return nil, errf(CodeUnknownTable, "", "unknown table %q", of.Table)
+			return nil, s.noSuchTable(of.Table)
 		}
 		if t.system {
 			return nil, systemWrite(t, "removes it")

@@ -386,6 +386,9 @@ type Store struct {
 	classes    map[string]*class
 	// unnamedFn is the method value of unnamed, made once.
 	unnamedFn func(string) bool
+	// every is SystemDocuments, the documents of every class, as a
+	// question over a class takes it (ADR-0135).
+	every *class
 	// watch is, by the name a class is defined under, the classes whose automatic
 	// transitions look at its documents (ADR-0116, item 10); nil until it
 	// is asked, and again after a class is defined.
@@ -790,6 +793,7 @@ func open(path string, o Options) (*Store, error) {
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
 	}
 	s.unnamedFn = s.unnamed
+	s.every = newEvery(s.be)
 	s.startLog()
 
 	s.subs.host = o.HostAnswersFor
@@ -1997,7 +2001,18 @@ func (s *Store) class(name string) (*class, *Error) {
 	defer s.cmu.RUnlock()
 	c, ok := s.classes[strings.ToUpper(name)]
 	if !ok {
-		return nil, errf(CodeUnknownClass, "", "unknown class %q", name)
+		return nil, s.noSuchClass(name)
 	}
 	return c, nil
+}
+
+// noSuchClass is the refusal of a name that is no class, for a caller
+// that holds the lock of the definitions: SystemDocuments stands where a
+// class does in a question alone, so its refusal says so.
+func (s *Store) noSuchClass(name string) *Error {
+	if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
+		return hintf(CodeUnknownClass, "", model.SystemDocuments+" is the list of the documents of every class, and no class (ADR-0135)",
+			"name the class of the document; query, count and a live variable read the list, and get_table answers its columns")
+	}
+	return errf(CodeUnknownClass, "", "unknown class %q", name)
 }

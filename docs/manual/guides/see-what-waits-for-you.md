@@ -119,7 +119,9 @@ On Tuesday at 10:00 Ann asks what waits for her. The command is
         "id": "E-2",
         "title": "hotel",
         "state": "submitted",
+        "version": 2,
         "since": 1796637600,
+        "created_by": "jan",
         "change": true,
         "transitions": [
           {
@@ -139,7 +141,9 @@ On Tuesday at 10:00 Ann asks what waits for her. The command is
         "id": "E-3",
         "title": "lunch",
         "state": "submitted",
+        "version": 2,
         "since": 1796641200,
+        "created_by": "ola",
         "change": true,
         "transitions": [
           {
@@ -159,7 +163,9 @@ On Tuesday at 10:00 Ann asks what waits for her. The command is
         "id": "R-1",
         "title": "desk",
         "state": "sent",
+        "version": 2,
         "since": 1796644800,
+        "created_by": "jan",
         "change": false,
         "transitions": [
           {
@@ -200,8 +206,10 @@ And of each document:
 | Member | What it says |
 |---|---|
 | `class`, `id`, `title`, `state` | the document as it is now |
+| `version` | its version, which a command that changes or moves it names, so that nobody decides on what is no longer there |
 | `link` | the address it opens at for people, where the program that serves the database said where documents open |
 | `since` | the moment it entered the state it is in, in seconds since 1970 |
+| `created_by` | who made it |
 | `change` | true when the person may change a value of it now |
 | `in_person` | asked by somebody who acts for the person: true when a change of the document in its state is the person's alone ([Keep a step for the person](keep-a-step-for-the-person.md)), so that the one asking tells them rather than changes it. Each of its transitions says the same of itself, as `transitions` does |
 | `transitions` | the transitions whose rule lets the person take them, in the order of the class, each as [`transitions`](../commands.md#transitions) answers it: its `name`, the state it leads `to`, `enabled`, whether its guard holds as the document stands, and where it does not, the `code` that says why |

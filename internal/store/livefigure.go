@@ -48,8 +48,8 @@ func (s *Store) figureLists(ctx context.Context, c *class, cv *cvar, opts []Opti
 			// A LOOKUP of the formula's own, over the documents of a
 			// class: whoever acts for somebody needs the substitution for
 			// that class too (ADR-0053). A table asks its own read line.
-			if src, e := s.class(q.Source); e == nil {
-				if _, e := s.asked(ctx, opts, src.cls.Name); e != nil {
+			if src, e := s.source(q.Source); e == nil {
+				if _, e := s.askedOf(ctx, opts, src); e != nil {
 					return nil, e
 				}
 			}
@@ -66,11 +66,11 @@ func (s *Store) figureLists(ctx context.Context, c *class, cv *cvar, opts []Opti
 		if known {
 			continue
 		}
-		src, e := s.class(lv.v.Query.Source)
+		src, e := s.source(lv.v.Query.Source)
 		if e != nil {
 			return nil, e
 		}
-		if _, e := s.asked(ctx, opts, src.cls.Name); e != nil {
+		if _, e := s.askedOf(ctx, opts, src); e != nil {
 			return nil, e
 		}
 		lists = append(lists, lv)
@@ -159,7 +159,7 @@ func (s *Store) liveArgs(o options, of *formula.Context) []any {
 // ADR-0049); the aggregate is the one a LOOKUP has (ADR-0046), over
 // those rows. A column the caller may read in no state gives a blank.
 func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula.Value, on *query.On, o options, of *formula.Context) (formula.Value, error) {
-	src, e := s.class(q.Source)
+	src, e := s.source(q.Source)
 	if e != nil {
 		return formula.Value{}, e
 	}
@@ -203,7 +203,7 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 	// One whose condition asks a list of pointers, CONTAINS(pays, REF()),
 	// is narrowed by the index of the list (ADR-0116, item 17), which the
 	// copy does not keep.
-	if s.feeder != nil && !plan.Narrowed && !(q.Key != nil && query.Indexed(src.cls, q.IndexColumn)) && len(q.Cond.Holds) == 0 {
+	if s.feeder != nil && !src.every && !plan.Narrowed && !(q.Key != nil && query.Indexed(src.cls, q.IndexColumn)) && len(q.Cond.Holds) == 0 {
 		v, c, code, answered = s.figureFromCopy(ctx, src, q, args, &read, o, of)
 		tried = true
 	}
@@ -237,7 +237,17 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 				among = "(" + among + ") AND " + narrow
 			}
 		}
+		var rules []any
+		every := ""
+		if src.every {
+			if every, rules, err = s.everyRows(ctx, o, everyAsk{where: among, led: plan.Led || keyed}); err != nil {
+				return formula.Value{}, err
+			}
+		}
 		table := func(string) string {
+			if src.every {
+				return every
+			}
 			if among == "" {
 				return quote(src.cls.Name)
 			}
@@ -272,6 +282,7 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 			}
 		}
 		named := append(given[:len(given):len(given)], s.liveArgs(o, of)...)
+		named = append(named, rules...)
 		for i, a := range args {
 			named = append(named, sql.Named(fmt.Sprintf("fa%d", i), a.DriverValue()))
 			if money[i] {
@@ -295,7 +306,7 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 		// invoices in one state may be millions. When the copy does not
 		// answer, the store does, for as long as it takes.
 		asked, done := ctx, context.CancelFunc(nil)
-		if s.feeder != nil && !tried {
+		if s.feeder != nil && !tried && !src.every {
 			// With no moment at all, zero, the copy is asked at once:
 			// a moment that lies behind has passed before the store
 			// begins.
@@ -332,7 +343,11 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 	// A content administrator who passes the rules is written down with
 	// how many of the documents only the override let them count
 	// (ADR-0067, item 3), as for a count.
-	if o.records(src) {
+	if src.every {
+		if err := s.logEvery(ctx, o, "live", plan); err != nil {
+			return formula.Value{}, err
+		}
+	} else if o.records(src) {
 		rows := func(p query.Principal) (string, []any, error) {
 			plan, err := s.compileOn(Filter{Class: src.cls.Name}, &read, src.cls, s.sources(), p)
 			if err != nil {
@@ -379,7 +394,7 @@ func lookupSelect(e formula.SQLExpr) string {
 // reader it does not let through is refused, and a content
 // administrator passes it with a reason, which the log of reads keeps.
 func (s *Store) liveLookup(ctx context.Context, q *formula.QuerySlot, args []formula.Value, o options, of *formula.Context) (formula.Value, error) {
-	if _, e := s.class(q.Source); e == nil {
+	if _, e := s.source(q.Source); e == nil {
 		return s.figure(ctx, q, args, nil, o, of)
 	}
 	t, e := s.table(q.Source)

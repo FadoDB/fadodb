@@ -1498,8 +1498,8 @@ func TestTables_WhoRemovedATable(t *testing.T) {
 // systemTables are the tables every database has (ADR-0092), listed after
 // its own, as Tables and list_tables answer them.
 var (
-	systemTables     = []string{"SystemApps", "SystemClasses", "SystemUsers", "SystemGroups"}
-	systemTablesJSON = `"SystemApps","SystemClasses","SystemUsers","SystemGroups"`
+	systemTables     = []string{"SystemApps", "SystemClasses", "SystemUsers", "SystemGroups", "SystemDocuments"}
+	systemTablesJSON = `"SystemApps","SystemClasses","SystemUsers","SystemGroups","SystemDocuments"`
 )
 
 // TestTables_TheHistoryOfARow plays "The history of the rows": Tess

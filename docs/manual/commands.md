@@ -129,8 +129,8 @@ A command takes the ones its list below shows, and no other.
 | [`preview`](#preview) | Runs a create, a set or a transition without writing anything. | reads |
 | [`preview_delete`](#preview_delete) | Answers what a delete of a document would do, without deleting it: under goes the documents that would go with it, under emptied those a pointer of which would be emptied, and under errors what refuses it, blocked with its blockers among them. | reads |
 | [`preview_many`](#preview_many) | Runs the batch transition_many would run, without writing anything. | reads |
-| [`query`](#query) | Reads the documents of a class that match a filter. | reads |
-| [`count`](#count) | Counts the documents of a class that match a filter. | reads |
+| [`query`](#query) | Reads the documents of a class that match a filter, or of every class at once. | reads |
+| [`count`](#count) | Counts the documents of a class that match a filter, or of every class at once. | reads |
 | [`flow`](#flow) | Answers the flow of a class: the documents the caller may read in each state now, and their moves along each transition. | reads |
 | [`throughput`](#throughput) | Answers how many documents of a class the caller may read were made and how many finished in each day, week or month: whether the pile grows. | reads |
 | [`paths`](#paths) | Answers the paths the documents of a class took through its states, the most taken first, for the documents the caller may read. | reads |
@@ -340,7 +340,7 @@ It answers:
 |---|---|
 | `value` | for one value: what the variable is for this caller at this moment |
 | `columns` | for a list: its columns in the order of the formula, each with its name, its type and the label the source gives it |
-| `rows` | for a list: the documents the caller may read, each with its id and the columns the caller may read in it |
+| `rows` | for a list: the documents the caller may read, each with its id, in a list over every class its class, and the columns the caller may read in it |
 | `more` | for a list: true when rows follow the last one answered |
 
 ### due
@@ -376,7 +376,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `waiting` | for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title and state, since, the moment it entered that state, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one |
+| `waiting` | for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title, state and version, since, the moment it entered that state, created_by, who made it, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one |
 
 ### history
 
@@ -627,12 +627,12 @@ It answers:
 
 ### query
 
-Reads the documents of a class that match a filter. It reads; in Go it is the call `Query`.
+Reads the documents of a class that match a filter, or of every class at once. It reads; in Go it is the call `Query`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `class` | text | needed | the name of the class |
-| `where` | text |  | a formula over the variables of the class; every document when left out |
+| `class` | text | needed | the name of the class, or SystemDocuments for the documents of every class at once (get_table answers its columns) |
+| `where` | text |  | a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out |
 | `order` | list of texts |  | the variables to sort by, a leading "-" for descending; by id when left out |
 | `limit` | whole number |  | the most documents to answer |
 | `offset` | whole number |  | how many documents to skip |
@@ -648,12 +648,12 @@ It answers:
 
 ### count
 
-Counts the documents of a class that match a filter. It reads; in Go it is the call `Count`.
+Counts the documents of a class that match a filter, or of every class at once. It reads; in Go it is the call `Count`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `class` | text | needed | the name of the class |
-| `where` | text |  | a formula over the variables of the class; every document when left out |
+| `class` | text | needed | the name of the class, or SystemDocuments for the documents of every class at once (get_table answers its columns) |
+| `where` | text |  | a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out |
 
 And, of the members that mean the same everywhere: `reason`, `at`, `for`.
 
