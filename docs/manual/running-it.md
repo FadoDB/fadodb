@@ -313,14 +313,15 @@ the log: 2 events, all sealed, every seal matches
   left the directory of files out fails the check.
 - **The database file itself is not checked.** The check opens it, and
   says how many classes and tables it read.
-- **Every log is only added to**: the events, the changes of tables,
-  definitions, users, groups and connections, the reads, the refusals,
-  the sign-ins, what was used and the messages from other systems. The
-  database refuses a change and a removal in all of them, on Postgres
-  `TRUNCATE` too. Three things are left to the engine: the seal of an
-  event, the line of a version that is defined again, and old messages,
-  which go after their days. A trigger that was taken off is there
-  again at the next opening. A database made before this gets its
+- **Every log is only added to**, and the command
+  [`log`](every-log-at-once.md) reads them all: the events, the changes
+  of tables, definitions, users, groups and connections, the reads, the
+  refusals, the sign-ins, what was used and the messages from other
+  systems. The database refuses a change and a removal in all of them,
+  on Postgres `TRUNCATE` too. Three things are left to the engine: the
+  seal of an event, the line of a version that is defined again, and old
+  messages, which go after their days. A trigger that was taken off is
+  there again at the next opening. A database made before this gets its
   triggers when it is opened (ADR-0139).
 - **The seal stops a change by anybody but the holder of the file.**
   Whoever holds the file can change an event and work out every seal
