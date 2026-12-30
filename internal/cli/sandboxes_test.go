@@ -381,6 +381,33 @@ func TestASandboxSleeps(t *testing.T) {
 	}
 }
 
+// The list says of a sandbox that runs that it is awake, also in the
+// moment the server is busy with it: when it tells it who the people are,
+// or looks whether anybody still uses it.
+func TestABusySandboxIsNotCalledAsleep(t *testing.T) {
+	k, err := newSandboxKeeper(filepath.Join(t.TempDir(), "acme.fado"), &settings{sandboxes: &sandboxSetting{most: 1}}, "", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(k.at("sandbox"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(k.file("sandbox"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, run := k.box("sandbox"), &sandboxRun{gone: make(chan struct{})}
+	b.runs.Store(run)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if look := k.Look("sandbox"); look.Asleep || look.Missing {
+		t.Errorf("a sandbox that runs, while the server is busy with it: %+v", look)
+	}
+	close(run.gone)
+	if look := k.Look("sandbox"); !look.Asleep {
+		t.Errorf("a sandbox whose program ended: %+v", look)
+	}
+}
+
 // The addresses of the sandboxes, as the settings write them.
 func TestTheAddressesOfSandboxes(t *testing.T) {
 	h, err := newSandboxHosts("https://{name}-acme.fado.example", "https://acme.fado.example")
