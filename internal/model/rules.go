@@ -76,6 +76,10 @@ type Action struct {
 	// document in.
 	Into    []IntoValue
 	Returns []Param
+	// App is the formula of the name of the app the action is run for,
+	// which what it uses is counted for in place of the app of the class
+	// (ADR-0147, item 1); nil for one that says none.
+	App *formula.Program
 	// Target is what a queued action acts on, by its declared name: the
 	// class a create makes a document of, the class of the document a
 	// transition moves or a refresh recomputes, the table a table action
@@ -744,12 +748,16 @@ func compileCall(c *collector, path string, raw json.RawMessage, scope *formula.
 	var def struct {
 		Action string          `json:"action"`
 		Args   json.RawMessage `json:"args"`
+		App    string          `json:"app"`
 		Into   json.RawMessage `json:"into"`
 	}
 	if !decodeAction(c, path, raw, &def) {
 		return nil
 	}
 	a.Queued, a.Call = true, true
+	if def.App != "" {
+		a.App = bindAs(c, path+"/app", def.App, scope, formula.ModeAny, formula.Scalar(formula.KindText))
+	}
 	lenient := c.env.Lenient
 	if strings.EqualFold(def.Action, ActionHTTPCall) {
 		// The engine's own declared action is defined in every database.
@@ -770,6 +778,9 @@ func compileCall(c *collector, path string, raw json.RawMessage, scope *formula.
 		}
 		c.hint(CodeUnknownAction, path+"/action", "unknown action "+quote(def.Action), hint)
 		return nil
+	}
+	if a.App != nil && !lenient && a.Spec.Connection == "" {
+		c.hint(CodeNotAllowed, path+"/app", "the action "+a.Name+" goes over no connection, so nothing it uses is counted for an app", "leave app out; it is for an action whose definition names a connection")
 	}
 	if len(def.Args) == 0 {
 		def.Args = json.RawMessage("{}")

@@ -195,6 +195,13 @@ type Options struct {
 	Lent         []string
 	OwnSecret    func(ctx context.Context, connection, name string) (string, error)
 	SetOwnSecret func(ctx context.Context, connection, name, value string) error
+	// RemoveOwnSecret takes an own secret away, for remove_secret
+	// (ADR-0147, item 8). nil: the command is refused.
+	RemoveOwnSecret func(ctx context.Context, connection, name string) error
+	// LimitNews is told when a month comes near the limit of a connection
+	// or reaches it (ADR-0147, item 6), so that the host program tells the
+	// administrators. It answers at once: a reply waits for it.
+	LimitNews func(LimitNews)
 	// Usage says, by connection, what to count in the replies to the
 	// requests that go over it (ADR-0134, item 6): every reply is then
 	// kept with who asked and what it used, for the command usage. It also
@@ -437,6 +444,12 @@ type Store struct {
 	ownSecretFn    func(ctx context.Context, connection, name string) (string, error)
 	setOwnSecretFn func(ctx context.Context, connection, name, value string) error
 	uses           map[string]*usageOf
+	// removeOwnSecretFn takes an own secret away, and limitNewsFn is told
+	// when a limit is near or reached (ADR-0147); nil when the host
+	// program gives none. told holds what was told of since the start.
+	removeOwnSecretFn func(ctx context.Context, connection, name string) error
+	limitNewsFn       func(LimitNews)
+	told              sync.Map
 	// choices is whose secrets an administrator chose for a connection,
 	// by its name in small letters, as SetConnection last wrote it.
 	choices atomic.Pointer[map[string]*secretsChoice]
@@ -793,7 +806,7 @@ func open(path string, o Options) (*Store, error) {
 		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{}, removed: map[string]*class{},
 		sandboxes: o.Sandboxes, tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
 		actions: map[string]*action{}, funcs: funcs, pushServices: pushServices, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
-		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, lent: lent, ownSecretFn: o.OwnSecret, setOwnSecretFn: o.SetOwnSecret, uses: uses, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
+		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, lent: lent, ownSecretFn: o.OwnSecret, setOwnSecretFn: o.SetOwnSecret, removeOwnSecretFn: o.RemoveOwnSecret, limitNewsFn: o.LimitNews, uses: uses, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
 		stop: make(chan struct{}), done: make(chan struct{}),
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
 	}

@@ -229,6 +229,26 @@ The engine's own actions return something too: a `create` the `id` of
 the document it made, a `transition` the `state` and the `version` it
 left the other document in.
 
+### For which app
+
+What an action uses over a connection is counted for the app of its
+class ([What the requests used](manual/serving-a-database.md#what-the-requests-used)).
+One class may serve several apps: a complaint about any of them, say.
+The step then names the app, with a formula:
+
+```json
+{"action": "tickets.create",
+ "args": {"subject": "subject", "priority": "\"normal\""},
+ "app": "about_app",
+ "into": {"ticket_error": "ERROR"}}
+```
+
+Here `about_app` is a text of the document, such as `Expenses`. When it
+is blank, or the database has no app of that name, the app of the class
+is counted as before. The service isn't told, and `app` gives no right.
+Beside an action that goes over no connection it is refused, since
+nothing is counted there. (ADR-0147, proposed.)
+
 ## A list in a request
 
 An order goes to the accounting system with its lines. A parameter of

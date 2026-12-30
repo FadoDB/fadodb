@@ -153,6 +153,22 @@ func WriteOwn(dir, connection, name, value string) error {
 	return Write(filepath.Join(dir, ownFolder), connection, name, value)
 }
 
+// RemoveOwn takes the organisation's own secret of a connection away
+// (ADR-0147, item 8). One that is not there is gone already.
+func RemoveOwn(dir, connection, name string) error {
+	if dir == "" {
+		return errors.New("there is no secrets directory")
+	}
+	if model.NameReason(connection) != "" || model.NameReason(name) != "" {
+		return errors.New("it has no name a secret is kept under")
+	}
+	err := os.Remove(filepath.Join(dir, ownFolder, strings.ToLower(connection), strings.ToLower(name)))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return plain(err)
+	}
+	return nil
+}
+
 // ErrHeldInEnvironment is the refusal of Write's caller when the
 // environment already gives the secret: it is the operator's there, and
 // a file would shadow it, since the directory is read first (ADR-0126,

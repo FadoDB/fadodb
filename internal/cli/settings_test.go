@@ -79,7 +79,7 @@ func TestTheSettings(t *testing.T) {
 	// What the operator lends and what is counted (ADR-0134, items 1 and 6).
 	if s, err := parseSettings([]byte(`{"outbound": {"connections": {"claude": ["api.anthropic.com"], "slack": ["slack.com"]}, "lent": ["claude"],
  "usage": {"claude": {"what": "model", "counts": {"tokens_in": "usage.input_tokens", "tokens_out": "usage.output_tokens"}}}}}`)); err != nil ||
-		fmt.Sprint(s.lent, s.usage) != "[claude] map[claude:{ model map[tokens_in:usage.input_tokens tokens_out:usage.output_tokens] [] <nil> <nil>}]" ||
+		fmt.Sprint(s.lent, s.usage) != "[claude] map[claude:{ model map[tokens_in:usage.input_tokens tokens_out:usage.output_tokens] [] <nil> <nil> <nil> <nil>}]" ||
 		!strings.HasSuffix(s.mayCall(), "slack.com; its secrets are lent for claude; what is used is counted over claude") {
 		t.Errorf("a connection lent and counted: %v, %+v", err, s)
 	}
@@ -108,6 +108,7 @@ func TestTheSettings(t *testing.T) {
 		"with nothing":                  {`{"with": ""}`, "outbound.usage.chat.with is the name of the connection"},
 		"counts beside with":            {`{"with": "model", "counts": {"n": "usage.n"}}`, "outbound.usage.chat has with and counts, and with stands alone"},
 		"a limit and a cost beside it":  {`{"with": "model", "limit": 987654, "cost": {"rates": 987654}}`, "outbound.usage.chat has with and cost, limit, and with stands alone"},
+		"the most beside with":          {`{"with": "model", "most": 987654, "included": 987654}`, "outbound.usage.chat has with and included, most, and with stands alone"},
 		"with one that is not counted":  {`{"with": "slack"}`, `outbound.usage: with of the usage of chat is "slack", whose replies are not counted`},
 		"with one that is not there":    {`{"with": "moon"}`, `outbound.usage: with of the usage of chat is "moon", whose replies are not counted`},
 		"with itself":                   {`{"with": "chat"}`, "outbound.usage: with of the usage of chat is chat itself"},
@@ -145,6 +146,10 @@ func TestTheSettings(t *testing.T) {
 		"a rate for what is no count":   {`"cost": {"name": "points", "rates": [{"what": "*", "each": {"n": 1, "m": 987654}}]}`, `rate 1, of "*" has "m", which is none of the counts`},
 		"a limit that is a text":        {`"limit": "987654"`, "outbound.usage.model.limit is a number"},
 		"a limit below 0":               {`"limit": -987654`, "outbound.usage.model.limit is a number"},
+		"a most that is a text":         {`"most": "987654"`, "outbound.usage.model.most is a number"},
+		"a most below 0":                {`"most": -987654`, "outbound.usage.model.most is a number"},
+		"a limit above the most":        {`"limit": 987654, "most": 987653`, "outbound.usage: the limit of model is above its most"},
+		"included that is null":         {`"included": null`, "outbound.usage.model.included is a number"},
 		"a total that is no list":       {`"total": "n"`, "outbound.usage.model.total is a list of names"},
 		"a total of what is no count":   {`"total": ["m"]`, "outbound.usage: the total of model"},
 		"a cost under a count's name":   {`"cost": {"name": "N", "rates": [{"what": "*", "each": {"n": 987654}}]}`, "as one of the counts is"},

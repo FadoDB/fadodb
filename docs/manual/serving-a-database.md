@@ -128,6 +128,8 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `outbound.usage.NAME.total` | the counts that [a limit in counts](#a-limit-for-the-month) adds up | all the counts |
 | `outbound.usage.NAME.cost` | what a reply on NAME costs when it came for the server's secrets: `name`, `per`, `size` and `rates` ([What a reply costs](#what-a-reply-costs)) | the replies on NAME have no cost |
 | `outbound.usage.NAME.limit` | how much a month may use on NAME with the server's secrets, in the cost, or in the counts without one, until an administrator sets another limit ([A limit for the month](#a-limit-for-the-month)) | none until an administrator sets one |
+| `outbound.usage.NAME.most` | the highest limit anybody may set for your secrets on NAME, which holds where none is set ([What you allow and what is included](#what-you-allow-and-what-is-included)) | an administrator sets any limit |
+| `outbound.usage.NAME.included` | how much of a month on NAME you include, told to administrators; nothing stops at it | nothing is said of it |
 | `limits.request_bytes` | the largest request, in bytes | 16777216, which is 16 MiB |
 | `limits.command_seconds` | how long one command may run, in seconds; it may have a fraction | 30 |
 | `limits.commands` | how many commands run at once | 64 |
@@ -397,6 +399,10 @@ An administrator sets the own secret, then chooses it:
 - **`list_connections` tells an administrator** which secrets each
   connection goes with, who chose them and when, and whether they are
   there. The database keeps every change.
+- **An own secret is taken away** with `remove_secret`,
+  `{"connection": "claude", "secret": "key"}`. While requests go with it
+  this is refused with `conflict`: choose yours first. It never takes
+  yours.
 - **The own secrets are files.** A copy of the database does not hold
   them. If you copy the directory of secrets to the server whole, leave
   `.own` as it is.
@@ -450,6 +456,8 @@ the command `usage`:
   its definition, so one that somebody adds tomorrow is counted.
 - **`user` is the person.** What an agent asked for somebody is that
   person's. A step the clock takes is of whoever's change set the clock.
+- **`app` is the app of the class whose rule asked**, or the one the
+  rule's step names ([For which app](../actions.md#for-which-app)).
 - **A reply with a status of 2xx is counted, and no other.** A request
   that is sent again is counted again, since it is used again. A reply
   whose answer the action refuses (`ok`) is counted.
@@ -566,6 +574,59 @@ of `total`. `null` takes a limit away.
 - **A limit remembers what it was set in.** When you rename the cost,
   take it away or count other things, the requests wait until a person
   sets the limit again.
+
+### The news of a limit
+
+Each administrator is told when four fifths of a limit are used, and
+once more when it is reached:
+
+> model has used 83% of the limit of this month
+>
+> At the limit nothing more is sent over it until an administrator
+> raises the limit or the next month begins.
+
+- **It goes over the first channel the person keeps on** and can be
+  reached on: a phone, a chat or mail, as the server is
+  [set up to tell people](telling-people.md).
+- **Once for each limit in a month.** A server that starts again
+  doesn't say it twice. A limit that was raised is told of again.
+- **It gives a percentage and no amount.** A message is read on a locked
+  phone.
+- **An agent isn't told**, nor is an administrator who is disabled.
+- **The log keeps it**, under `connection_changes`, as `limit_near` and
+  `limit_reached`, done by nobody.
+
+### What you allow and what is included
+
+You pay for what goes with your secrets. Two more numbers say what you
+agreed with the organisation:
+
+<!-- the most and what is included -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"model": ["model.example"]},
+    "usage": {
+      "model": {
+        "counts": {"read": "usage.input_tokens"},
+        "limit": 500,
+        "most": 900,
+        "included": 300
+      }
+    }
+  }
+}
+```
+
+- **`most` is the highest limit anybody may set.** `set_connection` with
+  more is refused with `out_of_range`. Where nobody set a limit, or an
+  administrator took it away, `most` is the limit.
+- **Lowering `most` holds from the next start**, also under a limit that
+  was set before.
+- **`included` stops nothing.** `list_connections` gives both numbers to
+  an administrator, so that a page can show how much is left.
+- **Both are for your secrets alone**, in the cost, or in the counts
+  without one. The organisation pays for its own.
 
 ## One limit for several connections
 

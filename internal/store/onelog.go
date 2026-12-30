@@ -150,7 +150,7 @@ var logSources = []logSource{
 		who: byColumns, says: []string{"what", "connection", "detail"},
 		tell: func(_ *Store, r *logRead, e *LogEntry) {
 			e.What, e.On = commandOf(changeCommands, r.text(0)), "connection/"+r.text(1)
-			if r.text(0) == ConnectionSecretSet {
+			if r.text(0) == ConnectionSecretSet || r.text(0) == ConnectionSecretRemoved {
 				var said struct{ Secret string }
 				if json.Unmarshal([]byte(r.text(2)), &said) == nil && said.Secret != "" {
 					e.On = "secret/" + r.text(1) + "/" + said.Secret
@@ -303,7 +303,7 @@ var (
 	changeCommands = map[string]string{UserCreated: "create_user", UserChanged: "set_user", KeyCreated: "create_key", KeyRevoked: "revoke_key",
 		PasswordLinkMade: "create_password_link", SecondStepCleared: "clear_second_step", InvitationMade: "create_invitation", InvitationWithdrawn: "withdraw_invitation",
 		PasskeyRemoved: "remove_passkey", PhoneAdded: "add_phone", PhoneRemoved: "remove_phone", ChannelsChanged: "set_channels",
-		ConnectionSecretSet: "set_secret", ConnectionSecretsUsed: "set_connection", ConnectionLimitSet: "set_connection"}
+		ConnectionSecretSet: "set_secret", ConnectionSecretsUsed: "set_connection", ConnectionLimitSet: "set_connection", ConnectionSecretRemoved: "remove_secret"}
 )
 
 // commandOf is the command of a word, and the word when it has none.

@@ -21,6 +21,11 @@ const (
 	ConnectionSecretSet   = "secret_set"
 	ConnectionSecretsUsed = "secrets_used"
 	ConnectionLimitSet    = "limit_set"
+	// An own secret that was taken away, and a limit that is near or
+	// reached, which nobody did (ADR-0147, items 6 and 8).
+	ConnectionSecretRemoved = "secret_removed"
+	ConnectionLimitNear     = "limit_near"
+	ConnectionLimitReached  = "limit_reached"
 )
 
 // Whose secrets the requests over a connection go with (ADR-0134, item
@@ -126,6 +131,55 @@ func (s *Store) SetSecret(ctx context.Context, connection, name, value string, o
 				return e
 			}
 			return &Error{Code: CodeStorage, Path: "/secret", Message: "the secret could not be written: " + err.Error()}
+		}
+		return nil
+	}, func() {})
+}
+
+// RemoveSecret takes the organisation's own secret of a connection away,
+// for a database administrator (ADR-0147, item 8). It is refused while
+// requests go with the own secrets, since they would fail: the server's
+// are chosen first. Of the operator's secrets it takes none.
+func (s *Store) RemoveSecret(ctx context.Context, connection, name string, opts ...Option) error {
+	o, e := s.keeper(ctx, opts, "take a secret away")
+	if e != nil {
+		return e
+	}
+	if e := refuseAt(o, "secret"); e != nil {
+		return e
+	}
+	c, e := s.connectionFor(connection, false)
+	if e != nil {
+		return e
+	}
+	used, _ := s.chosenSecrets(c.name)
+	switch {
+	case !s.isLent(c.name) && used != SecretsOwn:
+		e := hintf(CodeNotAllowed, "", "the connection "+strconv.Quote(c.name)+" has the server's secrets alone, which are the operator's to take away", "remove_secret takes away the organisation's own secret of a connection the server lends its secrets for")
+		e.Path = "/connection"
+		return e
+	case used == SecretsOwn:
+		e := hintf(CodeConflict, "", "the requests over the connection "+strconv.Quote(c.name)+" go with the organisation's own secrets", "choose the server's first, with set_connection")
+		e.Path = "/connection"
+		return e
+	case s.removeOwnSecretFn == nil:
+		return hintf(CodeNotSupported, "", "this process takes no secret away by a command", "the program that opens the database gives Open a function for it")
+	}
+	if !slices.ContainsFunc(c.secrets, func(has string) bool { return strings.EqualFold(has, name) }) || !isThere(s.ownSecretFn, c.name, name) {
+		return &Error{Code: CodeSecretUnavailable, Path: "/secret", Message: "the organisation has no secret " + strconv.Quote(name) + " of its own on the connection " + strconv.Quote(c.name)}
+	}
+	detail, _ := json.Marshal(map[string]string{"secret": name, "secrets": SecretsOwn})
+	return s.writeUsers(ctx, func(w execer, now int64) error {
+		// Asked again under the writer: nobody chose the own ones meanwhile.
+		if used, _ := s.chosenSecrets(c.name); used == SecretsOwn {
+			return hintf(CodeConflict, "", "the requests over the connection "+strconv.Quote(c.name)+" go with the organisation's own secrets", "choose the server's first, with set_connection")
+		}
+		if _, err := w.ExecContext(ctx, "INSERT INTO fado_connection_changes (connection, what, at, by_id, by_kind, by_for, detail) VALUES (?, ?, ?, ?, ?, ?, ?)",
+			c.name, ConnectionSecretRemoved, now, o.principal.ID, o.principal.Kind, o.principal.For, string(detail)); err != nil {
+			return storageErr("record the change of a connection", err)
+		}
+		if err := s.removeOwnSecretFn(ctx, c.name, name); err != nil {
+			return &Error{Code: CodeStorage, Path: "/secret", Message: "the secret could not be taken away: " + err.Error()}
 		}
 		return nil
 	}, func() {})
@@ -275,6 +329,12 @@ type ConnectionInfo struct {
 	// (ADR-0138, item 12).
 	Limits  map[string]*ConnectionLimit `json:"limits,omitempty"`
 	Resting int64                       `json:"resting,omitempty"`
+	// Most is the highest limit anybody may set for the server's secrets,
+	// and Included how much of a month the operator gives, which stops
+	// nothing; each absent when the operator says none. They are in Cost,
+	// or in the counts added up without one (ADR-0147, items 4 and 5).
+	Most     *float64 `json:"most,omitempty"`
+	Included *float64 `json:"included,omitempty"`
 }
 
 // ConnectionLimit is how much a month may use over a connection with one
@@ -405,6 +465,11 @@ func (s *Store) connectionInfo(ctx context.Context, c *connectionRead) (*Connect
 				info.With = with.name
 			}
 		}
+		if head := u.head(); head.most != nil {
+			most := head.most.amount
+			info.Most = &most
+		}
+		info.Included = u.head().included
 	}
 	now := s.now()
 	for _, secrets := range []string{SecretsServer, SecretsOwn} {
@@ -634,6 +699,8 @@ func (s *Store) newLimits(by Principal, name string, given map[string]*float64) 
 			return bad(CodeOutOfRange, "/"+secrets, "a limit is a number of 0 or more", "null takes the limit away")
 		case u == nil:
 			return bad(CodeNotAllowed, "/"+secrets, "what is used over the connection "+strconv.Quote(name)+" is not counted, so no limit can be kept", "the operator counts it in the settings, with outbound.usage")
+		case secrets == SecretsServer && u.head().most != nil && *amount > u.head().most.amount:
+			return bad(CodeOutOfRange, "/"+secrets, "the limit is above the most that whoever runs the server allows over the connection "+strconv.Quote(name)+" in a month", "list_connections says how much that is, as most; the operator changes it in the settings, with outbound.usage")
 		case secrets == SecretsOwn && !hasOwn:
 			return bad(CodeNotAllowed, "/"+secrets, "the connection "+strconv.Quote(name)+" has one set of secrets, the server's", "give the limit as server")
 		}

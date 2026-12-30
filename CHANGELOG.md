@@ -8,6 +8,22 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- Which app a use is for, the most a limit may be, and the news of a
+  limit (ADR-0147, proposed).
+  - A rule's step that calls an action over a connection may name an
+    app, `"app": "about_app"`. What the action uses is counted for it in
+    `usage`, in place of the app of the class.
+  - The operator says in the settings the highest limit anybody may set,
+    `outbound.usage.NAME.most`, and how much of a month is included,
+    `outbound.usage.NAME.included`. `list_connections` answers both.
+    Nothing stops at what is included.
+  - Each administrator is told on their phone, in a chat or by mail
+    when four fifths of a limit are used, and once more when it is
+    reached. The log keeps both.
+  - `remove_secret` takes the organisation's own secret of a connection
+    away, once no request goes with it.
+  - In Go: `UsageOf.Most` and `Included`, `Options.LimitNews` and
+    `RemoveOwnSecret`, `DB.RemoveSecret`, and `notify.Notifier.Limit`.
 - A state an agent works (ADR-0143, accepted). A class says what an
   agent is asked to do in a state, in words, with one word under its
   states: `"agent": {"coding": {"instruction": "..."}}`.
