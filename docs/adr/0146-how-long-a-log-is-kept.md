@@ -6,10 +6,10 @@
 ## Context
 
 FadoDB lets nothing go. The records that made the logs say so of the
-reads (ADR-0067, item 8), the sign-ins (ADR-0071, item 11), what was used
-(ADR-0134, item 7) and the refusals (ADR-0136, item 12). Every log but one grows
-for as long as the database is there. The one is the list of the messages of the inlets,
-which go after 30 days (ADR-0126).
+reads (ADR-0067, item 8), the sign-ins (ADR-0071, item 11), what was
+used (ADR-0134, item 7) and the refusals (ADR-0136, item 12). Every log
+but one grows for as long as the database is there. The one is the list
+of the messages of the inlets, which go after 30 days (ADR-0126).
 
 ADR-0139 said how old entries should go on Postgres: a table for each
 month, so that a month goes as a table does. It also said when: once a
@@ -33,7 +33,8 @@ because its time was over? Whoever reads the log has to be able to tell.
    The others say what was done to something that is still there. An
    event is a part of its document's history, and without the change of
    a user nobody can say who gave the user a right. A time for one of
-   those is refused.
+   those is refused. The log `played` is kept in a sandbox alone, which
+   is removed whole.
 
 3. **The time is a number of months, from 1 to 120.** The settings of a
    server have it, and `Options.KeepLogs` for a program in Go:
@@ -52,9 +53,10 @@ because its time was over? Whoever reads the log has to be able to tell.
    older than the time. With a time of two months an entry stays for two
    months at least and for three at most.
 
-5. **The month of the newest entry stays**, however old it is. The
-   numbers of a log and its seals go on from the last entry, and a log
-   that is empty would begin again at 1.
+5. **The month of the newest entry stays**, however old it is. The next
+   refusal is sealed after the last one, and in a file the numbers of the
+   refusals and of what was used go on from the last one too. An empty
+   log would begin again at 1.
 
 6. **What went is written down, for good.** A log of its own,
    `fado_let_go`, has a line for each letting go: which log, how many
@@ -94,7 +96,8 @@ because its time was over? Whoever reads the log has to be able to tell.
      back, whatever the clock does, so that a log loses its beginning and
      never its middle.
    - Of the clocks of the program and of Postgres, the one that is behind
-     says what is old: a wrong clock lets nothing go too early.
+     says what is old. When one of them runs ahead, nothing goes too
+     early.
    - Each part has the guard of ADR-0139, item 7, on itself.
    - A log whose time is taken off stays in parts, and nothing goes.
    - **The messages of the inlets stay as they are.** ADR-0139 counted
@@ -130,10 +133,10 @@ because its time was over? Whoever reads the log has to be able to tell.
   month, and Postgres refuses it. With `sign_ins` in parts nobody signs
   in; with `reads`, a read past a rule is refused; with `refusals`, a
   refused command leaves no entry and nothing says so to who sent it, and
-  its check names every refusal as altered. All three were tried. An older server
-  refuses to start on settings that have `logs`; a program in Go has
-  nothing that stops it. A database that was never given a time is not
-  touched by any of this.
+  its check names every refusal as altered. All three were tried. An
+  older server refuses to start on settings that have `logs`; a program
+  in Go has nothing that stops it. A database that was never given a time
+  opens in the older engine as before, on both stores.
 - **On SQLite an older engine goes on**, and writes every log. Its check
   names the first refusal after a letting go as altered, since it knows
   nothing of the line. The newer engine finds no fault in the same file.

@@ -479,8 +479,14 @@ func TestAReaderHoldsAMonthBack(t *testing.T) {
 		t.Errorf("it waited %v", took)
 	}
 	oneOfEach(t, s, 3)
-	if countOfTable(t, s, "fado_let_go") != 0 || countOfTable(t, s, "fado_reads") != 3 {
-		t.Error("something went all the same")
+	// The reads are all there and no line says otherwise; the logs nobody
+	// reads went without them.
+	if countOfTable(t, s, "fado_reads") != 3 {
+		t.Error("the month went while somebody read it")
+	}
+	var gone string
+	if err := s.db.QueryRow("SELECT string_agg(log, ' ' ORDER BY log) FROM fado_let_go").Scan(&gone); err != nil || gone != "refusals sign_ins usage" {
+		t.Errorf("the lines are of %q, %v", gone, err)
 	}
 	if err := tx.Rollback(); err != nil {
 		t.Fatal(err)
