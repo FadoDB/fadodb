@@ -107,13 +107,17 @@ ROUNDS="${BENCH_ROUNDS:-20x}"
 # each operation. A benchmark that says how many bytes it handles has a
 # table of bytes a second too, B/s, where more is better and which the
 # time already holds: its rows are read past, and not taken for rows of
-# the table before them.
+# the table before them. A CSV with no row to judge is a comparison that
+# was not made, which is no ok: on #413 a shell without benchstat on its
+# path measured for five minutes, compared nothing and said ok, and what
+# it should have found was found on GitHub.
 evaluate_csv() {
   awk -F, -v time_pct="$TIME_PCT" -v bytes_pct="$BYTES_PCT" '
     $1 == "" && $3 == "CI" { unit = $2; next }
     $1 == "" || $1 == "geomean" { next }
     unit != "sec/op" && unit != "B/op" && unit != "allocs/op" { next }
     {
+      judged++
       delta = $6
       # benchstat cannot express a change from zero as a percentage. Treat a
       # measured increase from a zero baseline as a regression (0 -> 1 allocs).
@@ -132,7 +136,10 @@ evaluate_csv() {
         bad = 1
       }
     }
-    END { exit bad ? 1 : 0 }
+    END {
+      if (!judged) { print "benchgate: nothing was compared"; bad = 1 }
+      exit bad ? 1 : 0
+    }
   ' "$1"
 }
 
@@ -282,6 +289,10 @@ fi
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/layoutpad.sh
 . scripts/layoutpad.sh
+if ! command -v benchstat > /dev/null; then
+  echo "benchgate: benchstat, which compares the two trees, is not on the path: make tools installs it in $(go env GOPATH)/bin" >&2
+  exit 1
+fi
 BASE="${1:-origin/main}"
 work="$(mktemp -d)"
 cleanup() {
