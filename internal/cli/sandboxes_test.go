@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -288,6 +291,52 @@ func TestAServerMakesItsOwnSandboxes(t *testing.T) {
 	}
 }
 
+// A sandbox answers as soon as it can, while the end of the request may
+// still be on its way to it. The reply is passed on at once, and the
+// rest of the request reaches the sandbox: neither cuts the other short.
+func TestASandboxAnswersBeforeTheRequestEnds(t *testing.T) {
+	box := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		both := http.NewResponseController(w)
+		_ = both.EnableFullDuplex()
+		first := make([]byte, len("first "))
+		_, _ = io.ReadFull(r.Body, first)
+		_, _ = io.WriteString(w, "open\n")
+		_ = both.Flush()
+		rest, err := io.ReadAll(r.Body)
+		_, _ = fmt.Fprintf(w, "%s%s, %v\n", first, rest, err)
+	}))
+	defer box.Close()
+	k, err := newSandboxKeeper(filepath.Join(t.TempDir(), "acme.fado"), &settings{sandboxes: &sandboxSetting{most: 1}}, "", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	front := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		k.pass(w, r, &sandboxRun{addr: box.Listener.Addr().String()})
+	}))
+	defer front.Close()
+
+	conn, err := net.Dial("tcp", front.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	_, _ = io.WriteString(conn, "POST /v1/subscribe HTTP/1.1\r\nHost: sandbox.localhost\r\nContent-Length: 12\r\n\r\nfirst ")
+	reply, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("the reply was held back until the request ended: %v", err)
+	}
+	defer reply.Body.Close()
+	lines := bufio.NewReader(reply.Body)
+	if line, err := lines.ReadString('\n'); line != "open\n" {
+		t.Fatalf("the reply begins with %q, %v", line, err)
+	}
+	_, _ = io.WriteString(conn, "second")
+	if line, err := lines.ReadString('\n'); line != "first second, <nil>\n" {
+		t.Errorf("the reply goes on with %q, %v", line, err)
+	}
+}
+
 // A sandbox nobody uses is asleep, and wakes for whoever opens it; what
 // somebody follows keeps it awake.
 func TestASandboxSleeps(t *testing.T) {
@@ -329,6 +378,33 @@ func TestASandboxSleeps(t *testing.T) {
 	leave()
 	if !asleep(true) {
 		t.Error("it does not sleep after they left")
+	}
+}
+
+// The list says of a sandbox that runs that it is awake, also in the
+// moment the server is busy with it: when it tells it who the people are,
+// or looks whether anybody still uses it.
+func TestABusySandboxIsNotCalledAsleep(t *testing.T) {
+	k, err := newSandboxKeeper(filepath.Join(t.TempDir(), "acme.fado"), &settings{sandboxes: &sandboxSetting{most: 1}}, "", io.Discard)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(k.at("sandbox"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(k.file("sandbox"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b, run := k.box("sandbox"), &sandboxRun{gone: make(chan struct{})}
+	b.runs.Store(run)
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if look := k.Look("sandbox"); look.Asleep || look.Missing {
+		t.Errorf("a sandbox that runs, while the server is busy with it: %+v", look)
+	}
+	close(run.gone)
+	if look := k.Look("sandbox"); !look.Asleep {
+		t.Errorf("a sandbox whose program ended: %+v", look)
 	}
 }
 

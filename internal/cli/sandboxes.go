@@ -151,7 +151,9 @@ type sandboxKeeper struct {
 type sandboxBox struct {
 	name string
 	mu   sync.Mutex
-	runs *sandboxRun
+	// runs changes under the lock only. Whoever only looks reads it
+	// without: a box is often locked while its program runs.
+	runs atomic.Pointer[sandboxRun]
 	// told is the number of the people the program was last told of.
 	told int64
 	// inUse counts the requests under way, and used is when the last
@@ -277,11 +279,7 @@ func (k *sandboxKeeper) Look(name string) store.SandboxLook {
 		}
 		return nil
 	})
-	b := k.box(name)
-	if b.mu.TryLock() {
-		look.Asleep = !b.runs.alive()
-		b.mu.Unlock()
-	}
+	look.Asleep = !k.box(name).runs.Load().alive()
 	return look
 }
 
@@ -315,8 +313,7 @@ func (k *sandboxKeeper) Remove(_ context.Context, name string) error {
 	b := k.box(name)
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.runs.end()
-	b.runs = nil
+	b.runs.Swap(nil).end()
 	going := k.at(name) + ".going"
 	if err := os.RemoveAll(going); err != nil {
 		return err
@@ -365,7 +362,7 @@ func (k *sandboxKeeper) wake(ctx context.Context, name string) (*sandboxRun, fun
 	if k.ended.Load() {
 		return nil, nil, &fado.Error{Code: "closed", Message: "the server is stopping"}
 	}
-	if !b.runs.alive() {
+	if !b.runs.Load().alive() {
 		if _, err := os.Stat(k.file(name)); err != nil {
 			return nil, nil, &fado.Error{Code: store.CodeUnknownSandbox, Message: "the files of the sandbox " + name + " are not there"}
 		}
@@ -374,13 +371,14 @@ func (k *sandboxKeeper) wake(ctx context.Context, name string) (*sandboxRun, fun
 			fmt.Fprintf(k.stderr, "%s the sandbox %s did not start: %v\n", sandboxLine, name, err)
 			return nil, nil, &fado.Error{Code: "storage", Message: "the sandbox " + name + " did not start: " + err.Error()}
 		}
-		b.runs, b.told = run, -1
+		b.runs.Store(run)
+		b.told = -1
 	}
 	if err := b.tell(ctx, k); err != nil {
 		return nil, nil, err
 	}
 	b.inUse.Add(1)
-	return b.runs, func() {
+	return b.runs.Load(), func() {
 		b.used.Store(time.Now().UnixNano())
 		b.inUse.Add(-1)
 	}, nil
@@ -397,7 +395,7 @@ func (b *sandboxBox) tell(ctx context.Context, k *sandboxKeeper) error {
 	}
 	// Somebody who gives up does not leave a sandbox with people who are
 	// no longer the server's.
-	if _, err := b.runs.ask(context.WithoutCancel(ctx), sandboxAsk{Do: sandboxPeople, People: k.people()}); err != nil {
+	if _, err := b.runs.Load().ask(context.WithoutCancel(ctx), sandboxAsk{Do: sandboxPeople, People: k.people()}); err != nil {
 		return err
 	}
 	b.told = now
@@ -428,10 +426,10 @@ func (k *sandboxKeeper) watch() {
 			if !b.mu.TryLock() {
 				continue
 			}
-			if b.runs.alive() {
+			if run := b.runs.Load(); run.alive() {
 				if b.inUse.Load() == 0 && time.Since(time.Unix(0, b.used.Load())) >= sandboxIdle {
-					b.runs.end()
-					b.runs = nil
+					run.end()
+					b.runs.Store(nil)
 				} else if err := b.tell(context.Background(), k); err != nil {
 					fmt.Fprintf(k.stderr, "%s the sandbox %s was not told who the people of the server are: %v\n", sandboxLine, b.name, err)
 				}
@@ -456,8 +454,7 @@ func (k *sandboxKeeper) stop() {
 		all.Go(func() {
 			b.mu.Lock()
 			defer b.mu.Unlock()
-			b.runs.end()
-			b.runs = nil
+			b.runs.Swap(nil).end()
 		})
 	}
 	all.Wait()
@@ -492,8 +489,19 @@ func (k *sandboxKeeper) serve(w http.ResponseWriter, r *http.Request) bool {
 		return true
 	}
 	defer done()
-	k.front.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sandboxRunKey{}, run)))
+	k.pass(w, r, run)
 	return true
+}
+
+// pass has the program of a sandbox answer a request. By itself Go's
+// server throws away what is left of a request when its reply begins. A
+// program that answers at once is then answered for while the end of the
+// request is still being passed on to it: that fails, and with it goes the
+// connection, in the middle of the reply. So both go on side by side.
+func (k *sandboxKeeper) pass(w http.ResponseWriter, r *http.Request, run *sandboxRun) {
+	// Over HTTP/2 they do so already, and it says that it cannot be asked.
+	_ = http.NewResponseController(w).EnableFullDuplex()
+	k.front.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), sandboxRunKey{}, run)))
 }
 
 // noSandbox is what is said at the address of a sandbox that does not
