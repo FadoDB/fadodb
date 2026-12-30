@@ -453,7 +453,12 @@ func TestTheChapterOnTheAgentRunner(t *testing.T) {
 	}
 
 	// The runner's own log: a line for the claim and for the command,
-	// and nothing of what was asked or answered.
+	// and nothing of what was asked or answered. The runner writes the
+	// line of a step once the server has answered it, so the errand is at
+	// rest a moment before the log says so: the test waits for that line.
+	for began := time.Now(); !strings.Contains(wrote.String(), `"step":"rest"`) && time.Since(began) < 10*time.Second; {
+		time.Sleep(20 * time.Millisecond)
+	}
 	log := wrote.String()
 	for _, part := range []string{`"step":"claim"`, `"command":"count"`, `"step":"go_on"`, `"step":"rest"`, `"document":"Errand/E-1"`, `"for":"dan"`} {
 		if !strings.Contains(log, part) {

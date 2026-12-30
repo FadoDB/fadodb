@@ -231,6 +231,18 @@ complete; the engine accepts it as it stands, with no note.
    the class: there a substitute and the person's own agent are refused,
    whatever the lines say, and the nearest word wins, so a transition
    may say `false` in a state that says `true` (ADR-0124).
+   When the client says an agent does a step, give the agent the state
+   as you would give it to a person, by its name or a group in the
+   lines, and say what it is asked to do there, in words:
+   `"states": {..., "agent": {"coding": {"instruction": "Choose the
+   cost centre, write it into cost_centre and take coded. If you cannot
+   tell, write why into note and take cannot_code."}}}` (ADR-0143).
+   The word names nobody and the engine refuses nothing because of it:
+   write the agent's bounds in `rights` and `access.transition`, a
+   guard for what must be written before it releases, and ask the
+   client for the way back to a person, by a transition a person takes
+   and by time (`after`). `docs/manual/guides/a-state-an-agent-works.md`
+   has a whole class.
    The class `Substitution` is the engine's; a class of yours may read
    it, and may not take its name (`reserved_name`).
 9. **Validate.** Write the class to a file and ask the tool:

@@ -71,6 +71,12 @@ type Work struct {
 	// Commands are the commands it runs, when it is to run fewer than
 	// the door offers.
 	Commands []string `json:"commands,omitempty"`
+	// About is the pointer variable of the class that names the document
+	// a piece of work is about (ADR-0143, item 8). With it the runner
+	// makes its own work: one document of the class for each document
+	// that waits for it in a state with an instruction. It is taken with
+	// ForNobody alone, and by one entry.
+	About string `json:"about,omitempty"`
 }
 
 // ReadSettings reads the settings, one JSON object, and says what is
@@ -106,6 +112,7 @@ func (s *Settings) check() error {
 		return fmt.Errorf("work: the settings name no work; write one entry for each state of a class")
 	}
 	seen := map[string]bool{}
+	about := -1
 	for i := range s.Work {
 		w := &s.Work[i]
 		at := fmt.Sprintf("work[%d]", i)
@@ -136,6 +143,16 @@ func (s *Settings) check() error {
 			w.MostSteps = DefaultMostSteps
 		case w.MostSteps < 0:
 			return fmt.Errorf("%s.most_steps: it is a number above 0", at)
+		}
+		w.About = strings.TrimSpace(w.About)
+		if w.About != "" {
+			if w.For != ForNobody {
+				return fmt.Errorf("%s.about: work about a document is the runner's own, done as itself: write \"for\": %q", at, ForNobody)
+			}
+			if about >= 0 {
+				return fmt.Errorf("%s.about: work[%d] is about a document already, and the runner takes one such piece of work", at, about)
+			}
+			about = i
 		}
 		place := w.Class + "\x00" + w.State + "\x00" + w.For
 		if seen[place] {
