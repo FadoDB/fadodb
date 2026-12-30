@@ -67,7 +67,10 @@ func TestNamingTheCaller(t *testing.T) {
 	}
 	kind := reflect.TypeOf(fado.Principal{})
 	for i := 0; i < kind.NumField(); i++ {
-		has = append(has, kind.Field(i).Name)
+		// What the engine alone writes is no part a caller gives.
+		if f := kind.Field(i); f.IsExported() {
+			has = append(has, f.Name)
+		}
 	}
 	sort.Strings(listed)
 	sort.Strings(has)

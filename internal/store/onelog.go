@@ -27,6 +27,7 @@ const (
 	LogEvents            = "events"
 	LogGroupChanges      = "group_changes"
 	LogInletMessages     = "inlet_messages"
+	LogPlayed            = "played"
 	LogReads             = "reads"
 	LogRefusals          = "refusals"
 	LogSignIns           = "sign_ins"
@@ -56,8 +57,8 @@ const (
 // the transition, the action, or the command that does such a thing,
 // spelled the same whether it was done or refused. On is what it was done
 // to: a document as Class/id, anything else as its kind and its name,
-// such as user/jan. Times says of an entry that counts how often it came
-// again.
+// such as user/jan. As is, in the log of what was played, the person By
+// played. Times says of an entry that counts how often it came again.
 type LogEntry struct {
 	Log     string    `json:"log"`
 	Seq     int64     `json:"seq,omitempty"`
@@ -65,6 +66,7 @@ type LogEntry struct {
 	By      string    `json:"by,omitempty"`
 	Kind    string    `json:"kind,omitempty"`
 	For     string    `json:"for,omitempty"`
+	As      string    `json:"as,omitempty"`
 	What    string    `json:"what"`
 	On      string    `json:"on,omitempty"`
 	Version int64     `json:"version,omitempty"`
@@ -188,6 +190,13 @@ var logSources = []logSource{
 				e.Outcome = status
 			}
 		}},
+	{name: LogPlayed, tables: []string{"fado_played", "fado_played_events"}, seq: "seq", at: "at", period: "at", unit: 1,
+		// How the command ended is in the log it wrote, or was refused in.
+		who: byColumns, says: []string{"command", "name", "class", "doc_id", "tbl", "user_id", "grp", "person"},
+		tell: func(_ *Store, r *logRead, e *LogEntry) {
+			e.As = r.text(7)
+			e.sent(r)
+		}},
 	{name: LogReads, tables: []string{"fado_reads"}, seq: "seq", at: "at", period: "at", unit: 1,
 		// The documents of an entry can be thousands: a list that long
 		// names no one document, and is not read.
@@ -213,33 +222,7 @@ var logSources = []logSource{
 		who: byColumns, says: []string{"command", "name", "class", "doc_id", "tbl", "user_id", "grp", "code"}, numbers: [2]string{"times"},
 		tell: func(_ *Store, r *logRead, e *LogEntry) {
 			e.Outcome, e.Code, e.Times = OutcomeRefused, r.text(7), r.numbers[0].Int64
-			e.What = r.text(0)
-			_, kind, _ := strings.Cut(e.What, "_")
-			name := r.text(1)
-			if e.What == "transition" || e.What == "transition_many" {
-				if name != "" {
-					e.What = name
-				}
-				kind, name = "", ""
-			}
-			switch {
-			case r.text(2) != "" && r.text(3) != "":
-				e.On = r.text(2) + "/" + r.text(3)
-			case r.text(2) != "" && kind == DefinitionClass:
-				e.On = "class/" + r.text(2)
-			case r.text(2) != "":
-				e.On = r.text(2)
-			case r.text(4) != "":
-				e.On = "table/" + r.text(4)
-			case r.text(5) != "":
-				e.On = "user/" + r.text(5)
-			case r.text(6) != "":
-				e.On = "group/" + r.text(6)
-			case name != "" && kind != "":
-				e.On = kind + "/" + name
-			default:
-				e.On = name
-			}
+			e.sent(r)
 		}},
 	{name: LogSignIns, tables: []string{"fado_sign_ins", "fado_sign_in_tries"}, seq: "seq", at: "at", period: "at", unit: 1,
 		who: [3]string{"user"}, numbers: [2]string{"ok", "(SELECT tries FROM fado_sign_in_tries t WHERE t.seq = fado_sign_ins.seq)"},
@@ -272,6 +255,38 @@ var logSources = []logSource{
 		tell: func(_ *Store, r *logRead, e *LogEntry) {
 			e.What, e.On = commandOf(changeCommands, r.text(0)), "user/"+r.text(1)
 		}},
+}
+
+// sent writes what a command was and what it was sent about, from the
+// first seven texts of a log that keeps commands as they were sent.
+func (e *LogEntry) sent(r *logRead) {
+	e.What = r.text(0)
+	_, kind, _ := strings.Cut(e.What, "_")
+	name := r.text(1)
+	if e.What == "transition" || e.What == "transition_many" {
+		if name != "" {
+			e.What = name
+		}
+		kind, name = "", ""
+	}
+	switch {
+	case r.text(2) != "" && r.text(3) != "":
+		e.On = r.text(2) + "/" + r.text(3)
+	case r.text(2) != "" && kind == DefinitionClass:
+		e.On = "class/" + r.text(2)
+	case r.text(2) != "":
+		e.On = r.text(2)
+	case r.text(4) != "":
+		e.On = "table/" + r.text(4)
+	case r.text(5) != "":
+		e.On = "user/" + r.text(5)
+	case r.text(6) != "":
+		e.On = "group/" + r.text(6)
+	case name != "" && kind != "":
+		e.On = kind + "/" + name
+	default:
+		e.On = name
+	}
 }
 
 var byColumns = [3]string{"by_id", "by_kind", "by_for"}
@@ -578,7 +593,7 @@ func (s *Store) logConcerns(l *logSource, f *LogFilter, add func(string, ...any)
 	if f.Class != "" {
 		document := f.Class + "/" + f.ID
 		switch l.name {
-		case LogEvents, LogRefusals:
+		case LogEvents, LogPlayed, LogRefusals:
 			add("class = ?", f.Class)
 			if f.ID != "" {
 				add("doc_id = ?", f.ID)
@@ -613,7 +628,7 @@ func (s *Store) logConcerns(l *logSource, f *LogFilter, add func(string, ...any)
 		switch l.name {
 		case LogTableChanges:
 			add("table_key = ?", strings.ToUpper(f.Table))
-		case LogReads, LogRefusals:
+		case LogPlayed, LogReads, LogRefusals:
 			add("tbl = ?", f.Table)
 		case LogDefinitions:
 			add("what IN (?, ?) AND name = ?", DefinitionTable, DefinitionTable+removedSuffix, f.Table)

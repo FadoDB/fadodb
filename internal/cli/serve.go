@@ -578,7 +578,8 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// The door for agents at the server itself, at /mcp (ADR-0064, item
 	// 1): a pass for it comes by OAuth, and a key works as at /v1/.
 	door, err := httpdoor.New(db, httpdoor.Options{Who: who, Limits: told.limits, Report: report, Inbound: told.inbound,
-		Agents: true, Version: version, Origin: pages.Origin, Page: conversationPage(*pagesDir), URL: told.url})
+		Agents: true, Version: version, Origin: pages.Origin, Page: conversationPage(*pagesDir), URL: told.url,
+		Sandboxes: boxes != nil && db.SandboxOf() == ""})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
@@ -1014,6 +1015,16 @@ func (l *requestLog) write(r httpdoor.Request) {
 	}
 	b = append(b, `,"user":`...)
 	b = strconv.AppendQuote(b, r.User)
+	if r.Note.Sandbox != "" {
+		// It was carried out in a sandbox, whose own line of it follows or
+		// came before (ADR-0137, item 13).
+		b = append(b, `,"to_sandbox":`...)
+		b = strconv.AppendQuote(b, r.Note.Sandbox)
+		if r.Note.As != "" {
+			b = append(b, `,"played_as":`...)
+			b = strconv.AppendQuote(b, r.Note.As)
+		}
+	}
 	b = append(b, `,"status":`...)
 	b = strconv.AppendInt(b, int64(r.Status), 10)
 	if r.Code != "" {

@@ -542,6 +542,22 @@ func TestReadsThatComeAtOnceTakeTurns(t *testing.T) {
 	}
 }
 
+// A read meant for a sandbox of the server is read there (ADR-0137): it
+// waits for no turn of the server's own reads and takes none from them.
+func TestAReadMeantForASandboxTakesNoTurn(t *testing.T) {
+	var d *Door
+	held := -1
+	d = door(t, engine(func(context.Context, store.Principal, string, []byte) ([]byte, error) {
+		held = len(d.turns)
+		return []byte(`{}`), nil
+	}), Options{})
+	for object, want := range map[string]int{`{"class": "Expense"}`: 1, `{"class": "Expense", "sandbox": "sandbox"}`: 0} {
+		if w := post(d, "/v1/get", object); w.Code != http.StatusOK || held != want {
+			t.Errorf("%s: %d with %d turns held, want %d", object, w.Code, held, want)
+		}
+	}
+}
+
 // Reads that take long hold back no other for longer than its short
 // wait: one that comes behind them begins without a turn, and is
 // answered while they still work.

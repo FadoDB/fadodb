@@ -171,3 +171,14 @@ func withKey(args json.RawMessage, key string) json.RawMessage {
 	}
 	return out
 }
+
+// sandboxOf is the sandbox of the server a command's object says it is
+// meant for, "" when it names none.
+func sandboxOf(args json.RawMessage) string {
+	var members map[string]json.RawMessage
+	var name string
+	if json.Unmarshal(args, &members) != nil || json.Unmarshal(members[memberSandbox], &name) != nil {
+		return ""
+	}
+	return name
+}

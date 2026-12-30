@@ -68,11 +68,20 @@ under `diagnostics`.
   the command is sent through: in a Go program, the principal given to
   `Exec`. The one thing a command says about its caller is `for`, whom
   the caller acts for, and the engine lets that through only while a
-  substitution says so.
+  substitution says so. In a sandbox a command can also say whom it is
+  played as.
 - **A member the command does not take is refused**, with `bad_json`
   and the place of the member. So is a member given twice, a member of
   the wrong JSON type, and a command that lacks a member it needs. A
   member given as `null` is read as left out.
+- **On a server that makes sandboxes, a command can say where it is
+  carried out**: in the sandbox of the name it gives under `sandbox`, by
+  what the caller may do there
+  ([Working there from the server](serving-a-database.md#working-there-from-the-server),
+  ADR-0137). With `as` beside it the command is done there as a test
+  person ([Playing a test person](serving-a-database.md#playing-a-test-person)).
+  Every command takes the two but `subscribe`, and the lists below leave
+  them out. Any other database refuses `sandbox` with `not_supported`.
 - **An answer names what it holds**: a document under `document`, a
   list under its plural, a count under its name. A list that is empty is
   `[]`.
@@ -1852,7 +1861,7 @@ Reads every log of the database as one, the newest entry first: who did what, to
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `logs` | list of texts |  | only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out |
+| `logs` | list of texts |  | only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, played, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out |
 | `by` | text |  | only what this user did |
 | `class` | text |  | only what concerns this class: its documents and its definition |
 | `id` | text |  | only what concerns this document; needs class |

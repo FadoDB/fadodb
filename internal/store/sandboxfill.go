@@ -450,6 +450,64 @@ func (b *SandboxSide) Members(ctx context.Context, members []SandboxMember) erro
 	})
 }
 
+// Caller answers whom a command of the server's runs as in the sandbox
+// (ADR-0137, item 13): the person it names, who is one of its people; or
+// the agent that person connected on the server, acting for them with the
+// groups and system groups they have here. The server knows the agent by
+// its pass and vouches for it: nobody allows it a second time. It becomes
+// a user of the sandbox the first time, so that the log can name it. One
+// who was disabled here answers ErrUnknownKey, as at every door. A
+// command that names somebody to be played as is theirs all the same
+// until Play has looked at whom they play (item 23).
+func (b *SandboxSide) Caller(ctx context.Context, by SandboxCaller) (Principal, error) {
+	s := b.s
+	person := by.ID
+	if by.For != "" {
+		person = by.For
+	}
+	s.people.mu.RLock()
+	u, agent := s.people.users[person], s.people.users[by.ID]
+	s.people.mu.RUnlock()
+	if u == nil || u.Disabled || u.Kind != ActorPerson {
+		return Principal{}, ErrUnknownKey
+	}
+	p := Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside, handed: true}
+	if by.For == "" {
+		return p, nil
+	}
+	if agent == nil {
+		made := &User{ID: by.ID, Kind: ActorAgent, Name: by.Name, Groups: []string{}, System: []string{}}
+		err := s.writeUsers(ctx, func(w execer, now int64) error {
+			// Two of its commands may come at once: the first makes it.
+			got, err := w.ExecContext(ctx, "INSERT INTO fado_users (id, kind, name, groups, system_groups, disabled, created_at, updated_at) VALUES (?, ?, ?, '[]', '[]', 0, ?, ?) ON CONFLICT (id) DO NOTHING",
+				made.ID, made.Kind, made.Name, now, now)
+			if err != nil {
+				return storageErr("store the agent", err)
+			}
+			if n, _ := got.RowsAffected(); n == 0 {
+				return nil
+			}
+			return recordUserChange(ctx, w, made.ID, UserCreated, Principal{}, now, made)
+		}, func() {
+			if s.people.users[made.ID] == nil {
+				s.people.users[made.ID] = made
+			}
+		})
+		if err != nil {
+			return Principal{}, err
+		}
+		s.people.mu.RLock()
+		agent = s.people.users[by.ID]
+		s.people.mu.RUnlock()
+	}
+	if agent == nil || agent.Disabled || agent.Kind != ActorAgent {
+		return Principal{}, ErrUnknownKey
+	}
+	s.subs.vouch(by.ID, by.For)
+	p.ID, p.Kind, p.For = by.ID, ActorAgent, by.For
+	return p, nil
+}
+
 // ticketPrefix begins the secret that opens a sandbox once, and
 // ticketLasts is for how long it does.
 const (

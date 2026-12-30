@@ -92,7 +92,7 @@ All notable changes to FadoDB are recorded here. The format follows
   total of a group in a `QUERY`. `MIN` and `MAX` of the values of one
   document take numbers alone, as before.
 - A server makes sandboxes of its own database (ADR-0137, accepted; the
-  first of its five steps). A sandbox is a second database at an address
+  first two of its five steps). A sandbox is a second database at an address
   of its own, where a change is tried and reaches nobody.
   - The operator says how many: `"sandboxes": {"most": 3}` in the
     settings of `fadodb serve`, with `url`, the form of their addresses,
@@ -112,13 +112,28 @@ All notable changes to FadoDB are recorded here. The format follows
   - Each sandbox runs as a program of its own, is ended when nobody used
     it for 30 minutes and wakes at the next request. It sends nothing
     outside and takes no message.
+  - A command sent to the server says with `"sandbox": "second-approval"`
+    that it is carried out there: every one but `subscribe`, for a
+    designer, an administrator and the agent such a person connected. The
+    sandbox decides what they may do and keeps it in its own log. So an
+    agent stays connected where it is and works in a sandbox: the door
+    for agents shows the member in its tools, and `fadodb agent` runs a
+    command that writes when it names a sandbox. The server's log says
+    `to_sandbox`.
+  - In a sandbox a command can be played as a test person: `"as":
+    "test-ann"` beside `sandbox` does it as a person made in that
+    sandbox, with their groups, so that a class where nobody approves
+    what they filed can be tried by one designer or their agent. Nobody
+    who is a user of the server is played, and nobody outside a sandbox.
+    Who played whom is a log of its own, `played`, and an event says
+    `played_by`.
   - A database on Postgres makes none; `fadodb sandbox new` is as it was.
   - In Go: `Options.Sandboxes`, a `SandboxKeeper` of the host program's,
     `DB.MakeSandbox`, `DB.Sandboxes`, `DB.OpenSandbox`,
     `DB.RemoveSandbox`, `DB.SandboxSide` and `DB.EnterWithTicket`. The
     new code is `unknown_sandbox`.
 - One command reads every log (ADR-0139, accepted, items 11 and 12):
-  `log` answers the entries of all eleven logs in one list, the newest
+  `log` answers the entries of all twelve logs in one list, the newest
   first. Each says who did what, to what, when and how it ended, and
   never a value. It is for a database administrator, who sees of a
   document they may not read which step was taken, by whom and when.
@@ -133,7 +148,7 @@ All notable changes to FadoDB are recorded here. The format follows
 - The database refuses to change an entry of a log or to remove it
   (ADR-0139, accepted, item 7): `UPDATE events SET actor_id = 'olga'`,
   sent with a database tool, is answered with "the log is only added to".
-  It holds for all eleven logs, on SQLite and on Postgres, there for
+  It holds for all twelve logs, on SQLite and on Postgres, there for
   `TRUNCATE` too. A database gets it when it is opened, and gets it back
   when somebody took it off; its entries are not touched, and an engine
   before this one opens it as it did. A program that removed old entries

@@ -175,6 +175,7 @@ type entry struct {
 	Document string `json:"document,omitempty"`
 	Step     string `json:"step"`
 	Command  string `json:"command,omitempty"`
+	Sandbox  string `json:"sandbox,omitempty"`
 	OK       bool   `json:"ok"`
 	Code     string `json:"code,omitempty"`
 	Ms       int64  `json:"ms"`

@@ -18,9 +18,15 @@ import (
 // answer: how many documents of a batch were refused, which the answer of
 // the batch says document by document, and why the entry of a refusal
 // could not be written. Both are for whoever runs the server.
+//
+// Sandbox is the sandbox the command was handed on to, empty for one the
+// database carried out itself, and As the person it was played as there,
+// empty for one of the caller's own.
 type Note struct {
 	Refused int
 	Missing error
+	Sandbox string
+	As      string
 }
 
 // asks reports whether a command only asks what would happen, or tries
@@ -101,7 +107,13 @@ func (c *call) acting() store.Principal {
 // object. What is secret or long is not among it: the value of a secret,
 // the words of a comment, a statement, a definition and a message; what
 // they are of is.
+//
+// Of a command that was to be handed on to a sandbox it holds the name of
+// the sandbox alone: what else it names is there and not here.
 func (c *call) tried() store.Tried {
+	if c.sandbox != nil {
+		return store.Tried{Command: c.cmd.Name, Change: c.cmd.Mark != Reads, Name: unquote(c.sandbox)}
+	}
 	t := store.Tried{Command: c.cmd.Name, Change: c.cmd.Mark != Reads,
 		Class: c.text("class"), ID: c.text("id"), Table: c.text("table"), User: c.text("user"), Group: c.text("group"),
 		ValuesText: c.given("values")}
