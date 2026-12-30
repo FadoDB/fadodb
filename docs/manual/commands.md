@@ -122,7 +122,7 @@ A command takes the ones its list below shows, and no other.
 | [`transition_many`](#transition_many) | Moves several documents of one class along one transition; a document that cannot move is reported and the others move. | writes |
 | [`delete`](#delete) | Removes a document; its history and its events stay. A pointer to it that says on_delete: cascade takes its own document along, one that says empty is emptied, and every other blocks: the refusal, blocked, names what holds the document under blockers. All of it is one commit, and every document that goes asks its own delete line. | destroys |
 | [`transitions`](#transitions) | Lists the transitions leaving a document's state, each with whether the caller may take it now. | reads |
-| [`live`](#live) | Works a live variable of a document out for the caller, now: one value, or the list a QUERY gives. Nothing is kept. | reads |
+| [`live`](#live) | Works a live variable out for the caller, now, on a document or, for a class without states, on values given: one value, or the list a QUERY gives. Nothing is kept. | reads |
 | [`due`](#due) | Lists the documents of a class that a commit would move now: a guard on time holds, or a timer has come. | reads |
 | [`waiting`](#waiting) | Answers what waits for the caller, or for whoever the caller acts for, in every class at once: the documents that are not finished and that they may change, or move along a transition whose rule lets them, the longest waiting first. | reads |
 | [`history`](#history) | Reads every committed version of a document, oldest first. | reads |
@@ -328,13 +328,14 @@ It answers:
 
 ### live
 
-Works a live variable of a document out for the caller, now: one value, or the list a QUERY gives. Nothing is kept. It reads; in Go it is the call `Live`.
+Works a live variable out for the caller, now, on a document or, for a class without states, on values given: one value, or the list a QUERY gives. Nothing is kept. It reads; in Go it is the call `Live`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `class` | text | needed | the name of the class |
-| `id` | text | needed | the id of the document |
+| `id` | text |  | the id of the document; left out for a class without states, which keeps none |
 | `variable` | text | needed | the live variable: one that says "mode": "live" in its class |
+| `values` | object |  | for a class without states: the values the variable is worked out on, by variable; those left out have their defaults, and nothing is kept |
 | `where` | text |  | for a list: a condition of the reader's own, a formula over the rows as the where of query is; the list answers the rows that meet its own condition and this one, and every row of the list when left out |
 | `order` | list of texts |  | for a list: the columns to sort by, a leading "-" for descending; the order of the formula when left out |
 | `limit` | whole number |  | for a list: the most rows to answer; 1,000 when left out, 10,000 at most |

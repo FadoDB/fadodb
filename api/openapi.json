@@ -5474,7 +5474,7 @@
                     "type": "string"
                   },
                   "id": {
-                    "description": "the id of the document",
+                    "description": "the id of the document; left out for a class without states, which keeps none",
                     "type": "string"
                   },
                   "limit": {
@@ -5500,6 +5500,10 @@
                     "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
+                  "values": {
+                    "description": "for a class without states: the values the variable is worked out on, by variable; those left out have their defaults, and nothing is kept",
+                    "type": "object"
+                  },
                   "variable": {
                     "description": "the live variable: one that says \"mode\": \"live\" in its class",
                     "type": "string"
@@ -5511,7 +5515,6 @@
                 },
                 "required": [
                   "class",
-                  "id",
                   "variable"
                 ],
                 "type": "object"
@@ -5555,7 +5558,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Works a live variable of a document out for the caller, now: one value, or the list a QUERY gives. Nothing is kept.",
+        "summary": "Works a live variable out for the caller, now, on a document or, for a class without states, on values given: one value, or the list a QUERY gives. Nothing is kept.",
         "tags": [
           "Documents"
         ],

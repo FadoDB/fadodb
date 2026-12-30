@@ -296,17 +296,12 @@ func TestSystemDocuments(t *testing.T) {
 	ann := fado.As(fado.Principal{ID: "ann", Kind: fado.ActorPerson, Groups: []string{"clerks"}})
 	marek := fado.As(fado.Principal{ID: "marek", Kind: fado.ActorPerson, Groups: []string{"approvers"}})
 	piotr := fado.As(fado.Principal{ID: "piotr", Kind: fado.ActorPerson})
-	dan := fado.As(fado.Principal{ID: "dan", Kind: fado.ActorPerson, System: []string{fado.GroupDesigners}})
-	desk, err := db.Create(ctx, "Desk", nil, dan)
-	if err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.Create(ctx, "Expense", fado.Values{"amount": "120.00 PLN", "approver": "marek"}, ann); err != nil {
 		t.Fatal(err)
 	}
 	shows := func(who fado.Option) (started, open string) {
 		t.Helper()
-		v, err := db.Live(ctx, "Desk", desk.ID, "started", who)
+		v, err := db.LivePage(ctx, fado.LiveRead{Class: "Desk", Variable: "started"}, who)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -317,7 +312,7 @@ func TestSystemDocuments(t *testing.T) {
 			}
 			mine = append(mine, r.Class)
 		}
-		if v, err = db.Live(ctx, "Desk", desk.ID, "open", who); err != nil {
+		if v, err = db.LivePage(ctx, fado.LiveRead{Class: "Desk", Variable: "open"}, who); err != nil {
 			t.Fatal(err)
 		}
 		for _, r := range v.Rows {

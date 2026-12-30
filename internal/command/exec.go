@@ -597,6 +597,9 @@ func runTransitions(c *call) error {
 func runLive(c *call) error {
 	r := store.LiveRead{Class: c.text("class"), ID: c.text("id"), Variable: c.text("variable"), Where: c.text("where")}
 	var e *store.Error
+	if r.Values, e = c.values("values"); e != nil {
+		return e
+	}
 	if r.Order, e = c.texts("order"); e != nil {
 		return e
 	}
