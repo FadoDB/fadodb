@@ -19,7 +19,8 @@ import (
 // program gives the rates; the engine works out what each reply cost and
 // keeps it as one more number of the reply, adds up the month, and at the
 // limit a person set sends nothing more over the connection until the
-// limit is raised or the next month begins. It holds no price of its own
+// limit is raised or the next month begins. Connections that are counted
+// together share one limit (ADR-0141). It holds no price of its own
 // and tells none: an error about the rates names their place and never a
 // figure.
 
@@ -260,9 +261,21 @@ func (s *Store) monthOf(now time.Time) (first, next int64, begins time.Time) {
 	return first, next, begins
 }
 
-// usedInMonth adds up the numbers of the names over a connection in the
-// month of now. With read it reads the rows when it has not yet; without,
-// it says false for a month it does not know, and asks the store nothing.
+// together are the connections one limit holds for, in small letters: a
+// connection, with those that are counted with it, and the one whose
+// limit it is before the others (ADR-0141, item 5).
+func (s *Store) together(connection string) []string {
+	key := strings.ToLower(connection)
+	if u := s.uses[key]; u != nil {
+		return u.head().keys
+	}
+	return []string{key}
+}
+
+// usedInMonth adds up the numbers of the names over a connection, and
+// over those counted with it, in the month of now. With read it reads the
+// rows when it has not yet; without, it says false for a month it does
+// not know, and asks the store nothing.
 func (s *Store) usedInMonth(ctx context.Context, now time.Time, connection, secrets string, names []string, read bool) (float64, bool, error) {
 	day, m := s.dayIn(now), &s.month
 	m.mu.Lock()
@@ -277,8 +290,10 @@ func (s *Store) usedInMonth(ctx context.Context, now time.Time, connection, secr
 		}
 	}
 	sum := 0.0
-	for _, name := range names {
-		sum += m.sums[usedKey{strings.ToLower(connection), secrets, name}]
+	for _, key := range s.together(connection) {
+		for _, name := range names {
+			sum += m.sums[usedKey{key, secrets, name}]
+		}
 	}
 	return sum, true, nil
 }
@@ -328,12 +343,37 @@ func limitKey(connection, secrets string) string {
 	return strings.ToLower(connection) + "/" + secrets
 }
 
+// andList is names as a sentence lists them: a, b and c.
+func andList(names []string) string {
+	last := len(names) - 1
+	return strings.Join(names[:last], ", ") + " and " + names[last]
+}
+
 // limitDetail is the change of a limit as fado_connection_changes keeps
-// it: a limit of nil says that it was taken away.
+// it: a limit of nil says that it was taken away. For names the
+// connections that were counted together then, all of which it was set or
+// taken away for; it is absent for one alone (ADR-0141, items 6 and 11).
 type limitDetail struct {
 	Secrets string   `json:"secrets"`
 	Limit   *float64 `json:"limit"`
 	Of      []string `json:"of,omitempty"`
+	For     []string `json:"for,omitempty"`
+}
+
+// put makes a change of a limit in the limits people set: what it says is
+// kept with l's connection, in place of what each connection it is for
+// had. l is the limit it sets, when it sets one.
+func (d *limitDetail) put(limits map[string]*monthLimit, l *monthLimit) {
+	for _, name := range d.For {
+		delete(limits, limitKey(name, d.Secrets))
+	}
+	key := limitKey(l.connection, d.Secrets)
+	if d.Limit == nil {
+		delete(limits, key)
+		return
+	}
+	l.amount, l.of = *d.Limit, d.Of
+	limits[key] = l
 }
 
 // loadLimits reads the limits people set into memory, as loadChoices does
@@ -357,12 +397,7 @@ func (s *Store) loadLimits(ctx context.Context) error {
 			// Not taken for none: somebody set it to be stopped at.
 			return &Error{Code: CodeStorage, Message: "the limit of the connection " + l.connection + " does not read"}
 		}
-		if said.Limit == nil {
-			delete(limits, limitKey(l.connection, said.Secrets))
-			continue
-		}
-		l.amount, l.of = *said.Limit, said.Of
-		limits[limitKey(l.connection, said.Secrets)] = l
+		said.put(limits, l)
 	}
 	if err := rows.Err(); err != nil {
 		return storageErr("read the limits of the connections", err)
@@ -374,16 +409,41 @@ func (s *Store) loadLimits(ctx context.Context) error {
 // limitOf is the limit that holds over a connection with one set of
 // secrets: the one a person set, else for the server's secrets the one
 // the host program gives (ADR-0138, item 8); nil for none.
+//
+// Connections that are counted together have one, which people set for all
+// of them. Until they do, each may have one from before, and the lowest
+// holds for all; one that was set in what is counted no more stops them,
+// and is the lowest (ADR-0141, item 11).
 func (s *Store) limitOf(connection, secrets string) *monthLimit {
-	if limits := s.monthLimits.Load(); limits != nil {
-		if l := (*limits)[limitKey(connection, secrets)]; l != nil {
-			return l
+	var limits map[string]*monthLimit
+	if set := s.monthLimits.Load(); set != nil {
+		limits = *set
+	}
+	u := s.uses[strings.ToLower(connection)]
+	if u == nil {
+		return limits[limitKey(connection, secrets)]
+	}
+	u = u.head()
+	holds := limits[limitKey(u.keys[0], secrets)]
+	if holds == nil && secrets == SecretsServer {
+		holds = u.first
+	}
+	for _, key := range u.keys[1:] {
+		if l := limits[limitKey(key, secrets)]; l != nil && (holds == nil || l.below(holds, u.measure(secrets))) {
+			holds = l
 		}
 	}
-	if u := s.uses[strings.ToLower(connection)]; u != nil && secrets == SecretsServer {
-		return u.first
+	return holds
+}
+
+// below says whether a limit lets less through than another, where the
+// use is measured in these numbers: one that was set in others lets
+// nothing through.
+func (l *monthLimit) below(other *monthLimit, measure []string) bool {
+	if !slices.Equal(other.of, measure) {
+		return false
 	}
-	return nil
+	return l.amount < other.amount || !slices.Equal(l.of, measure)
 }
 
 // atLimit says why nothing goes over a connection with these secrets now:
@@ -400,7 +460,11 @@ func (s *Store) atLimit(ctx context.Context, now time.Time, connection, secrets 
 	}
 	u := s.uses[strings.ToLower(connection)]
 	if u == nil || !slices.Equal(l.of, u.measure(secrets)) {
-		return hintf(CodeLimitReached, "", "the limit of the connection "+l.connection+" for a month was set in what is counted no more, so nothing is sent over it until a person sets it again",
+		over := "it"
+		if u != nil && len(u.head().names) > 1 {
+			over = "the connections " + andList(u.head().names)
+		}
+		return hintf(CodeLimitReached, "", "the limit of the connection "+l.connection+" for a month was set in what is counted no more, so nothing is sent over "+over+" until a person sets it again",
 			"a database administrator sets the limit, or takes it away, with set_connection")
 	}
 	used, known, err := s.usedInMonth(ctx, now, connection, secrets, l.of, read)
@@ -409,6 +473,10 @@ func (s *Store) atLimit(ctx context.Context, now time.Time, connection, secrets 
 	}
 	if !known || used < l.amount {
 		return nil
+	}
+	if names := u.head().names; len(names) > 1 {
+		return hintf(CodeLimitReached, "", "the connections "+andList(names)+" have reached the limit they share for this month: nothing is sent over them until a person raises the limit or the next month begins",
+			"a database administrator raises it with set_connection, over any of them")
 	}
 	return hintf(CodeLimitReached, "", "the connection "+l.connection+" has reached its limit for this month: nothing is sent over it until a person raises the limit or the next month begins",
 		"a database administrator raises it with set_connection")

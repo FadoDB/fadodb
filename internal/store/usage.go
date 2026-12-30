@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -31,7 +32,12 @@ import (
 // of them when it is empty. Limit is how much a month may use with the
 // server's secrets until a person sets another limit, in the cost, or in
 // the counts of Total without one; nil for no limit (ADR-0138).
+//
+// With names another connection of these, and stands alone: the replies
+// are counted as those of that one, at its rates, and one limit holds for
+// both and for every other that is counted with it (ADR-0141).
 type UsageOf struct {
+	With   string
 	What   string
 	Counts map[string]string
 	Total  []string
@@ -52,6 +58,21 @@ type usageOf struct {
 	costed []string
 	cost   *costOf
 	first  *monthLimit
+	// with is the use this one is counted with, nil when it stands on its
+	// own; then names are the connections counted together and keys their
+	// names in small letters, its own first in both.
+	with  *usageOf
+	names []string
+	keys  []string
+}
+
+// head is the use whose limits hold for this one: the one it is counted
+// with, or itself (ADR-0141, item 5).
+func (u *usageOf) head() *usageOf {
+	if u.with != nil {
+		return u.with
+	}
+	return u
 }
 
 // measure is what a limit is kept in for requests that go with these
@@ -109,7 +130,7 @@ func readUsage(given map[string]UsageOf) (map[string]*usageOf, *Error) {
 	if len(given) == 0 {
 		return nil, nil
 	}
-	out := make(map[string]*usageOf, len(given))
+	out, with := make(map[string]*usageOf, len(given)), map[string]string{}
 	for connection, u := range given {
 		if reason := model.NameReason(connection); reason != "" {
 			return nil, errf(CodeBadValue, "", "Usage has %q, which no definition can name: %s", connection, reason)
@@ -117,6 +138,13 @@ func readUsage(given map[string]UsageOf) (map[string]*usageOf, *Error) {
 		key := strings.ToLower(connection)
 		if out[key] != nil {
 			return nil, errf(CodeBadValue, "", "Usage has %s twice; names differ in case only", connection)
+		}
+		if u.With != "" {
+			if u.What != "" || len(u.Counts) > 0 || len(u.Total) > 0 || u.Cost != nil || u.Limit != nil {
+				return nil, errf(CodeBadValue, "", "the usage of %s is with %s and says more: what is counted, what it costs and the limit are said once, for %s", connection, u.With, u.With)
+			}
+			out[key], with[key] = &usageOf{connection: connection}, u.With
+			continue
 		}
 		if u.What != "" && !isPath(u.What) {
 			return nil, errf(CodeBadValue, "", "what of the usage of %s is %q, which is no path: names and numbers joined by dots, such as usage.input_tokens", connection, u.What)
@@ -160,7 +188,22 @@ func readUsage(given map[string]UsageOf) (map[string]*usageOf, *Error) {
 			}
 			kept.first = &monthLimit{connection: connection, amount: *u.Limit, of: kept.measure(SecretsServer)}
 		}
+		kept.names, kept.keys = []string{connection}, []string{key}
 		out[key] = kept
+	}
+	for _, key := range slices.Sorted(maps.Keys(with)) {
+		connection, other := out[key].connection, strings.ToLower(with[key])
+		head, further := out[other], with[other]
+		switch {
+		case head == nil:
+			return nil, errf(CodeBadValue, "", "with of the usage of %s is %q, whose replies are not counted", connection, with[key])
+		case other == key:
+			return nil, errf(CodeBadValue, "", "with of the usage of %s is %s itself: it names another connection", connection, connection)
+		case further != "":
+			return nil, errf(CodeBadValue, "", "with of the usage of %s is %s, which is counted with another itself: name one that says what to count", connection, head.connection)
+		}
+		head.names, head.keys = append(head.names, connection), append(head.keys, key)
+		*out[key] = usageOf{connection: connection, what: head.what, counts: head.counts, total: head.total, costed: head.costed, cost: head.cost, with: head}
 	}
 	return out, nil
 }

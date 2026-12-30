@@ -224,8 +224,9 @@ const (
 	// request reads. No answer: the request is tried again.
 	CodeSecretUnavailable = "secret_unavailable"
 	// CodeLimitReached: the month has used what the limit of a request's
-	// connection gives (ADR-0138). Nothing was sent; the action waits
-	// until a person raises the limit or the next month begins.
+	// connection gives (ADR-0138), or one it shares with others
+	// (ADR-0141). Nothing was sent; the action waits until a person
+	// raises the limit or the next month begins.
 	CodeLimitReached = "limit_reached"
 	// CodeNoReply: a request got no reply: the receiver was not reached, or
 	// did not answer in time. Tried again.

@@ -422,6 +422,7 @@ func TestTheChapterOnServing(t *testing.T) {
 		"signon.NAME.client_id":      "none",
 		"signon.NAME.label":          "Sign in with NAME",
 		"signon.NAME.company_emails": "false",
+		"outbound.usage.NAME.with":   "NAME is counted on its own",
 		"analytics.memory":           defaultEngineMemory,
 		"analytics.threads":          "one for each core",
 		"analytics.folder":           "none",
