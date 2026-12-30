@@ -220,6 +220,16 @@ type StatesDef struct {
 	// in that state, and the transitions leaving it, are taken in person
 	// (ADR-0124); a state left out takes the class's word.
 	InPerson map[string]bool `json:"in_person,omitempty"`
+	// Agent says, by a state's name, what an agent is asked to do in that
+	// state (ADR-0143). A state that has an entry is a state an agent
+	// works; who the agent is stays with the lines of the class.
+	Agent map[string]AgentDef `json:"agent,omitempty"`
+}
+
+// AgentDef is what a class says of a state an agent works (ADR-0143):
+// the instruction, in words and no formula.
+type AgentDef struct {
+	Instruction string `json:"instruction"`
 }
 
 // TransitionDef is one transition. From is one state as text or a list

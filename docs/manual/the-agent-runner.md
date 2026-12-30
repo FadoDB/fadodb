@@ -215,6 +215,7 @@ The runner is told what it works in a file:
 | `writes` | `sandbox`: by itself it writes only in a sandbox. `anywhere`: the operator lets it write on this server | `sandbox` |
 | `most_steps` | the most times it moves one document on for one question | 50 |
 | `commands` | the commands it runs, when it is to run fewer than the door offers | every command the door offers the caller |
+| `about` | the pointer variable of the class that names the document a piece of work is about. With it the runner makes its own work, for each document that waits for it in a state with an instruction; see [Work about a document](#work-about-a-document) | it makes none |
 
 It is started with the file, and runs until it is stopped:
 
@@ -335,6 +336,7 @@ with a code of its own:
 | `not_run` | a command before it was refused |
 | `no_answer` | the answer did not arrive, so whether the command ran is unknown |
 | `no_more_steps` | the class's budget or the runner's ceiling is reached |
+| `left_the_state` | the document a piece of work is about is no longer in the state the work was made for |
 
 An answer too long for a row is cut: its result says `"cut": true`,
 and `length`, how many signs it had.
@@ -380,11 +382,222 @@ as `fadodb exec` is, in `FADODB_KEY` or with `--key-file`. That is for
 a class whose documents no person asks about: an invoice that arrived,
 an approval that waits.
 
+## Work about a document
+
+A class says what an agent is asked to do in a state, with the word
+`agent` under its states
+([Give a state to an agent](guides/a-state-an-agent-works.md)). The
+runner then needs no state of that class in its settings, and the
+class no action for it: for each document that waits in such a state
+for the user the runner is, the runner makes a piece of work of its
+own, and works it as it works an errand.
+
+The story is the guide's. Dan files invoice FV-1; `ap-agent`, a user
+of the kind agent, chooses its cost centre in the state `coding` and
+releases it with `coded`; Ann in finance approves it.
+
+### The class of the work
+
+The `Errand` of this chapter with six changes. It names the document
+it is about and has no `asked`; its title and its description say so;
+it begins in `asking`; only an agent makes one; whoever made it works
+it; and finance reads it.
+
+<!-- the errand about a document -->
+```jsonc
+{
+  "name": "Errand",
+  "label": "Errand",
+  "plural": "Errands",
+  "title": "TEXT(about)",
+  "description": "A piece of work an agent does on a document: what it was asked, every turn of the work, and what it took.",
+  "variables": {
+    "about":       {"type": "ref", "required": true, "label": "About", "description": "The document the agent works."},
+    "instruction": {"type": "text", "label": "Instruction", "default": "\"You work for a person through the commands of a FadoDB server. To run one, write a block of the kind do. When you are done, answer the person in words.\"", "description": "What the model is told about its work before the turns."},
+    "turns":       {"type": "rows", "schema": {"who": "text", "words": "text"}, "label": "Turns", "description": "The work so far, in its order: who spoke (person, agent or results) and the words."},
+    "answer":      {"type": "rows", "schema": {"text": "text"}, "label": "Answer in parts", "description": "The model's last answer, in the parts it came in."},
+    "reply":       {"formula": "JOIN(answer.text, \"\")", "label": "Reply", "description": "The last answer's words, its parts joined."},
+    "stop":        {"type": "text", "label": "Why the model stopped", "description": "end_turn when the model finished, max_tokens when it ran out of room, refusal when it declined."},
+    "failed":      {"type": "text", "label": "Why it could not be asked", "description": "The words of the failure when the model could not be asked."},
+    "tokens_in":   {"type": "int", "label": "Tokens of the last request", "description": "The tokens of the last request to the model."},
+    "tokens_out":  {"type": "int", "label": "Tokens of the last reply", "description": "The tokens of the model's last reply."},
+    "spent":       {"type": "int", "default": "0", "label": "Tokens spent", "description": "The tokens every request and reply of this errand took together."},
+    "budget":      {"type": "int", "default": "2000000", "label": "Tokens it may spend", "description": "The tokens this errand may take; at it, the work stops and waits for the person."}
+  },
+  "states": {
+    "initial": "asking",
+    "list": ["open", "asking", "answered", "working"],
+    "labels": {"open": "Open", "asking": "Asking the model", "answered": "Answered", "working": "Working"},
+    "descriptions": {
+      "open": "The person may ask.",
+      "asking": "The model is being asked.",
+      "answered": "The model answered; the errand waits for the program that runs what the answer asks for.",
+      "working": "The program runs the commands the answer asked for."
+    }
+  },
+  "transitions": [
+    {"name": "ask", "from": "open", "to": "asking", "label": "Ask", "description": "The person asks; the rule sends the turns to the model."},
+    {"name": "came", "from": "asking", "to": "answered", "label": "The answer came", "automatic": true, "guard": "NOT ISBLANK(reply) OR NOT ISBLANK(failed) OR NOT ISBLANK(stop)", "description": "The answer, or why the model could not be asked, is in."},
+    {"name": "claim", "from": "answered", "to": "working", "label": "Claim", "description": "The program takes the errand, so that no second one does."},
+    {"name": "go_on", "from": "working", "to": "asking", "label": "Go on", "guard": "spent < budget", "description": "The program wrote what the commands answered; the model is asked again."},
+    {"name": "rest", "from": "working", "to": "open", "label": "Rest", "description": "The answer asked for no command: the work rests until the person asks again."},
+    {"name": "nobody", "from": "answered", "to": "open", "label": "Nobody took it", "after": "2m", "description": "No program took the errand in two minutes."},
+    {"name": "abandoned", "from": "working", "to": "open", "label": "Abandoned", "after": "15m", "description": "The program that took the errand did not come back in fifteen minutes."}
+  ],
+  "rules": [
+    {"on": "enter", "state": "asking", "do": [
+      {"action": "reset", "variables": ["answer", "stop", "failed"]},
+      {"action": "claude.converse",
+       "args": {"instruction": "instruction", "turns": "turns"},
+       "into": {"answer": "answer", "stop": "stop", "tokens_in": "tokens_in", "tokens_out": "tokens_out", "failed": "ERROR"}}
+    ]},
+    {"on": "transition", "name": "came", "do": [
+      {"action": "set", "values": {"spent": "spent + tokens_in + tokens_out"}}
+    ]}
+  ],
+  "access": {
+    "read":   "CREATEDBY() = USER() OR INGROUP(\"finance\")",
+    "create": "USERKIND() = \"agent\"",
+    "update": "CREATEDBY() = USER()",
+    "delete": "FALSE",
+    "transition": {
+      "ask":       "CREATEDBY() = USER()",
+      "claim":     "CREATEDBY() = USER()",
+      "go_on":     "CREATEDBY() = USER()",
+      "rest":      "CREATEDBY() = USER()",
+      "nobody":    "FALSE",
+      "abandoned": "FALSE"
+    }
+  }
+}
+```
+
+- **`about` is a pointer that names no class**, so a piece of work may
+  be about a document of any class.
+- **It begins in `asking`.** Making one asks the model, with nobody
+  taking a transition first.
+- **Who reads the work is this class's to say.** Here finance does,
+  beside the agent that made it.
+- **A piece of work holds the document it is about**, as every pointer
+  does: the document cannot be deleted while a piece of work names it,
+  unless `about` says otherwise with `on_delete`
+  ([what becomes of a pointer](deleting-and-removing.md#what-becomes-of-a-pointer)).
+
+### The settings
+
+One entry, whatever the number of classes and states that have an
+instruction. The runner is started with the key of `ap-agent`.
+
+<!-- the settings about a document -->
+```jsonc
+{
+  "server": "https://fado.acme.example",
+  "work": [
+    {
+      "class": "Errand",
+      "state": "answered",
+      "reads": "reply",
+      "turns": "turns",
+      "claim": "claim",
+      "on": "go_on",
+      "rest": "rest",
+      "for": "nobody",
+      "about": "about",
+      "writes": "anywhere"
+    }
+  ]
+}
+```
+
+- **`about` is taken with `"for": "nobody"`**, and by one entry: the
+  work is the runner's own, done as itself.
+- **`"writes": "anywhere"`** lets the agent write the invoice on a
+  server that is no sandbox, as [Where it writes](#where-it-writes)
+  says. It is said once, for every state that has an instruction.
+
+### What the runner does
+
+The runner asks [what waits](guides/see-what-waits-for-you.md) for the
+user it is. The answer gives FV-1 in `coding`, and under the class
+what the class asks an agent to do there. For FV-1 the runner makes an
+errand that names it, with this first turn:
+
+<!-- the first turn -->
+```jsonc
+{"who": "instruction", "words": "Choose the cost centre of this invoice from what was bought and from the supplier, and write it into cost_centre. Then take the transition coded. If you cannot tell, write why into note and take cannot_code.\n\nThe document is Invoice FV-1, in the state coding."}
+```
+
+Making the errand asks the model. It answers with two commands:
+
+<!-- the model codes the invoice -->
+````text
+Printer paper is office supplies.
+
+```do
+{"command": "set", "args": {"class": "Invoice", "id": "FV-1", "values": {"cost_centre": "410 Office"}}}
+```
+
+```do
+{"command": "transition", "args": {"class": "Invoice", "id": "FV-1", "transition": "coded"}}
+```
+````
+
+The runner runs both as `ap-agent`. The class of the invoice judges
+them as it judges anybody's: the rights let the agent write the cost
+centre in `coding`, and the rule and the guard of `coded` let it
+through once the cost centre is written. The invoice is `coded`,
+entered by `ap-agent`, and waits for Ann.
+
+- **One stay of a document in a state is one piece of work.** The
+  runner makes it with a key of the document, the state and the moment
+  it entered it. A runner that was started again, or a second one,
+  makes no second.
+- **The agent releases the document by a command.** The settings name
+  no transition of the invoice.
+- **The runner makes no work about a piece of work.**
+
+### Where the work ends
+
+After the commands of an answer the runner reads the document the
+work is about. FV-1 has left `coding`, so the work ends there: the
+runner writes the results, with one more row, and takes `rest`. The
+model is not asked again.
+
+<!-- the row that ends the work -->
+```jsonc
+{"ok": false, "error": {"code": "left_the_state", "message": "the document Invoice FV-1 left the state coding and is in coded: the work on it ends here"}}
+```
+
+- **A person who takes the document over ends the work the same way**,
+  and so does the time that moves it: the commands of the next answer
+  are judged by the class, which refuses them, and the runner finds
+  the document gone from the state.
+- **An agent that does not release** leaves the invoice in `coding`.
+  The errand rests when the model answers in words, or at its budget;
+  the runner makes no second piece of work for the same stay. The way
+  back to a person is the class's to write: the invoice of the guide
+  moves by itself after 30 minutes.
+- **A piece of work the runner did not begin** is never ended by where
+  a document is: it is worked as any errand.
+
+### What it hears
+
+- **It looks at what waits when it starts**, and again whenever it
+  hears that a document was made or entered a state, in the class of
+  that document.
+- **When it hears nothing for a whole wait, it looks at every class.**
+  That finds a state that was given its instruction meanwhile, and
+  tries again a piece of work the database refused to make.
+- **A piece of work the database refuses to make** is written to the
+  runner's own output, as the step `make` with the code of the
+  refusal, and the document waits.
+
 ## What it writes of its own
 
 One line of JSON for each claim and each command, to standard output:
 when, for whom, the document, the step, whether it was taken and how
-long. Never an argument or an answer.
+long. Never an argument or an answer. A piece of work it makes about a
+document is the step `make`, with that document.
 
 ```jsonc
 {"time":"2026-12-21T09:30:00.120Z","for":"dan","document":"Errand/E-1","step":"claim","ok":true,"ms":4}

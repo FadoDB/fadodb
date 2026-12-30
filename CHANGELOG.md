@@ -8,6 +8,33 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Added
 
+- A state an agent works (ADR-0143, accepted). A class says what an
+  agent is asked to do in a state, in words, with one word under its
+  states: `"agent": {"coding": {"instruction": "..."}}`.
+  - The word names nobody. Who works the state is said by the lines of
+    the class, as for a person, and the engine does nothing with the
+    word but keep it and answer it: no command is refused, let through,
+    run or moved because of it. A name that is no state is refused with
+    `unknown_state`, and a blank instruction with `bad_value`.
+  - `waiting` gives each class of its answer, under `agent`, what the
+    class asks an agent to do in the states in which a document of the
+    page waits. An agent learns in one answer what waits for it and
+    what to do with it.
+  - `fadodb agent` makes its own work for such a state. One entry of
+    its settings says `"about"`, the pointer variable of the class of
+    the work, with `"for": "nobody"`; for each document that waits for
+    the runner in a state with an instruction it makes one document of
+    that class, with the instruction as its first turn, one for each
+    stay of a document in a state. The agent releases the document by
+    a `transition` it asks for. The work ends when the document has
+    left the state, with a row of the code `left_the_state`, and the
+    model is not asked again.
+  - A guide,
+    [Give a state to an agent](docs/manual/guides/a-state-an-agent-works.md),
+    and a section of the chapter on the agent runner,
+    [Work about a document](docs/manual/the-agent-runner.md#work-about-a-document),
+    play it. Not built: several agents on one document at the same
+    time.
 - Free classes (ADR-0142, accepted): a class a person makes in an app
   without being a designer, or an agent makes for them.
   - An app says who may, in `classes.define`: a list of groups, or a

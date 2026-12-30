@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/FadoDB/fadodb/internal/formula"
 )
@@ -452,6 +453,11 @@ type States struct {
 	// InPerson is the word of each state that says one on steps taken in
 	// person (ADR-0124), by its name; nil when none does.
 	InPerson map[string]bool
+	// Agent is what the class asks an agent to do in each state an agent
+	// works (ADR-0143), by the state's name; nil when it has no such
+	// state. The engine keeps it and answers it, and asks it of no
+	// command.
+	Agent map[string]AgentDef
 }
 
 // Has reports whether the state is one of the class's.
@@ -1743,7 +1749,39 @@ func compileStates(c *collector, def *StatesDef) *States {
 		}
 		s.InPerson = def.InPerson
 	}
+	if len(def.Agent) > 0 {
+		names := make([]string, 0, len(def.Agent))
+		for st := range def.Agent {
+			names = append(names, st)
+		}
+		slices.Sort(names)
+		for _, st := range names {
+			path := "/states/agent/" + st
+			if !s.Has(st) {
+				c.addf(CodeUnknownState, path, "unknown state %s", quote(st))
+				continue
+			}
+			words := def.Agent[st].Instruction
+			if strings.TrimSpace(words) == "" {
+				c.hint(CodeBadValue, path+"/instruction", "state "+st+" is an agent's, and nothing says what the agent is asked to do there",
+					`write "instruction": in words, what the agent does with a document in this state and which transition it takes when it is done`)
+			} else if n := utf8.RuneCountInString(words); n > maxWords {
+				c.addf(CodeBadValue, path+"/instruction", "the instruction has %d code points, and the limit is %d (ADR-0021)", n, maxWords)
+			}
+		}
+		s.Agent = def.Agent
+	}
 	return s
+}
+
+// AgentState answers what the class asks an agent to do in the state
+// (ADR-0143), and whether the state is one an agent works.
+func (c *Class) AgentState(state string) (AgentDef, bool) {
+	if c.States == nil {
+		return AgentDef{}, false
+	}
+	def, ok := c.States.Agent[state]
+	return def, ok
 }
 
 // InPersonState says whether a change of a document in the state is

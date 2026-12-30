@@ -280,6 +280,7 @@ document by itself.
 | `labels` | what a person reads in place of each state's name, by the name |
 | `descriptions` | what a document waits for in each state, by the name, for people and for agents |
 | `in_person` | by the name, `true` or `false`: whether a change of a document in the state, and the transitions leaving it, are taken in person; a state left out takes the class's word |
+| `agent` | by the name, what an agent is asked to do in the state: an object with `instruction`, in words. A state that has one is a state an agent works; who the agent is, the lines of the class say, as for a person. See [Give a state to an agent](guides/a-state-an-agent-works.md) |
 
 A document in a final state is frozen: its values cannot change, and
 it can only move to another final state.

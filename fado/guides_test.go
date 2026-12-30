@@ -2048,3 +2048,236 @@ func TestGuide_AskSeveralPeople(t *testing.T) {
 	}
 	want(t, "Lena agrees to her withdrawn review", reply("V-2-lena", "agree", lena), "wrong_state")
 }
+
+// The guide "Give a state to an agent" (ADR-0143): its class with the
+// word, its table of who does what, what waiting answers the agent, and
+// that the same class without the word answers the same.
+func TestGuide_AStateAnAgentWorks(t *testing.T) {
+	const guide = "a-state-an-agent-works.md"
+	start := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	text, err := os.ReadFile(filepath.Join("..", "docs", "manual", "guides", guide))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := strings.ReplaceAll(string(text), "\r\n", "\n")
+	class := string(guideClass(t, guide))
+	var with struct {
+		States struct {
+			Agent map[string]struct {
+				Instruction string `json:"instruction"`
+			} `json:"agent"`
+		} `json:"states"`
+	}
+	if err := json.Unmarshal([]byte(class), &with); err != nil || with.States.Agent["coding"].Instruction == "" {
+		t.Fatalf("the class of the guide gives coding no instruction: %v", err)
+	}
+	instruction := with.States.Agent["coding"].Instruction
+	word := regexp.MustCompile(`(?s),\s*"agent": \{.*?\}\s*\}`).FindString(class)
+	if word == "" || !strings.Contains(word, instruction) {
+		t.Fatalf("the word of the class is not where the test takes it out: %q", word)
+	}
+	without := strings.Replace(class, word, "", 1)
+
+	// play answers what each step of the guide's table is answered, with
+	// the class as given.
+	play := func(def string) ([]string, *fado.DB) {
+		t.Helper()
+		var minutes atomic.Int64
+		o := fado.Options{Now: func() time.Time { return start.Add(time.Duration(minutes.Load()) * time.Minute) }}
+		o.Outbox.Manual = true
+		db, err := fado.Open(filepath.Join(t.TempDir(), "guide.fado"), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		ctx := context.Background()
+		if _, err := db.DefineClass(ctx, []byte(def), setup); err != nil {
+			t.Fatalf("the class is refused: %v", err)
+		}
+		dan := person("dan")
+		agent := fado.As(fado.Principal{ID: "ap-agent", Kind: fado.ActorAgent})
+		said := []string{}
+		step := func(what string, err error) {
+			said = append(said, what+": "+answer(err))
+		}
+		file := func(id string) {
+			t.Helper()
+			minutes.Add(60)
+			if _, err := db.Create(ctx, "Invoice", fado.Values{"number": id, "supplier": "Paper Mill", "what": "Printer paper, 20 boxes", "total": "840.00 PLN"}, dan, fado.WithID(id)); err != nil {
+				t.Fatal(err)
+			}
+			_, err := db.Transition(ctx, "Invoice", id, "file", nil, dan)
+			step("Dan files "+id, err)
+		}
+		file("FV-1")
+		_, err = db.Transition(ctx, "Invoice", "FV-1", "coded", nil, dan)
+		step("Dan takes coded", err)
+		_, err = db.Set(ctx, "Invoice", "FV-1", fado.Values{"cost_centre": "Dan's"}, dan)
+		step("Dan writes the cost centre", err)
+		_, err = db.Transition(ctx, "Invoice", "FV-1", "coded", nil, agent)
+		step("ap-agent takes coded, with no cost centre written", err)
+		_, err = db.Set(ctx, "Invoice", "FV-1", fado.Values{"total": "1.00 PLN"}, agent)
+		step("ap-agent writes the total", err)
+		return said, db
+	}
+	said, db := play(class)
+	ctx := context.Background()
+	dan, ann := person("dan"), person("ann", "finance")
+	theAgent := fado.Principal{ID: "ap-agent", Kind: fado.ActorAgent}
+	agent := fado.As(theAgent)
+
+	// What waits for the agent, as the guide shows it.
+	_, shown, found := strings.Cut(page, "<!-- what waits for the agent -->\n```jsonc\n")
+	if !found {
+		t.Fatal("the guide has nothing marked: what waits for the agent")
+	}
+	shown, _, _ = strings.Cut(shown, "\n```")
+	w, err := db.Waiting(ctx, fado.WaitingAsk{}, agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := json.Marshal(w)
+	var a, b any
+	if err := json.Unmarshal([]byte(shown), &a); err != nil {
+		t.Fatalf("the answer the guide shows is no JSON: %v", err)
+	}
+	json.Unmarshal(got, &b)
+	if !reflect.DeepEqual(a, b) {
+		t.Errorf("waiting answers the agent\n%s\nand the guide shows\n%s", got, shown)
+	}
+	// Ann is told the same words, and her own step.
+	forAnn, err := db.Waiting(ctx, fado.WaitingAsk{}, ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(forAnn.Documents) != 1 || forAnn.Documents[0].Change || len(forAnn.Documents[0].Transitions) != 1 || forAnn.Documents[0].Transitions[0].Name != "take_over" ||
+		len(forAnn.Classes) != 1 || forAnn.Classes[0].Agent["coding"].Instruction != instruction {
+		t.Errorf("what waits for Ann: %+v", forAnn)
+	}
+
+	// The rest of the table.
+	step := func(what string, err error) { said = append(said, what+": "+answer(err)) }
+	_, err = db.Set(ctx, "Invoice", "FV-1", fado.Values{"cost_centre": "410 Office"}, agent)
+	step("ap-agent writes the cost centre", err)
+	_, err = db.Transition(ctx, "Invoice", "FV-1", "coded", nil, agent)
+	step("ap-agent takes coded", err)
+	_, err = db.Transition(ctx, "Invoice", "FV-1", "approve", nil, ann)
+	step("Ann approves FV-1", err)
+	for _, id := range []string{"FV-2", "FV-3"} {
+		if _, err := db.Create(ctx, "Invoice", fado.Values{"number": id, "supplier": "Paper Mill", "what": "Printer paper, 20 boxes", "total": "840.00 PLN"}, dan, fado.WithID(id)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err = db.Transition(ctx, "Invoice", "FV-2", "file", nil, dan)
+	step("Dan files FV-2", err)
+	_, err = db.Transition(ctx, "Invoice", "FV-2", "take_over", nil, ann)
+	step("Ann takes FV-2 over", err)
+	_, err = db.Transition(ctx, "Invoice", "FV-2", "cannot_code", fado.Values{"note": "too late"}, agent)
+	step("ap-agent takes cannot_code on FV-2", err)
+	wantSaid := []string{
+		"Dan files FV-1: allowed",
+		"Dan takes coded: forbidden at /access/transition/coded",
+		"Dan writes the cost centre: forbidden, variable cost_centre",
+		"ap-agent takes coded, with no cost centre written: guard_false",
+		"ap-agent writes the total: forbidden, variable total",
+		"ap-agent writes the cost centre: allowed",
+		"ap-agent takes coded: allowed",
+		"Ann approves FV-1: allowed",
+		"Dan files FV-2: allowed",
+		"Ann takes FV-2 over: allowed",
+		"ap-agent takes cannot_code on FV-2: wrong_state",
+	}
+	if !reflect.DeepEqual(said, wantSaid) {
+		t.Errorf("the table of the guide is answered\n%v\nand the guide says\n%v", said, wantSaid)
+	}
+	// Each row of the guide's table is one of these, in its order.
+	rows := regexp.MustCompile("(?m)^\\| (Dan|Ann|`ap-agent`) \\| (.*?) \\| (.*?) \\|$").FindAllStringSubmatch(page, -1)
+	if len(rows) != len(wantSaid)+1 {
+		t.Errorf("the guide's table has %d rows, and the test plays %d and the move by time", len(rows), len(wantSaid))
+	}
+	for i, row := range rows {
+		if i >= len(wantSaid) {
+			break
+		}
+		_, answered, _ := strings.Cut(wantSaid[i], ": ")
+		code, _, _ := strings.Cut(answered, " ")
+		code = strings.TrimSuffix(code, ",")
+		if answered == "allowed" {
+			if row[3] != "allowed" {
+				t.Errorf("row %d of the guide says %q, and the engine allows it", i+1, row[3])
+			}
+		} else if !strings.Contains(row[3], "`"+code+"`") {
+			t.Errorf("row %d of the guide says %q, and the engine answers %s", i+1, row[3], answered)
+		}
+	}
+
+	// The log names the agent, and its kind.
+	events, err := db.Events(ctx, "Invoice", "FV-1", dan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named := 0
+	for _, e := range events {
+		if e.Kind == "set" || e.Name == "coded" {
+			named++
+			if e.ActorID != "ap-agent" || e.ActorKind != fado.ActorAgent {
+				t.Errorf("the log of the agent's step: %+v", e)
+			}
+		}
+	}
+	if named != 2 {
+		t.Errorf("the log of FV-1 has %d steps of the agent, want the cost centre and coded", named)
+	}
+
+	// The same class without the word answers the first steps the same:
+	// the word changes none (ADR-0143, item 4).
+	plain, plainDB := play(without)
+	if !reflect.DeepEqual(plain, wantSaid[:len(plain)]) {
+		t.Errorf("without the word the first steps are answered\n%v\nand with it\n%v", plain, wantSaid[:len(plain)])
+	}
+	pw, err := plainDB.Waiting(ctx, fado.WaitingAsk{}, agent)
+	if err != nil || len(pw.Documents) != 1 || len(pw.Classes) != 1 || pw.Classes[0].Agent != nil {
+		t.Errorf("without the word, what waits for the agent: %v %+v", err, pw)
+	}
+}
+
+// The way back by time of the guide "Give a state to an agent": an
+// invoice the agent does not release moves by itself, as the move of
+// whoever began the wait.
+func TestGuide_AStateAnAgentWorks_TheWayBackByTime(t *testing.T) {
+	start := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	var minutes atomic.Int64
+	db := guideDB(t, "a-state-an-agent-works.md", fado.Options{Now: func() time.Time { return start.Add(time.Duration(minutes.Load()) * time.Minute) }})
+	ctx := context.Background()
+	dan := person("dan")
+	if _, err := db.Create(ctx, "Invoice", fado.Values{"number": "FV-3", "supplier": "Paper Mill", "what": "Printer paper, 20 boxes", "total": "840.00 PLN"}, dan, fado.WithID("FV-3")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Transition(ctx, "Invoice", "FV-3", "file", nil, dan); err != nil {
+		t.Fatal(err)
+	}
+	in := func(after int64, state string) {
+		t.Helper()
+		minutes.Store(after)
+		if _, err := db.Drain(ctx, setup); err != nil {
+			t.Fatal(err)
+		}
+		doc, err := db.Get(ctx, "Invoice", "FV-3", dan)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.State != state {
+			t.Errorf("after %d minutes FV-3 is in %s, and the guide says %s", after, doc.State, state)
+		}
+	}
+	in(29, "coding")
+	in(30, "to_code_by_hand")
+	events, err := db.Events(ctx, "Invoice", "FV-3", dan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := events[len(events)-1]
+	if last.Name != "took_too_long" || last.Origin != "timer" || last.ActorID != "dan" {
+		t.Errorf("the event of the move by time: %+v", last)
+	}
+}
