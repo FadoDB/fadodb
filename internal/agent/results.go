@@ -28,7 +28,7 @@ const (
 // Codes are the codes of the results the runner writes itself, in the
 // order the manual lists them.
 func Codes() []string {
-	return []string{codeBadBlock, codeNotOffered, codeNotASandbox, codeNotRun, codeNoAnswer, codeNoMore}
+	return []string{codeBadBlock, codeNotOffered, codeNotASandbox, codeNotRun, codeNoAnswer, codeNoMore, codeLeft}
 }
 
 // row is one row of the turns: who spoke, and the words.
