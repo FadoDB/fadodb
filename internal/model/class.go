@@ -29,6 +29,10 @@ type Class struct {
 	// App is the app the class belongs to, as the class names it
 	// (ADR-0077); empty for a class that belongs to none.
 	App string
+	// Free says the class is a free class (ADR-0142): its maker and the
+	// designers define it, and it reads other documents and tables for
+	// its reader alone.
+	Free bool
 	// Title is the compiled title formula, nil when TITLE is ID.
 	Title *formula.Program
 	// Variables in declaration order.
@@ -892,6 +896,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 	compileAccess(c, cls, def.Access, scope)
 	compileRights(c, cls, def, scope)
 	compileWords(c, cls, def)
+	compileFree(c, cls, def)
 
 	if c.failed() {
 		return nil, c.list
