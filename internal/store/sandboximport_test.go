@@ -423,6 +423,9 @@ func TestAnImportGivesNobodyARight(t *testing.T) {
  "variables": {"app": {"type": "text"}, "text": {"type": "text"}}, "states": {"initial": "draft", "list": ["draft", "published"]},
  "transitions": [{"name": "publish", "from": "draft", "to": "published"}],
  "access": {"read": "TRUE", "create": "TRUE", "update": "INGROUP(\"help\") OR CREATEDBY() = USER()", "delete": "TRUE", "transition": {"publish": "INGROUP(\"help\")"}}}`), as)))
+	must("notices", second(s.DefineClass(ctx, []byte(`{"name": "Notice", "title": "text", "design_of": "app",
+ "variables": {"app": {"type": "text"}, "text": {"type": "text"}}, "states": {"initial": "shown", "list": ["shown"]},
+ "access": {"read": "TRUE", "create": "INGROUP(\"help\")", "update": "TRUE", "delete": "TRUE"}}`), as)))
 	must("help page", second(s.Create(ctx, "HelpPage", Values{"app": "Expenses", "text": "How to file"}, as, WithID("help-1"))))
 	must("help page", second(s.Create(ctx, "HelpPage", Values{"app": "Expenses", "text": "What is paid"}, as, WithID("help-2"))))
 
@@ -441,6 +444,7 @@ func TestAnImportGivesNobodyARight(t *testing.T) {
 	must("a page of Dan's", second(box.Create(ctx, "HelpPage", Values{"app": "Expenses", "text": "Limits"}, all, WithID("help-3"))))
 	must("a page Dan publishes", second(box.Create(ctx, "HelpPage", Values{"app": "Expenses", "text": "Teams"}, all, WithID("help-4"))))
 	must("a page Dan publishes", second(box.Transition(ctx, "HelpPage", "help-4", "publish", nil, all)))
+	must("a notice of Dan's", second(box.Create(ctx, "Notice", Values{"app": "Expenses", "text": "Closed on Friday"}, all, WithID("notice-1"))))
 	must("a page Dan changes", second(box.Set(ctx, "HelpPage", "help-2", Values{"text": "What is paid, and when"}, all)))
 	must("Olga's page is gone", s.Delete(ctx, "HelpPage", "help-2", as))
 
@@ -452,11 +456,12 @@ func TestAnImportGivesNobodyARight(t *testing.T) {
 		"document HelpPage:help-2: new 1 both",
 		"document HelpPage:help-3: new 1 *",
 		"document HelpPage:help-4: refused 1 forbidden",
+		"document Notice:notice-1: refused 1 forbidden",
 		"rows Fees: refused +1 ~1 !0 -0 forbidden")
 	if p.Refused {
 		t.Error("a list with lines that are refused by themselves says the import is")
 	}
-	for kind, want := range map[string]string{"inlet bank.paid": "/system/administrators", "document HelpPage:help-1": "/access/update", "document HelpPage:help-4": "/access/transition/publish", "rows Fees": "/access/write"} {
+	for kind, want := range map[string]string{"inlet bank.paid": "/system/administrators", "document HelpPage:help-1": "/access/update", "document HelpPage:help-4": "/access/transition/publish", "document Notice:notice-1": "/access/create", "rows Fees": "/access/write"} {
 		what, name, _ := strings.Cut(kind, " ")
 		if l := lineOf(t, p, what, name); l.Refusals[0].Path != want || l.Refusals[0].Message == "" {
 			t.Errorf("why the %s is refused: %+v", kind, l.Refusals)
