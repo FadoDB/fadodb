@@ -1157,7 +1157,7 @@ entry says who did what, to what, when and how it ended, and no value.
 A test holds the logs it reads to the tables the guard looks after.
 
 A log is kept for good, unless the operator gives it a time in months
-(ADR-0146, proposed; `internal/store/logkeep.go`). Reads, refusals,
+(ADR-0146; `internal/store/logkeep.go`). Reads, refusals,
 sign-ins and what requests used take one. Once an hour the store lets the
 months go that are over, and writes a line for each into `fado_let_go`,
 which stays: how many entries went, the number of the last one and its

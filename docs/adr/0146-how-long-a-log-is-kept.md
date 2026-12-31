@@ -1,6 +1,6 @@
 # ADR-0146: How long a log is kept, and its monthly parts
 
-- Status: Proposed. The owner asked for the parts on 2026-12-30: "build the monthly parts of the logs". Built with this record; the record itself waits for the owner. Carries out ADR-0139, item 9, and changes it in one place: the messages of the inlets are not in parts (item 8). Amends four accepted records that say no entry is ever deleted, for a log that is given a time: ADR-0067 (item 8), ADR-0071 (item 11, of the sign-ins), ADR-0134 (item 7) and ADR-0136 (item 12). Amends ADR-0103 too (the check of the refusals begins where the log was let go) and ADR-0139, item 7 (what was written down as gone may be removed)
+- Status: Accepted (the owner, 2026-12-31: "yes", asked whether they accept this record and the merge of what it says). Asked for on 2026-12-30: "build the monthly parts of the logs"; built with this record. Carries out ADR-0139, item 9, and changes it in one place: the messages of the inlets are not in parts (item 8). Amends four accepted records that say no entry is ever deleted, for a log that is given a time: ADR-0067 (item 8), ADR-0071 (item 11, of the sign-ins), ADR-0134 (item 7) and ADR-0136 (item 12). Amends ADR-0103 too (the check of the refusals begins where the log was let go) and ADR-0139, item 7 (what was written down as gone may be removed)
 - Date: 2026-12-30
 
 ## Context

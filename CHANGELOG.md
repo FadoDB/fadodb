@@ -143,7 +143,7 @@ All notable changes to FadoDB are recorded here. The format follows
   - Who set a secret, and when, is answered for the first time.
   - The commands of the logs answer what they did. The manual has a
     chapter, "Every log at once". In Go it is `DB.Log`.
-- A log can be given a time (ADR-0146, proposed). Whoever runs the server
+- A log can be given a time (ADR-0146, accepted). Whoever runs the server
   says in its settings for how many months it keeps the reads, the
   refusals, the sign-ins and what requests used, each on its own:
   `"logs": {"keep_months": {"refusals": 24}}`, from 1 to 120. A log that
