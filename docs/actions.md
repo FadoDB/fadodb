@@ -247,7 +247,7 @@ Here `about_app` is a text of the document, such as `Expenses`. When it
 is blank, or the database has no app of that name, the app of the class
 is counted as before. The service isn't told, and `app` gives no right.
 Beside an action that goes over no connection it is refused, since
-nothing is counted there. (ADR-0147, proposed.)
+nothing is counted there. (ADR-0147.)
 
 ## A list in a request
 

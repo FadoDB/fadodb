@@ -1,11 +1,12 @@
 # ADR-0147: Which app a use is for, the most a limit may be, and the news of a limit
 
-- Status: Proposed. The owner asked for the work on 2026-12-30 ("So, 7
-  things to finish? Let's go."); accepting it is theirs. Built on a
-  branch to show what it is (see "Built"). Amends ADR-0134 (the app a
-  reply is counted for, and an own secret can be taken away), ADR-0138
-  (an administrator is told of a limit, and the operator says the most
-  it may be) and ADR-0045 (a rule's step may name an app).
+- Status: Accepted (the owner, 2026-12-31: "yes, accept ADR-0147 and
+  merge it when green"), who asked for the work the day before ("So, 7
+  things to finish? Let's go."). Built on 2026-12-30 (see "Built").
+  Amends ADR-0134 (the app a reply is counted for, and an own secret can
+  be taken away), ADR-0138 (an administrator is told of a limit, and the
+  operator says the most it may be) and ADR-0045 (a rule's step may name
+  an app).
 - Date: 2026-12-30
 
 ## Context
@@ -214,7 +215,7 @@ used.
 
 ## Built
 
-On 2026-12-30, on a branch, all of the above. What was settled while
+On 2026-12-30, all of the above. What was settled while
 building:
 
 - The app is kept beside the arguments of a waiting action, under a name

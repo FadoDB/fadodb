@@ -9,7 +9,7 @@ All notable changes to FadoDB are recorded here. The format follows
 ### Added
 
 - Which app a use is for, the most a limit may be, and the news of a
-  limit (ADR-0147, proposed).
+  limit (ADR-0147).
   - A rule's step that calls an action over a connection may name an
     app, `"app": "about_app"`. What the action uses is counted for it in
     `usage`, in place of the app of the class.
