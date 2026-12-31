@@ -1146,8 +1146,8 @@ The database refuses to change an entry of a log or to remove it, with
 the tables of the logs do that, on Postgres for `TRUNCATE` too. They are
 made when a database is opened, and put back when somebody took them
 off. The engine still writes the seal of an event again, writes the line
-of a version again, and lets messages go after their days. The guard
-stops a mistake. An event or a refusal that somebody who holds the
+of a version again, lets messages go after their days, and lets the old
+entries go of a log that has a time. The guard stops a mistake. An event or a refusal that somebody who holds the
 database changes behind it, the seal shows.
 
 The command `log` reads every log as one, the newest entry first
@@ -1155,6 +1155,17 @@ The command `log` reads every log as one, the newest entry first
 takes the newest entries of each log, and they are put in order. An
 entry says who did what, to what, when and how it ended, and no value.
 A test holds the logs it reads to the tables the guard looks after.
+
+A log is kept for good, unless the operator gives it a time in months
+(ADR-0146; `internal/store/logkeep.go`). Reads, refusals,
+sign-ins and what requests used take one. Once an hour the store lets the
+months go that are over, and writes a line for each into `fado_let_go`,
+which stays: how many entries went, the number of the last one and its
+seal, with which the check of the refusals begins. On Postgres a log with
+a time is a table in parts, one for each month
+(`internal/store/logparts.go`), and a month goes as a table does. On
+SQLite the entries are removed 250 with a save, with rests between, so
+that the documents have the file.
 
 ### Analytical engine: DuckDB
 

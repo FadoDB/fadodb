@@ -415,6 +415,7 @@ func TestTheChapterOnServing(t *testing.T) {
 		"inbound.messages":             strconv.Itoa(server.DefaultMessages),
 		"inbound.keep_days":            strconv.Itoa(fado.DefaultInletKeepDays),
 		"inbound.mail_domains":         "none",
+		"logs.keep_months.LOG":         "the log is kept for good",
 		"url":                          "people sign in on this machine only",
 		"proxies":                      "none: the caller is the address of the connection",
 		"sessions.idle_hours":          "8",
@@ -451,6 +452,9 @@ func TestTheChapterOnServing(t *testing.T) {
 	}
 	for _, m := range inboundMembers {
 		all = append(all, "inbound."+m)
+	}
+	for _, m := range logsMembers {
+		all = append(all, "logs."+m+".LOG")
 	}
 	all = append(all, "url", "proxies")
 	for _, m := range sessionMembers {
@@ -491,7 +495,8 @@ func TestTheChapterOnServing(t *testing.T) {
 		if !found {
 			t.Errorf("the chapter has no row for the setting %s", member)
 		}
-		name := member[strings.LastIndexByte(member, '.')+1:]
+		shown := strings.TrimSuffix(member, ".LOG")
+		name := shown[strings.LastIndexByte(shown, '.')+1:]
 		if !strings.Contains(serveUsage, `"`+name+`"`) {
 			t.Errorf("the help of the server does not show the setting %s", member)
 		}

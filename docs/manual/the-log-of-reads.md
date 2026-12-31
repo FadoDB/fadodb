@@ -128,7 +128,9 @@ takes turns with the changes of documents; on Postgres the two do not
 wait for each other. A read nobody records takes the path it always
 took.
 
-Nothing deletes an entry.
+No command deletes an entry. Whoever runs the server may give the log
+[a time](every-log-at-once.md#how-long-a-log-is-kept), and its entries go
+month by month when that is over.
 
 ## Reading the log
 
@@ -190,7 +192,6 @@ in their groups, which is often all they need. An agent in the group
   their own documents.
 - A list that says how many documents it left out for want of a
   reason.
-- Trimming the log after some years.
 - What an analyst reads with a program of their own over the file of
   the database, such as DuckDB
   ([Reading a database with DuckDB](reading-with-duckdb.md)). The

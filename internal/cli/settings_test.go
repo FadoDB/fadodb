@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -824,6 +825,27 @@ func TestSettings_Notify(t *testing.T) {
 		t.Errorf("push services of the operator's own: %+v, %v", s, err)
 	}
 	for _, bad := range []string{`{"notify": {"push": "yes"}}`, `{"notify": {"mail": true}}`, `{"notify": {"push_services": []}}`, `{"notify": true}`} {
+		if _, err := parseSettings([]byte(bad)); err == nil {
+			t.Errorf("the settings %s were taken", bad)
+		}
+	}
+}
+
+// How long a log is kept (ADR-0146): the logs that take a time, each a
+// whole number of months.
+func TestSettings_Logs(t *testing.T) {
+	if s, err := parseSettings([]byte(`{}`)); err != nil || s.keepLogs != nil {
+		t.Errorf("told nothing: %+v, %v", s, err)
+	}
+	s, err := parseSettings([]byte(`{"logs": {"keep_months": {"reads": 24, "sign_ins": 1, "usage": 120}}}`))
+	if err != nil || !maps.Equal(s.keepLogs, map[string]int{"reads": 24, "sign_ins": 1, "usage": 120}) {
+		t.Errorf("three logs: %+v, %v", s, err)
+	}
+	for _, bad := range []string{
+		`{"logs": 12}`, `{"logs": {"keep_days": 30}}`, `{"logs": {"keep_months": 24}}`, `{"logs": {"keep_months": {"events": 24}}}`,
+		`{"logs": {"keep_months": {"inlet_messages": 24}}}`, `{"logs": {"keep_months": {"reads": 0}}}`, `{"logs": {"keep_months": {"reads": 1.5}}}`,
+		`{"logs": {"keep_months": {"reads": 121}}}`, `{"logs": {"keep_months": {"reads": "24"}}}`, `{"logs": {"keep_months": {"reads": 1, "reads": 2}}}`,
+	} {
 		if _, err := parseSettings([]byte(bad)); err == nil {
 			t.Errorf("the settings %s were taken", bad)
 		}

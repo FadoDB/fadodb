@@ -1979,6 +1979,12 @@ var ErrNotProven = store.ErrNotProven
 // kept when Options.InletKeepDays is 0.
 const DefaultInletKeepDays = store.DefaultInletKeepDays
 
+// MaxKeepMonths is the most months Options.KeepLogs may give a log.
+const MaxKeepMonths = store.MaxKeepMonths
+
+// KeptLogs are the names of the logs Options.KeepLogs may name.
+func KeptLogs() []string { return store.KeptLogs() }
+
 // Whose secrets the requests over a connection go with (ADR-0134).
 const (
 	SecretsServer = store.SecretsServer

@@ -1641,7 +1641,7 @@ It answers:
 | [`check_log`](#check_log) | Works the seal of every event out again from what the event wrote, and names every place where the log does not match its seals. | reads |
 | [`reads`](#reads) | Lists the log of reads: what a content administrator saw past a rule, with the reason, and every SQL statement. It is a database administrator's. | reads |
 | [`refusals`](#refusals) | Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values. | reads |
-| [`log`](#log) | Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used and the messages of the inlets are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when. | reads |
+| [`log`](#log) | Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used, the messages of the inlets, what was played in a sandbox and what was let go of a log whose time was over are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when. | reads |
 
 ### table_rows
 
@@ -1818,6 +1818,7 @@ It answers:
 | `sealed` | how many of them carry a seal |
 | `sealed_from` | the moment of the first sealed event, in seconds since 1970; 0 when none is |
 | `refusals` | how many entries the log of refusals holds, which has seals of its own |
+| `refusals_let_go` | the seq of the last refusal that was let go when the time of the log was over; 0 when none was |
 | `faults` | the places where the log does not match, in the order of the log, each {"what", "event", "refusal", "kind", "name", "at", "class", "id", "version", "message"}, with event the event or refusal the seq of the refusal; what is changed, unsealed, carried, stray or current |
 
 ### reads
@@ -1871,11 +1872,11 @@ It answers:
 
 ### log
 
-Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used and the messages of the inlets are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when. It reads; in Go it is the call `Log`.
+Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used, the messages of the inlets, what was played in a sandbox and what was let go of a log whose time was over are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when. It reads; in Go it is the call `Log`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `logs` | list of texts |  | only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, played, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out |
+| `logs` | list of texts |  | only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, let_go, played, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out |
 | `by` | text |  | only what this user did |
 | `class` | text |  | only what concerns this class: its documents and its definition |
 | `id` | text |  | only what concerns this document; needs class |

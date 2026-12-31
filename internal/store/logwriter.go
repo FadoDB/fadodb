@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -67,6 +68,11 @@ type logWriter struct {
 	// group and to belong to whoever saves.
 	group []*logWork
 	to    logTo
+	// parted are the tables that are kept in monthly parts, on Postgres
+	// (logparts.go). month is the last month an entry was kept under, and
+	// made the one up to which every log in parts has its parts.
+	parted      []string
+	month, made atomic.Int64
 }
 
 // logTo is where a save writes: the connection, and the statements
@@ -74,6 +80,9 @@ type logWriter struct {
 type logTo struct {
 	conn  *sql.Conn
 	stmts map[string]*sql.Stmt
+	// month is the month this save keeps its entries under, where a log is
+	// in parts.
+	month int
 	// lastRefusal is the last entry of the log of refusals as this
 	// transaction leaves it, known once an entry was written after it.
 	lastRefusal struct {
@@ -284,6 +293,7 @@ func (s *Store) saveOnce(one *logWork) (whole bool, err error) {
 		_, back := l.to.conn.ExecContext(toItsEnd, "ROLLBACK")
 		return back == nil, err
 	}
+	s.hasParts(l.to.month)
 	return true, nil
 }
 
@@ -325,10 +335,12 @@ func (s *Store) saveHeld(group ...*logWork) (whole bool, err error) {
 // lost.
 func (s *Store) beginLog(ctx context.Context) error {
 	to := &s.log.to
+	to.month = s.logMonth()
+	begin := s.be.beginLog() + s.logTurn(to.month)
 	if to.conn != nil {
-		_, err := to.conn.ExecContext(ctx, s.be.beginLog())
+		_, err := to.conn.ExecContext(ctx, begin)
 		if err == nil {
-			return nil
+			return s.beginMonth(ctx, to)
 		}
 		// The transaction may have begun all the same, when the lock was
 		// not got.
@@ -341,11 +353,21 @@ func (s *Store) beginLog(ctx context.Context) error {
 	if err := s.connectLog(ctx); err != nil {
 		return err
 	}
-	if _, err := to.conn.ExecContext(ctx, s.be.beginLog()); err != nil {
+	if _, err := to.conn.ExecContext(ctx, begin); err != nil {
 		_, _ = to.conn.ExecContext(toItsEnd, "ROLLBACK")
 		return err
 	}
-	return nil
+	return s.beginMonth(ctx, to)
+}
+
+// beginMonth makes the parts of the month a save has begun in, when a log
+// is in parts and they are not there.
+func (s *Store) beginMonth(ctx context.Context, to *logTo) error {
+	err := s.needParts(ctx, to.conn, to.month)
+	if err != nil {
+		_, _ = to.conn.ExecContext(toItsEnd, "ROLLBACK")
+	}
+	return err
 }
 
 // connectLog makes the connection of the log's writer on Postgres. The
@@ -410,8 +432,11 @@ func (s *Store) logsTurn(ctx context.Context) error {
 	if !s.be.postgres {
 		return nil
 	}
-	_, err := s.writer.ExecContext(ctx, s.be.lockLog())
-	return err
+	month := s.logMonth()
+	if _, err := s.writer.ExecContext(ctx, s.be.lockLog()+s.logTurn(month)); err != nil {
+		return err
+	}
+	return s.needParts(ctx, s.writer, month)
 }
 
 // startLog readies the log's writer.

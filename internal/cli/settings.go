@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/FadoDB/fadodb/fado"
 	"github.com/FadoDB/fadodb/fado/httpdoor"
 	"github.com/FadoDB/fadodb/fado/notify"
 	"github.com/FadoDB/fadodb/internal/model"
@@ -123,6 +124,9 @@ type settings struct {
 	// keepDays is how many days the messages of the inlets are kept
 	// (ADR-0126, item 3); 0 is the engine's 30.
 	keepDays int
+	// keepLogs is how many months a log is kept, by its name; one that is
+	// not there is kept for good.
+	keepLogs map[string]int
 	// mailDomains are the domains the server takes mail at for its
 	// inlets: a test email goes only to them (ADR-0126, item 5).
 	mailDomains []string
@@ -233,7 +237,7 @@ var engineMemoryForm = regexp.MustCompile(`^[1-9][0-9]{0,5}(MB|GB)$`)
 
 // The names a settings file may hold, at each place.
 var (
-	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone", "notify", "sandboxes"}
+	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone", "notify", "sandboxes", "logs"}
 	notifyMembers   = []string{"push", "push_services", "mail"}
 	mailMembers     = []string{"from", "service", "smtp", "user"}
 	engineMembers   = []string{"memory", "threads", "folder"}
@@ -246,6 +250,7 @@ var (
 	rateMembers     = []string{"what", "from", "over", "each"}
 	limitMembers    = []string{"request_bytes", "command_seconds", "commands", "streams"}
 	sandboxMembers  = []string{"most", "folder", "url"}
+	logsMembers     = []string{"keep_months"}
 	inboundMembers  = []string{"message_bytes", "messages", "keep_days", "mail_domains"}
 )
 
@@ -259,6 +264,24 @@ const longestRequest = 10 * time.Minute
 
 // calls reports whether the settings let an action call anything.
 func (s *settings) calls() bool { return len(s.hosts) > 0 || len(s.connections) > 0 }
+
+// keepMonths reads how many months each log is kept.
+func keepMonths(raw json.RawMessage) (map[string]int, error) {
+	const at = "logs.keep_months"
+	given, err := members(raw, at, fado.KeptLogs())
+	if err != nil {
+		return nil, err
+	}
+	months := map[string]int{}
+	for log, raw := range given {
+		n, err := countOf(raw, at+"."+log)
+		if err != nil || n > fado.MaxKeepMonths {
+			return nil, fmt.Errorf("%s.%s is a whole number of months from 1 to %d, and here it is %s; leave it out to keep the log for good", at, log, fado.MaxKeepMonths, shown(raw))
+		}
+		months[log] = int(n)
+	}
+	return months, nil
+}
 
 // readSettings reads the file of settings at the path.
 func readSettings(path string) (*settings, error) {
@@ -380,6 +403,17 @@ func parseSettings(data []byte) (*settings, error) {
 		}
 		if raw, given := in["mail_domains"]; given {
 			if s.mailDomains, err = hostList(raw, "inbound.mail_domains"); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if raw, given := top["logs"]; given {
+		logs, err := members(raw, "logs", logsMembers)
+		if err != nil {
+			return nil, err
+		}
+		if raw, given := logs["keep_months"]; given {
+			if s.keepLogs, err = keepMonths(raw); err != nil {
 				return nil, err
 			}
 		}

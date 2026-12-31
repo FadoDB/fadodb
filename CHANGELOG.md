@@ -149,7 +149,7 @@ All notable changes to FadoDB are recorded here. The format follows
     `DB.RemoveSandbox`, `DB.SandboxSide` and `DB.EnterWithTicket`. The
     new code is `unknown_sandbox`.
 - One command reads every log (ADR-0139, accepted, items 11 and 12):
-  `log` answers the entries of all twelve logs in one list, the newest
+  `log` answers the entries of all thirteen logs in one list, the newest
   first. Each says who did what, to what, when and how it ended, and
   never a value. It is for a database administrator, who sees of a
   document they may not read which step was taken, by whom and when.
@@ -159,18 +159,40 @@ All notable changes to FadoDB are recorded here. The format follows
   - Who set a secret, and when, is answered for the first time.
   - The commands of the logs answer what they did. The manual has a
     chapter, "Every log at once". In Go it is `DB.Log`.
+- A log can be given a time (ADR-0146, accepted). Whoever runs the server
+  says in its settings for how many months it keeps the reads, the
+  refusals, the sign-ins and what requests used, each on its own:
+  `"logs": {"keep_months": {"refusals": 24}}`, from 1 to 120. A log that
+  is given none is kept for good, as every log was until now, and nothing
+  changes for it.
+  - A log goes by whole months, once all of a month is older than the
+    time. The month of the newest entry always stays.
+  - What went is written down for good in a log of its own, `let_go`,
+    which the command `log` reads: which log, how many entries, and when.
+    `check_log` and `fadodb check` begin with the first refusal that
+    stays, and say up to which one they were let go.
+  - On Postgres such a log is kept in a part for each month, and a month
+    goes as a table does: the disk is free at once. The table that is
+    there becomes the first part, and nothing is copied. An engine before
+    this one can't write into a log in parts.
+  - On SQLite the entries are removed 250 at a time, with rests, so that
+    the documents have the file. The file does not get smaller.
+  - In Go: `Options.KeepLogs`, `Options.KeepLogsFailed`, `KeptLogs` and
+    `MaxKeepMonths`. The manual has it in "Every log at once", "Serving a
+    database" and "A database on Postgres".
 - A command that takes a moment takes it as `2026-11-13T09:30:00Z` too,
   the form in which `log` answers one.
 - The database refuses to change an entry of a log or to remove it
   (ADR-0139, accepted, item 7): `UPDATE events SET actor_id = 'olga'`,
   sent with a database tool, is answered with "the log is only added to".
-  It holds for all twelve logs, on SQLite and on Postgres, there for
+  It holds for all thirteen logs, on SQLite and on Postgres, there for
   `TRUNCATE` too. A database gets it when it is opened, and gets it back
   when somebody took it off; its entries are not touched, and an engine
   before this one opens it as it did. A program that removed old entries
   of a log by hand is now refused. The engine itself still writes the
-  seal of an event and the line of a version again, and lets the messages
-  of the inlets go after their days. It stops a mistake; an event or a
+  seal of an event and the line of a version again, lets the messages of
+  the inlets go after their days, and lets the old entries go of a log
+  that has a time. It stops a mistake; an event or a
   refusal that somebody who holds the database changes on purpose,
   `check_log` names.
 - A refusal is kept (ADR-0136, accepted). Every command the database
@@ -912,6 +934,9 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- `check_log` answers `refusals`, how many entries the log of refusals
+  holds, as the reference said it does. Sent over the wire it left the
+  member out; `fadodb check` and `DB.CheckLog` had it.
 - Log entries no longer hold up documents on Postgres (ADR-0139,
   accepted, items 4 to 6). A read past a rule, an SQL statement, a
   refusal, a refused sign-in, the use of a request and the messages of an

@@ -487,7 +487,7 @@ func sealRefusal(prev []byte, r logRow) [sealSize]byte {
 	h := sha256.New()
 	h.Write(prev)
 	h.Write([]byte(refusalSeal))
-	h.Write(rowBytes(nil, "fado_refusals", r, leaveOfEvent))
+	h.Write(rowBytes(nil, "fado_refusals", r, leaveOfRefusal))
 	var out [sealSize]byte
 	h.Sum(out[:0])
 	return out
