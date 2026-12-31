@@ -159,7 +159,7 @@ log's own command has the rest, for whoever may read it there.
 <!-- the logs -->
 | Log | What is in it | Read in full with |
 |---|---|---|
-| `connection_changes` | who set a secret, chose whose secrets a connection uses, or set its limit | `log` alone |
+| `connection_changes` | who set a secret or took one away, chose whose secrets a connection uses, or set its limit; and when a limit was near or reached, by nobody | `log` alone |
 | `definitions` | each version of a class, a table, a schema, an action, an inlet or an app, and each one removed | [`definitions`](commands.md#definitions) |
 | `events` | every commit of a document, a line for each document it changed; an action that failed | [`events`](commands.md#events) |
 | `group_changes` | groups made, changed and removed | [`group_changes`](commands.md#group_changes) |

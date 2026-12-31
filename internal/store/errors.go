@@ -216,7 +216,8 @@ const (
 	CodeUnknownConnection = "unknown_connection"
 	// CodeConflict: what is asked would override what the operator of the
 	// server keeps elsewhere: set_secret of a secret the environment gives
-	// (ADR-0126, item 2).
+	// (ADR-0126, item 2); or take away what is in use: remove_secret while
+	// requests go with it (ADR-0147, item 9).
 	CodeConflict = "conflict"
 	// CodeHostNotAllowed: the outbound rules of this process do not let a
 	// request go to that host, over that scheme or port, or to the address

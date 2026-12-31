@@ -108,7 +108,7 @@ list the hosts they may call:
             "rates": [{"what": "*", "each": {"tokens_in": 7,
                                              "tokens_out": 11}}]
           },
-          "limit": 500
+          "limit": 500, "most": 900, "included": 300
         }
       }
     },
@@ -183,7 +183,10 @@ what to count in the replies on a connection: the path to the name of
 what was used, and the path to each number. The database then keeps a
 row for every reply, and the command usage adds them up. A connection
 with {"with": "claude"} in its place is counted as claude is, at the
-same rates, and the two share one limit.
+same rates, and the two share one limit. Where you give rates, most is
+the highest limit an administrator may set for a month, and included
+how much of a month you give, which they are told and which stops
+nothing.
 
 The member analytics is for the program with the analytical engine,
 fadodb, which keeps a copy of the documents beside the database for
@@ -419,7 +422,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	if *secretsDir != "" {
 		// Given with no lent connection too: what an administrator chose
 		// stays chosen when the operator lends no more (item 4).
-		opened.OwnSecret, opened.SetOwnSecret = kept.own, kept.setOwn
+		opened.OwnSecret, opened.SetOwnSecret, opened.RemoveOwnSecret = kept.own, kept.setOwn, kept.removeOwn
 	}
 	opened.Usage = told.usage
 	// The server tells people what waits for them (ADR-0118): it carries
@@ -481,6 +484,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	if sends.Push != nil || sends.Mail != nil {
 		tells = notify.New(sends)
 		opened.Actions = tells.Actions()
+		// The administrators are told when a month comes near the limit of
+		// a connection, and when it reaches it (ADR-0147, item 6).
+		opened.LimitNews = tells.Limit
 	}
 	// The analytical engine of the program (ADR-0089): a server built
 	// with it keeps a copy of its documents for the questions that read

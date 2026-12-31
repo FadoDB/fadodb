@@ -31,7 +31,11 @@ import (
 // for nothing. Total names the counts that a limit in counts adds up, all
 // of them when it is empty. Limit is how much a month may use with the
 // server's secrets until a person sets another limit, in the cost, or in
-// the counts of Total without one; nil for no limit (ADR-0138).
+// the counts of Total without one; nil for no limit (ADR-0138). Most is
+// the highest limit anybody may set for them, and holds as the limit
+// where none is set; nil for none. Included is how much of a month the
+// operator gives, which administrators are told and which stops nothing;
+// nil for nothing said. Both are measured as Limit is (ADR-0147).
 //
 // With names another connection of these, and stands alone: the replies
 // are counted as those of that one, at its rates, and one limit holds for
@@ -43,6 +47,8 @@ type UsageOf struct {
 	Total  []string
 	Cost   *UsageCost
 	Limit  *float64
+
+	Most, Included *float64
 }
 
 // usageOf is a UsageOf as checked, its counts by name.
@@ -58,6 +64,11 @@ type usageOf struct {
 	costed []string
 	cost   *costOf
 	first  *monthLimit
+	// most is the highest limit anybody may set for the server's secrets,
+	// nil for none, and included how much of a month the operator gives,
+	// nil for nothing said (ADR-0147, items 4 and 5).
+	most     *monthLimit
+	included *float64
 	// with is the use this one is counted with, nil when it stands on its
 	// own; then names are the connections counted together and keys their
 	// names in small letters, its own first in both.
@@ -140,7 +151,7 @@ func readUsage(given map[string]UsageOf) (map[string]*usageOf, *Error) {
 			return nil, errf(CodeBadValue, "", "Usage has %s twice; names differ in case only", connection)
 		}
 		if u.With != "" {
-			if u.What != "" || len(u.Counts) > 0 || len(u.Total) > 0 || u.Cost != nil || u.Limit != nil {
+			if u.What != "" || len(u.Counts) > 0 || len(u.Total) > 0 || u.Cost != nil || u.Limit != nil || u.Most != nil || u.Included != nil {
 				return nil, errf(CodeBadValue, "", "the usage of %s is with %s and says more: what is counted, what it costs and the limit are said once, for %s", connection, u.With, u.With)
 			}
 			out[key], with[key] = &usageOf{connection: connection}, u.With
@@ -187,6 +198,22 @@ func readUsage(given map[string]UsageOf) (map[string]*usageOf, *Error) {
 				return nil, errf(CodeBadValue, "", "the limit of %s is not a number of 0 or more", connection)
 			}
 			kept.first = &monthLimit{connection: connection, amount: *u.Limit, of: kept.measure(SecretsServer)}
+		}
+		if u.Most != nil {
+			if !(*u.Most >= 0) || math.IsInf(*u.Most, 0) {
+				return nil, errf(CodeBadValue, "", "the most of %s is not a number of 0 or more", connection)
+			}
+			if u.Limit != nil && *u.Limit > *u.Most {
+				return nil, errf(CodeBadValue, "", "the limit of %s is above its most, the highest limit anybody may set", connection)
+			}
+			kept.most = &monthLimit{connection: connection, amount: *u.Most, of: kept.measure(SecretsServer)}
+		}
+		if u.Included != nil {
+			if !(*u.Included >= 0) || math.IsInf(*u.Included, 0) {
+				return nil, errf(CodeBadValue, "", "what is included of %s is not a number of 0 or more", connection)
+			}
+			included := *u.Included
+			kept.included = &included
 		}
 		kept.names, kept.keys = []string{connection}, []string{key}
 		out[key] = kept
@@ -268,6 +295,11 @@ func (x *sending) countUse(ctx context.Context, body formula.Value) {
 			app = cls.cls.App
 		}
 	}
+	// The app the rule says the work is for comes before the one of the
+	// class, where the database has it (ADR-0147, item 1).
+	if named := s.appNamed(x.call.app); named != "" {
+		app = named
+	}
 	by := x.call.by
 	// The caller may have given up, as a server that stops does; what was
 	// used was used all the same.
@@ -295,6 +327,7 @@ func (x *sending) countUse(ctx context.Context, body formula.Value) {
 		// one save took along, each adds its own, in any order: a month that
 		// was read meanwhile says by its last reply which it holds.
 		s.month.add(day, seq, u.connection, x.whose, numbers)
+		s.tellLimit(ctx, now, u, x.whose)
 	}
 }
 

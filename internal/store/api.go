@@ -396,10 +396,12 @@ type RuleRun struct {
 // ended (ADR-0045, item 8); a preview runs nothing, so it has no result
 // to show.
 type ActionRun struct {
-	Action string   `json:"action"`
-	Queued bool     `json:"queued,omitempty"`
-	Args   Values   `json:"args,omitempty"`
-	Into   []string `json:"into,omitempty"`
+	Action string `json:"action"`
+	Queued bool   `json:"queued,omitempty"`
+	Args   Values `json:"args,omitempty"`
+	// App is the app the rule says the action is run for (ADR-0147).
+	App  string   `json:"app,omitempty"`
+	Into []string `json:"into,omitempty"`
 }
 
 // Option configures one call.

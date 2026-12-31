@@ -59,8 +59,11 @@ type ActionCall struct {
 	// belongs to no document.
 	Event *DeliveredEvent `json:"event,omitempty"`
 	// by is who the call is made for: the principal of the row, or the
-	// caller of a trial (ADR-0134, item 7).
-	by Principal
+	// caller of a trial (ADR-0134, item 7), and app the app the rule says
+	// it is run for, "" for none (ADR-0147). Who carries it out is told
+	// neither.
+	by  Principal
+	app string
 }
 
 // DeliveredEvent is an event as an action receives it (ADR-0026,
@@ -682,6 +685,7 @@ func (s *Store) rowArgs(spec *model.ActionSpec, raw []byte) (Values, *Error) {
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return nil, errf(CodeBadValue, "", "the arguments of the action do not read: %v", err)
 	}
+	delete(stored, appArg)
 	given := make(map[string]any, len(stored))
 	for name, value := range stored {
 		// A json argument is the JSON as it stands; any other is a scalar
@@ -1047,7 +1051,7 @@ func (s *Store) call(ctx context.Context, row *outboxRow, c *calling) outcome {
 		failure := asError(err)
 		return outcome{failure: failure, retry: noAnswer(failure)}
 	}
-	return s.act(ctx, a, &ActionCall{Key: row.key(), Attempt: c.attempts + 1, Action: a.spec.Name, Args: args, Event: ev, by: row.principal})
+	return s.act(ctx, a, &ActionCall{Key: row.key(), Attempt: c.attempts + 1, Action: a.spec.Name, Args: args, Event: ev, by: row.principal, app: appOf(row.args)})
 }
 
 // delivered builds the event a row's action receives (ADR-0026,

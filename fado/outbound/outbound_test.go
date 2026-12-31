@@ -1132,7 +1132,7 @@ func TestActionsGuide(t *testing.T) {
 		case head["action"] != nil:
 			// One action of a rule: it stands in a class of its own.
 			fragments++
-			class := `{"name": "Fragment", "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "TRUE"}, "variables": {"subject": {"type": "text"}, "ticket_error": {"type": "text"}},
+			class := `{"name": "Fragment", "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "TRUE"}, "variables": {"subject": {"type": "text"}, "about_app": {"type": "text"}, "ticket_error": {"type": "text"}},
  "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"name": "go", "from": "a", "to": "b"}],
  "rules": [{"on": "enter", "state": "b", "do": [` + src + `]}]}`
 			if diags := db.ValidateClass([]byte(class)); diags.Refuses() {
@@ -1157,8 +1157,8 @@ func TestActionsGuide(t *testing.T) {
 			}
 		}
 	}
-	if definitions != 9 || classes != 7 || fragments != 1 {
-		t.Errorf("the guide has %d definitions, %d classes and %d actions; the test expects 9, 7 and 1", definitions, classes, fragments)
+	if definitions != 9 || classes != 7 || fragments != 2 {
+		t.Errorf("the guide has %d definitions, %d classes and %d actions; the test expects 9, 7 and 2", definitions, classes, fragments)
 	}
 	// A list in a request (ADR-0085, item 2): the body the guide shows
 	// for the order of a sofa and four chairs is the body the engine

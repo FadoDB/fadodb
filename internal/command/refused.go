@@ -156,7 +156,7 @@ func (c *call) tried() store.Tried {
 	case "create_user", "set_user", "get_user", "user_changes":
 		t.User, t.ID = c.text("id"), ""
 		t.Groups, t.System = c.groups("groups"), c.groups("system_groups")
-	case "set_secret":
+	case "set_secret", "remove_secret":
 		t.Name = c.text("connection") + "/" + c.text("secret")
 	case "set_connection":
 		t.Name = c.text("connection")

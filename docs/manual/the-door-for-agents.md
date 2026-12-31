@@ -636,7 +636,7 @@ before one that removes:
 | reads, and the guide | 75 | true | false | false |
 | writes | 45 | false | false | false |
 | writes, and reaches outside now: `test_inlet`, `try_action`, `drain` | 3 | false | false | true |
-| removes: `delete`, `remove_class`, `remove_app`, `remove_sandbox` | 4 | false | true | false |
+| removes: `delete`, `remove_class`, `remove_app`, `remove_sandbox`, `remove_secret` | 5 | false | true | false |
 
 An action is a request to a host outside the database, so the two
 commands that run one now are marked as reaching out, and so is
@@ -834,7 +834,7 @@ not see them:
   cannot move an invoice.
 - `--tools get,query,transitions,transition` offers these tools and no
   other. A short list also costs an agent less to read: the whole list
-  is about 130,000 characters.
+  is about 131,000 characters.
 
 An agent that calls a tool the door does not offer is told why:
 

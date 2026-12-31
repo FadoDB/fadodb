@@ -127,6 +127,18 @@ func (s *Store) App(name string) (*App, bool) {
 	return &held, true
 }
 
+// appNamed is an app as the database spells it, "" for a name that is
+// none.
+func (s *Store) appNamed(name string) string {
+	if name == "" {
+		return ""
+	}
+	if a, ok := s.App(name); ok {
+		return a.Name
+	}
+	return ""
+}
+
 // ClassesOf lists the classes that belong to an app, in the order they
 // were defined. An app nothing belongs to yet answers an empty list; a
 // name that is no app is refused.

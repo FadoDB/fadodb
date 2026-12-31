@@ -1359,6 +1359,17 @@ func (db *DB) SetSecret(ctx context.Context, connection, name, value string, opt
 	return err
 }
 
+// RemoveSecret takes the organisation's own secret of a lent connection
+// away, through Options.RemoveOwnSecret, for a database administrator
+// (ADR-0147, item 8). It is refused while the requests go with it.
+func (db *DB) RemoveSecret(ctx context.Context, connection, name string, opts ...Option) error {
+	err := db.s.RemoveSecret(ctx, connection, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_secret", Change: true, Name: connection + "/" + name})
+	}
+	return err
+}
+
 // Connections lists the connections the definitions name: whether the
 // host program lends its secrets for one, whose secrets it goes with and
 // what is counted on it, for a database administrator (ADR-0134).
@@ -1996,6 +2007,7 @@ type (
 	ConnectionLimit  = store.ConnectionLimit
 	ConnectionChange = store.ConnectionChange
 	UsageOf          = store.UsageOf
+	LimitNews        = store.LimitNews
 	UsageCost        = store.UsageCost
 	UsageRate        = store.UsageRate
 	UsageAsk         = store.UsageAsk
