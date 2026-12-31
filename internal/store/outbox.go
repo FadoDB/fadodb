@@ -69,6 +69,9 @@ const (
 	ActionDead    = "dead"
 )
 
+// dueLook is how many rows one look at what is due reads.
+const dueLook = 64
+
 // outboxKeyPrefix starts the command key of the commit an action makes;
 // a caller's key may not use it.
 const outboxKeyPrefix = "outbox:"

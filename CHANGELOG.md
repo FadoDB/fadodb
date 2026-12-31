@@ -6,6 +6,16 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The outbox worker runs as many calls at once as `Outbox.Workers`
+  says. It ran at most 64, whatever the option said: a call in flight
+  is still pending, the worker's look at the outbox read 64 rows, and
+  once 64 calls were in flight it read only those and started no
+  further one. The look now reads as many rows as there are workers.
+  The default is 4, so only a program that set `Workers` above 64 met
+  it.
+
 ## [0.11.0] - 2026-12-31
 
 Phase 11, the AI layer, started on 2026-12-01, and its last step was
