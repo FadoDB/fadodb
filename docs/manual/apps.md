@@ -132,7 +132,7 @@ needs to belong to it.
 
 ## An app from one database to another
 
-**Status on 2026-12-02.** On main for Phase 11, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 the first two steps of [ADR-0108](../adr/0108-an-app-exported-and-imported.md),
 which is proposed. An app goes from one database to another without its
 documents, or with them. This is how an app goes from a sandbox to
@@ -234,7 +234,7 @@ only the app's classes call it.
 
 ### Which versions an import made
 
-**Status on 2026-12-07.** On main, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 [ADR-0120](../adr/0120-a-version-says-the-import-that-made-it.md),
 which is proposed.
 
@@ -402,7 +402,7 @@ imported on the machine; and Studio's "Promote to production".
 
 ## A sandbox of a database
 
-**Status on 2026-12-01.** On main for Phase 11, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 [ADR-0110](../adr/0110-a-sandbox-made-from-a-database.md), which is
 proposed. A sandbox is made without the documents of the database. This
 section is of a sandbox made on the machine, by a command, while no

@@ -17,8 +17,7 @@ which shipped with v0.6.0, and for
 which shipped with Phase 8
 ([ADR-0085](adr/0085-lists-in-and-out.md)), and for
 [asking a model](#asking-a-model), [reading a file](#reading-a-file) and
-[reading a link](#reading-a-link), which are on main for Phase 11 and
-not yet in a release. FadoDB carries no ready-made definitions for
+[reading a link](#reading-a-link), which shipped with v0.11.0, Phase 11's release. FadoDB carries no ready-made definitions for
 particular services but those that ask a model: by the owner's ruling
 they come with real needs, and until then an integration is a
 definition you write, which takes about twenty lines. A format for publishing several definitions together
@@ -644,7 +643,7 @@ A rule sends one file its document holds, a scan or a PDF, to a service
 that reads it, and keeps what the service answers. The design is in
 [ADR-0107](adr/0107-an-action-sends-a-file.md).
 
-**Status on 2026-12-01.** On main for Phase 11, not yet in a release.
+**Status on 2026-12-31.** Released with v0.11.0.
 The definition and the class below are checked on every push against a
 stand-in that takes the file as Anthropic's Messages API does, a PDF
 and a picture (`TestExampleActions` in `fado/outbound`). They have not
@@ -810,7 +809,7 @@ tool: Anthropic fetches the page, so this database still calls
 `api.anthropic.com` and no other host, and the action definition has
 the same parts as every other.
 
-**Status on 2026-12-01.** On main for Phase 11, not yet in a release.
+**Status on 2026-12-31.** Released with v0.11.0.
 The definition and the class below are checked on every push against a
 stand-in that answers as Anthropic's Messages API does when Claude
 fetches a page (`TestExampleActions` in `fado/outbound`). They have not

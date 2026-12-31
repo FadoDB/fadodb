@@ -959,7 +959,7 @@ address is not given; `DocumentWithin` answers a class's.
 
 ## The sandboxes of a server
 
-On main, not yet in a release
+Released with v0.11.0
 ([ADR-0137](../adr/0137-a-server-makes-its-own-sandboxes.md), its first
 three steps).
 

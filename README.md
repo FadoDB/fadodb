@@ -10,9 +10,11 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 [how it works](docs/manual/how-it-works.md) and
 [your first application](docs/manual/first-application.md).
 
-> **Status:** v0.10.0 (30 November 2026) is the last release: Phases 0
-> to 10, with a database kept in a file or on Postgres. Phase 11, the AI
-> layer, is in progress on `main`. What works today is in the
+> **Status:** v0.11.0 (31 December 2026) is the last release: Phases 0
+> to 11, with a database kept in a file or on Postgres, and the AI
+> layer: a rule asks a model, an agent runs a process through the door
+> with every rule held, and a document is shown in the conversation.
+> Phase 12, the hardening for 1.0, is next. What works today is in the
 > [manual](docs/README.md), chapter by chapter. What each phase built is
 > in [ROADMAP.md](ROADMAP.md), and the measurements are in
 > [docs/perf/](docs/perf/). Two things are open: one budget of Phase 5
@@ -92,8 +94,7 @@ same rules of the class, and the log says who did what.
 - **A model a class asks in a rule** has its commands run by
   `fadodb agent`, beside the server, so that the work goes on with
   nobody at its side
-  ([the agent runner](docs/manual/the-agent-runner.md); on main, not
-  yet in a release).
+  ([the agent runner](docs/manual/the-agent-runner.md); released with v0.11.0).
 - **A program in another language**: Python, in the same process or
   over HTTP, and any language through the library of C
   ([clients/py](clients/py/README.md), [cabi/](cabi/README.md),
