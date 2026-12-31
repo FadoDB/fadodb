@@ -4,9 +4,13 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // The case of ADR-0137, step 3: Dan and the agent built a second approval
@@ -284,4 +288,444 @@ func TestWhatBothSidesChanged(t *testing.T) {
 	wantLines(t, "what Dan has left to bring", p, err, "class Note: version 3 *", "rows Rates: changed +1 ~0 !0 -0 *")
 	logIsClean(t, s, "the server")
 	logIsClean(t, box, "the sandbox")
+}
+
+// lineOf is the line of a thing, which the test cannot go on without.
+func lineOf(t *testing.T, p *ImportPreview, kind, name string) ImportThing {
+	t.Helper()
+	if p != nil {
+		for _, l := range p.Things {
+			if l.Kind == kind && l.Name == name {
+				return l
+			}
+		}
+	}
+	t.Fatalf("no line for the %s %s", kind, name)
+	return ImportThing{}
+}
+
+// An import gives Dan no right he does not have on the server: in the
+// sandbox he may do everything, and what he may not do at home is refused
+// in the list, each line with its reason, while the rest goes.
+func TestAnImportGivesNobodyARight(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	as := As(sbOlga)
+	must := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	// The fees are finance's, and only those of help write and publish it.
+	must("fees", second(s.DefineTable(ctx, []byte(`{"name": "Fees", "sandbox_rows": true, "columns": {"code": "text", "fee": "int"}, "key": ["code"], "access": {"read": "TRUE", "write": "INGROUP(\"finance\")"}}`), as)))
+	must("fees", second(s.ImportRows(ctx, "Fees", []Values{{"code": "wire", "fee": 5}}, As(sbAnn))))
+	must("help", second(s.DefineClass(ctx, []byte(`{"name": "HelpPage", "title": "text", "design_of": "app",
+ "variables": {"app": {"type": "text"}, "text": {"type": "text"}}, "states": {"initial": "draft", "list": ["draft", "published"]},
+ "transitions": [{"name": "publish", "from": "draft", "to": "published"}],
+ "access": {"read": "TRUE", "create": "TRUE", "update": "INGROUP(\"help\") OR CREATEDBY() = USER()", "delete": "TRUE", "transition": {"publish": "INGROUP(\"help\")"}}}`), as)))
+	must("help page", second(s.Create(ctx, "HelpPage", Values{"app": "Expenses", "text": "How to file"}, as, WithID("help-1"))))
+	must("help page", second(s.Create(ctx, "HelpPage", Values{"app": "Expenses", "text": "What is paid"}, as, WithID("help-2"))))
+
+	// A sandbox takes no messages today, and so no other version of an
+	// inlet. Were it to, the line would be an administrator's.
+	k.also = func(o *Options) {
+		o.Inbound, o.Secrets = true, func(context.Context, string, string) (string, error) { return bankSecret, nil }
+	}
+	box, _ := boxOf(t, s, k)
+	must("the service there", second(box.CreateUser(ctx, User{ID: "bank-in", Kind: ActorService, Groups: []string{"payments"}}, machine)))
+	all := As(Principal{ID: "dan", Kind: ActorPerson, Groups: []string{"finance", "help"}, System: []string{GroupAdministrators, GroupDesigners, GroupContentAdministrators}})
+	k.clock.days(1)
+	must("fees there", second(box.ImportRows(ctx, "Fees", []Values{{"code": "wire", "fee": 4}, {"code": "card", "fee": 1}}, all)))
+	must("the inlet there", second(box.DefineInlet(ctx, []byte(strings.Replace(bankPaid, "an invoice was paid", "a bill was paid", 1)), all)))
+	must("a page there", second(box.Set(ctx, "HelpPage", "help-1", Values{"text": "How to file an expense"}, all)))
+	must("a page of Dan's", second(box.Create(ctx, "HelpPage", Values{"app": "Expenses", "text": "Limits"}, all, WithID("help-3"))))
+	must("a page Dan publishes", second(box.Create(ctx, "HelpPage", Values{"app": "Expenses", "text": "Teams"}, all, WithID("help-4"))))
+	must("a page Dan publishes", second(box.Transition(ctx, "HelpPage", "help-4", "publish", nil, all)))
+	must("a page Dan changes", second(box.Set(ctx, "HelpPage", "help-2", Values{"text": "What is paid, and when"}, all)))
+	must("Olga's page is gone", s.Delete(ctx, "HelpPage", "help-2", as))
+
+	from := ImportFrom{Sandbox: "second-approval"}
+	p, err := s.PreviewImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "Dan's list", p, err,
+		"inlet bank.paid: refused 2 forbidden",
+		"document HelpPage:help-1: refused 2 forbidden",
+		"document HelpPage:help-2: new 1 both",
+		"document HelpPage:help-3: new 1 *",
+		"document HelpPage:help-4: refused 1 forbidden",
+		"rows Fees: refused +1 ~1 !0 -0 forbidden")
+	if p.Refused {
+		t.Error("a list with lines that are refused by themselves says the import is")
+	}
+	for kind, want := range map[string]string{"inlet bank.paid": "/system/administrators", "document HelpPage:help-1": "/access/update", "document HelpPage:help-4": "/access/transition/publish", "rows Fees": "/access/write"} {
+		what, name, _ := strings.Cut(kind, " ")
+		if l := lineOf(t, p, what, name); l.Refusals[0].Path != want || l.Refusals[0].Message == "" {
+			t.Errorf("why the %s is refused: %+v", kind, l.Refusals)
+		}
+	}
+	// Named by Dan, a refused line refuses the whole import: nothing of it
+	// is written, the page that is ready included.
+	fees, page, gone := lineOf(t, p, ImportRows, "Fees").Take, lineOf(t, p, thingDocument, "HelpPage:help-3").Take, lineOf(t, p, thingDocument, "HelpPage:help-2").Take
+	before := everything(t, s)
+	p, err = s.ImportFrom(ctx, ImportFrom{Sandbox: "second-approval", Take: []string{page, fees}}, As(sbDan))
+	if e := refusedWith(t, "the fees taken by Dan", err, CodeNotAllowed); e.Path != "/access/write" || !strings.Contains(e.Message, "nothing was written: the rows Fees: dan may not write the rows of Fees") {
+		t.Errorf("the refusal: %+v", e)
+	}
+	if p == nil || !p.Refused || !lineOf(t, p, ImportRows, "Fees").Taken {
+		t.Errorf("the refused import says %+v", p)
+	}
+	p, err = s.PreviewImportFrom(ctx, ImportFrom{Sandbox: "second-approval", Take: []string{gone}}, As(sbDan))
+	if err != nil || !p.Refused || lineOf(t, p, thingDocument, "HelpPage:help-2").Refusals[0].Code != CodeDuplicate {
+		t.Errorf("a page that was deleted here, taken by name: %+v, %v", p, err)
+	}
+	if everything(t, s) != before {
+		t.Error("a refused import wrote something")
+	}
+	// Dan's own import takes what he may, and Olga the rest: the inlet as
+	// an administrator, the page as who made it. The fees go as a content
+	// administrator with a reason, and the log of reads keeps it.
+	if _, err := s.ImportFrom(ctx, from, As(sbDan)); err != nil {
+		t.Fatal(err)
+	}
+	p, err = s.ImportFrom(ctx, from, as)
+	wantLines(t, "Olga's import", p, err, "inlet bank.paid: version 2 *", "document HelpPage:help-1: version 2 *")
+	keeps := As(Principal{ID: "olga", Kind: ActorPerson, System: []string{GroupDesigners, GroupContentAdministrators}})
+	p, err = s.PreviewImportFrom(ctx, from, keeps)
+	if err != nil || lineOf(t, p, ImportRows, "Fees").Refusals[0].Code != CodeReasonRequired {
+		t.Errorf("the fees without a reason: %+v, %v", p, err)
+	}
+	if _, err = s.ImportFrom(ctx, from, keeps, Reason("the fees of January")); err != nil {
+		t.Fatal(err)
+	}
+	if rows, err := s.TableRows(ctx, "Fees", as); err != nil || len(rows) != 2 {
+		t.Errorf("the fees: %v, %v", rows, err)
+	}
+	reads, err := s.Reads(ctx, ReadsFilter{Command: "import_app"}, As(Principal{ID: "root", System: []string{GroupAdministrators}}))
+	if err != nil || len(reads) != 1 || reads[0].Table != "Fees" || reads[0].Reason != "the fees of January" || reads[0].By != "olga" {
+		t.Errorf("the log of reads: %+v, %v", reads, err)
+	}
+	logIsClean(t, s, "the server")
+}
+
+// What a line needs is here or goes with it: a class without its table is
+// refused when it is taken alone, and by itself falls out of the import
+// with what stands on it.
+func TestALineAndWhatItNeeds(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	box, dan := boxOf(t, s, k)
+	secondApproval(t, box, dan)
+	from := ImportFrom{Sandbox: "second-approval"}
+	p, err := s.PreviewImportFrom(ctx, from, As(sbDan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	take := func(names ...string) []string {
+		var out []string
+		for _, n := range names {
+			kind, name, _ := strings.Cut(n, " ")
+			out = append(out, lineOf(t, p, kind, name).Take)
+		}
+		return out
+	}
+	for _, c := range []struct {
+		take []string
+		line string
+		code string
+	}{
+		{take("class Expense", "schema Street"), "class Expense", model.CodeBadFormula},
+		{take("class Expense", "table Limits"), "class Expense", CodeUnknownSchema},
+		{take("rows Limits"), "rows Limits", CodeUnknownTable},
+		{take("words class/Expense/pl"), "words class/Expense/pl", CodeBadValue},
+	} {
+		got, err := s.PreviewImportFrom(ctx, ImportFrom{Sandbox: "second-approval", Take: c.take}, As(sbDan))
+		if err != nil {
+			t.Fatal(err)
+		}
+		kind, name, _ := strings.Cut(c.line, " ")
+		if l := lineOf(t, got, kind, name); !got.Refused || l.Status != ImportRefused || l.Refusals[0].Code != c.code {
+			t.Errorf("%v: refused %v, %s %+v", c.take, got.Refused, l.Status, l.Refusals)
+		}
+		refusedWith(t, "the import of "+strings.Join(c.take, ", "), second(s.ImportFrom(ctx, ImportFrom{Sandbox: "second-approval", Take: c.take}, As(sbDan))), CodeNotAllowed)
+	}
+	// The words alone need the state the class brings; together they go.
+	got, err := s.PreviewImportFrom(ctx, ImportFrom{Sandbox: "second-approval", Take: take("words class/Expense/pl", "class Expense", "table Limits", "schema Street")}, As(sbDan))
+	if err != nil || got.Refused {
+		t.Fatalf("the class with what it needs: %+v, %v", got, err)
+	}
+
+	// The server's own class takes the name of the table meanwhile: the
+	// table cannot come, so neither can the class, its words and the rows,
+	// and the pages still go.
+	if _, err := s.DefineClass(ctx, []byte(`{"name": "Limits", "variables": {"team": {"type": "text"}}, "states": {"initial": "kept", "list": ["kept"]}, "access": {"read": "TRUE"}}`), As(sbOlga)); err != nil {
+		t.Fatal(err)
+	}
+	p, err = s.PreviewImportFrom(ctx, from, As(sbDan))
+	if err != nil || p.Refused {
+		t.Fatalf("the list with a name that is taken: %+v, %v", p, err)
+	}
+	for line, taken := range map[string]bool{"table Limits": false, "class Expense": false, "words class/Expense/pl": false, "rows Limits": false, "schema Street": true, "document Screen:screen-1": true, "rows Rates": true} {
+		kind, name, _ := strings.Cut(line, " ")
+		if l := lineOf(t, p, kind, name); l.Taken != taken || (l.Status == ImportRefused) == taken {
+			t.Errorf("%s: %+v", line, l)
+		}
+	}
+	if p, err = s.ImportFrom(ctx, from, As(sbDan)); err != nil || s.tables["LIMITS"] != nil || s.classes["EXPENSE"].cls.Version != 1 {
+		t.Errorf("the import of the rest: %+v, %v", p, err)
+	}
+	logIsClean(t, s, "the server")
+}
+
+// A line is taken as the caller saw it, or by its name alone.
+func TestALineIsTakenAsItWasSeen(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	box, dan := boxOf(t, s, k)
+	k.clock.days(1)
+	heading := func(where *Store, id, text string, by Option) {
+		t.Helper()
+		if _, err := where.Set(ctx, "Screen", id, Values{"heading": text}, by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	heading(box, "screen-1", "Dan's", dan)
+	if _, err := box.DeleteRows(ctx, "Rates", []Values{{"currency": "USD"}}, dan); err != nil {
+		t.Fatal(err)
+	}
+	take := func(lines ...string) error {
+		return second(s.ImportFrom(ctx, ImportFrom{Sandbox: "second-approval", Take: lines}, As(sbDan)))
+	}
+	seen := func() string {
+		t.Helper()
+		p, err := s.PreviewImportFrom(ctx, ImportFrom{Sandbox: "second-approval"}, As(sbDan))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return lineOf(t, p, thingDocument, "Screen:screen-1").Take
+	}
+	// Changed in the sandbox since, and then on the server.
+	first := seen()
+	if !strings.HasPrefix(first, "document:Screen:screen-1#") {
+		t.Errorf("the line is named %q", first)
+	}
+	heading(box, "screen-1", "Dan's again", dan)
+	if e := refusedWith(t, "a line that changed in the sandbox", take(first), CodeStaleVersion); e.Path != "/take/0" {
+		t.Errorf("the refusal is at %q", e.Path)
+	}
+	next := seen()
+	heading(s, "screen-1", "Olga's", As(sbOlga))
+	refusedWith(t, "a line that changed on the server", take(next), CodeStaleVersion)
+	for _, no := range []string{"", "Screen", "class:", "document:Screen:screen-7", "rows:Rates", "class:Expense", "rows:Vendors"} {
+		if e := refusedWith(t, "a line named "+no, take("document:Screen:screen-1", no), CodeBadValue); e.Path != "/take/1" {
+			t.Errorf("the refusal of %q is at %q", no, e.Path)
+		}
+	}
+	refusedWith(t, "a line that is no more", take("class:Expense#0123456789ab"), CodeStaleVersion)
+	if one, err := s.Get(ctx, "Screen", "screen-1", As(sbOlga)); err != nil || one.Values["heading"] != "Olga's" {
+		t.Fatalf("the page after the refusals: %+v, %v", one, err)
+	}
+	// Nothing taken is nothing done, and a name typed by hand takes the
+	// line as it is now; twice is once.
+	if err := take([]string{}...); err != nil {
+		t.Fatal(err)
+	}
+	p, err := s.ImportFrom(ctx, ImportFrom{Sandbox: "second-approval", Take: []string{}}, As(sbDan))
+	wantLines(t, "an import of no line", p, err)
+	if err := take("document:screen:screen-1", "document:Screen:screen-1"); err != nil {
+		t.Fatal(err)
+	}
+	if one, err := s.Get(ctx, "Screen", "screen-1", As(sbOlga)); err != nil || one.Values["heading"] != "Dan's again" || one.Version != 4 {
+		t.Errorf("the page taken by name: %+v, %v", one, err)
+	}
+}
+
+// Who may import, and where it is no question.
+func TestWhoMayImportFromASandbox(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	box, dan := boxOf(t, s, k)
+	both := func(what string, on *Store, from ImportFrom, code, path string, opts ...Option) {
+		t.Helper()
+		for how, err := range map[string]error{"preview": second(on.PreviewImportFrom(ctx, from, opts...)), "import": second(on.ImportFrom(ctx, from, opts...))} {
+			if e := refusedWith(t, what+", "+how, err, code); e.Path != path {
+				t.Errorf("%s, %s: at %q, want %q", what, how, e.Path, path)
+			}
+		}
+	}
+	here, server := ImportFrom{Sandbox: "second-approval"}, ImportFrom{Server: true}
+	both("Ann", s, here, CodeForbidden, "/system/designers", As(sbAnn))
+	both("an administrator who designs nothing", s, here, CodeForbidden, "/system/designers", As(Principal{ID: "root", Kind: ActorPerson, System: []string{GroupAdministrators}}))
+	both("a sandbox that is not there", s, ImportFrom{Sandbox: "third"}, CodeUnknownSandbox, "/from_sandbox", As(sbDan))
+	both("from the server on the server", s, server, CodeNotSupported, "/from_server", As(sbDan))
+	both("from a sandbox in a sandbox", box, here, CodeNotSupported, "/from_sandbox", dan)
+	both("Ann in the sandbox", box, server, CodeForbidden, "/system/designers", As(sbAnn))
+	both("at another moment", s, here, CodeNotAllowed, "", As(sbDan), At(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)))
+	none, err := Open(filepath.Join(t.TempDir(), "none.fado"), Options{Users: true, Outbox: OutboxOptions{Manual: true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer none.Close()
+	both("a server that makes none", none, here, CodeNotSupported, "/from_sandbox", As(sbDan))
+	// An agent that is a designer imports as a person does.
+	agent := As(Principal{ID: "claude", Kind: ActorAgent, System: sbDan.System})
+	p, err := s.PreviewImportFrom(ctx, here, agent)
+	wantLines(t, "an agent", p, err)
+}
+
+// A sandbox made before the engine kept what each thing said goes by the
+// versions, and one that did not hear what its server took says nothing
+// twice.
+func TestASandboxThatKnowsLess(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	box, dan := boxOf(t, s, k)
+	must := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	for _, q := range []string{"UPDATE fado_sandbox_things SET mark = ''", "DELETE FROM fado_sandbox_things WHERE what = 'row'"} {
+		if _, err := box.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	from := ImportFrom{Sandbox: "second-approval"}
+	p, err := s.PreviewImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "a sandbox of before, as it was made", p, err)
+	k.clock.days(1)
+	must("Dan's page", second(box.Set(ctx, "Screen", "screen-1", Values{"heading": "Dan's"}, dan)))
+	must("Dan's class", second(box.DefineClass(ctx, []byte(strings.Replace(acmeNote, `"variables"`, `"label": "Remarks", "variables"`, 1)), dan)))
+	must("Dan's rates", second(box.ImportRows(ctx, "Rates", []Values{{"currency": "EUR", "rate": "4.4"}, {"currency": "CHF", "rate": "4.6"}}, dan)))
+	must("Olga's table", second(s.DefineTable(ctx, []byte(strings.Replace(acmeVendors, `"name": "text"`, `"name": "text", "city": "text"`, 1)), As(sbOlga))))
+	// Which of the two changed the rate of the euro nobody can say.
+	p, err = s.PreviewImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "a sandbox of before", p, err,
+		"class Note: version 3 *", "document Screen:screen-1: version 3 *", "rows Rates: changed +1 ~0 !1 -0 both")
+	p, err = box.PreviewImportFrom(ctx, ImportFrom{Server: true}, dan)
+	if err != nil || lineOf(t, p, thingTable, "Vendors").Taken != true {
+		t.Errorf("what is newer on the server: %v, %v", importLines(p), err)
+	}
+
+	k.deaf = true
+	p, err = s.ImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "an import the sandbox does not hear of", p, err,
+		"class Note: version 3 *", "document Screen:screen-1: version 3 *")
+	k.deaf = false
+	p, err = s.PreviewImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "after it", p, err, "rows Rates: changed +1 ~0 !1 -0 both")
+	// The next import says it again: what is the same on both sides is
+	// remembered, and a change of Olga's to it is hers alone.
+	if _, err = s.ImportFrom(ctx, from, As(sbDan)); err != nil {
+		t.Fatal(err)
+	}
+	must("Olga's class", second(s.DefineClass(ctx, []byte(strings.Replace(acmeNote, `"variables"`, `"label": "Memos", "variables"`, 1)), As(sbOlga))))
+	p, err = s.PreviewImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "after a change of Olga's", p, err, "rows Rates: changed +1 ~0 !1 -0 both")
+}
+
+// The files of a page come with the page, and those of a page that is not
+// taken stay where they are.
+func TestAnImportBringsTheFilesOfWhatGoes(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	box, dan := boxOf(t, s, k)
+	hash := map[string]string{}
+	for _, id := range []string{"screen-2", "screen-3"} {
+		f, err := box.PutBlob(ctx, id+".png", "image/png", strings.NewReader("the picture of "+id), dan)
+		if err == nil {
+			_, err = box.Create(ctx, "Screen", Values{"app": "Expenses", "heading": id, "picture": f}, dan, WithID(id))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		hash[id] = fmt.Sprint(f["hash"])
+	}
+	there := func(id string) bool {
+		t.Helper()
+		_, ok, err := s.blobs.Stat(ctx, hash[id])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	if _, err := s.PreviewImportFrom(ctx, ImportFrom{Sandbox: "second-approval"}, As(sbDan)); err != nil || there("screen-2") {
+		t.Errorf("the preview brought a file, or %v", err)
+	}
+	if _, err := s.ImportFrom(ctx, ImportFrom{Sandbox: "second-approval", Take: []string{"document:Screen:screen-2"}}, As(sbDan)); err != nil {
+		t.Fatal(err)
+	}
+	if !there("screen-2") || there("screen-3") {
+		t.Errorf("the file of the page that went is here: %v, that of the other: %v", there("screen-2"), there("screen-3"))
+	}
+	logIsClean(t, s, "the server")
+}
+
+// The design records of an app go as its pages do; one the engine sent to
+// review by itself is no change of anybody's.
+func TestAnImportOfDesignRecords(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	note, err := s.Create(ctx, model.DesignRecordClass, Values{"app": "Expenses", "kind": "note", "heading": "The class Expense", "about": []any{"class:Expense"}}, As(sbDan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Transition(ctx, model.DesignRecordClass, note.ID, model.DesignConfirm, nil, As(sbDan)); err != nil {
+		t.Fatal(err)
+	}
+	box, dan := boxOf(t, s, k)
+	k.clock.days(1)
+	if _, err := box.DefineClass(ctx, []byte(strings.Replace(acmeExpense, `"title"`, `"label": "Expense claim", "title"`, 1)), dan); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := box.Get(ctx, model.DesignRecordClass, note.ID, dan); err != nil || d.State != model.DesignToReview {
+		t.Fatalf("the record in the sandbox: %+v, %v", d, err)
+	}
+	why, err := box.Create(ctx, model.DesignRecordClass, Values{"app": "Expenses", "kind": "decision", "heading": "Why a claim", "about": []any{"class:Expense"}}, dan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := ImportFrom{Sandbox: "second-approval"}
+	want := []string{"class Expense: version 2 *", "document DesignRecord:" + why.ID + ": new 1 *"}
+	p, err := s.PreviewImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "the list", p, err, want...)
+	p, err = s.ImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "the import", p, err, want...)
+	if d, err := s.Get(ctx, model.DesignRecordClass, why.ID, As(sbDan)); err != nil || d.Values["heading"] != "Why a claim" || d.State != model.DesignProposed {
+		t.Errorf("the new record on the server: %+v, %v", d, err)
+	}
+	if d, err := s.Get(ctx, model.DesignRecordClass, note.ID, As(sbDan)); err != nil || d.State != model.DesignToReview {
+		t.Errorf("the record about the class, on the server: %+v, %v", d, err)
+	}
+	p, err = s.PreviewImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "after the import", p, err)
+}
+
+// The rows an import changes move what follows the table, as rows typed
+// in do.
+func TestWhatFollowsATableFollowsAnImport(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	if _, err := s.DefineClass(ctx, []byte(`{"name": "Trip", "variables": {"cost": {"type": "int"},
+  "rate": {"type": "decimal", "scale": 4, "formula": "LOOKUP(Rates, rate, currency = \"EUR\")", "mode": "triggered", "on": ["enter:asked", "table:Rates"]}},
+ "states": {"initial": "asked", "list": ["asked"]}, "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`), As(sbOlga)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Create(ctx, "Trip", Values{"cost": 10}, As(sbAnn), WithID("T-1")); err != nil {
+		t.Fatal(err)
+	}
+	box, dan := boxOf(t, s, k)
+	if _, err := box.ImportRows(ctx, "Rates", []Values{{"currency": "EUR", "rate": "4.4"}}, dan); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ImportFrom(ctx, ImportFrom{Sandbox: "second-approval"}, As(sbDan)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Drain(ctx, As(Principal{ID: "op", System: []string{GroupAdministrators}})); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := s.Get(ctx, "Trip", "T-1", As(sbAnn)); err != nil || fmt.Sprint(d.Values["rate"]) != "4.4000" {
+		t.Errorf("the trip after the import: %+v, %v", d, err)
+	}
+	logIsClean(t, s, "the server")
 }

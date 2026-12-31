@@ -609,10 +609,12 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 }
 
 // refusal is the refusal of an import whose plan refuses something: the
-// first of what it refuses.
+// first of what it refuses. Of an import from a sandbox or a server that
+// is a line the caller took: one that is refused and stays refuses
+// nothing.
 func (p *ImportPreview) refusal() *Error {
 	for _, t := range p.Things {
-		if t.Status == ImportRefused && len(t.Refusals) > 0 {
+		if t.Status == ImportRefused && len(t.Refusals) > 0 && (p.From == "" || t.Taken) {
 			d := t.Refusals[0]
 			return &Error{Code: CodeNotAllowed, Variable: t.Name, Path: d.Path,
 				Message: "the import is refused, and nothing was written: the " + t.Kind + " " + t.Name + ": " + d.Message,

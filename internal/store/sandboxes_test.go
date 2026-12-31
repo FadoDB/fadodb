@@ -61,6 +61,8 @@ type hereKeeper struct {
 	// hear what it took.
 	server *Store
 	deaf   bool
+	// also is what else a sandbox is opened with.
+	also func(*Options)
 }
 
 func (k *hereKeeper) Most() int                  { return k.most }
@@ -104,7 +106,11 @@ func (k *hereKeeper) Look(name string) SandboxLook {
 // open opens a sandbox as the program that serves it does.
 func (k *hereKeeper) open(name string) *Store {
 	k.t.Helper()
-	s, err := Open(k.path(name), Options{Users: true, Now: k.clock.Now, Outbox: OutboxOptions{Manual: true}, Server: itsServer{k.t, k.server}})
+	o := Options{Users: true, Now: k.clock.Now, CheckpointEvery: time.Hour, Outbox: OutboxOptions{Manual: true}, Server: itsServer{k.t, k.server}}
+	if k.also != nil {
+		k.also(&o)
+	}
+	s, err := Open(k.path(name), o)
 	if err != nil {
 		k.t.Fatal(err)
 	}
@@ -239,7 +245,7 @@ func serverOfAcme(t *testing.T, most int) (*Store, *hereKeeper) {
 	ctx := context.Background()
 	clock := &still{now: time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)}
 	k := &hereKeeper{t: t, folder: t.TempDir(), most: most, clock: clock, made: map[string]int{}}
-	s, err := Open(filepath.Join(t.TempDir(), "acme.fado"), Options{Users: true, Now: clock.Now, Outbox: OutboxOptions{Manual: true}, Inbound: true, MaxText: 5000, TimeZone: "Europe/Warsaw", Sandboxes: k,
+	s, err := Open(filepath.Join(t.TempDir(), "acme.fado"), Options{Users: true, Now: clock.Now, CheckpointEvery: time.Hour, Outbox: OutboxOptions{Manual: true}, Inbound: true, MaxText: 5000, TimeZone: "Europe/Warsaw", Sandboxes: k,
 		Outbound: &fakeOutbound{connections: map[string][]string{"bank": {"bank.example"}}},
 		Secrets:  func(context.Context, string, string) (string, error) { return bankSecret, nil }})
 	if err != nil {
