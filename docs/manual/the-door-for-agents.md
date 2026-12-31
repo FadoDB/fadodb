@@ -437,7 +437,10 @@ in each state now, and the moves along each transition.
                           {"name": "refused", "final": true, "documents": 0, …}],
                "transitions": [{"name": "file", "from": "draft", "to": "filed", "moves": 2},
                                {"name": "approve", "from": "filed", "to": "approved", "moves": 0},
-                               {"name": "refuse", "from": "filed", "to": "refused", "moves": 0}]},
+                               {"name": "refuse", "from": "filed", "to": "refused", "moves": 0},
+                               {"name": "create", "from": "start", "to": "draft", "moves": 3},
+                               {"name": "save", "from": "draft", "moves": 0},
+                               {"name": "save", "from": "filed", "moves": 0}]},
     "server": "https://fado.acme.example"
   }
 }
@@ -447,6 +450,13 @@ in each state now, and the moves along each transition.
   caller may read. Bob's are one request in Draft and two waiting for
   him. Cecilia, who is neither Ann nor Ann's manager, asks the same and
   is handed the same class with no document in any state.
+- **The two moves a class has without writing them come last.**
+  `create` leaves `start`, the place a document is before it is made,
+  and made all three requests. `save` is the command `set`, in every
+  state that is not final: it has no `to`, since it stays, and it moves
+  no document. A class that writes its own makings and its own moves
+  that stay has them among its transitions, written the same way (see
+  [The class](class.md#makings-and-moves-that-stay)).
 - **A class with no states has no flow.** The page is handed the class
   alone, with no `flow`, and says so.
 - **A refusal of `get_class` or of `validate_class` is the answer**,
@@ -605,7 +615,7 @@ as the door lists it:
 {
   "name": "transition",
   "title": "Transition",
-  "description": "Moves a document along a named transition of its class. It answers document: the document after the command.",
+  "description": "Moves a document along a named transition of its class; one that has no to stores the values and leaves the document in its state. It answers document: the document after the command.",
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,

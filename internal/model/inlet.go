@@ -125,7 +125,8 @@ type InletSpec struct {
 	Key  *formula.Program
 	// Command is the command a message becomes, Class the class of its
 	// document as the class declares its name, and Transition the
-	// transition, for a transition.
+	// transition, for a transition, or the making, for a create that
+	// names one (ADR-0131, item 12).
 	Command    string
 	Class      string
 	Transition string
@@ -358,7 +359,7 @@ func compileInletCommand(c *collector, in *InletSpec, def *InletDef, scope *form
 	dec := json.NewDecoder(bytes.NewReader(def.Object))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&obj); err != nil {
-		c.hint(CodeBadJSON, "/object", jsonMessage(err), "the object of "+in.Command+" has class, id and values"+map[bool]string{true: ", and transition"}[in.Command == InletTransition]+"; who sends the command, and its key, are the inlet's own")
+		c.hint(CodeBadJSON, "/object", jsonMessage(err), "the object of "+in.Command+" has class, id and values"+map[bool]string{true: ", and transition"}[in.Command != InletSet]+"; who sends the command, and its key, are the inlet's own")
 		return
 	}
 	if obj.Class == "" {
@@ -380,9 +381,18 @@ func compileInletCommand(c *collector, in *InletSpec, def *InletDef, scope *form
 	in.Class = targetName(obj.Class, target)
 
 	switch {
+	case in.Command == InletCreate:
+		// A create names the making it takes, and takes create when it
+		// names none (ADR-0131, item 12).
+		if obj.Transition != nil {
+			in.Transition = *obj.Transition
+		}
+		if ok && !c.env.Lenient {
+			checkMaking(c, "/object/transition", target, in.Transition)
+		}
 	case in.Command != InletTransition:
 		if obj.Transition != nil {
-			c.hint(CodeNotAllowed, "/object/transition", "only the command transition names one", `"command": "transition"`)
+			c.hint(CodeNotAllowed, "/object/transition", "a set names no transition: the commands create and transition do", `"command": "transition"`)
 		}
 	case obj.Transition == nil || *obj.Transition == "":
 		c.hint(CodeMissing, "/object/transition", "the object names the transition the document takes, as it is and not as a formula", `"transition": "pay"`)

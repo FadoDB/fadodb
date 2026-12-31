@@ -70,6 +70,7 @@ const (
 	commitTransition                   // values_change, exit, transition, enter
 	commitHop                          // a transition of the chain: exit, transition when it has a name, enter
 	commitDelete                       // delete
+	commitStay                         // a move that stays (ADR-0131, item 8): transition, values_change
 )
 
 // emitted is a custom event a rule's emit asked for, with the commit of
@@ -229,8 +230,9 @@ func (s *Store) changes(c, beforeClass *class, before, after *docRow, kids []*ch
 // order. The composites a reset emptied are left in s.emptied. from is
 // the state a transition or a hop left and name the named transition
 // taken, or the name of a timed transition that fired in the chain, ""
-// for one without; changed are the variables that changed, for a set and
-// a transition. STATE() is the state left in an exit and a transition rule
+// for one without, and for a create the name of the making the class
+// writes, "" for the making create; changed are the variables that
+// changed, for a set, a transition and a move that stays. STATE() is the state left in an exit and a transition rule
 // and the state the document is in everywhere else, and ENTEREDAT(),
 // ENTEREDBY() and ENTEREDFROM() go with it. It leaves the context's
 // state at the document's.
@@ -240,12 +242,26 @@ func (s *Store) fireCommit(run *ruleRun, row *docRow, kind commitKind, from, nam
 	s.emptied = s.emptied[:0]
 	switch kind {
 	case commitCreate:
+		// A making the class writes runs its own rules first, then the
+		// rules of every making, then those of the entry (ADR-0131, items
+		// 4 and 14).
+		if name != "" {
+			if err := s.fire(run, row, rs.transition[name]); err != nil {
+				return err
+			}
+		}
 		if err := s.fire(run, row, rs.create); err != nil {
 			return err
 		}
 		return s.fire(run, row, rs.enter[state])
 	case commitDelete:
 		return s.fire(run, row, rs.delete)
+	case commitStay:
+		// A move that stays leaves no state and enters none (ADR-0131,
+		// item 8): its own rules, then those of the values it changed.
+		if err := s.fire(run, row, rs.transition[name]); err != nil {
+			return err
+		}
 	}
 	if kind != commitHop {
 		for _, cr := range rs.change {
@@ -259,7 +275,7 @@ func (s *Store) fireCommit(run *ruleRun, row *docRow, kind commitKind, from, nam
 			}
 		}
 	}
-	if kind == commitSet {
+	if kind == commitSet || kind == commitStay {
 		return nil
 	}
 	// The rules of the exit and of the transition speak of the state

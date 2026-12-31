@@ -277,7 +277,9 @@ func TestTransition_Preview(t *testing.T) {
 	if _, err := s.Preview(ctx, "Approval", doc.ID, nil, "approve", As(alice)); code(err) != CodeGuardFalse {
 		t.Errorf("previewed approve as sales: %v", err)
 	}
-	if _, err := s.Preview(ctx, "Approval", "", nil, "approve", As(alice)); code(err) != CodeBadValue {
+	// With no document, the transition a preview names is the making the
+	// create would take (ADR-0131, item 15), and approve is none.
+	if _, err := s.Preview(ctx, "Approval", "", nil, "approve", As(alice)); code(err) != CodeUnknownTransition {
 		t.Errorf("previewed transition without a document: %v", err)
 	}
 	// A draft previews a transition under its own guards.

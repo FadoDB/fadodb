@@ -15,11 +15,13 @@ import (
 // commit computed it, and the code of a recomputation that failed since.
 
 // recomputeFor recomputes the triggered variables whose trigger a commit
-// of the kind raised: enter of the initial state for a create; exit,
-// transition and enter for a transition; exit and enter for an eventless
-// one, and the transition too for a timed one that has a name. from is
-// the state left and name the transition's, "" for one without. It
-// leaves the context's state at the document's.
+// of the kind raised: enter of the state a document is made in for a
+// create, and the making's own when the class writes it; exit,
+// transition and enter for a transition; the transition alone for a
+// move that stays; exit and enter for an eventless one, and the
+// transition too for a timed one that has a name. from is the state
+// left and name the transition's, "" for one without. It leaves the
+// context's state at the document's.
 func (s *Store) recomputeFor(c *class, row *docRow, kind commitKind, from, name string, evalCtx *formula.Context, secs int64, preview bool, errs *[]*Error) *Error {
 	for _, cv := range c.triggered {
 		state, leaving, ok := triggerState(cv, kind, from, name, row.state)
@@ -30,7 +32,7 @@ func (s *Store) recomputeFor(c *class, row *docRow, kind commitKind, from, name 
 		// before the guard of the command's transition is not worked out
 		// again by the exit, the transition or the entry of the same move
 		// (ADR-0078, item 4).
-		if kind == commitTransition && name != "" && cv.v.On("before", name) {
+		if (kind == commitTransition || kind == commitCreate || kind == commitStay) && name != "" && cv.v.On("before", name) {
 			continue
 		}
 		evalCtx.State = state
@@ -70,7 +72,17 @@ func triggerState(cv *cvar, kind commitKind, from, name, state string) (st strin
 	v := cv.v
 	switch kind {
 	case commitCreate:
+		// A making the class writes raises its own trigger too, with the
+		// state the document is made in (ADR-0131, item 4).
+		if name != "" && v.On("transition", name) {
+			return state, false, true
+		}
 		if v.On("enter", state) || cv.followIn[state] {
+			return state, false, true
+		}
+	case commitStay:
+		// A move that stays leaves and enters nothing (ADR-0131, item 8).
+		if name != "" && v.On("transition", name) {
 			return state, false, true
 		}
 	case commitTransition, commitHop:

@@ -1033,6 +1033,10 @@
                     "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
+                  "transition": {
+                    "description": "the name of the making to take: a transition of the class whose from holds start; the making create when left out",
+                    "type": "string"
+                  },
                   "values": {
                     "description": "the values to assign, by variable",
                     "type": "object"
@@ -1070,7 +1074,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Makes a document.",
+        "summary": "Makes a document, by a making of its class.",
         "tags": [
           "Documents"
         ],
@@ -1334,6 +1338,10 @@
                   },
                   "sandbox": {
                     "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "transition": {
+                    "description": "the name of the making to take: a transition of the class whose from holds start; the making create when left out; one for all the documents",
                     "type": "string"
                   }
                 },
@@ -6144,7 +6152,7 @@
                     "type": "string"
                   },
                   "transition": {
-                    "description": "the name of a transition to take",
+                    "description": "the name of a transition to take; with no id, the making the create takes",
                     "type": "string"
                   },
                   "values": {
@@ -6172,7 +6180,7 @@
                 "schema": {
                   "properties": {
                     "preview": {
-                      "description": "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run"
+                      "description": "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run; of a create also makings, the makings of the class, each with the state it makes the document in and whether the caller may take it with these values"
                     }
                   },
                   "required": [
@@ -6330,7 +6338,7 @@
                 "schema": {
                   "properties": {
                     "preview": {
-                      "description": "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run"
+                      "description": "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run; of a create also makings, the makings of the class, each with the state it makes the document in and whether the caller may take it with these values"
                     }
                   },
                   "required": [
@@ -6396,7 +6404,7 @@
                     "type": "string"
                   },
                   "transition": {
-                    "description": "the name of a transition to take",
+                    "description": "the name of a transition to take; with no id, the making the create takes",
                     "type": "string"
                   },
                   "values": {
@@ -6420,7 +6428,7 @@
                 "schema": {
                   "properties": {
                     "preview": {
-                      "description": "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run"
+                      "description": "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run; of a create also makings, the makings of the class, each with the state it makes the document in and whether the caller may take it with these values"
                     }
                   },
                   "required": [
@@ -8453,7 +8461,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Assigns values to a document and recalculates what depends on them.",
+        "summary": "Assigns values to a document and recalculates what depends on them. In a class that writes a transition save with no to, giving values takes that transition.",
         "tags": [
           "Documents"
         ],
@@ -9439,7 +9447,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Moves a document along a named transition of its class.",
+        "summary": "Moves a document along a named transition of its class; one that has no to stores the values and leaves the document in its state.",
         "tags": [
           "Documents"
         ],

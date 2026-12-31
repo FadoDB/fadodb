@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 	"github.com/FadoDB/fadodb/internal/query"
 )
 
@@ -108,6 +109,13 @@ type drill struct {
 	path          string
 	limit, offset int
 	threshold     int64 // the length of stay at_least keeps, once known
+}
+
+// making says the number is that of a making (ADR-0131): its from is
+// start, the place a document is before it is made, in a class that has
+// no state of that name.
+func (d drill) making(c *class) bool {
+	return d.kind == drillMoves && d.from == model.Start && !c.cls.States.Has(model.Start)
 }
 
 // FlowDocuments answers the documents behind one number of a flow
@@ -358,10 +366,23 @@ func unknownPart(c *class, d drill) *Error {
 				names = append(names, t.Name)
 			}
 		}
+		// The two moves a class has without writing them (ADR-0131,
+		// items 5 and 10), as its flow lists them.
+		for _, has := range []struct {
+			name string
+			is   bool
+		}{{model.MoveCreate, c.cls.DefaultCreate()}, {model.MoveSave, c.cls.DefaultSave()}} {
+			if has.is && !slices.Contains(names, has.name) {
+				names = append(names, has.name)
+			}
+		}
 		if d.named && !slices.Contains(names, d.name) {
 			return memberErr("/documents/transition", c.cls.Name+" has no transition "+d.name+", and no document of it ever moved along one", "the transitions are "+strings.Join(names, ", "))
 		}
 		for _, end := range []struct{ member, state string }{{"from", d.from}, {"to", d.to}} {
+			if end.member == "from" && d.making(c) {
+				continue // start is where a making leaves from, and no state
+			}
 			if end.state != "" && !known(end.state) {
 				return memberErr("/documents/"+end.member, c.cls.Name+" has no state "+end.state+", and no document of it was ever in one", "the states are "+strings.Join(states, ", "))
 			}
@@ -580,9 +601,16 @@ func drillRows(c *class, d drill, copy bool, rule string, bind func(name string,
 				only += ` AND "left_since" IS NOT NULL AND "ts" - "left_since" >= ` + bind("drill_least", d.threshold)
 			}
 		case drillMoves:
-			only = `"kind" = '` + EventTransition + `' AND coalesce("name", '') = ` + bind("drill_name", d.name)
-			if d.from != "" {
-				only += ` AND "from_state" = ` + bind("drill_from", d.from)
+			if d.making(c) {
+				// The documents a making made (ADR-0131, item 13): the
+				// copy keeps an import as a creation, and one with no
+				// name is by create.
+				only = `"kind" = '` + EventCreated + `' AND coalesce(nullif("name", ''), '` + model.MoveCreate + `') = ` + bind("drill_name", d.name)
+			} else {
+				only = `"kind" = '` + EventTransition + `' AND coalesce("name", '') = ` + bind("drill_name", d.name)
+				if d.from != "" {
+					only += ` AND "from_state" = ` + bind("drill_from", d.from)
+				}
 			}
 			if d.to != "" {
 				only += ` AND "to_state" = ` + bind("drill_to", d.to)
@@ -607,9 +635,15 @@ func drillRows(c *class, d drill, copy bool, rule string, bind func(name string,
 			only += ` AND h."state_entered_at" IS NOT NULL AND e."ts" - h."state_entered_at" >= ` + bind("drill_least", d.threshold)
 		}
 	case drillMoves:
-		only += ` AND e."kind" = '` + EventTransition + `' AND coalesce(e."name", '') = ` + bind("drill_name", d.name)
-		if d.from != "" {
-			only += ` AND e."from_state" = ` + bind("drill_from", d.from)
+		if d.making(c) {
+			// The documents a making made (ADR-0131, item 13): a creation
+			// that names none is by create, and an import arrives as one.
+			only += ` AND e."kind" IN (` + arrivalKinds + `) AND coalesce(nullif(e."name", ''), '` + model.MoveCreate + `') = ` + bind("drill_name", d.name)
+		} else {
+			only += ` AND e."kind" = '` + EventTransition + `' AND coalesce(e."name", '') = ` + bind("drill_name", d.name)
+			if d.from != "" {
+				only += ` AND e."from_state" = ` + bind("drill_from", d.from)
+			}
 		}
 		if d.to != "" {
 			only += ` AND e."to_state" = ` + bind("drill_to", d.to)

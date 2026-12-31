@@ -9,7 +9,7 @@ import (
 // CreateMany makes documents of one class in one transaction, one commit
 // each with its own history row and event, all or none: a bulk load pays
 // one fsync for the batch (ADR-0035). The options apply to every
-// document; a batch takes no idempotency key, since a key names one
+// document, the making that Making names among them (ADR-0131, item 3); a batch takes no idempotency key, since a key names one
 // command, and no caller's id, since the documents are many. An error
 // names the document by its position, "[3].number".
 func (s *Store) CreateMany(ctx context.Context, class string, docs []Values, opts ...Option) ([]*Document, error) {
@@ -47,7 +47,7 @@ func (s *Store) CreateMany(ctx context.Context, class string, docs []Values, opt
 	out := make([]*Document, 0, len(docs))
 	queued := 0
 	for i, values := range docs {
-		res, err := s.run(ctx, command{op: opCreate, c: c, values: values, o: o}, now)
+		res, err := s.run(ctx, command{op: opCreate, c: c, transition: o.making(), values: values, o: o}, now)
 		if err != nil {
 			_ = s.rollbackWriter()
 			if se, ok := err.(*Error); ok {
@@ -150,8 +150,8 @@ func (s *Store) moveMany(ctx context.Context, class, name string, ids []string, 
 	// The version of each document its sender read (ADR-0078, item 2):
 	// as many as the ids, in their order.
 	var saw []int64
-	if o.sawEach != nil {
-		saw = *o.sawEach
+	if o.more != nil && o.more.saw {
+		saw = o.more.sawEach
 		if len(saw) != len(ids) {
 			return nil, hintf(CodeBadValue, "", fmt.Sprintf("the batch names %d documents and %d versions", len(ids), len(saw)),
 				"give one version for each id, in the order of the ids, and none for a document whose version is not named")
