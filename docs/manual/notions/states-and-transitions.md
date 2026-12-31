@@ -111,6 +111,17 @@ A transition has a name, the state it leaves and the state it enters.
   `requested` or `approved`: `from` is a list. A name is used once in
   a class.
 
+## How a document begins, and how it is saved
+
+Step 1 and step 8 are moves too. Ola's request was made by `create`,
+into `draft`, and changed by `set`, which is the move `save`: the two
+moves every class with an `initial` state has without writing them.
+A class may write its own in their place, each with a name, a line and
+a condition: a transition that leaves `start`, the place a document is
+before it is made, makes the document in the state it leads to, and a
+transition with no `to` stores values and stays in its state. See
+[Makings and moves that stay](../class.md#makings-and-moves-that-stay).
+
 ## Two questions before every move
 
 | Question | Asked of | Answered by | A no is |

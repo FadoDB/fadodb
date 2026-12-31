@@ -1,6 +1,6 @@
 # ADR-0131: Making a document and saving one are named transitions
 
-- Status: Proposed. Nothing of it is built. Accepted, it would amend ADR-0008 (a transition may leave the place a document is before it is made, and a transition may stay in its state), ADR-0018 (the class format gains the word `start` in `from` and a transition with no `to`; `initial` is needed only by a class that writes no making), ADR-0055 (`create` takes `transition`), ADR-0026 (the events `created` and `set` name the move), ADR-0028 (the rights of a variable gain a row for `start`), ADR-0047 (a move that stays begins no new stay) and ADR-0025 (a preview answers the makings that are open)
+- Status: Accepted (the owner, 2026-12-31: "agreed on all six", of the six choices this record made beyond his rulings, and "yes, build it"). Built with this record, items 1 to 16 but for FadoDB Studio's part of item 16 (see "Built"). Amends ADR-0008 (a transition may leave the place a document is before it is made, and a transition may stay in its state), ADR-0018 (the class format gains the word `start` in `from` and a transition with no `to`; `initial` is needed only by a class that writes no making), ADR-0055 (`create` takes `transition`), ADR-0026 (the events `created` and `set` name the move), ADR-0028 (the rights of a variable gain a row for `start`), ADR-0047 (a move that stays begins no new stay) and ADR-0025 (a preview answers the makings that are open)
 - Date: 2026-12-21
 
 ## Context
@@ -66,8 +66,11 @@ UI? Can I place those buttons whereever I want?" Both are held to
 below (items 5, 10 and 16).
 
 On being asked for this record he said: "ok, let's see how it goes, I
-have plenty of doubts". So nothing below is accepted. The items are
-what his rulings leave open, each his to strike or to change.
+have plenty of doubts". The items below are what his rulings left
+open. On 2026-12-31 the six choices among them were put to him. He
+asked how a document is made by another one, by itself and on the
+clock, which item 6 now answers, and then agreed to all six: "agreed
+on all six".
 
 ## Decision
 
@@ -212,6 +215,46 @@ what his rulings leave open, each his to strike or to change.
 6. **A making is taken by a caller.** It carries no `automatic`,
    `after` or `at`: nothing is there yet for the engine to move.
 
+   A document is still made by itself, and on the clock, by another
+   document. The words stand on a transition of the document that
+   exists, which may be automatic or timed as before, and an action on
+   that move, or on the state it enters, makes the new document by a
+   making it names (item 12). The new document is made as the person
+   whose move set the first one off, and that person is asked the line
+   of the making. A payment so makes its check when it is large, and
+   three days after it is planned:
+
+   ```json
+   {
+     "name": "Payment",
+     "variables": {
+       "nip":     {"type": "text", "required": true},
+       "account": {"type": "text", "required": true},
+       "amount":  {"type": "money", "scale": 2, "required": true},
+       "pay_day": {"type": "date", "required": true}
+     },
+     "states": {"initial": "planned", "list": ["planned", "checking", "paid"], "final": ["paid"]},
+     "transitions": [
+       {"name": "large", "label": "Large payment", "automatic": true, "from": "planned", "to": "checking",
+        "guard": "amount >= 15000"},
+       {"name": "due",   "label": "Due", "from": "planned", "to": "checking", "after": "3d"},
+       {"name": "pay",   "label": "Pay", "from": "checking", "to": "paid"}
+     ],
+     "rules": [
+       {"on": "enter", "state": "checking", "do": [
+         {"action": "create", "class": "WhitelistCheck", "transition": "ask",
+          "values": {"nip": "nip", "account": "account", "day": "pay_day"}}]}
+     ],
+     "access": {
+       "read":   "INGROUP(\"finance\")",
+       "create": "INGROUP(\"finance\")",
+       "update": "INGROUP(\"finance\")",
+       "delete": "FALSE",
+       "transition": {"due": "FALSE"}
+     }
+   }
+   ```
+
 7. **`rights` gains the row `start`**: who may give which value at a
    making, read as the row of a state is. A class with no row for
    `start` is asked the row of the state the document is made in, as
@@ -282,10 +325,11 @@ what his rulings leave open, each his to strike or to change.
     it is built, a class that writes one is refused with
     `not_supported`, so that the form means nothing else meanwhile.
 
-## What is proposed, and the choices in it
+## The choices in it
 
-The nine rulings are the owner's. These are mine, and each could go
-the other way.
+The nine rulings are the owner's. These six were the writer's, and
+each could have gone the other way. The owner agreed to all six on
+2026-12-31: "agreed on all six".
 
 1. **The spelling** (items 1 and 8): `start` for the circle, and no
    `to` for a move that stays. `start` is the name of a state in none
@@ -303,8 +347,11 @@ the other way.
 4. **`on: create` runs for every making** (item 14). The other way: it
    runs for the making named `create` alone.
 5. **A making and a staying move are never automatic or timed** (items
-   6 and 11).
-6. **A way in that names no move takes `create`** (item 12).
+   6 and 11). The words are never written on a making itself; a move
+   of one document may make another document automatically or on the
+   clock (item 6).
+6. **A way in that names no move takes `create`** (item 12). The other
+   way: it takes the first making the class writes.
 
 ## Consequences
 
@@ -362,3 +409,93 @@ writes adds the lookup of one name and at most one guard to its
 commit, as a transition has today. `make benchgate` on the benchmarks
 of a create, a set and a transition before the build is merged, with
 allocations and bytes held as they are.
+
+Measured on 2026-12-31, on the class the transition benchmarks use,
+2,000 rounds each, before the build and after it, in memory:
+
+| Benchmark | Before | After |
+|---|---|---|
+| `BenchmarkCreate` (new with the build) | 53 allocations, 5,154 bytes | 53 allocations, 5,154 bytes |
+| `BenchmarkSet` (new with the build) | 127 allocations, 7,908 bytes | 127 allocations, 7,908 bytes |
+| `BenchmarkTransition` | 129 allocations, 7,830 bytes | 129 allocations, 7,830 bytes |
+| `BenchmarkTransitions`, the listing | 65 allocations, 3,448 bytes | 65 allocations, 3,448 bytes |
+
+The options of a call and the result of a commit are made for every
+command. Neither is larger: the making a create names stands behind
+the pointer the versions of a batch had, and the makings of a preview
+are written through the command.
+
+## Built
+
+On 2026-12-31, in one pull request with this record: items 1 to 16,
+but for FadoDB Studio's part of item 16, which is a record of
+Studio's own. Item 17 is refused with `not_supported`.
+
+- **The class format** (`internal/model`). `start` in `from`, a
+  transition with no `to`, `initial` left out by a class that writes a
+  making, the row `start` of `rights`, and `transition` on a create of
+  an action and of an inlet. Tests: the class of this record, whole; a
+  class of today, which has both moves without writing them; every
+  refusal; a class with a state named `start`; an action and an inlet
+  held to a making their class has.
+- **The commit** (`internal/store`). A create by a making, a move that
+  stays, and `set` as the class's own `save`. Tests: the class of this
+  record through its life, with a stand-in for its call; a database
+  closed and opened, and the class defined again under its documents;
+  the order of the actions of a making; the stay of a move that stays,
+  its timer and its life; a payment that makes its check by itself and
+  on the clock; the flow, and each of its numbers opened.
+- **The commands** (`internal/command`). `create` and `create_many`
+  take `transition`; `preview` and `preview_draft` with no id take it
+  as the making and answer `makings`; the log of refusals keeps the
+  making a refused create named.
+- **The manual.** The section "Makings and moves that stay" of the
+  chapter on the class, and a guide, "Make a document in two ways, and
+  name its save", whose classes and tables a test plays. The skills
+  for designing say the two forms.
+
+What the record did not say, and how it is built. Each is the
+writer's reading, the owner's to change:
+
+1. **The two moves a class has without writing them leave no name on
+   their events**, as before: an event `created` or `set` with no name
+   is `create` or `save`. A move the class writes puts its name there.
+   So the events of every class of today, and those a database already
+   holds, read one way.
+2. **`set` takes the class's own `save` when it gives values.** A set
+   of nothing, and the preview of one, is the look it was, in any
+   state.
+3. **`create` and `set` are how the two default moves are taken.** The
+   command `transition` takes the moves a class writes; `save` named
+   to it in a class that writes none is `unknown_transition`.
+4. **A document's `transitions` lists the moves the class writes**, a
+   move that stays with no `to`. The default `save` is not listed
+   there: the listing is asked before every screen is drawn, and is
+   what it was for a class of today. The flow lists both defaults,
+   after the class's own transitions: `create` from `start`, and
+   `save` for every state that is not final, unless the class closes
+   it with `"update": "FALSE"`.
+5. **In the flow a making counts the documents it made, and a move
+   that stays counts none**: it moves no document. A document that an
+   import brought counts along `create`, since the copy keeps an
+   import as a creation.
+6. **At a making the rights are asked before the line**, as a create
+   asked them before the create rule.
+7. **A class that writes `create` and names `initial` leads the one to
+   the other**, or is refused with `not_allowed`.
+8. **A move that stays leaves no terminal state**: a document there
+   takes no values (ADR-0039).
+9. **A preview of a class that has no `create`, with no making
+   named**, answers the document in no state, and the makings.
+10. **A class whose every making has a line of its own is not told
+    that it leaves the create rule out.**
+11. **The note for a state named `start` has the code
+    `reserved_name`**, so that no code is new.
+12. **A class cannot be defined again without a making that an action
+    of another class names**: a redefinition may not break a rule of
+    another class (ADR-0044). The two are changed in one call, or the
+    action first.
+
+Not built, and told: what a guard of a making saw is not worked out
+again by `lineage`; an import from a sandbox asks the create rule for
+a new document of a class that has no `create`, as before.

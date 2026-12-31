@@ -835,11 +835,11 @@ What can set a rule off:
 
 | `on` | Runs when | Also give |
 |---|---|---|
-| `create` | a document is created | |
+| `create` | a document is created, by whichever [making](#makings-and-moves-that-stay) | |
 | `values_change` | one of the named variables changes | `variables` |
 | `enter` | a document enters a state | `state` |
 | `exit` | a document leaves a state | `state` |
-| `transition` | a named transition is taken | `name` |
+| `transition` | a named transition is taken: one that moves the document, a making, or one that stays | `name` |
 | `delete` | a document is deleted | |
 
 The actions:
@@ -850,7 +850,7 @@ The actions:
 | `reset` | puts variables of this document back to their defaults |
 | `refresh` | works [triggered variables](triggered-variables.md#refreshing) out again |
 | `emit` | writes an event of your own into the log |
-| `create`, `transition` | creates a document of another class, or moves one |
+| `create`, `transition` | creates a document of another class, or moves one. A `create` may name the [making](#makings-and-moves-that-stay) it takes, with `transition`, and takes `create` when it names none |
 | `table.insert`, `table.update`, `table.delete` | changes a row of a reference table; see [Tables](tables.md#a-rule-that-writes-a-table) |
 | `http.call`, or the name of a defined action | calls another system; see [Actions](../actions.md) |
 | `notify.push`, `notify.mail`, `notify.sms`, `notify.slack`, `notify.teams`, `notify.chat` | tells people and groups what waits for them; see [Telling people](telling-people.md) |
@@ -966,7 +966,7 @@ through.
 | `create` | create one | over the new document, with its defaults |
 | `update` | change its values | over the document as it is stored |
 | `delete` | delete it | over the document as it is stored |
-| `transition`, by name | take that transition | over the document as it is stored; a transition with no line of its own asks `update` |
+| `transition`, by name | take that transition | over the document as it is stored; a transition with no line of its own asks `update`. A [making](#makings-and-moves-that-stay) is asked over the new document, with its defaults, and with no line of its own asks `create` |
 
 **A line left out lets nobody through.** A class says who may, or
 nobody may. Checking a class tells you about each line it leaves out.
