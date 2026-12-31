@@ -408,7 +408,7 @@ engine's own table of the commands, and ask no server:
 
 <!-- the help of a command -->
 ```text
-transition - Moves a document along a named transition of its class.
+transition - Moves a document along a named transition of its class; one that has no to stores the values and leaves the document in its state.
 
 It changes the database. In a Go program it is the call Transition.
 

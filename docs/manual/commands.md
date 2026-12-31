@@ -112,13 +112,13 @@ A command takes the ones its list below shows, and no other.
 
 | Command | What it does | |
 |---|---|---|
-| [`create`](#create) | Makes a document. | writes |
+| [`create`](#create) | Makes a document, by a making of its class. | writes |
 | [`create_many`](#create_many) | Makes several documents of one class in one transaction, all or none. | writes |
 | [`get`](#get) | Reads a document. | reads |
-| [`set`](#set) | Assigns values to a document and recalculates what depends on them. | writes |
+| [`set`](#set) | Assigns values to a document and recalculates what depends on them. In a class that writes a transition save with no to, giving values takes that transition. | writes |
 | [`reset`](#reset) | Puts input variables of a document back to their defaults. | writes |
 | [`refresh`](#refresh) | Recomputes triggered variables of a document, and lets it move if a guard on time now holds. | writes |
-| [`transition`](#transition) | Moves a document along a named transition of its class. | writes |
+| [`transition`](#transition) | Moves a document along a named transition of its class; one that has no to stores the values and leaves the document in its state. | writes |
 | [`transition_many`](#transition_many) | Moves several documents of one class along one transition; a document that cannot move is reported and the others move. | writes |
 | [`delete`](#delete) | Removes a document; its history and its events stay. A pointer to it that says on_delete: cascade takes its own document along, one that says empty is emptied, and every other blocks: the refusal, blocked, names what holds the document under blockers. All of it is one commit, and every document that goes asks its own delete line. | destroys |
 | [`transitions`](#transitions) | Lists the transitions leaving a document's state, each with whether the caller may take it now. | reads |
@@ -148,13 +148,14 @@ A command takes the ones its list below shows, and no other.
 
 ### create
 
-Makes a document. It writes; in Go it is the call `Create`.
+Makes a document, by a making of its class. It writes; in Go it is the call `Create`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `class` | text | needed | the name of the class |
 | `values` | object |  | the values to assign, by variable |
 | `id` | text |  | the id of the new document; generated when left out |
+| `transition` | text |  | the name of the making to take: a transition of the class whose from holds start; the making create when left out |
 
 And, of the members that mean the same everywhere: `key`, `business_date`, `reason`, `for`.
 
@@ -172,6 +173,7 @@ Makes several documents of one class in one transaction, all or none. It writes;
 |---|---|---|---|
 | `class` | text | needed | the name of the class |
 | `documents` | list of objects | needed | the documents, each {"values": {…}} |
+| `transition` | text |  | the name of the making to take: a transition of the class whose from holds start; the making create when left out; one for all the documents |
 
 And, of the members that mean the same everywhere: `business_date`, `reason`, `for`.
 
@@ -200,7 +202,7 @@ It answers:
 
 ### set
 
-Assigns values to a document and recalculates what depends on them. It writes; in Go it is the call `Set`.
+Assigns values to a document and recalculates what depends on them. In a class that writes a transition save with no to, giving values takes that transition. It writes; in Go it is the call `Set`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -254,7 +256,7 @@ It answers:
 
 ### transition
 
-Moves a document along a named transition of its class. It writes; in Go it is the call `Transition`.
+Moves a document along a named transition of its class; one that has no to stores the values and leaves the document in its state. It writes; in Go it is the call `Transition`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -588,7 +590,7 @@ Runs a create, a set or a transition without writing anything. It reads; in Go i
 | `class` | text | needed | the name of the class |
 | `id` | text |  | the id of the document; left out, the preview is of a create |
 | `values` | object |  | the values to assign, by variable |
-| `transition` | text |  | the name of a transition to take |
+| `transition` | text |  | the name of a transition to take; with no id, the making the create takes |
 
 And, of the members that mean the same everywhere: `reason`, `at`, `for`, `version`.
 
@@ -596,7 +598,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `preview` | what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run |
+| `preview` | what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run; of a create also makings, the makings of the class, each with the state it makes the document in and whether the caller may take it with these values |
 
 ### preview_delete
 
@@ -613,7 +615,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `preview` | what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run |
+| `preview` | what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run; of a create also makings, the makings of the class, each with the state it makes the document in and whether the caller may take it with these values |
 
 ### preview_many
 
@@ -1338,7 +1340,7 @@ Tries a class definition that is not stored on a create, or on a document of the
 | `definition` | definition | needed | the draft, as JSON |
 | `id` | text |  | the id of a document of the stored class; left out, the preview is of a create |
 | `values` | object |  | the values to assign, by variable |
-| `transition` | text |  | the name of a transition to take |
+| `transition` | text |  | the name of a transition to take; with no id, the making the create takes |
 
 And, of the members that mean the same everywhere: `reason`, `at`, `for`.
 
@@ -1346,7 +1348,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `preview` | what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run |
+| `preview` | what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run; of a create also makings, the makings of the class, each with the state it makes the document in and whether the caller may take it with these values |
 
 ### migrate
 

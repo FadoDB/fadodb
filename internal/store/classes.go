@@ -130,6 +130,13 @@ type class struct {
 	// timers says the class has a timed transition (ADR-0047), so that a
 	// commit of a class without one does not ask which wake-ups to queue.
 	timers bool
+	// save is the staying move save the class writes, which the command
+	// set takes (ADR-0131, item 10); nil when it writes none and set is
+	// the save it always was. startRow says its rights have a row for
+	// start, which a making asks in place of the row of the state the
+	// document is made in (item 7).
+	save     *model.Transition
+	startRow bool
 
 	w writeStmts
 	r readStmts
@@ -457,6 +464,9 @@ func newClass(cls *model.Class, src []byte) (*class, error) {
 			}
 		}
 		c.timers = c.timers || t.Timed()
+		if t.Stays && c.save == nil && strings.EqualFold(t.Name, model.MoveSave) {
+			c.save = t
+		}
 	}
 	// The transition rules and the rights (ADR-0041): their slots bound,
 	// and the rights table resolved per state once, so that a projection
@@ -496,6 +506,11 @@ func newClass(cls *model.Class, src []byte) (*class, error) {
 		states := []string{""}
 		if cls.States != nil {
 			states = append(states, cls.States.List...)
+			// The row of start, where the class writes one and has no
+			// state of that name (ADR-0131, item 7).
+			if _, ok := cls.Rights[model.Start]; ok && !cls.States.Has(model.Start) {
+				states, c.startRow = append(states, model.Start), true
+			}
 		}
 		for _, st := range states {
 			cells := make([]rightCell, len(c.vars))

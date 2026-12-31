@@ -502,6 +502,10 @@ func runCreate(c *call) error {
 	if id := c.given("id"); id != nil {
 		c.opts = append(c.opts, store.WithID(unquote(id)))
 	}
+	// The making the create takes (ADR-0131, item 3).
+	if making := c.text("transition"); making != "" {
+		c.opts = append(c.opts, store.Making(making))
+	}
 	return c.document(c.s.Create(c.ctx, c.text("class"), values, c.opts...))
 }
 
@@ -509,6 +513,9 @@ func runCreateMany(c *call) error {
 	docs, e := c.documentValues("documents")
 	if e != nil {
 		return e
+	}
+	if making := c.text("transition"); making != "" {
+		c.opts = append(c.opts, store.Making(making))
 	}
 	return c.answerDocuments(c.s.CreateMany(c.ctx, c.text("class"), docs, c.opts...))
 }

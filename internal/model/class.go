@@ -445,7 +445,14 @@ type ChildTable struct {
 	Columns  []Column
 }
 
-// States is the compiled states block.
+// Start is the word a transition writes in from for the place a
+// document is before it is made (ADR-0131, item 1): the circle a flow
+// begins from. It is no state: no document is ever in it.
+const Start = "start"
+
+// States is the compiled states block. Initial is the state the making
+// create makes a document in, and empty in a class that writes its own
+// makings and names none (ADR-0131, item 5).
 type States struct {
 	Initial string
 	List    []string
@@ -493,6 +500,15 @@ type Transition struct {
 	// guard holds, as one without a name, and nobody takes it by name
 	// (ADR-0116, item 9).
 	Automatic bool
+	// Making says the transition leaves start, the place a document is
+	// before it is made (ADR-0131, item 2): a create that names it makes
+	// the document in To. From holds the states it leaves beside, and
+	// none when it only makes.
+	Making bool
+	// Stays says the transition has no to (ADR-0131, item 8): it stores
+	// the values given with it and the document stays in its state. To
+	// is empty.
+	Stays bool
 	// InPerson is the transition's own word on being taken in person
 	// (ADR-0124), nil when it says none and takes its state's.
 	InPerson *bool
@@ -814,7 +830,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 	cls.DesignOf = compileDesignOf(c, cls, def.DesignOf)
 
 	// States first, since triggers, transitions and rules refer to them.
-	cls.States = compileStates(c, def.States)
+	cls.States = compileStates(c, def.States, writesMaking(def))
 
 	// Computed variables without a declared type take their formula's
 	// type, so they are bound first, each after the ones it reads.
@@ -908,7 +924,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 		return nil, c.list
 	}
 	cls.Reads, cls.Tables = c.reads, c.tables
-	cls.Notes = append(append(leftOut(def), c.wide...), noDescription(def)...)
+	cls.Notes = append(append(leftOutOf(cls, def), c.wide...), noDescription(def)...)
 	cls.Keys = c.keys
 	return cls, nil
 }
@@ -1705,8 +1721,25 @@ func checkTrigger(c *collector, path, text string, cls *Class, v *Variable) {
 	v.Triggers = append(v.Triggers, t)
 }
 
-// compileStates checks the states block.
-func compileStates(c *collector, def *StatesDef) *States {
+// writesMaking says the definition writes a making of its own: a
+// transition whose from holds start, in a class that has no state of
+// that name (ADR-0131, items 1 and 2).
+func writesMaking(def *Definition) bool {
+	if def.States == nil || slices.Contains(def.States.List, Start) {
+		return false
+	}
+	for _, t := range def.Transitions {
+		if from, err := fromStates(t.From); err == nil && slices.Contains(from, Start) {
+			return true
+		}
+	}
+	return false
+}
+
+// compileStates checks the states block. makes says the class writes a
+// making of its own, and so need name no initial state (ADR-0131, item
+// 5).
+func compileStates(c *collector, def *StatesDef, makes bool) *States {
 	if def == nil {
 		return nil
 	}
@@ -1725,9 +1758,19 @@ func compileStates(c *collector, def *StatesDef) *States {
 			c.addf(CodeDuplicate, path, "state %s is listed twice", quote(st))
 		}
 		seen[upper(st)] = true
+		if st == Start {
+			// The word keeps the meaning it had in this class (ADR-0131,
+			// item 1), and the class is told what it gives up for it.
+			c.wide = append(c.wide, Diagnostic{Code: CodeReservedName, Path: path, Pos: -1, Note: true,
+				Message: "the state " + quote(Start) + " has the name of the place a document is before it is made: in this class the word is the state, as before, and the class writes no making of its own",
+				Hint:    "give the state another name to write a transition whose from holds " + quote(Start)})
+		}
 	}
 	if def.Initial == "" {
-		c.add(CodeMissing, "/states/initial", "the states block names the initial state")
+		if !makes {
+			c.hint(CodeMissing, "/states/initial", "the states block names the initial state",
+				`name the state the making create makes a document in, or write a making of the class's own: a transition whose from holds "`+Start+`"`)
+		}
 	} else if !s.Has(def.Initial) {
 		c.addf(CodeUnknownState, "/states/initial", "unknown state %s", quote(def.Initial))
 	}
@@ -1981,22 +2024,39 @@ func compileTransitions(c *collector, cls *Class, defs []TransitionDef, scope *f
 		} else if d.Guard == "" && d.After == "" && d.At == "" {
 			c.hint(CodeMissing, path+"/guard", "an eventless transition, one without a name, needs a guard", "name the transition, or give it a guard, an after or an at")
 		}
-		from, err := fromStates(d.From)
-		if err != nil || len(from) == 0 {
+		written, err := fromStates(d.From)
+		if err != nil || len(written) == 0 {
 			c.add(CodeMissing, path+"/from", "from is a state or a list of states")
 		}
-		for j, st := range from {
+		// The states the transition leaves; start is none of them, and
+		// makes the transition a making (ADR-0131, items 1 and 2), but in
+		// a class that has a state of that name.
+		var from []string
+		for j, st := range written {
+			if st == Start && !cls.States.Has(Start) {
+				t.Making = true
+				continue
+			}
+			from = append(from, st)
 			if !cls.States.Has(st) {
 				p := path + "/from"
-				if len(from) > 1 {
+				if len(written) > 1 {
 					p = fmt.Sprintf("%s/%d", p, j)
 				}
 				c.addf(CodeUnknownState, p, "unknown state %s", quote(st))
 			}
 		}
 		t.From = from
+		// A transition with no to stays in its state (item 8). One that
+		// leaves start and has none is the move on the circle, which is
+		// not built (item 17).
+		t.Stays = d.To == "" && !t.Making
+		compileTaken(c, cls, t, d, path)
 		if d.To == "" {
-			c.add(CodeMissing, path+"/to", "a transition has a target state")
+			if t.Making {
+				c.hint(CodeNotSupported, path+"/to", "a transition that leaves "+quote(Start)+" and has no to would run its actions and make no document: this build does not have that move (ADR-0131, item 17)",
+					"give it the state the document is made in")
+			}
 		} else if !cls.States.Has(d.To) {
 			c.addf(CodeUnknownState, path+"/to", "unknown state %s", quote(d.To))
 		} else if !cls.States.IsFinal(d.To) {
@@ -2019,9 +2079,140 @@ func compileTransitions(c *collector, cls *Class, defs []TransitionDef, scope *f
 		if t.Automatic && t.Guard != nil && len(t.Guard.Queries) > 0 {
 			t.Watches = guardWatches(d.Guard)
 		}
-		compileTimer(c, cls, t, d, path, scope)
+		if !t.Making && !t.Stays {
+			compileTimer(c, cls, t, d, path, scope)
+		}
 		cls.Transitions = append(cls.Transitions, t)
 	}
+	// The making create is the one into the initial state (ADR-0131, item
+	// 5): a class that writes it, to give it a caption, and names an
+	// initial state says the same state twice.
+	if m := cls.Making(MoveCreate); m != nil && cls.States.Initial != "" && m.To != "" && m.To != cls.States.Initial {
+		for i, t := range cls.Transitions {
+			if t == m {
+				c.hint(CodeNotAllowed, fmt.Sprintf("/transitions/%d/to", i), "the making "+MoveCreate+" makes a document in "+quote(m.To)+", and the states block names "+quote(cls.States.Initial)+" the initial state",
+					"lead "+MoveCreate+" to "+quote(cls.States.Initial)+", leave initial out, or give the making another name")
+			}
+		}
+	}
+}
+
+// compileTaken checks what a making and a move that stays may not carry
+// (ADR-0131, items 6 and 11): a caller takes each by its name, so it has
+// a name, and the engine takes neither by itself nor by time. A move
+// that stays stores values, which a document in a terminal state does
+// not take (ADR-0039).
+func compileTaken(c *collector, cls *Class, t *Transition, d TransitionDef, path string) {
+	if !t.Making && !t.Stays {
+		return
+	}
+	what := "a transition that leaves " + quote(Start) + " makes a document when a caller takes it"
+	hint := "a transition of a document that exists may be automatic or timed, and an action on it makes this one: {\"action\": \"create\", \"class\": " + quote(cls.Name) + ", \"transition\": " + quote(d.Name) + "}"
+	if t.Stays {
+		what = "a transition with no to stays in its state when a caller takes it"
+		hint = "a reminder is a transition that leaves the state and enters it again: give it the state as its to (ADR-0047)"
+	}
+	if d.Name == "" {
+		c.hint(CodeMissing, path+"/name", what+", by its name: it has one", "name it from what it does, as save")
+	}
+	for _, word := range []struct {
+		name string
+		set  bool
+	}{{"automatic", d.Automatic}, {"after", d.After != ""}, {"at", d.At != ""}} {
+		if word.set {
+			c.hint(CodeNotAllowed, path+"/"+word.name, what+": the engine takes it neither by itself nor by time, so it has no "+word.name, hint)
+		}
+	}
+	if !t.Stays {
+		return
+	}
+	for _, st := range t.From {
+		if cls.States.IsFinal(st) {
+			c.hint(CodeNotAllowed, path+"/from", "a transition with no to stores values, and a document in the terminal state "+quote(st)+" takes none (ADR-0039)",
+				"leave "+quote(st)+" out of its from")
+			break
+		}
+	}
+}
+
+// The names of the two moves every class of documents has had since
+// before a class could write its own (ADR-0131, items 5 and 10): the
+// making create, into the initial state, and the staying move save, the
+// command set.
+const (
+	MoveCreate = "create"
+	MoveSave   = "save"
+)
+
+// Making answers the making of the name the class writes, matched
+// without regard to case as every transition is, or nil when it writes
+// none of that name.
+func (c *Class) Making(name string) *Transition {
+	for _, t := range c.Transitions {
+		if t.Making && t.Name != "" && strings.EqualFold(t.Name, name) {
+			return t
+		}
+	}
+	return nil
+}
+
+// Makings lists the names of the makings of the class, in the order a
+// refusal offers them: create first when the class has it, then the
+// ones it writes, in the order of the class.
+func (c *Class) Makings() []string {
+	var out []string
+	if c.DefaultCreate() {
+		out = append(out, MoveCreate)
+	}
+	for _, t := range c.Transitions {
+		if t.Making && t.Name != "" {
+			out = append(out, t.Name)
+		}
+	}
+	return out
+}
+
+// DefaultCreate says the class has the making create without writing it
+// (ADR-0131, item 5): it names an initial state, and writes no making of
+// that name.
+func (c *Class) DefaultCreate() bool {
+	return c.States != nil && c.States.Initial != "" && c.Making(MoveCreate) == nil
+}
+
+// HasCreate says a create that names no making can make a document of
+// the class: it has the making create, its own or the one every class
+// with an initial state has.
+func (c *Class) HasCreate() bool {
+	return c.DefaultCreate() || c.Making(MoveCreate) != nil
+}
+
+// DefaultSave says the class has the staying move save without writing
+// it (ADR-0131, item 10): it has states, writes no transition of that
+// name, and has not closed the command set to everybody with an update
+// rule of FALSE. Whether a caller may save a document is the update
+// rule's answer over that document.
+func (c *Class) DefaultSave() bool {
+	if c.States == nil {
+		return false
+	}
+	for _, t := range c.Transitions {
+		if strings.EqualFold(t.Name, MoveSave) {
+			return false
+		}
+	}
+	return c.Def == nil || c.Def.Access == nil || !strings.EqualFold(strings.TrimSpace(c.Def.Access.Update), "FALSE")
+}
+
+// Save answers the staying move save the class writes (ADR-0131, item
+// 10), which the command set then takes, or nil when it writes none and
+// set is the save it always was.
+func (c *Class) Save() *Transition {
+	for _, t := range c.Transitions {
+		if t.Stays && strings.EqualFold(t.Name, MoveSave) {
+			return t
+		}
+	}
+	return nil
 }
 
 // compileTimer checks the after or the at of a timed transition
@@ -2151,7 +2342,9 @@ func compileRights(c *collector, cls *Class, def *Definition, scope *formula.Sco
 	}
 	for _, st := range states {
 		spath := "/rights/" + st
-		if st != "*" && !cls.States.Has(st) {
+		// The row start says which values may be given when a document
+		// is made (ADR-0131, item 7).
+		if st != "*" && st != Start && !cls.States.Has(st) {
 			c.addf(CodeUnknownState, spath, "unknown state %s", quote(st))
 			continue
 		}
@@ -2280,6 +2473,32 @@ func leftOut(def *Definition) Diagnostics {
 			Hint:    "add access." + r.name + ", a condition such as INGROUP(\"everyone\") for every caller that has an id"})
 	}
 	return notes
+}
+
+// leftOutOf is leftOut for a compiled class: a class whose every making
+// has a line of its own asks its create rule of nobody (ADR-0131, item
+// 4), and is not told that it leaves the rule out.
+func leftOutOf(cls *Class, def *Definition) Diagnostics {
+	notes := leftOut(def)
+	if cls.States == nil || cls.DefaultCreate() {
+		return notes
+	}
+	for _, t := range cls.Transitions {
+		if _, lined := cls.accessLine(t.Name); t.Making && !lined {
+			return notes
+		}
+	}
+	return slices.DeleteFunc(notes, func(d Diagnostic) bool { return d.Path == "/access/create" })
+}
+
+// accessLine answers the line of a transition under access.transition,
+// as it is written, and whether the class writes one.
+func (c *Class) accessLine(name string) (string, bool) {
+	if c.Def == nil || c.Def.Access == nil {
+		return "", false
+	}
+	src, ok := c.Def.Access.Transition[name]
+	return src, ok
 }
 
 // Defined says who defined a version of a class, a schema, a table or an

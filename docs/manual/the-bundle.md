@@ -184,7 +184,7 @@ check it before it is sent:
 | `computed` | the computed variables that work themselves out, in the order the engine works them out, each with its `type` |
 | `access` | `create`, `update`, `delete`, and the rule of each transition |
 | `guards` | the guard of each transition that has one |
-| `rights` | for each state and variable, the rule that decides reading it and setting it, and the `cell` it is written in |
+| `rights` | for each state and variable, the rule that decides reading it and setting it, and the `cell` it is written in; under `start`, for a class whose rights have that row, what may be given when a document is made |
 | `schemas` | the title and the subtitle of each schema's presentation |
 
 Each formula of `title`, `defaults` and `computed` names its

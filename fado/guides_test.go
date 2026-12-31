@@ -2281,3 +2281,214 @@ func TestGuide_AStateAnAgentWorks_TheWayBackByTime(t *testing.T) {
 		t.Errorf("the event of the move by time: %+v", last)
 	}
 }
+
+// TestGuide_MakeAndSaveByName plays the guide on makings and moves that
+// stay (ADR-0131): the check of the record, made as a draft and made
+// asked, saved in draft alone, and a payment that makes its check by
+// itself and on the clock.
+func TestGuide_MakeAndSaveByName(t *testing.T) {
+	const guide = "make-and-save-by-name.md"
+	page, err := os.ReadFile(filepath.Join("..", "docs", "manual", "guides", guide))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	var days atomic.Int64
+	now := func() time.Time { return start.AddDate(0, 0, int(days.Load())) }
+	// The Ministry lists the accounts that end in 0.
+	var requests atomic.Int64
+	ministry := func(_ context.Context, call *fado.ActionCall) (fado.Values, error) {
+		answer := "NIE"
+		if account, _ := call.Args["account"].(string); strings.HasSuffix(account, "0") {
+			answer = "TAK"
+		}
+		return fado.Values{"answer": answer, "request_id": fmt.Sprintf("req-%d", requests.Add(1)), "asked_at": "2026-12-21 10:00:00"}, nil
+	}
+	db, err := fado.Open(filepath.Join(t.TempDir(), "guide.fado"), fado.Options{Now: now, Outbox: fado.OutboxOptions{Manual: true},
+		Actions: map[string]fado.ActionFunc{"whitelist.check": ministry}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	ctx := context.Background()
+	_, actions, classes := guideParts(t, guide)
+	if len(actions) != 1 || len(classes) != 2 {
+		t.Fatalf("the guide shows %d actions and %d classes", len(actions), len(classes))
+	}
+	if _, err := db.DefineAction(ctx, actions[0], setup); err != nil {
+		t.Fatal(err)
+	}
+	for _, class := range classes {
+		if _, err := db.DefineClass(ctx, class, setup); err != nil {
+			t.Fatalf("a class of the guide is refused: %v", err)
+		}
+	}
+	ann, bob := person("ann", "finance"), person("bob", "sales")
+	question := func(account string) fado.Values {
+		return fado.Values{"nip": "525-000-81-98", "account": account, "day": "2026-12-21"}
+	}
+	is := func(step, id, state string, version int64) {
+		t.Helper()
+		doc, err := db.Get(ctx, "WhitelistCheck", id, ann)
+		if err != nil || doc.State != state || version != 0 && doc.Version != version {
+			t.Errorf("%s: the check is %v, %v; the guide says %s, version %d", step, doc, err, state, version)
+		}
+	}
+
+	// What it does.
+	_, err = db.Create(ctx, "WhitelistCheck", question("10"), ann)
+	want(t, "Ann creates by no making", err, "required at /transition")
+	var refusal *fado.Error
+	if !errors.As(err, &refusal) || !strings.Contains(refusal.Hint, "keep_draft") || !strings.Contains(refusal.Hint, "ask") {
+		t.Errorf("the hint of a create that names no making: %v", err)
+	}
+	_, err = db.Create(ctx, "WhitelistCheck", question("10"), ann, fado.Making("correct"))
+	want(t, "Ann creates by correct", err, "unknown_transition")
+	_, err = db.Create(ctx, "WhitelistCheck", question("10"), bob, fado.Making("keep_draft"))
+	want(t, "Bob creates by keep_draft", err, "forbidden, variable nip")
+	check, err := db.Create(ctx, "WhitelistCheck", question("10"), ann, fado.Making("keep_draft"))
+	want(t, "Ann creates by keep_draft", err, "allowed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	is("made by keep_draft", check.ID, "draft", 1)
+	if n, err := db.Drain(ctx, setup); err != nil || n != 0 || requests.Load() != 0 {
+		t.Errorf("a draft asked the Ministry: %d actions, %v", n, err)
+	}
+	_, err = db.Transition(ctx, "WhitelistCheck", check.ID, "save", fado.Values{"account": "20"}, ann)
+	want(t, "Ann saves the draft", err, "allowed")
+	is("after the save", check.ID, "draft", 2)
+	_, err = db.Set(ctx, "WhitelistCheck", check.ID, fado.Values{"account": "30"}, ann)
+	want(t, "Ann sets a value of the draft", err, "allowed")
+	is("after the set", check.ID, "draft", 3)
+	_, err = db.Transition(ctx, "WhitelistCheck", check.ID, "ask", nil, ann)
+	want(t, "Ann asks", err, "allowed")
+	is("after ask", check.ID, "asked", 4)
+	_, err = db.Set(ctx, "WhitelistCheck", check.ID, fado.Values{"account": "40"}, ann)
+	want(t, "Ann sets a value of a check that is asked", err, "wrong_state")
+	if _, err := db.Drain(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	is("after the Ministry's answer", check.ID, "on_the_list", 0)
+	second, err := db.Create(ctx, "WhitelistCheck", question("11"), ann, fado.Making("ask"))
+	want(t, "Ann creates by ask", err, "allowed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	is("made by ask", second.ID, "asked", 1)
+	if _, err := db.Drain(ctx, setup); err != nil {
+		t.Fatal(err)
+	}
+	is("the second check after the answer", second.ID, "not_on_the_list", 0)
+
+	// The history of the first check, as the guide's table writes it.
+	events, err := db.Events(ctx, "WhitelistCheck", check.ID, ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got [][]string
+	for _, e := range events {
+		got = append(got, []string{e.Kind, e.Name})
+	}
+	if shown := rows(marked(t, page, "the events of the first check")); !reflect.DeepEqual(got, shown) {
+		t.Errorf("the events of the first check are %v, and the guide shows %v", got, shown)
+	}
+
+	// What a screen is told: the makings of the preview.
+	offered := func(as fado.Option) []string {
+		t.Helper()
+		p, err := db.Preview(ctx, "WhitelistCheck", "", question("10"), "", as)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.Document.State != "" {
+			t.Errorf("the preview of the class before a making is in %s", p.Document.State)
+		}
+		var out []string
+		for _, m := range p.Makings {
+			word := "enabled"
+			if !m.Enabled {
+				word = m.Code
+			}
+			out = append(out, "to "+m.To+", "+word)
+		}
+		return out
+	}
+	table := rows(marked(t, page, "the makings of the preview"))
+	if got := append([]string{"Ann"}, offered(ann)...); !reflect.DeepEqual(got, table[0]) {
+		t.Errorf("the makings Ann is offered: %v, and the guide shows %v", got, table[0])
+	}
+	if got := append([]string{"Bob"}, offered(bob)...); !reflect.DeepEqual(got, table[1]) {
+		t.Errorf("the makings Bob is offered: %v, and the guide shows %v", got, table[1])
+	}
+	before, _ := db.Count(ctx, fado.Filter{Class: "WhitelistCheck"}, ann)
+	p, err := db.Preview(ctx, "WhitelistCheck", "", question("10"), "ask", ann)
+	if err != nil || p.Document.State != "asked" || len(p.Rules) != 1 || len(p.Rules[0].Actions) != 2 {
+		t.Errorf("the preview of a making by ask: %v, %+v", err, p)
+	}
+	if after, _ := db.Count(ctx, fado.Filter{Class: "WhitelistCheck"}, ann); after != before {
+		t.Errorf("a preview stored a check: %d, then %d", before, after)
+	}
+
+	// A payment that makes its check: by itself, and on the clock.
+	checks := func() int64 {
+		t.Helper()
+		if _, err := db.Drain(ctx, setup); err != nil {
+			t.Fatal(err)
+		}
+		n, err := db.Count(ctx, fado.Filter{Class: "WhitelistCheck", Where: `CREATEDBY() = "ann" AND day = DATE(2026, 12, 24)`}, ann)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	plan := func(amount, account string) {
+		t.Helper()
+		if _, err := db.Create(ctx, "Payment", fado.Values{"nip": "525-000-81-98", "account": account, "amount": amount, "pay_day": "2026-12-24"}, ann); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan("20000.00 PLN", "50")
+	if n := checks(); n != 1 {
+		t.Errorf("a large payment made %d checks, and the guide says one", n)
+	}
+	plan("500.00 PLN", "51")
+	if n := checks(); n != 1 {
+		t.Errorf("a small payment made a check before its time: %d checks", n)
+	}
+	days.Store(2)
+	if n := checks(); n != 1 {
+		t.Errorf("a small payment made a check after two days: %d checks", n)
+	}
+	days.Store(3)
+	if n := checks(); n != 2 {
+		t.Errorf("after three days there are %d checks, and the guide says the clock made the second", n)
+	}
+	// Nobody takes due by hand, and a class whose action names no making
+	// of a class without create is refused when it is defined.
+	third, _ := db.Create(ctx, "Payment", fado.Values{"nip": "1", "account": "52", "amount": "1.00 PLN", "pay_day": "2026-12-24"}, ann)
+	_, err = db.Transition(ctx, "Payment", third.ID, "due", nil, ann)
+	want(t, "Ann takes due by hand", err, "forbidden at /access/transition/due")
+	unnamed := strings.Replace(strings.Replace(string(classes[1]), `"transition": "ask",`, ``, 1), `"name": "Payment"`, `"name": "Payment2"`, 1)
+	var diags fado.Diagnostics
+	if _, err := db.DefineClass(ctx, []byte(unnamed), setup); !errors.As(err, &diags) || !diags.Has("missing") {
+		t.Errorf("a payment whose action names no making: %v", err)
+	}
+	// The variations: create kept beside the makings of the class, and
+	// create written for its caption.
+	class := string(classes[0])
+	for name, variant := range map[string]string{
+		"an initial state": strings.Replace(strings.Replace(class, `"states": {`, `"states": {
+    "initial": "draft",`, 1), `"update": "FALSE",`, `"create": "INGROUP(\"finance\")", "update": "FALSE",`, 1),
+		"create written": strings.Replace(strings.Replace(class, `"transitions": [`, `"transitions": [
+    {"name": "create", "label": "Add", "from": "start", "to": "draft", "description": "Makes the check as a draft."},`, 1), `"keep_draft": "INGROUP(\"finance\")",`, `"keep_draft": "INGROUP(\"finance\")", "create": "INGROUP(\"finance\")",`, 1),
+	} {
+		variant = strings.Replace(variant, `"name": "WhitelistCheck"`, `"name": "WhitelistCheck2"`, 1)
+		if variant == class {
+			t.Fatalf("the variation %s changed nothing", name)
+		}
+		if diags := db.ValidateClass([]byte(variant)); len(withoutDescriptions(diags)) > 0 {
+			t.Errorf("the variation %s is refused: %v", name, diags)
+		}
+	}
+}

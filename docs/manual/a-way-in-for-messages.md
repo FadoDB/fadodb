@@ -100,7 +100,7 @@ Bank-Signature: t=1794844920,v1=5257a869…
 | `when` | which messages the inlet acts on, a condition | it acts on every message |
 | `key` | what makes two messages the same message, a text | the bytes of the body do |
 | `command` | what a message becomes: `create`, `set` or `transition` | the inlet is refused |
-| `object` | the object of that command: `class` and `transition` as they are, `id` and every value under `values` a formula over the message | the inlet is refused |
+| `object` | the object of that command: `class` and `transition` as they are, `id` and every value under `values` a formula over the message. A `transition` names its transition, and a `create` may name the [making](class.md#makings-and-moves-that-stay) it takes; it takes `create` when it names none, and is refused when it is defined if the class has none | the inlet is refused |
 
 - **One message, one command, one document.** A message makes one
   commit or none.

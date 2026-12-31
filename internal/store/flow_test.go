@@ -100,7 +100,12 @@ func TestTheFlowOfAClass(t *testing.T) {
 		`{"name":"approve","from":"review","to":"approved","moves":1},` +
 		`{"name":"cancel","from":"draft","to":"cancelled","moves":1},` +
 		`{"name":"cancel","from":"review","to":"cancelled","moves":0},` +
-		`{"name":"expire","from":"draft","to":"cancelled","timed":true,"moves":0}]}`
+		`{"name":"expire","from":"draft","to":"cancelled","timed":true,"moves":0},` +
+		// The two moves the class has without writing them (ADR-0131):
+		// every invoice was made by create, and a save moves none.
+		`{"name":"create","from":"start","to":"draft","moves":4},` +
+		`{"name":"save","from":"draft","moves":0},` +
+		`{"name":"save","from":"review","moves":0}]}`
 	if got := flowOf(t, s, "Invoice", FlowPeriod{}, flowAnn); got != want {
 		t.Errorf("the flow Ann sees is\n%s\nwant\n%s", got, want)
 	}
@@ -117,7 +122,10 @@ func TestTheFlowOfAClass(t *testing.T) {
 		`{"name":"approve","from":"review","to":"approved","moves":1},` +
 		`{"name":"cancel","from":"draft","to":"cancelled","moves":1},` +
 		`{"name":"cancel","from":"review","to":"cancelled","moves":0},` +
-		`{"name":"expire","from":"draft","to":"cancelled","timed":true,"moves":0}]}`
+		`{"name":"expire","from":"draft","to":"cancelled","timed":true,"moves":0},` +
+		`{"name":"create","from":"start","to":"draft","moves":3},` +
+		`{"name":"save","from":"draft","moves":0},` +
+		`{"name":"save","from":"review","moves":0}]}`
 	if got := flowOf(t, s, "Invoice", FlowPeriod{}, flowBob); got != want {
 		t.Errorf("the flow Bob sees is\n%s\nwant\n%s", got, want)
 	}
@@ -174,7 +182,7 @@ func TestTheFlowOfAClass(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if eve.Created != 0 || len(eve.States) != 4 || len(eve.Transitions) != 6 {
+	if eve.Created != 0 || len(eve.States) != 4 || len(eve.Transitions) != 9 {
 		t.Errorf("the flow Eve sees is %+v", eve)
 	}
 	for _, st := range eve.States {
@@ -291,6 +299,9 @@ func TestTheFlowOfAClassThatChanged(t *testing.T) {
 		`{"name":"triage","retired":true,"documents":0,"stays":1,"average_seconds":7200,"longest_seconds":7200}],` +
 		`"transitions":[` +
 		`{"name":"close","from":"new","to":"done","moves":0},` +
+		`{"name":"create","from":"start","to":"new","moves":2},` +
+		`{"name":"save","from":"new","moves":0},` +
+		`{"name":"save","from":"done","moves":0},` +
 		`{"name":"sort","from":"new","to":"triage","retired":true,"moves":1},` +
 		`{"name":"close","from":"triage","to":"done","retired":true,"moves":1}]}`
 	if got := flowOf(t, s, "Ticket", FlowPeriod{}, flowBob); got != want {
