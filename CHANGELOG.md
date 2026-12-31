@@ -89,6 +89,11 @@ All notable changes to FadoDB are recorded here. The format follows
 - The roadmap's row of Phase 11 says that a button on a document shown
   in the conversation moves the document as the person's agent, as
   ADR-0109 decides and the manual says. It said "as the person".
+- `docs/actions.md` says that asking Claude, Claude reading a file and
+  Claude reading a link were tried against Anthropic's own service, by
+  hand, on 2026-12-01, each with the class the page shows. It said they
+  had not yet been tried. `openai.ask` is still tried against a
+  stand-in alone, and the page says so.
 
 ## [0.11.0] - 2026-12-31
 
