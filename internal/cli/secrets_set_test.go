@@ -192,6 +192,17 @@ func TestAServedDatabaseWithALentKey(t *testing.T) {
 	send("set_secret", `{"connection": "model", "secret": "key", "value": "refused-by-the-model"}`, `{}`)
 	send("try_action", try, `"code":"refused"`)
 	send("usage", `{}`, `"calls":2`)
+	// Taken away, the file is gone, and the operator's stays (ADR-0147,
+	// items 8 to 10).
+	const away = `{"connection": "model", "secret": "key"}`
+	send("remove_secret", away, `"code":"conflict"`)
+	send("set_connection", `{"connection": "model", "secrets": "server"}`, `"secrets":"server"`)
+	send("remove_secret", away, `{}`)
+	if _, err := os.Stat(filepath.Join(vault, ".own", "model", "key")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the own key taken away is still there: %v", err)
+	}
+	send("set_secret", `{"connection": "model", "secret": "key", "value": "refused-by-the-model"}`, `{}`)
+	send("set_connection", `{"connection": "model", "secrets": "own"}`, `"secrets":"own"`)
 	mu.Lock()
 	if got := strings.Join(went, " "); got != "the-operators our-own refused-by-the-model" {
 		t.Errorf("the requests went with %s", got)

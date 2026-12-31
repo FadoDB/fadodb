@@ -245,7 +245,7 @@ var (
 	grantMembers    = []string{"idle_days"}
 	signonMembers   = []string{"label", "issuer", "client_id", "company_emails"}
 	outboundMembers = []string{"hosts", "connections", "request_seconds", "lent", "usage"}
-	usageMembers    = []string{"with", "what", "counts", "total", "cost", "limit"}
+	usageMembers    = []string{"with", "what", "counts", "total", "cost", "limit", "most", "included"}
 	costMembers     = []string{"name", "per", "size", "rates"}
 	rateMembers     = []string{"what", "from", "over", "each"}
 	limitMembers    = []string{"request_bytes", "command_seconds", "commands", "streams"}
@@ -850,6 +850,20 @@ func usageOf(raw []byte, connections map[string][]string) (map[string]store.Usag
 				return nil, err
 			}
 			u.Limit = &amount
+		}
+		if raw, has := given["most"]; has {
+			amount, err := figure(raw, where+".most")
+			if err != nil {
+				return nil, err
+			}
+			u.Most = &amount
+		}
+		if raw, has := given["included"]; has {
+			amount, err := figure(raw, where+".included")
+			if err != nil {
+				return nil, err
+			}
+			u.Included = &amount
 		}
 		out[name] = u
 	}

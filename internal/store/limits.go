@@ -433,6 +433,11 @@ func (s *Store) limitOf(connection, secrets string) *monthLimit {
 			holds = l
 		}
 	}
+	// Whatever is set, and where nothing is, the server's secrets go no
+	// further than the operator lets them (ADR-0147, item 4).
+	if secrets == SecretsServer && u.most != nil && (holds == nil || u.most.below(holds, u.measure(secrets))) {
+		holds = u.most
+	}
 	return holds
 }
 
@@ -537,4 +542,75 @@ func (s *Store) restingOver(ctx context.Context, connection string) (int64, erro
 		}
 	}
 	return all, storageErr("count the actions that wait", rows.Err())
+}
+
+// nearLimit is how much of a limit is used when an administrator is told
+// that it is near (ADR-0147, item 6).
+const nearLimit = 0.8
+
+// LimitNews says that a month has used most of what a limit gives, or all
+// of it (ADR-0147, item 6). Connections are the ones the limit holds for,
+// the one it is kept with first, and Secrets whose secrets they go with.
+// Used is the part of the limit that is used, 1 or more when it is
+// reached.
+type LimitNews struct {
+	Connections []string
+	Secrets     string
+	Used        float64
+	Reached     bool
+}
+
+// tellLimit tells that the month has come near the limit of a connection,
+// or to it, once for each and for each limit: a limit that is raised is
+// told of again. It is called after a reply was counted. That it was told
+// is kept among the connection's changes, by nobody, before anybody is
+// told, so that a server which starts again does not say it twice.
+func (s *Store) tellLimit(ctx context.Context, now time.Time, u *usageOf, secrets string) {
+	l := s.limitOf(u.connection, secrets)
+	if l == nil || !slices.Equal(l.of, u.measure(secrets)) || l.amount == 0 {
+		return
+	}
+	used, known, err := s.usedInMonth(ctx, now, u.connection, secrets, l.of, false)
+	if err != nil || !known || used < nearLimit*l.amount {
+		return
+	}
+	head := u.head()
+	what := ConnectionLimitNear
+	if used >= l.amount {
+		what = ConnectionLimitReached
+	}
+	first, _, _ := s.monthOf(now)
+	detail, _ := json.Marshal(limitTold{Secrets: secrets, Limit: l.amount, Of: l.of, Month: formula.Render(formula.Date(first))})
+	key := what + "\x00" + head.keys[0] + "\x00" + string(detail)
+	if _, told := s.told.LoadOrStore(key, true); told {
+		return
+	}
+	fresh := false
+	if err := s.writeUsers(ctx, func(w execer, at int64) error {
+		var seen int
+		if err := s.writer.QueryRowContext(ctx, "SELECT COUNT(*) FROM fado_connection_changes WHERE connection = ? AND what = ? AND detail = ?", head.connection, what, string(detail)).Scan(&seen); err != nil {
+			return storageErr("read whether a limit was told of", err)
+		}
+		if seen > 0 {
+			return nil
+		}
+		fresh = true
+		_, err := w.ExecContext(ctx, "INSERT INTO fado_connection_changes (connection, what, at, by_id, by_kind, by_for, detail) VALUES (?, ?, ?, '', '', '', ?)", head.connection, what, at, string(detail))
+		return storageErr("record that a limit is near", err)
+	}, func() {}); err != nil {
+		// Nobody was told, so the next reply tries again.
+		s.told.Delete(key)
+		return
+	}
+	if fresh && s.limitNewsFn != nil {
+		s.limitNewsFn(LimitNews{Connections: head.names, Secrets: secrets, Used: used / l.amount, Reached: used >= l.amount})
+	}
+}
+
+// limitTold is what the change says of a limit that was told of.
+type limitTold struct {
+	Secrets string   `json:"secrets"`
+	Limit   float64  `json:"limit"`
+	Of      []string `json:"of"`
+	Month   string   `json:"month"`
 }

@@ -1334,8 +1334,8 @@ func TestTheCommandsOfUsersAndKeys(t *testing.T) {
 			marked++
 		}
 	}
-	if marked != 45 {
-		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118, the three of ADR-0126, the three of ADR-0134 and the four of ADR-0137", marked)
+	if marked != 46 {
+		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118, the three of ADR-0126, the three of ADR-0134, the four of ADR-0137 and the one of ADR-0147", marked)
 	}
 }
 
@@ -1357,6 +1357,10 @@ func TestTheCommandsOfTheConnections(t *testing.T) {
 		},
 		SetOwnSecret: func(_ context.Context, connection, name, value string) error {
 			kept[connection+"/"+name] = value
+			return nil
+		},
+		RemoveOwnSecret: func(_ context.Context, connection, name string) error {
+			delete(kept, connection+"/"+name)
 			return nil
 		},
 		Outbound: answering(func(req *store.OutboundRequest) *store.OutboundReply {
@@ -1443,6 +1447,19 @@ func TestTheCommandsOfTheConnections(t *testing.T) {
 	}
 	run(t, s, olga, "set_connection", `{"connection": "model", "secrets": "own", "limits": {"own": null}}`)
 	try()
+	// Her own secret is taken away once nothing goes with it (ADR-0147,
+	// items 8 and 9).
+	const away = `{"connection": "model", "secret": "key"}`
+	if e := refused(t, s, dan, "remove_secret", away); e.Code != store.CodeForbidden {
+		t.Errorf("remove_secret by a designer: %+v", e)
+	}
+	if e := refused(t, s, olga, "remove_secret", away); e.Code != store.CodeConflict || len(kept) != 1 {
+		t.Errorf("remove_secret while requests go with it: %+v, %d kept", e, len(kept))
+	}
+	run(t, s, olga, "set_connection", `{"connection": "model", "secrets": "server"}`)
+	if got := run(t, s, olga, "remove_secret", away); len(got) != 0 || len(kept) != 0 {
+		t.Errorf("remove_secret answers %v, %d kept", got, len(kept))
+	}
 	if e := refused(t, s, olga, "usage", `{"by": ["moon"]}`); e.Code != store.CodeNotInValues || e.Path != "/by/0" {
 		t.Errorf("usage by the moon: %+v", e)
 	}

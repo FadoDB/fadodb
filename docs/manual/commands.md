@@ -825,6 +825,7 @@ It answers:
 | [`get_inlet`](#get_inlet) | Reads an inlet back as it was defined. | reads |
 | [`list_inlets`](#list_inlets) | Lists the inlets. | reads |
 | [`set_secret`](#set_secret) | Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. On a connection the server lends its secrets for, it is the organisation's own, kept beside the server's, and set_connection chooses between them. It is a database administrator's, and no tool of an agent. | writes |
+| [`remove_secret`](#remove_secret) | Takes the organisation's own secret of a connection away, on a connection the server lends its secrets for; the database keeps who did it and when. It is refused while the requests go with the organisation's own secrets: set_connection chooses the server's first. The server's own secrets are the operator's, and this takes none of them. It is a database administrator's. | destroys |
 | [`list_connections`](#list_connections) | Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, what is counted in its replies, and the limits of a month: how much, how much is used, who set it, and how many actions wait because it is reached. Never a secret, and never a rate. It is a database administrator's. | reads |
 | [`set_connection`](#set_connection) | Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. The own ones are refused while one is not set; a request never turns from one to the other by itself. It also sets how much a calendar month may use over a connection whose replies are counted: at the limit nothing more is sent, and the actions wait until it is raised or the next month begins. Connections the server counts together share one limit, whichever of them it is set over. Only a person sets a limit, and an agent is refused. Both hold from the next request, and the database keeps who set them and when. It is a database administrator's. | writes |
 | [`usage`](#usage) | Adds up what the requests over the counted connections used, such as the tokens of a model: how many replies came and the sum of each number, by day, by what was used, by person, app, class, document, action or connection, or by whose secrets they went with. Every reply is counted, whichever action asked. The server's settings say what is counted. It is a database administrator's. | reads |
@@ -1524,6 +1525,19 @@ And, of the members that mean the same everywhere: `for`.
 
 It answers `{}`.
 
+### remove_secret
+
+Takes the organisation's own secret of a connection away, on a connection the server lends its secrets for; the database keeps who did it and when. It is refused while the requests go with the organisation's own secrets: set_connection chooses the server's first. The server's own secrets are the operator's, and this takes none of them. It is a database administrator's. It destroys; in Go it is the call `RemoveSecret`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `connection` | text | needed | the connection, as a definition names it |
+| `secret` | text | needed | the name of the secret |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers `{}`.
+
 ### list_connections
 
 Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, what is counted in its replies, and the limits of a month: how much, how much is used, who set it, and how many actions wait because it is reached. Never a secret, and never a rate. It is a database administrator's. It reads; in Go it is the call `Connections`.
@@ -1534,7 +1548,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `connections` | the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, with, the connection this one is counted with, whose limits are then those of both together, counts, the names of the numbers usage adds up, cost, the name it has for what a reply cost, limits by whose secrets, server or own, each with its amount, of, the numbers it adds up, used, reached and set, and resting, how many actions wait |
+| `connections` | the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, with, the connection this one is counted with, whose limits are then those of both together, counts, the names of the numbers usage adds up, cost, the name it has for what a reply cost, limits by whose secrets, server or own, each with its amount, of, the numbers it adds up, used, reached and set, resting, how many actions wait, most, the highest limit anybody may set for the server's secrets, and included, how much of a month the operator gives, at which nothing stops |
 
 ### set_connection
 

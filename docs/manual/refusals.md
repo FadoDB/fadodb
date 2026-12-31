@@ -87,7 +87,7 @@ What a call is answered with when the engine does not carry it out: a create, a 
 | `bad_result` | What an action returned does not fit what its definition declares under returns. |
 | `outbound_off` | The action is sent as an HTTP request and this process sends none: it was opened without Options.Outbound (ADR-0045, item 7). |
 | `unknown_connection` | The host program gave this process no connection of that name. |
-| `conflict` | What is asked would override what the operator of the server keeps elsewhere: set_secret of a secret the environment gives (ADR-0126, item 2). |
+| `conflict` | What is asked would override what the operator of the server keeps elsewhere: set_secret of a secret the environment gives (ADR-0126, item 2); or take away what is in use: remove_secret while requests go with it (ADR-0147, item 9). |
 | `host_not_allowed` | The outbound rules of this process do not let a request go to that host, over that scheme or port, or to the address it resolves to; or the host is not one of the request's connection. |
 | `secret_unavailable` | The host program did not supply a secret a request reads. No answer: the request is tried again. |
 | `limit_reached` | The month has used what the limit of a request's connection gives (ADR-0138), or one it shares with others (ADR-0141). Nothing was sent; the action waits until a person raises the limit or the next month begins. |

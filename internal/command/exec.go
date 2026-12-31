@@ -1389,6 +1389,10 @@ func runSetSecret(c *call) error {
 	return c.empty(c.s.SetSecret(c.ctx, c.text("connection"), c.text("secret"), c.text("value"), c.opts...))
 }
 
+func runRemoveSecret(c *call) error {
+	return c.empty(c.s.RemoveSecret(c.ctx, c.text("connection"), c.text("secret"), c.opts...))
+}
+
 func runListConnections(c *call) error {
 	got, err := c.s.Connections(c.ctx, c.opts...)
 	return c.answer("connections", list(got), err)

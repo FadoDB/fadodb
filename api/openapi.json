@@ -4541,7 +4541,7 @@
                 "schema": {
                   "properties": {
                     "connections": {
-                      "description": "the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, with, the connection this one is counted with, whose limits are then those of both together, counts, the names of the numbers usage adds up, cost, the name it has for what a reply cost, limits by whose secrets, server or own, each with its amount, of, the numbers it adds up, used, reached and set, and resting, how many actions wait"
+                      "description": "the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, with, the connection this one is counted with, whose limits are then those of both together, counts, the names of the numbers usage adds up, cost, the name it has for what a reply cost, limits by whose secrets, server or own, each with its amount, of, the numbers it adds up, used, reached and set, resting, how many actions wait, most, the highest limit anybody may set for the server's secrets, and included, how much of a month the operator gives, at which nothing stops"
                     }
                   },
                   "required": [
@@ -7738,6 +7738,71 @@
           "Definitions"
         ],
         "x-fado-call": "RemoveSandbox",
+        "x-fado-mark": "destroys"
+      }
+    },
+    "/v1/remove_secret": {
+      "post": {
+        "description": "It destroys. In Go it is the call `RemoveSecret`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "remove_secret",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "connection": {
+                    "description": "the connection, as a definition names it",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "secret": {
+                    "description": "the name of the secret",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "secret"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Takes the organisation's own secret of a connection away, on a connection the server lends its secrets for; the database keeps who did it and when. It is refused while the requests go with the organisation's own secrets: set_connection chooses the server's first. The server's own secrets are the operator's, and this takes none of them. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "RemoveSecret",
         "x-fado-mark": "destroys"
       }
     },

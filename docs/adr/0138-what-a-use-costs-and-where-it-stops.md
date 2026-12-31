@@ -4,7 +4,9 @@
   build it in the engine"). Built on 2026-12-29 (see "Built"). Amends
   ADR-0134 (`set_connection` also sets limits, and its `secrets` may be
   left out; `outbound.usage` also says what a reply costs). Amended by
-  ADR-0141 (connections that are counted together share one limit).
+  ADR-0141 (connections that are counted together share one limit) and
+  ADR-0147 (the operator says the most a limit may be, and an
+  administrator is told of it).
 - Date: 2026-12-29
 
 ## Context

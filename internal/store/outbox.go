@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -94,6 +95,9 @@ type QueuedAction struct {
 	Action string `json:"action"`
 	// Args are the arguments as the commit evaluated them.
 	Args json.RawMessage `json:"args"`
+	// App is the app the rule says the action is run for (ADR-0147), ""
+	// when it says none.
+	App string `json:"app,omitempty"`
 	// PrincipalID is who the action runs as: the principal of the command
 	// whose commit queued it (ADR-0044, item 11).
 	PrincipalID string `json:"principal_id,omitempty"`
@@ -162,6 +166,9 @@ type cqueued struct {
 	// args are the arguments of an action that names a definition
 	// (ADR-0045), in the order written.
 	args []carg
+	// app gives the name of the app the action is run for (ADR-0147,
+	// item 1), nil for one that says none.
+	app *formula.Program
 	// reads are the lists the arguments read beside the document
 	// (ADR-0085, item 2): the lines a rows parameter is given, and the
 	// ones a repeat in a template goes over, which repeats finds by the
@@ -303,6 +310,12 @@ func (c *class) layoutQueued(a *model.Action) (*cqueued, error) {
 		}
 		out.id = a.ID
 	}
+	if a.App != nil {
+		if err := bind(a.App, "app", ""); err != nil {
+			return nil, err
+		}
+		out.app = a.App
+	}
 	out.where = a.Where
 	return out, nil
 }
@@ -437,6 +450,15 @@ func (s *Store) queueAction(run *ruleRun, row *docRow, act *caction, at int) *Er
 // errors is the action's failure, and names the element.
 func (s *Store) queueOne(run *ruleRun, row *docRow, act *caction, at int, elem childRow, pos int) *Error {
 	args, err := s.actionArgs(run, row, act, elem)
+	app := ""
+	if err == nil && act.out.app != nil {
+		// Worked out with the arguments: whom the work is for is said at
+		// the commit that asks for it (ADR-0147, item 2).
+		var v formula.Value
+		if v, err = s.evalArg(run, row, act.out.app, elem); err == nil && !v.IsBlank() {
+			app = v.Str()
+		}
+	}
 	switch {
 	case err != nil:
 		if pos >= 0 {
@@ -447,7 +469,7 @@ func (s *Store) queueOne(run *ruleRun, row *docRow, act *caction, at int, elem c
 		}
 		args = nil
 	case !run.preview:
-		raw, jerr := json.Marshal(args)
+		raw, jerr := json.Marshal(withApp(args, app))
 		if jerr != nil {
 			err = errf(CodeBadValue, "", "the arguments of the action do not encode: %v", jerr)
 			err.Path = act.a.Path()
@@ -460,9 +482,49 @@ func (s *Store) queueOne(run *ruleRun, row *docRow, act *caction, at int, elem c
 		for _, iv := range act.a.Into {
 			into = append(into, iv.Name)
 		}
-		run.res.rules[at].Actions = append(run.res.rules[at].Actions, ActionRun{Action: act.a.Name, Queued: true, Args: args, Into: into})
+		run.res.rules[at].Actions = append(run.res.rules[at].Actions, ActionRun{Action: act.a.Name, Queued: true, Args: args, App: app, Into: into})
 	}
 	return nil
+}
+
+// appArg is the name the app of a queued action is kept under, beside
+// its arguments (ADR-0147, item 2). No parameter has the name: one has no
+// such sign.
+const appArg = "@app"
+
+// withApp are the arguments of a queued action as its row keeps them.
+func withApp(args Values, app string) Values {
+	if app != "" {
+		args[appArg] = app
+	}
+	return args
+}
+
+// appOf is the app a row keeps beside the arguments, "" for none.
+func appOf(raw []byte) string {
+	if !bytes.Contains(raw, []byte(`"`+appArg+`"`)) {
+		return ""
+	}
+	var kept struct {
+		App string `json:"@app"`
+	}
+	_ = json.Unmarshal(raw, &kept)
+	return kept.App
+}
+
+// withoutApp are the arguments of a row as whoever reads them is shown
+// them, without the app.
+func withoutApp(raw json.RawMessage) json.RawMessage {
+	var args map[string]json.RawMessage
+	if json.Unmarshal(raw, &args) != nil {
+		return raw
+	}
+	delete(args, appArg)
+	out, err := json.Marshal(args)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // actionArgs evaluates the arguments of an outbox action, in the shape
@@ -1312,7 +1374,10 @@ func (s *Store) Outbox(ctx context.Context, f OutboxFilter, opts ...Option) ([]Q
 		}
 		q.IntoCode, q.IntoMessage = intoCode.String, intoMessage.String
 		q.Key = eventID + ":" + strconv.FormatInt(idx, 10)
-		q.Args = json.RawMessage(argsText)
+		q.Args, q.App = json.RawMessage(argsText), appOf([]byte(argsText))
+		if q.App != "" {
+			q.Args = withoutApp(q.Args)
+		}
 		q.PrincipalID, q.ErrorCode, q.ErrorMessage, q.OutcomeEvent, q.FinishedAt = principal.String, code.String, message.String, outcome.String, finished.Int64
 		out = append(out, q)
 	}

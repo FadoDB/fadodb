@@ -68,6 +68,10 @@ func (s *secrets) setOwn(_ context.Context, connection, name, value string) erro
 	return secret.WriteOwn(s.dir, connection, name, value)
 }
 
+func (s *secrets) removeOwn(_ context.Context, connection, name string) error {
+	return secret.RemoveOwn(s.dir, connection, name)
+}
+
 // sendToSelf sends the message of a test of an inlet to the server's own
 // public address (ADR-0126, item 4), and answers the status and the body
 // of the answer. It is the server calling itself through the way a
