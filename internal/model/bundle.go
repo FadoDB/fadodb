@@ -539,7 +539,14 @@ func Compiled(cls *Class) *BundleCompiled {
 		}
 	}
 	if cls.Rights != nil && cls.States != nil {
-		for _, st := range cls.States.List {
+		states := cls.States.List
+		// The row of start, where the class writes one: what may be
+		// given when a document is made (ADR-0131, item 7), for the page
+		// that draws a document before its making.
+		if _, ok := cls.Rights[Start]; ok && !cls.States.Has(Start) {
+			states = append(append([]string(nil), states...), Start)
+		}
+		for _, st := range states {
 			for _, v := range cls.Variables {
 				r := BundleRights{Read: bundleRight(cls.ReadRule(st, v.Name)), Write: bundleRight(cls.WriteRule(st, v.Name))}
 				if r.Read == nil && r.Write == nil {

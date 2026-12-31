@@ -141,6 +141,28 @@ func TestMakingAndStaying_TheRecordsClass(t *testing.T) {
 	}
 }
 
+// TestMakingAndStaying_TheBundle is what a page is handed of the two
+// forms (ADR-0070): the row of start among the rights, for a document
+// that is not made yet, and the line and the guard of a making by its
+// name.
+func TestMakingAndStaying_TheBundle(t *testing.T) {
+	c := Compiled(mustDefine(t, whitelistCheck))
+	start, ok := c.Rights[Start]
+	if !ok || start["nip"].Write == nil || start["answer"].Write == nil {
+		t.Fatalf("the rights of start in the bundle: %+v", c.Rights)
+	}
+	if _, ok := c.Rights["draft"]; !ok || len(c.Rights) != 6 {
+		t.Errorf("the rights by state, and start beside them: %d rows", len(c.Rights))
+	}
+	if c.Access == nil || c.Access.Transition["keep_draft"] == nil || c.Access.Transition["save"] == nil {
+		t.Errorf("the lines of a making and of a move that stays: %+v", c.Access)
+	}
+	// A class with no row for start is handed none.
+	if today := Compiled(mustDefine(t, invoice)); today.Rights[Start] != nil {
+		t.Errorf("a class of today is handed rights of start: %+v", today.Rights[Start])
+	}
+}
+
 // TestMakingAndStaying_AClassOfToday holds a class that writes neither
 // a making nor a move that stays to what it was: the two moves it always
 // had, under their names.

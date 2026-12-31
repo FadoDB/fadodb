@@ -900,3 +900,74 @@ func TestMaking_TheFlow(t *testing.T) {
 		t.Errorf("the transitions of a draft: %v, %s", err, dump(list))
 	}
 }
+
+// TestMaking_ByAnInlet is the way in for messages (ADR-0065) naming the
+// making its create takes (ADR-0131, item 12): the message of a shop
+// files an order at once, or keeps it as a draft, by the inlet it comes
+// through.
+func TestMaking_ByAnInlet(t *testing.T) {
+	ctx := context.Background()
+	s := bankDatabase(t, Options{Inbound: true, Secrets: func(_ context.Context, connection, name string) (string, error) {
+		return "the token of the shop", nil
+	}})
+	if _, err := s.CreateUser(ctx, User{ID: "shop-in", Kind: ActorService, Groups: []string{"orders"}}, machine); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.DefineClass(ctx, []byte(`{
+  "name": "ShopOrder",
+  "variables": {"item": {"type": "text", "required": true}, "count": {"type": "number"}},
+  "states": {"list": ["draft", "filed"]},
+  "transitions": [
+    {"name": "keep_draft", "from": "start", "to": "draft"},
+    {"name": "file", "from": ["start", "draft"], "to": "filed", "guard": "count > 0"}
+  ],
+  "access": {"read": "TRUE", "update": "FALSE", "delete": "FALSE",
+             "transition": {"keep_draft": "INGROUP(\"orders\")", "file": "INGROUP(\"orders\")"}}
+}`), olgaBoth); err != nil {
+		t.Fatal(err)
+	}
+	inlet := func(name, transition string) string {
+		return `{"name": "` + name + `", "as": "shop-in", "connection": {"name": "shop", "secrets": ["token"]},
+ "proof": {"form": "shown", "header": "Authorization", "secret": "token", "prefix": "Bearer "},
+ "command": "create", "object": {"class": "ShopOrder", "id": "JSONVALUE(BODY, \"number\")", ` + transition + `"values": {
+   "item": "JSONVALUE(BODY, \"item\")", "count": "VALUE(JSONVALUE(BODY, \"count\"))"}}}`
+	}
+	// An inlet that names no making is refused when it is defined: the
+	// class has no create. So is one that names a transition that makes
+	// nothing.
+	var diags model.Diagnostics
+	if _, err := s.DefineInlet(ctx, []byte(inlet("shop.plain", ``)), olgaBoth); !errors.As(err, &diags) || !diags.Has(model.CodeMissing) || !strings.Contains(err.Error(), "keep_draft, file") {
+		t.Errorf("an inlet whose create names no making: %v", err)
+	}
+	if _, err := s.DefineInlet(ctx, []byte(inlet("shop.wrong", `"transition": "nothing", `)), olgaBoth); !errors.As(err, &diags) || !diags.Has(model.CodeUnknownTransition) {
+		t.Errorf("an inlet whose create names no making of the class: %v", err)
+	}
+	for name, making := range map[string]string{"shop.order": "file", "shop.draft": "keep_draft"} {
+		if _, err := s.DefineInlet(ctx, []byte(inlet(name, `"transition": "`+making+`", `)), olgaBoth); err != nil {
+			t.Fatal(err)
+		}
+	}
+	message := func(body string) *Message {
+		return &Message{Headers: map[string]string{"authorization": "Bearer the token of the shop"}, Body: []byte(body), Form: true}
+	}
+	receipt, err := s.Receive(ctx, "shop.order", message("number=ORD-1&item=a+lamp&count=3"))
+	if err != nil || receipt.Document.State != "filed" || receipt.Document.CreatedBy != "shop-in" {
+		t.Fatalf("an order filed by the message: %+v, %v", receipt, err)
+	}
+	if got := kinds(t, s, "ShopOrder", "ORD-1"); got != "created:file" {
+		t.Errorf("the event of a making by an inlet: %s", got)
+	}
+	if receipt, err = s.Receive(ctx, "shop.draft", message("number=ORD-2&item=a+rug")); err != nil || receipt.Document.State != "draft" {
+		t.Fatalf("an order kept as a draft by the message: %+v, %v", receipt, err)
+	}
+	// The guard of the making refuses the message, and the refusal is
+	// kept with the making it named.
+	if _, err := s.Receive(ctx, "shop.order", message("number=ORD-3&item=a+chair&count=0")); code(err) != CodeGuardFalse {
+		t.Errorf("a message the guard of the making refuses: %v", err)
+	}
+	// What a trial of the inlet says it would send names the making.
+	trial, err := s.TryInlet(ctx, "shop.order", nil, message("number=ORD-4&item=a+desk&count=1"), olgaBoth)
+	if err != nil || trial.Command != model.InletCreate || trial.Object["transition"] != "file" {
+		t.Errorf("the trial of the inlet: %+v, %v", trial, err)
+	}
+}
