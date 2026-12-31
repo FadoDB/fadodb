@@ -1061,7 +1061,7 @@ fadodb exec preview_import '{"from_sandbox": "second-approval"}'
   {"kind": "group", "name": "finance", "status": "new", "version": 1,
    "brings": {"by": "dan", "at": 1798621200},
    "taken": true, "take": "group:finance#12f1beeb9412"},
-  {"kind": "rows", "name": "Limits", "app": "Expenses", "status": "new", "rows": {"new": 2},
+  {"kind": "rows", "name": "Limits", "app": "Expenses", "status": "new", "rows": {"there": 2, "new": 2},
    "brings": {"by": "dan", "at": 1798621200},
    "taken": true, "take": "rows:Limits#e95a7710bc34"}],
  "groups": [], "refused": false}}
@@ -1080,7 +1080,7 @@ the sandbox.
 | `status` | `new`; `version`, the next one of what is here; `changed`, rows of a table that is here; `refused`; `removed`, gone in the sandbox and still here: an import removes nothing |
 | `brings`, `replaces` | the version in the sandbox and the one here, by whom and when |
 | `both` | it was changed on the server too, since the sandbox got it |
-| `rows` | of a table, how many rows are `new`, `changed`, changed on `both` sides and `removed`; `keys` names the first ten of those changed on both |
+| `rows` | of a table, how many rows it has `there`, where the import takes from, and `here`, before the import; how many are `new`, `changed`, changed on `both` sides and `removed`; `keys` names the first ten of those changed on both |
 | `refusals` | why the line is refused, each with a code and a message |
 | `taken`, `take` | whether the import takes the line, and what names it |
 

@@ -150,7 +150,7 @@ func TestTheCommandsOfAnImportFromASandbox(t *testing.T) {
 	run(t, box, dan, "define_class", `{"definition": {"name": "Note", "variables": {"text": {"type": "text"}}}}`)
 
 	got := string(mustJSON(run(t, s, dan, "preview_import", `{"from_sandbox": "second-approval"}`)))
-	for _, part := range []string{`"from":"second-approval"`, `"refused":false`, `"groups":[]`, `"kind":"rows","name":"Limits"`, `"rows":{"changed":1,"new":1}`, `"status":"changed"`, `"brings":{"at":` + itoa(clock.Unix()) + `,"by":"dan","version":1},"kind":"class","name":"Note"`, `"taken":true`, `"take":"class:Note#`} {
+	for _, part := range []string{`"from":"second-approval"`, `"refused":false`, `"groups":[]`, `"kind":"rows","name":"Limits"`, `"rows":{"changed":1,"here":1,"new":1,"there":2}`, `"status":"changed"`, `"brings":{"at":` + itoa(clock.Unix()) + `,"by":"dan","version":1},"kind":"class","name":"Note"`, `"taken":true`, `"take":"class:Note#`} {
 		if !strings.Contains(got, part) {
 			t.Errorf("preview_import answers no %s:\n%s", part, got)
 		}

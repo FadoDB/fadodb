@@ -546,7 +546,7 @@ func TestWhatWasBuiltInASandboxComesHome(t *testing.T) {
 	do(dan, "create", `{"class": "Screen", "id": "approve", "values": {"app": "Expenses", "heading": "Approve", "picture": `+text+`}`+there)
 
 	const from = `{"from_sandbox": "second-approval"}`
-	holds("the list", do(dan, "preview_import", from), `"from":"second-approval"`, `"kind":"class","name":"Approval","status":"new"`, `"kind":"document","name":"Screen:approve","status":"new"`, `"rows":{"new":1500}`, `"refused":false`)
+	holds("the list", do(dan, "preview_import", from), `"from":"second-approval"`, `"kind":"class","name":"Approval","status":"new"`, `"kind":"document","name":"Screen:approve","status":"new"`, `"rows":{"there":1500,"new":1500}`, `"refused":false`)
 	// The sandbox sleeps in between: the import wakes it.
 	holds("the import", do(dan, "import_app", from), `"kind":"class","name":"Approval","status":"new"`, `"taken":true`)
 	holds("an approval on the server", do(dan, "create", `{"class": "Approval", "values": {"by": "team 7"}}`), `"most":"5000"`)
@@ -562,7 +562,7 @@ func TestWhatWasBuiltInASandboxComesHome(t *testing.T) {
 	do(olga, "import_rows", limits(1000, 2500, 6000)+`}`)
 	do(olga, "create", `{"class": "Screen", "id": "totals", "values": {"app": "Expenses", "heading": "Totals", "picture": `+text+`}}`)
 	const newer = `{"from_server": true` + there
-	holds("what is newer on the server", do(dan, "preview_import", newer), `"from":"acme"`, `"kind":"app","name":"Expenses","status":"version"`, `"name":"Screen:totals"`, `"rows":{"new":1000,"changed":500}`)
+	holds("what is newer on the server", do(dan, "preview_import", newer), `"from":"acme"`, `"kind":"app","name":"Expenses","status":"version"`, `"name":"Screen:totals"`, `"rows":{"there":2500,"here":1500,"new":1000,"changed":500}`)
 	status, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/preview_import", dan, `{"from_server": true}`)
 	if status != 422 && status != 400 || !strings.Contains(body, `"code":"not_supported"`) {
 		t.Errorf("what is newer on the server's server: %d %s", status, body)

@@ -60,9 +60,14 @@ const (
 
 // ImportedRows counts the rows of a table a line brings: those new here,
 // those changed there alone, those changed on both sides, and those that
-// are gone there and stay here. Keys are the keys of the first few that
-// were changed on both sides.
+// are gone there and stay here. There is how many rows the table has where
+// the import takes from, and Here how many it has here before the import.
+// Keys are the keys of the first few that were changed on both sides. A
+// caller who may not read the rows is told neither these keys nor how many
+// rows there are.
 type ImportedRows struct {
+	There   int      `json:"there,omitempty"`
+	Here    int      `json:"here,omitempty"`
 	New     int      `json:"new,omitempty"`
 	Changed int      `json:"changed,omitempty"`
 	Both    int      `json:"both,omitempty"`
@@ -482,9 +487,10 @@ func linesBetween(src, tgt *SandboxHeld, there *otherSide) *exchange {
 // was changed on both, and not a table.
 func (x *exchange) compareRows(src, tgt *HeldRows, base map[string]SandboxOrigin) *exchanged {
 	l := &exchanged{}
-	l.Kind, l.Name, l.Rows = ImportRows, src.Table, &ImportedRows{}
+	l.Kind, l.Name, l.Rows = ImportRows, src.Table, &ImportedRows{There: len(src.Rows)}
 	here := map[string]*HeldRow{}
 	if tgt != nil {
+		l.Rows.Here = len(tgt.Rows)
 		for i := range tgt.Rows {
 			here[tgt.Rows[i].Key] = &tgt.Rows[i]
 		}
@@ -717,7 +723,7 @@ func (s *Store) bar(x *exchange, o options) {
 					l.barred = findings(e)
 				}
 				if past, e := s.tableRefusal(t, false, o, now); past || e != nil {
-					l.Rows.Keys = nil
+					l.Rows.Keys, l.Rows.There, l.Rows.Here = nil, 0, 0
 				}
 			}
 		}

@@ -244,6 +244,9 @@ func TestWhatBothSidesChanged(t *testing.T) {
 	if page := p.Things[2]; page.Brings.By != "dan" || page.Replaces.By != "olga" || page.Replaces.Version != 3 {
 		t.Errorf("the page both changed: brings %+v, replaces %+v", page.Brings, page.Replaces)
 	}
+	if rates := p.Things[3]; rates.Rows.There != 3 || rates.Rows.Here != 2 {
+		t.Errorf("the rows of both sides: %+v", rates.Rows)
+	}
 	if rates := p.Things[3]; len(rates.Rows.Keys) != 1 || rates.Rows.Keys[0]["currency"] != "EUR" {
 		t.Errorf("the rows both changed: %+v", rates.Rows)
 	}
@@ -543,8 +546,8 @@ func TestAnImportsListTellsWhatMayBeRead(t *testing.T) {
 		by   Option
 		want string
 	}{
-		{As(sbDan), "another h-1, , , map[], 1"},
-		{As(Principal{ID: "dan", Kind: ActorPerson, Groups: []string{"finance", "help"}, System: sbDan.System}), "another h-1, another h-2, the page h-3, map[person:ann], 1"},
+		{As(sbDan), "another h-1, , , map[], 1, 0 and 0"},
+		{As(Principal{ID: "dan", Kind: ActorPerson, Groups: []string{"finance", "help"}, System: sbDan.System}), "another h-1, another h-2, the page h-3, map[person:ann], 1, 1 and 1"},
 	} {
 		p, err := s.PreviewImportFrom(ctx, ImportFrom{Sandbox: "second-approval"}, c.by)
 		if err != nil {
@@ -554,7 +557,7 @@ func TestAnImportsListTellsWhatMayBeRead(t *testing.T) {
 		if len(pay.Keys) > 0 {
 			key = pay.Keys[0]
 		}
-		got := fmt.Sprintf("%s, %s, %s, %v, %d", lineOf(t, p, thingDocument, "HelpPage:h-1").Title, lineOf(t, p, thingDocument, "HelpPage:h-2").Title, lineOf(t, p, thingDocument, "HelpPage:h-3").Title, key, pay.Both)
+		got := fmt.Sprintf("%s, %s, %s, %v, %d, %d and %d", lineOf(t, p, thingDocument, "HelpPage:h-1").Title, lineOf(t, p, thingDocument, "HelpPage:h-2").Title, lineOf(t, p, thingDocument, "HelpPage:h-3").Title, key, pay.Both, pay.There, pay.Here)
 		if got != c.want {
 			t.Errorf("the list tells %s, want %s", got, c.want)
 		}
