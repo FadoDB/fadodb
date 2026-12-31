@@ -28,6 +28,15 @@ All notable changes to FadoDB are recorded here. The format follows
   requires `golang.org/x/image`, of which the engine imports the
   package `webp` alone, as `docs/dependencies.md` says since
   2026-12-05.
+- The README and the chapter on containers say the sizes v0.11.0 has:
+  `fadodb` is 102 MB and `fadodb-core` 22 MB (102,451,184 and
+  21,852,322 bytes in the release for Linux on amd64), the image is
+  about 126 MB, the tool 102 of them, and the small image about 22 MB.
+  The README said 99 MB and 21 MB, and the chapter 123 MB, the tool 99
+  of them, and 21 MB: `fadodb` was last measured for v0.10.0.
+- The roadmap's row of Phase 11 says that a button on a document shown
+  in the conversation moves the document as the person's agent, as
+  ADR-0109 decides and the manual says. It said "as the person".
 
 ## [0.11.0] - 2026-12-31
 
