@@ -382,9 +382,9 @@ func TestTheChapterOnContainers(t *testing.T) {
 				}
 			}
 		}
-		// "about 123 MB: the tool is 99 of them".
+		// "about 126 MB: the tool is 102 of them".
 		if total < 100e6 || total > 135e6 {
-			t.Errorf("the files of the image are %d bytes, and the chapter says about 123 MB", total)
+			t.Errorf("the files of the image are %d bytes, and the chapter says about 126 MB", total)
 		}
 	})
 
@@ -429,11 +429,11 @@ func TestTheChapterOnContainers(t *testing.T) {
 		if got := strings.Join(holds, " "); got != "etc/ssl/certs/ca-certificates.crt fadodb-core licenses/LICENSE licenses/THIRD_PARTY_NOTICES.md" {
 			t.Errorf("the small image holds %s", got)
 		}
-		// "about 21 MB", with the certificates and the licences: the tool
+		// "about 22 MB", with the certificates and the licences: the tool
 		// has its own budget of 25 MiB, which the size gate holds
 		// (ADR-0140). An image that outgrows this changes the chapter.
 		if total < 19<<20 || total > 23<<20 {
-			t.Errorf("the files of the small image are %d bytes, and the chapter says about 21 MB", total)
+			t.Errorf("the files of the small image are %d bytes, and the chapter says about 22 MB", total)
 		}
 		// It makes a database, as the other does.
 		volume2 := p.name + "-core"
