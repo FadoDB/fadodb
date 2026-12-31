@@ -238,7 +238,7 @@ setting is the same in both, and so is every answer.
 | Reading a document, a commit, a list or a count an index narrows | the same | the same |
 | A database on Postgres, by its address | yes | no: files only |
 | Needs from the system | its C and C++ libraries | nothing |
-| Size | 99 MB | 18 MB |
+| Size | 99 MB | 21 MB |
 
 Up to what size `fadodb-core` is enough, measured through the engine,
 on disk, on invoices that were each made, filed and paid:
