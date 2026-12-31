@@ -42,21 +42,21 @@ line says so. Copy `0000-template.md` to start.
 | [0034](0034-range-constraints-on-numeric-variables.md) | Range constraints on numeric variables | Accepted, amended by 0069 |
 | [0035](0035-sqlite-is-the-transactional-store.md) | SQLite is the transactional store, by measurement | Accepted, amended by 0139 |
 | [0036](0036-in-memory-index-for-lookups-in-commits.md) | An in-memory index serves LOOKUP inside commits, by measurement | Accepted |
-| [0037](0037-explicit-tables-and-the-compiled-lookup.md) | Explicit tables bound to SQLite and the compiled LOOKUP | Accepted, amended by 0046, 0051, 0080, 0082, 0084, 0099 |
+| [0037](0037-explicit-tables-and-the-compiled-lookup.md) | Explicit tables bound to SQLite and the compiled LOOKUP | Accepted, amended by 0046, 0051, 0080, 0082, 0084, 0099, 0132 |
 | [0038](0038-the-filter-and-the-read-only-sql-endpoint.md) | The filter and the read-only SQL endpoint | Accepted, amended by 0049, 0051, 0067, 0075, 0076, 0135 |
 | [0039](0039-class-versions-terminal-states-and-migrations.md) | Class versions, terminal states and migrations | Accepted, amended by 0040, 0043, 0051 |
 | [0040](0040-transitions-as-commits.md) | Transitions as commits: the command, eventless chains and state visits | Accepted, amended by 0043, 0047, 0048, 0078, 0135 |
 | [0041](0041-field-rights-and-transition-rules-in-the-go-api.md) | Field rights and transition rules in the Go API | Accepted, amended by 0049, 0052, 0078 |
 | [0042](0042-a-moment-the-caller-chooses.md) | A moment the caller chooses, for previews and reads | Accepted, amended by 0139 |
 | [0043](0043-rules-inside-the-commit.md) | Rules inside the commit: triggers, synchronous actions and triggered variables | Accepted, amended by 0044, 0078 |
-| [0044](0044-the-outbox.md) | The outbox: what a commit queues, the worker and the engine's own actions | Accepted, amended by 0047, 0049, 0050, 0051 |
+| [0044](0044-the-outbox.md) | The outbox: what a commit queues, the worker and the engine's own actions | Accepted, amended by 0047, 0049, 0050, 0051, 0132 |
 | [0045](0045-actions-are-an-extension-point.md) | Actions are an extension point: definitions, declared HTTP actions, registered Go actions, connections and results | Accepted, amended by 0051, 0085, 0107, 0147 |
 | [0046](0046-formulas-that-read-other-documents.md) | Formulas that read other documents: a class as the source of LOOKUP, with COUNT, SUM, MIN and MAX | Accepted, amended by 0051, 0075, 0076, 0078, 0081, 0142 |
 | [0047](0047-time.md) | Time: a document's life in formulas, what is due, and timed transitions | Accepted, amended by 0052 |
 | [0048](0048-moving-many-documents-in-one-command.md) | Moving many documents in one command: `TransitionMany`, the refused reported and the rest moved | Accepted, amended by 0078, 0136 |
 | [0049](0049-who-may-see-create-change-and-delete-a-document.md) | Who may see, create, change and delete a document | Accepted, amended by 0052 |
 | [0050](0050-person-agent-or-service-and-for-whom.md) | Person, agent or service, and for whom it acts | Accepted, amended by 0053 |
-| [0051](0051-who-may-define-operate-and-query.md) | Who may define, operate and query, and the rules of a table | Accepted, amended by 0052, 0067, 0083, 0142 |
+| [0051](0051-who-may-define-operate-and-query.md) | Who may define, operate and query, and the rules of a table | Accepted, amended by 0052, 0067, 0083, 0132, 0142 |
 | [0052](0052-system-groups-and-the-content-administrator.md) | System groups: who runs the database, who designs, who reads everything and who may act on any document | Accepted, amended by 0057, 0059, 0067, 0083, 0120 |
 | [0053](0053-acting-for-somebody.md) | Acting for somebody: a recorded substitution for people and assistants | Accepted, amended by 0071 |
 | [0054](0054-the-screen-on-a-layout-component.md) | The screen on a layout component: `mobile` and `desktop` | Withdrawn by 0069 |
@@ -136,6 +136,7 @@ line says so. Copy `0000-template.md` to start.
 | [0129](0129-an-action-belongs-to-an-app.md) | An action belongs to an app: an action says its app, as a class and a table do; a package holds the app's actions, called or not, and names one of another app as needed | Withdrawn by the owner |
 | [0130](0130-the-agent-runner.md) | The agent runner: a class asks a model in a rule, a text asks for a command in a block of the kind `do`, and the program `fadodb agent` runs it through the door, for the person and never as more, by itself only in a sandbox | Accepted, amended by 0137, 0143 |
 | [0131](0131-making-and-saving-are-named-transitions.md) | Making a document and saving one are named transitions: a transition may leave `start`, the place a document is before it is made, and a transition with no `to` stays in its state; a class of today keeps both under the names `create` and `save` | Proposed |
+| [0132](0132-a-tables-rule-tells-an-action-from-a-hand.md) | A table's rule tells an action from a hand: one function in a table's `write` rule, `ACTIONOF`, is TRUE when an action of the named class asks | Accepted |
 | [0133](0133-what-others-depend-on-is-not-deleted.md) | What others depend on is not deleted: a class says whether its documents may be deleted, a pointer says whether it blocks, goes with or is emptied, a refusal names its blockers, and a class and an app are removed with what is their own | Accepted |
 | [0134](0134-whose-secret-and-what-it-used.md) | Whose secret a request goes with, and what it used: a connection the operator lends its secrets for has the organisation's own beside them, `set_connection` chooses and a request never falls back; the settings say what to count in a reply, every reply is counted whichever action asked, and `usage` adds it up | Accepted, amended by 0139, 0141, 0146, 0147 |
 | [0135](0135-a-list-over-every-class.md) | A list over every class, `SystemDocuments`, for `QUERY`, `LOOKUP`, `query` and `count`; a class that is read and keeps nothing answers its live lists from the `values` it is given; titles and a count beside a list; what the server sends is compressed, and every answer tells how long it took | Accepted; items 1 to 6, the list over every class, and 7 to 9, `live` on `values`, are built |
