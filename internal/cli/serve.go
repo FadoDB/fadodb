@@ -124,6 +124,10 @@ list the hosts they may call:
       "keep_days": 30,
       "mail_domains": ["in.acme.example"]
     },
+    "logs": {
+      "keep_months": {"reads": 24, "refusals": 24,
+                      "sign_ins": 12, "usage": 36}
+    },
     "url": "https://fado.acme.example",
     "proxies": ["127.0.0.1"],
     "sessions": {
@@ -187,6 +191,12 @@ the questions that read everything: the most memory the engine may
 take, 2GB when it is not given, and its threads, one for each core.
 The program without the engine, fadodb-core, refuses settings that
 have it.
+
+The member logs says how many months a log is kept: of what was read
+past a rule (reads), of what was refused (refusals), of the sign-ins
+(sign_ins) and of what requests used (usage). A month goes once all of
+it is older, and what went is written down. A log that is not named is
+kept for good, and so are the changes of the documents, always.
 
 The member timezone is the time zone of the database, by which the
 schedules of its classes go: "daily at 03:00" is three in the night
@@ -370,7 +380,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// The database is opened with no Go function: the server runs none
 	// (item 6). It sends requests only when the settings list a host,
 	// and only to the hosts they list (items 2 and 4).
-	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, InletKeepDays: told.keepDays, InletMailDomains: told.mailDomains, TimeZone: told.timezone}
+	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, InletKeepDays: told.keepDays, KeepLogs: told.keepLogs, InletMailDomains: told.mailDomains, TimeZone: told.timezone}
 	// Where a document opens for people (ADR-0111): the folder of pages
 	// says it, and the settings say the server's address.
 	links, linked, err := documentLinks(*pagesDir, told.url)
@@ -520,6 +530,13 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 			return 1
 		}
 		opened.Sandboxes = boxes
+	}
+	if len(told.keepLogs) > 0 {
+		// Told from beside the requests, whose lines go to the same place.
+		stderr = &oneAtATime{w: stderr}
+		opened.KeepLogsFailed = func(err error) {
+			fmt.Fprintf(stderr, "%s: entries of the logs that are past their time are still there, and are tried again in an hour: %v\n", name, err)
+		}
 	}
 
 	db, err := fado.Open(path, opened)

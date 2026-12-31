@@ -178,7 +178,10 @@ an agent that asked to act for them among the changes of the users:
 - **More than 4 KB of what was tried.** What does not fit is left out,
   and its name is under `left_out`.
 
-A value somebody typed by mistake is kept, and nothing deletes an entry.
+A value somebody typed by mistake is kept. No command deletes an entry.
+Whoever runs the server may give the log
+[a time](every-log-at-once.md#how-long-a-log-is-kept), and its entries go
+month by month when that is over.
 
 ## The same again
 
@@ -235,4 +238,3 @@ the file.
 - A timed step whose moment came and whose guard did not hold. Nobody
   tried anything, and nothing says that it happened.
 - The address a refused command came from, and by which door.
-- Trimming the log after some years.

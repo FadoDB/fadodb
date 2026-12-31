@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -200,4 +201,104 @@ func TestEveryLogAtOnce(t *testing.T) {
 		"gives a period that ends before it begins":     refused(fado.LogFilter{Since: now, Until: now.Add(-time.Hour)}, tomek),
 		"gives an after of a question about other logs": refused(fado.LogFilter{After: events.Next}, tomek),
 	})
+}
+
+// The part of the chapter on how long a log is kept (ADR-0146): the test
+// gives the refusals the time of the chapter, has a command refused on
+// each of its three days, and holds the months and the entries of what
+// went to what the engine answers.
+func TestHowLongALogIsKept(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("..", "docs", "manual", "every-log-at-once.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var settings struct {
+		Logs struct {
+			Months map[string]int `json:"keep_months"`
+		} `json:"logs"`
+	}
+	if err := json.Unmarshal([]byte(fenced(t, page, "the time")), &settings); err != nil || len(settings.Logs.Months) != 1 {
+		t.Fatalf("the settings of the chapter: %v, %v", settings, err)
+	}
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "acme.fado")
+	var clock atomic.Int64
+	on := func(day string) {
+		t.Helper()
+		at, err := time.Parse("2 January 2006 15:04", day+" 09:00")
+		if err != nil {
+			t.Fatal(err)
+		}
+		clock.Store(at.Unix())
+	}
+	tomek := fado.As(fado.Principal{ID: "tomek", Kind: fado.ActorPerson, System: []string{fado.GroupAdministrators}})
+	// The database looks when it is opened, and then every hour: the test
+	// opens it on each day, and waits for the look.
+	open := func() *fado.DB {
+		t.Helper()
+		db, err := fado.Open(path, fado.Options{Users: true, KeepLogs: settings.Logs.Months, KeepLogsFailed: func(err error) { t.Error(err) },
+			Now: func() time.Time { return time.Unix(clock.Load(), 0).UTC() }})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return db
+	}
+	refusedOn := func(day string) {
+		t.Helper()
+		on(day)
+		db := open()
+		defer db.Close()
+		if _, err := db.DefineClass(ctx, []byte(`{"name": "Payment"}`), tomek); err == nil {
+			t.Fatal("Tomek defines a class")
+		}
+	}
+	month := func(at time.Time) string { return at.Format("January") }
+	// holds waits until the log of refusals is of these months.
+	holds := func(day, want string) (went [][]string) {
+		t.Helper()
+		on(day)
+		db := open()
+		defer db.Close()
+		var got string
+		for range 200 {
+			refusals, err := db.Log(ctx, fado.LogFilter{Logs: []string{"refusals"}}, tomek)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var months []string
+			for i := len(refusals.Entries) - 1; i >= 0; i-- {
+				months = append(months, month(refusals.Entries[i].At))
+			}
+			if got = strings.Join(months, ", "); got == want {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if got != want {
+			t.Errorf("on %s the log of refusals has entries of %s, and the chapter says %s", day, got, want)
+		}
+		page, err := db.Log(ctx, fado.LogFilter{Logs: []string{"let_go"}}, tomek)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range page.Entries {
+			went = append(went, []string{e.At.Format("2 January"), e.Log, e.What, e.On, fmt.Sprint(e.Times)})
+		}
+		if check, err := db.CheckLog(ctx, tomek); err != nil || len(check.Faults) > 0 || check.RefusalsLetGo != int64(len(went)) {
+			t.Errorf("the check on %s: %+v, %v", day, check, err)
+		}
+		return went
+	}
+	refusedOn("18 November 2026")
+	refusedOn("10 December 2026")
+	var went [][]string
+	for _, row := range rows(marked(t, page, "the months")) {
+		went = holds(row[0]+" 2027", row[1])
+		if row[0] == "2 January" {
+			refusedOn("10 January 2027")
+		}
+	}
+	if want := rows(marked(t, page, "what went")); !reflect.DeepEqual(went, want) {
+		t.Errorf("what went is\n%q\nand the chapter says\n%q", went, want)
+	}
 }

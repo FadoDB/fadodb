@@ -137,6 +137,7 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `inbound.messages` | how many messages from outside are worked at once | 16 |
 | `inbound.mail_domains` | the domains the server takes mail at for its inlets: a test email goes only to them ([Testing an inlet](a-way-in-for-messages.md#testing-an-inlet)) | none |
 | `inbound.keep_days` | how many days the database keeps the list of the messages its inlets were sent ([The list of the messages](a-way-in-for-messages.md#the-list-of-the-messages)) | 30 |
+| `logs.keep_months.LOG` | how many months the log LOG is kept, from 1 to 120: `reads`, `refusals`, `sign_ins` or `usage` ([How long a log is kept](every-log-at-once.md#how-long-a-log-is-kept)) | the log is kept for good |
 | `url` | the address people reach the server at, from which its pages and their sessions are named ([Signing in](signing-in.md)) | people sign in on this machine only |
 | `proxies` | the addresses of the proxies in front of the server, each an address or a range such as `10.0.0.0/8`: from them, a sign-in's address is read in `X-Forwarded-For` ([Signing in](signing-in.md#the-settings)) | none: the caller is the address of the connection |
 | `sessions.idle_hours` | how long a session holds unused, in hours, at most 8 | 8 |

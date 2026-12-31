@@ -593,6 +593,11 @@ func TestTablesActionsAndTheQueue(t *testing.T) {
 	if events, _ := sealed["events"].(float64); events < 2 || sealed["sealed"] != sealed["events"] || sealed["sealed_from"] == float64(0) || string(mustJSON(sealed["faults"])) != "[]" {
 		t.Fatalf("check_log answered %v", sealed)
 	}
+	// The refusals have seals of their own (ADR-0136), and none of them was
+	// let go.
+	if refusals, _ := sealed["refusals"].(float64); refusals < 1 || sealed["refusals_let_go"] != float64(0) {
+		t.Fatalf("check_log answered %v of the refusals", sealed)
+	}
 	if e := refused(t, s, ann, "check_log", `{}`); e.Code != store.CodeForbidden {
 		t.Fatalf("the log checked by somebody who is no administrator: %v", e)
 	}

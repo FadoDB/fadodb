@@ -1,6 +1,6 @@
 # ADR-0139: Where the logs are kept and how they are written: SQLite in the core, Postgres in the full version
 
-- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0139 and build the second log writer"); items 4 to 6 built the same day, items 7, 11 and 12 on 2026-12-30 (see "Settled while building"), item 9 not yet. Amends ADR-0035 (item 1: the logs stay in the store, now by measurement), ADR-0067 (item 6: which writer writes the entry), ADR-0104 (items 43 and 45: one more connection and one more lock), ADR-0136 (item 10: the same), ADR-0071 and ADR-0134 (how a refused sign-in and a use are written), ADR-0103 (the database refuses a change of an entry, besides showing it), ADR-0055 (one command more) and ADR-0042 (one form more in which a moment is given)
+- Status: Accepted (the owner, 2026-12-29: "yes, accept ADR-0139 and build the second log writer"); items 4 to 6 built the same day, items 7, 11 and 12 on 2026-12-30 (see "Settled while building"). Item 9 is built by [ADR-0146](0146-how-long-a-log-is-kept.md), accepted on 2026-12-31, which amends items 7 and 9. Amends ADR-0035 (item 1: the logs stay in the store, now by measurement), ADR-0067 (item 6: which writer writes the entry), ADR-0104 (items 43 and 45: one more connection and one more lock), ADR-0136 (item 10: the same), ADR-0071 and ADR-0134 (how a refused sign-in and a use are written), ADR-0103 (the database refuses a change of an entry, besides showing it), ADR-0055 (one command more) and ADR-0042 (one form more in which a moment is given)
 - Date: 2026-12-29
 
 ## Context
@@ -175,6 +175,9 @@ second fell to 59 / 16 / 15.
    added without changing anything here.
 
 ### Growth, on Postgres
+
+(Built by [ADR-0146](0146-how-long-a-log-is-kept.md), for four of the five
+logs: the messages of the inlets keep their 30 days.)
 
 9. **Monthly parts come with the time each log is kept, and not before.**
    Postgres can keep one table as a part for each month. Letting a month

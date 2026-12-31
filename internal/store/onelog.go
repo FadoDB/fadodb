@@ -27,6 +27,7 @@ const (
 	LogEvents            = "events"
 	LogGroupChanges      = "group_changes"
 	LogInletMessages     = "inlet_messages"
+	LogLetGo             = "let_go"
 	LogPlayed            = "played"
 	LogReads             = "reads"
 	LogRefusals          = "refusals"
@@ -58,7 +59,8 @@ const (
 // spelled the same whether it was done or refused. On is what it was done
 // to: a document as Class/id, anything else as its kind and its name,
 // such as user/jan. As is, in the log of what was played, the person By
-// played. Times says of an entry that counts how often it came again.
+// played. Times says of an entry that counts how often it came again, and
+// of a log whose old entries were let go how many went.
 type LogEntry struct {
 	Log     string    `json:"log"`
 	Seq     int64     `json:"seq,omitempty"`
@@ -189,6 +191,12 @@ var logSources = []logSource{
 			if status := r.text(1); status != MessageTaken {
 				e.Outcome = status
 			}
+		}},
+	{name: LogLetGo, tables: []string{"fado_let_go"}, seq: "seq", at: "at", period: "at", unit: 1,
+		// Nobody did it: the time of the log was over.
+		says: []string{"log"}, numbers: [2]string{"entries"},
+		tell: func(_ *Store, r *logRead, e *LogEntry) {
+			e.What, e.On, e.Times = LogLetGo, "log/"+r.text(0), r.numbers[0].Int64
 		}},
 	{name: LogPlayed, tables: []string{"fado_played", "fado_played_events"}, seq: "seq", at: "at", period: "at", unit: 1,
 		// How the command ended is in the log it wrote, or was refused in.

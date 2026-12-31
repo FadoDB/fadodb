@@ -161,6 +161,42 @@ Without the folder the server keeps no copy, says so when it starts,
 and answers every question by the store. The copy is never the truth
 and needs no backup: the engine makes it again when it is lost.
 
+## The logs in monthly parts
+
+A log is kept for good, unless whoever runs the server gives it a time
+([How long a log is kept](every-log-at-once.md#how-long-a-log-is-kept)).
+On Postgres a log that has a time is a table in parts, one for each
+month, and a month that is over goes as a whole table does. Postgres then
+gives the disk back at once.
+
+```jsonc
+{"logs": {"keep_months": {"reads": 24, "refusals": 24}}}
+```
+
+With these settings `fado_reads` is the whole log, and
+`fado_reads_202612` has what was written in December 2026. A database
+administrator who looks into the schema sees both. A statement of SQL
+names the whole.
+
+- **The first time**, the table that is there becomes the part of that
+  month, with every older entry in it. Nothing is copied: a log of a
+  million entries took 0.4 seconds. Those older entries go together, when
+  that month does.
+- **The parts are made by the engine**, the next month's ahead of time.
+  There is nothing to set up, and no program to run beside it.
+- **A month goes when nobody is reading the log.** The engine waits a
+  third of a second for whoever is, and otherwise tries again an hour
+  later. A statement or a backup that reads a log for hours puts it off,
+  and the server writes a line that says so.
+- **Every month costs a little when the log is read.** The newest entries
+  of the logs came in 0.6 ms with 13 months, in 2 ms with 37, and in 8 ms
+  with 121, which is why a time is at most 120 months.
+- **An older FadoDB can't write into a log in parts.** With it nobody
+  would sign in, for one. Before the first time is given, make a copy of
+  the database, if you may want to go back.
+- **When the time is taken off**, the log stays in parts and nothing more
+  goes.
+
 ## What differs from a database in a file
 
 | | In a file | On Postgres |
@@ -168,6 +204,7 @@ and needs no backup: the engine makes it again when it is lost.
 | A commit that was answered | is there after the program crashes; the last ones may be lost when the power fails (`NORMAL`) | is on disk before it is answered (`FULL`), as Postgres itself confirms a commit. A program in Go may make the database the fast way, with `Synchronous: "NORMAL"` |
 | Two programs that write | take turns: the file lets one write at a time | take turns: a write waits up to five seconds for another program's, and is then refused with `storage` |
 | Changes of documents, and entries of what was read, refused or used | take turns, since a file has one writer | do not wait for each other: those entries are saved on a connection of their own, the third a quiet database holds |
+| Old entries of a log that has a time | are removed a few at a time, and the file does not get smaller | go a month at once, and the disk is free |
 | A program that holds it alone, as a server does | by a file beside the database | by a lock in Postgres, which goes with the server's connection however the server ends |
 | The files documents hold | in the database, or in a directory beside it | in the database. A directory is not there yet: it is planned, and `--blobs dir` is refused |
 | The copy for the analytical engine | beside the file | in the folder the settings name |

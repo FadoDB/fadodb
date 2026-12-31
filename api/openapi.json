@@ -629,6 +629,9 @@
                     "refusals": {
                       "description": "how many entries the log of refusals holds, which has seals of its own"
                     },
+                    "refusals_let_go": {
+                      "description": "the seq of the last refusal that was let go when the time of the log was over; 0 when none was"
+                    },
                     "sealed": {
                       "description": "how many of them carry a seal"
                     },
@@ -641,6 +644,7 @@
                     "sealed",
                     "sealed_from",
                     "refusals",
+                    "refusals_let_go",
                     "faults"
                   ],
                   "type": "object"
@@ -5609,7 +5613,7 @@
                     "type": "integer"
                   },
                   "logs": {
-                    "description": "only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, played, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out",
+                    "description": "only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, let_go, played, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out",
                     "items": {
                       "type": "string"
                     },
@@ -5671,7 +5675,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used and the messages of the inlets are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when.",
+        "summary": "Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used, the messages of the inlets, what was played in a sandbox and what was let go of a log whose time was over are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when.",
         "tags": [
           "Tables, actions and the queue"
         ],
