@@ -89,7 +89,9 @@ type Action struct {
 	// create, nil when the engine gives one, and of the document a
 	// transition or a refresh of another document acts on.
 	ID *formula.Program
-	// Transition is the named transition a transition action takes.
+	// Transition is the named transition a transition action takes, and
+	// the making a create takes, empty for the making create (ADR-0131,
+	// item 12).
 	Transition string
 	// Where is the condition a transition action finds the documents it
 	// moves by, in place of one id (ADR-0116, item 6): a QUERY's
@@ -1243,18 +1245,21 @@ func compileRepeatOut(c *collector, path string, values map[string]json.RawMessa
 // each element of a list when it carries each (ADR-0044, item 12).
 func compileCreate(c *collector, path string, raw json.RawMessage, cls *Class, scope *formula.Scope, a *Action) *Action {
 	var def struct {
-		Action string          `json:"action"`
-		Class  string          `json:"class"`
-		ID     string          `json:"id"`
-		Values json.RawMessage `json:"values"`
-		Each   *string         `json:"each"`
-		As     *string         `json:"as"`
-		Into   json.RawMessage `json:"into"`
+		Action string `json:"action"`
+		Class  string `json:"class"`
+		ID     string `json:"id"`
+		// Transition names the making the create takes (ADR-0131, item
+		// 12); left out, it is the making create.
+		Transition string          `json:"transition"`
+		Values     json.RawMessage `json:"values"`
+		Each       *string         `json:"each"`
+		As         *string         `json:"as"`
+		Into       json.RawMessage `json:"into"`
 	}
 	if !decodeAction(c, path, raw, &def) {
 		return nil
 	}
-	a.Queued = true
+	a.Queued, a.Transition = true, def.Transition
 	if def.Each != nil || def.As != nil {
 		if scope = eachScope(c, path, cls, def.Each, def.As, a); scope == nil {
 			return nil
@@ -1269,6 +1274,9 @@ func compileCreate(c *collector, path string, raw json.RawMessage, cls *Class, s
 		return nil
 	}
 	a.Target = targetName(def.Class, target)
+	if ok && !c.env.Lenient {
+		checkMaking(c, path+"/transition", target, def.Transition)
+	}
 	sets, given, read := fillValues(c, path+"/values", def.Values, target, scope, "create")
 	if !read {
 		return nil
@@ -2025,6 +2033,38 @@ func article(noun string) string {
 		return "an " + noun
 	}
 	return "a " + noun
+}
+
+// checkMaking holds a create that an action or an inlet sends to a
+// making the class has (ADR-0131, item 12): the one it names, or the
+// making create when it names none. It is asked when the action's class
+// or the inlet is defined, of the class as it is then, and again of the
+// class as it would be when that class is defined again: a redefinition
+// may not break a rule of another class (ADR-0044).
+func checkMaking(c *collector, path string, target *Class, name string) {
+	if target == nil || target.States == nil {
+		return
+	}
+	offer := "the makings of " + target.Name + ": " + strings.Join(target.Makings(), ", ")
+	switch {
+	case name == "":
+		if !target.HasCreate() {
+			c.hint(CodeMissing, path, "the create names no making, and "+target.Name+" has no making "+MoveCreate+": it writes its own, and names no initial state",
+				`name the one to take, as "transition": `+quote(firstOr(target.Makings(), MoveCreate))+"; "+offer)
+		}
+	case strings.EqualFold(name, MoveCreate) && target.DefaultCreate(), target.Making(name) != nil:
+	default:
+		c.hint(CodeUnknownTransition, path, "the class "+target.Name+" has no making "+quote(name), offer)
+	}
+}
+
+// firstOr is the first of the names, or the word given when there is
+// none.
+func firstOr(names []string, or string) string {
+	if len(names) > 0 {
+		return names[0]
+	}
+	return or
 }
 
 func hasTransition(cls *Class, name string) bool {

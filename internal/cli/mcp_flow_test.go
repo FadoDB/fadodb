@@ -237,7 +237,7 @@ func TestTheChapterOnAFlowShown(t *testing.T) {
 	if _, document := structured["document"]; document || structured["server"] != "https://fado.acme.example" || len(structured) != 3 {
 		t.Errorf("what the page is handed for the class: %v", keysOfMap(structured))
 	}
-	if documents, moves := numbers(structured); !reflect.DeepEqual(documents, []float64{1, 2, 0, 0}) || !reflect.DeepEqual(moves, []float64{2, 0, 0}) ||
+	if documents, moves := numbers(structured); !reflect.DeepEqual(documents, []float64{1, 2, 0, 0}) || !reflect.DeepEqual(moves, []float64{2, 0, 0, 3, 0, 0}) ||
 		structured["flow"].(map[string]any)["created"] != float64(3) {
 		t.Errorf("the flow Bob is shown: %v in the states, %v moves", documents, moves)
 	}
@@ -252,6 +252,10 @@ func TestTheChapterOnAFlowShown(t *testing.T) {
 		`{"name": "file", "from": "draft", "to": "filed", "moves": 2}`,
 		`{"name": "approve", "from": "filed", "to": "approved", "moves": 0}`,
 		`{"name": "refuse", "from": "filed", "to": "refused", "moves": 0}`,
+		// The two moves the class has without writing them (ADR-0131).
+		`{"name": "create", "from": "start", "to": "draft", "moves": 3}`,
+		`{"name": "save", "from": "draft", "moves": 0}`,
+		`{"name": "save", "from": "filed", "moves": 0}`,
 		`"server": "https://fado.acme.example"`,
 	} {
 		if !strings.Contains(answer, line) {
@@ -260,7 +264,7 @@ func TestTheChapterOnAFlowShown(t *testing.T) {
 	}
 	// The numbers are the caller's: Cecilia reads none of Ann's requests.
 	_, failed, structured = call("cecilia", name, arguments)
-	if documents, moves := numbers(structured); failed || !reflect.DeepEqual(documents, []float64{0, 0, 0, 0}) || !reflect.DeepEqual(moves, []float64{0, 0, 0}) {
+	if documents, moves := numbers(structured); failed || !reflect.DeepEqual(documents, []float64{0, 0, 0, 0}) || !reflect.DeepEqual(moves, []float64{0, 0, 0, 0, 0, 0}) {
 		t.Errorf("the flow Cecilia is shown: %v in the states, %v moves", documents, moves)
 	}
 

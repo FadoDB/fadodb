@@ -398,7 +398,7 @@ type (
 	// given in Options.Links, every answer of a command that holds a
 	// document carries its link.
 	DocumentLinks = store.DocumentLinks
-	// Option configures one call: As, Key, BusinessDate, WithID.
+	// Option configures one call: As, Key, BusinessDate, WithID, Making.
 	Option = store.Option
 	// Error is a refusal with a stable code, the variable it is about, a
 	// message and a hint.
@@ -597,6 +597,12 @@ func BusinessDate(day time.Time) Option { return store.BusinessDate(day) }
 
 // WithID gives a new document the caller's id.
 func WithID(id string) Option { return store.WithID(id) }
+
+// Making names the making Create and CreateMany take (ADR-0131): a
+// transition of the class whose from holds start, which makes the
+// document in the state it leads to. Without it a create takes the
+// making create, into the initial state of the class.
+func Making(name string) Option { return store.Making(name) }
 
 // Replace makes ImportRows empty the table before writing the rows.
 func Replace() Option { return store.Replace() }

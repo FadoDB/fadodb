@@ -157,7 +157,7 @@ func TestActions_Registry(t *testing.T) {
 	if set, ok := s.Action("set"); !ok || !set.Sync || set.Params[0].Type != "formulas" {
 		t.Errorf("an engine action: %s", dump(set))
 	}
-	if create, _ := s.Action("create"); create.Sync || len(create.Params) != 5 {
+	if create, _ := s.Action("create"); create.Sync || len(create.Params) != 6 {
 		t.Errorf("an engine action of the outbox: %s", dump(create))
 	}
 	if _, ok := s.Action("slack.post"); ok {

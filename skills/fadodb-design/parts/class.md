@@ -122,6 +122,23 @@ complete; the engine accepts it as it stands, with no note.
    document (`total > 0`); who may take the transition goes under
    `access.transition` in step 8. A terminal state freezes the
    document.
+   **How a document is made and how it is saved are moves too**
+   (ADR-0131, on main, not yet in a release). A class with an
+   `initial` state has `create` and `save` without writing them, and
+   most classes need no more. Write a making, a transition whose
+   `from` holds `start`, when a document begins in more than one
+   state, or its beginning has its own people, condition or actions:
+   `{"name": "file", "from": ["start", "draft"], "to": "filed"}`; the
+   create then names it, `"transition": "file"`. Write a move that
+   stays, a transition with no `to`, when a save has a name, a
+   condition or actions of its own: `{"name": "save", "from":
+   "draft"}`; `set` takes one named `save`, and `"update": "FALSE"`
+   closes the plain save where only the moves you write may store
+   anything. Never hang a call to another system on a create or a save
+   that has no name: hang it on a move a person sees on the flow, or
+   on the state that move enters. A making is not automatic and has no
+   timer; a document that is made by itself is made by an action of
+   another document, on a move of that one.
 7. **Write the rights per state.** Which fields are read-only once
    approved, which group may write a discount, who the editors are in
    each state. The table is state, then variable, then `write` or

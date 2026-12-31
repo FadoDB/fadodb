@@ -28,6 +28,9 @@ exactly so in a class or a formula.
 | formula | an expression in the style of a spreadsheet, such as `ROUND(net * (1 + vat_rate), 2)` |
 | state | where a document is in its process, such as `INAPPROVAL` |
 | transition | a named move from one state to another, such as `approve` |
+| making | a transition that makes a document: its `from` holds `start`, and the document is made in the state of its `to`. Every class with an `initial` state has one without writing it, `create`; see [Makings and moves that stay](class.md#makings-and-moves-that-stay) |
+| `start` | the place a document is before it is made, written in the `from` of a making. It is no state: no document is ever in it |
+| move that stays | a transition with no `to`: it stores the values given with it, and the document stays in its state. Every class has one without writing it, `save`, which is the command `set` |
 | guard | a condition on the document that must hold for a transition |
 | `before:` | a trigger of a triggered variable, as `before:approve`: the variable is worked out when somebody asks for the transition, before the guard is asked, and kept in the version the move makes when the guard holds. A guard does not look in a table, and this brings onto it what the guard needs from there; see [Before a transition](triggered-variables.md#before-a-transition) |
 | automatic transition | a transition the engine takes by itself, by time or by a condition; also called silent |

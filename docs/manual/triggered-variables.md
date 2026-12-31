@@ -48,7 +48,7 @@ The triggers:
 <!-- the triggers -->
 | Trigger | Fires in | `STATE()` in the formula is |
 |---|---|---|
-| `enter:<state>` | a commit that brings the document into the state; for the first state that is the create | the state entered |
+| `enter:<state>` | a commit that brings the document into the state; for the state a document is made in that is the create | the state entered |
 | `exit:<state>` | a commit that takes the document out of the state | the state left |
 | `transition:<name>` | a commit that makes the transition | the state left |
 | `before:<name>` | a command that asks for the transition, before its guard is asked; see [Before a transition](#before-a-transition) | the state left |
@@ -61,6 +61,11 @@ The triggers:
   leaves it and enters it, and fires both.
 - **A transition that time makes fires the triggers too.** `USER()`
   is then the caller whose commit began the wait.
+- **A making and a transition that stays fire `transition:` and
+  `before:` by their names** ([Makings and moves that
+  stay](class.md#makings-and-moves-that-stay)). No state is left:
+  `STATE()` is the state the document is made in, or the one it stays
+  in, and a transition that stays fires neither `exit:` nor `enter:`.
 - **There is no trigger for a change of values.** A rule does that;
   the class below has one.
 

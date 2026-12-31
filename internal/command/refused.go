@@ -119,8 +119,12 @@ func (c *call) tried() store.Tried {
 		ValuesText: c.given("values")}
 	name := c.text("name")
 	switch c.cmd.Name {
+	case "create":
+		// The making it named (ADR-0131, item 3), as a transition's name.
+		t.Name = c.text("transition")
 	case "create_many":
 		t.RowsText, t.RowsUnder = c.given("documents"), "values"
+		t.Name = c.text("transition")
 	case "import_rows":
 		t.RowsText = c.given("rows")
 	case "delete_rows":

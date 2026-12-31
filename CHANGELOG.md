@@ -6,6 +6,58 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Making a document and saving one are named transitions (ADR-0131).
+  - A transition whose `from` holds `start`, the place a document is
+    before it is made, is a making. A class writes several, into
+    different states, and one name may leave `start` and a state alike.
+    `create` and `create_many` take `transition`, the making; so do an
+    action's `create` and an inlet's. A making has its line under
+    `access.transition`, its guard, and its own actions, which run
+    before those of every making (`on: create`) and of the entry.
+  - A transition with no `to` stays in its state: the command
+    `transition` takes it by its name, with values, in a commit like
+    any other. The actions on leaving and on entering the state do not
+    run, the time in the state goes on counting, and a timer of the
+    state is not started again.
+  - A class of today keeps the two it always had, `create` into its
+    `initial` state and `save`, which is the command `set`. A class
+    that writes a making may leave `initial` out, and then a create
+    names the making it takes. A class that writes a move `save` with
+    no `to` has `set` take it, in the states that move names.
+  - `rights` takes a row `start`: which values may be given when a
+    document is made.
+  - The events `created` and `set` carry the name of a making and of a
+    move that stays the class writes.
+  - `preview` with no `id` answers, under `makings`, each making of
+    the class with the state it leads to and whether the caller may
+    take it with the values given; with `transition` it answers what
+    that making would do.
+  - `flow` lists a making from `start`, with how many documents it
+    made, and a move that stays with no `to`. It lists `create` and
+    `save` for a class that has them without writing them, after the
+    class's own transitions; `documents` opens the number of a making.
+  - Neither a making nor a move that stays may be `automatic` or carry
+    `after` or `at`. A transition from `start` with no `to` is refused
+    with `not_supported`.
+  - In Go, the option `Making` names the making of `Create` and
+    `CreateMany`.
+
+### Changed
+
+- `flow` answers two or more transitions beside those a class writes:
+  `create` from `start`, and `save` for every state that is not final.
+  A reader that takes the transitions by their place finds the class's
+  own where they were; one that counts them counts more.
+- A transition with no `to` was refused with `missing`, "a transition
+  has a target state". It is now a move that stays. A class whose
+  states block names no `initial` state is still refused, unless it
+  writes a making.
+- `preview` with a `transition` and no `id` was refused with
+  `bad_value`. It now previews the create by that making, and refuses a
+  name that is no making with `unknown_transition`.
+
 ### Fixed
 
 - The outbox worker runs as many calls at once as `Outbox.Workers`
@@ -37,6 +89,11 @@ All notable changes to FadoDB are recorded here. The format follows
 - The roadmap's row of Phase 11 says that a button on a document shown
   in the conversation moves the document as the person's agent, as
   ADR-0109 decides and the manual says. It said "as the person".
+- `docs/actions.md` says that asking Claude, Claude reading a file and
+  Claude reading a link were tried against Anthropic's own service, by
+  hand, on 2026-12-01, each with the class the page shows. It said they
+  had not yet been tried. `openai.ask` is still tried against a
+  stand-in alone, and the page says so.
 
 ## [0.11.0] - 2026-12-31
 

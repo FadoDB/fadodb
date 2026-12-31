@@ -289,6 +289,7 @@ var engineCatalogue = []ActionInfo{
 		Params: []ActionParam{{Name: "class", Type: "name", Required: true, Description: "The class of the new document."},
 			{Name: "values", Type: "formulas", Description: "A formula for each input variable of the new document."},
 			{Name: "id", Type: "formula", Description: "The id of the new document; the engine gives one when absent."},
+			{Name: "transition", Type: "name", Description: "The making the create takes: a transition of the class whose from holds start. The making create when absent."},
 			{Name: "each", Type: "name", Description: "An array or rows variable: one document for each element."},
 			{Name: "as", Type: "name", Description: "The name the formulas read the element by; required with each."}}},
 	{Name: model.ActionTransition, Kind: ActionEngine, Available: true, Label: "Take a transition",

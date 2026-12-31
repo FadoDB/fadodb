@@ -237,10 +237,13 @@ type AgentDef struct {
 // unless it is timed (ADR-0047, item 9): After is a length of time in the
 // state, a whole number and d, h, m or s, and At a formula that gives the
 // moment, a date or a datetime. A transition carries one of them at most.
+// From may hold start, the place a document is before it is made: the
+// transition is then a making. One with no To stays in its state
+// (ADR-0131).
 type TransitionDef struct {
 	Name  string          `json:"name,omitempty"`
 	From  json.RawMessage `json:"from"`
-	To    string          `json:"to"`
+	To    string          `json:"to,omitempty"`
 	Guard string          `json:"guard,omitempty"`
 	After string          `json:"after,omitempty"`
 	At    string          `json:"at,omitempty"`

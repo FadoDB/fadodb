@@ -66,7 +66,8 @@ type command struct {
 	c      *class
 	id     string
 	values Values
-	// transition names the transition of an opTransition.
+	// transition names the transition of an opTransition, and the making
+	// an opCreate takes, empty for the making create (ADR-0131, item 3).
 	transition string
 	// variables are the inputs an opReset resets, or the triggered
 	// variables an opRefresh recomputes, none meaning every one that
@@ -121,6 +122,12 @@ type command struct {
 	// removed says the class of the document is being removed with it: its
 	// rules raise nothing, since nothing is left to run what they queue.
 	removed bool
+	// makings is where a preview of a create writes the makings of the
+	// class, each with whether the caller may take it and whether its
+	// guard holds for the values given (ADR-0131, item 15); nil for every
+	// other command. It stands here and not in the result, which is made
+	// for every commit and is no larger for it.
+	makings *[]TransitionInfo
 	// takenBack marks a commit that is made and then taken back, one of
 	// the moves of a preview of many (ADR-0048): no event of it stays,
 	// so what its answer shows past a rule goes to the log of reads as a
@@ -212,14 +219,17 @@ func eventFor(o op) eventInfo {
 }
 
 // Create makes a document: the values given, the defaults of the inputs
-// not given, every auto variable computed, version 1.
+// not given, every auto variable computed, version 1. It takes the
+// making the option Making names, and the making create when none is
+// named (ADR-0131, item 3): the document is made in the state that
+// making leads to.
 func (s *Store) Create(ctx context.Context, class string, values Values, opts ...Option) (*Document, error) {
 	c, e := s.class(class)
 	if e != nil {
 		return nil, e
 	}
 	o := apply(opts)
-	res, err := s.commit(ctx, command{op: opCreate, c: c, id: o.id, values: values, o: o})
+	res, err := s.commit(ctx, command{op: opCreate, c: c, id: o.id, transition: o.making(), values: values, o: o})
 	if err != nil {
 		return nil, err
 	}
@@ -251,6 +261,9 @@ func (s *Store) Delete(ctx context.Context, class, id string, opts ...Option) er
 // Preview runs a create (id empty), a set or a transition through the
 // commit pipeline and rolls back (ADR-0025): the document as it would be,
 // the states visited and the transitions leaving the resulting state.
+// With no id, transition names the making the create takes, and the
+// answer lists the makings of the class under Makings (ADR-0131, item
+// 15).
 func (s *Store) Preview(ctx context.Context, class, id string, values Values, transition string, opts ...Option) (*Preview, error) {
 	c, e := s.class(class)
 	if e != nil {
@@ -258,20 +271,18 @@ func (s *Store) Preview(ctx context.Context, class, id string, values Values, tr
 	}
 	o := apply(opts)
 	cmd := command{op: opSet, c: c, id: id, values: values, o: o, preview: true}
+	var makings []TransitionInfo
 	switch {
-	case transition != "":
-		if id == "" {
-			return nil, hintf(CodeBadValue, "", "a transition moves an existing document; no id was given", "create the document first, or preview the create alone")
-		}
-		cmd.op, cmd.transition = opTransition, transition
 	case id == "":
-		cmd.op, cmd.id = opCreate, o.id
+		cmd.op, cmd.id, cmd.transition, cmd.makings = opCreate, o.id, transition, &makings
+	case transition != "":
+		cmd.op, cmd.transition = opTransition, transition
 	}
 	res, err := s.commit(ctx, cmd)
 	if err != nil {
 		return nil, err
 	}
-	return &Preview{Document: res.doc, Errors: res.errs, Path: res.path, Transitions: res.transitions, Rules: res.rules, Now: res.now, Override: res.lifted}, nil
+	return &Preview{Document: res.doc, Errors: res.errs, Path: res.path, Transitions: res.transitions, Makings: makings, Rules: res.rules, Now: res.now, Override: res.lifted}, nil
 }
 
 // PreviewDelete answers what a delete of the document would do, and
@@ -519,6 +530,13 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		if cmd.o.version != 0 && cmd.o.version != before.version && cmd.op != opMigrate {
 			return nil, staleVersion(c, before, cmd.o.version)
 		}
+		// A set that gives values takes the staying move save, where the
+		// class writes one (ADR-0131, item 10): in the states that move
+		// names, by its line, its guard and its actions. What the engine
+		// writes itself is no caller's save.
+		if cmd.op == opSet && c.save != nil && len(cmd.values) > 0 && !cmd.engine && cmd.empties == nil {
+			cmd.op, cmd.transition = opTransition, c.save.Name
+		}
 		if cmd.op == opTransition {
 			var e *Error
 			if trans, e = resolveTransition(c, cmd.transition, before.state, cmd.o.principal); e != nil {
@@ -627,7 +645,20 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 	changedKids := s.changedKids[:0]
 	unchanged := false
 	var after *docRow
+	// The making a create takes (ADR-0131, items 3 and 5): the one the
+	// class writes under the name given, nil for the making create of a
+	// class that names an initial state. unmade says a preview is of the
+	// class before any making: it named none, and the class has no
+	// create.
+	var making *model.Transition
+	unmade := false
 	if cmd.op == opCreate {
+		if c.cls.States != nil {
+			var e *Error
+			if making, unmade, e = resolveMaking(c, cmd.transition, cmd.preview); e != nil {
+				return nil, e
+			}
+		}
 		id := cmd.id
 		if id == "" {
 			id = s.ids.next(now)
@@ -649,8 +680,12 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		if len(c.triggered) > 0 {
 			after.ats = make([]int64, len(c.triggered))
 		}
-		if c.cls.States != nil {
-			after.state, after.life.EnteredAt, after.life.EnteredBy = c.cls.States.Initial, secs, actor
+		if c.cls.States != nil && !unmade {
+			made := c.cls.States.Initial
+			if making != nil {
+				made = making.To
+			}
+			after.state, after.life.EnteredAt, after.life.EnteredBy = made, secs, actor
 			after.step(c, formula.LifeEvent{Kind: formula.LifeCreated, To: after.state, At: secs, By: actor})
 		}
 		evalCtx.ID, evalCtx.State = after.id, after.state
@@ -687,8 +722,9 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			after.vals[cv.leaf] = val
 			dirty[cv.idx] = true
 		}
-		// The write rights, over the new document after its defaults, in
-		// the initial state (ADR-0041).
+		// The write rights, over the new document after its defaults: the
+		// row of start where the class writes one, else the row of the
+		// state the document is made in (ADR-0041; ADR-0131, item 7).
 		if err := s.checkWrites(c, &cmd, after, evalCtx, res); err != nil {
 			return nil, err
 		}
@@ -704,14 +740,18 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		if err := s.recalc(c, after, dirty, true, evalCtx, cmd.preview, &res.errs); err != nil {
 			return nil, err
 		}
-		// The create rule, over the new document with its defaults and its
-		// computed values, before the statechart and the rules of the
-		// class see it (ADR-0049, item 2).
-		if err := s.checkRule(c, ruleCreate, after, &cmd, evalCtx, res); err != nil {
-			return nil, err
-		}
-		if err := s.checkInPerson(c, nil, "", &cmd, res); err != nil {
-			return nil, err
+		// Who may make it, over the new document with its defaults and
+		// its computed values, before the statechart and the rules of the
+		// class see it (ADR-0049, item 2): the line of the making, and the
+		// create rule for a making that has none (ADR-0131, item 4). A
+		// preview of the class before any making asks neither.
+		if !unmade {
+			if err := s.checkMaking(c, making, after, &cmd, evalCtx, res); err != nil {
+				return nil, err
+			}
+			if err := s.checkInPerson(c, making, "", &cmd, res); err != nil {
+				return nil, err
+			}
 		}
 		if err := s.overridden(&cmd, res); err != nil {
 			return nil, err
@@ -879,7 +919,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			// (ADR-0047, item 6). A transition is a move, told below; a
 			// refresh computes again and a migration moves the document
 			// to a new version of the class, and neither is a change.
-			if cmd.op == opSet || cmd.op == opReset {
+			if cmd.op == opSet || cmd.op == opReset || trans != nil && trans.Stays {
 				after.step(c, formula.LifeEvent{Kind: formula.LifeChanged, At: secs, By: actor})
 			}
 		}
@@ -915,7 +955,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 	// recalculated document, with STATE() the state it leaves. A migration
 	// moves nothing.
 	path := s.visits[:0]
-	if c.cls.States != nil {
+	if c.cls.States != nil && !unmade {
 		path = append(path, after.state)
 	}
 	ev := eventFor(cmd.op)
@@ -926,10 +966,30 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		ev.name = cmd.follow
 	}
 	from := after.state
-	if trans == nil {
+	if trans == nil && making == nil {
 		if err := s.askChoices(ctx, c, &cmd, after, res); err != nil {
 			return nil, err
 		}
+	}
+	if making != nil {
+		// A making the class writes (ADR-0131, item 4): what its guard
+		// needs from outside is brought first, as for any transition, and
+		// the guard is asked over the document as it would be, in the
+		// state it would be made in. The event says the making.
+		brought := c.before[making]
+		for _, cv := range brought {
+			if err := s.bringBefore(c, cv, making, after, evalCtx, secs, cmd.preview, &res.errs); err != nil {
+				return nil, err
+			}
+		}
+		s.takeKept(kids)
+		if err := s.askChoices(ctx, c, &cmd, after, res); err != nil {
+			return nil, err
+		}
+		if err := s.guard(c, making, after, evalCtx, brought, cmd.o.principal); err != nil {
+			return nil, err
+		}
+		ev.name = making.Name
 	}
 	if trans != nil {
 		evalCtx.State = from
@@ -951,23 +1011,35 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		if err := s.guard(c, trans, after, evalCtx, brought, cmd.o.principal); err != nil {
 			return nil, err
 		}
-		ev = eventInfo{kind: EventTransition, name: trans.Name, from: from, to: trans.To, cause: cmd.cause}
-		// Any transition is an entry, one back into the same state too
-		// (ADR-0047, item 3). The stay it ends is kept for the rules of
-		// the exit and of the transition.
-		after.ended = stay{after.life.EnteredAt, after.life.EnteredBy, after.life.EnteredFrom}
-		after.state, after.life.EnteredAt, after.life.EnteredBy, after.life.EnteredFrom = trans.To, secs, actor, from
-		after.step(c, formula.LifeEvent{Kind: formula.LifeMoved, From: from, To: trans.To, At: secs, By: actor})
-		path = append(path, after.state)
+		if trans.Stays {
+			// A move that stays (ADR-0131, item 8): the document is where
+			// it was, its stay goes on, and the event is that of a change,
+			// with the name of the move (item 13).
+			ev = eventInfo{kind: EventSet, name: trans.Name, cause: cmd.cause}
+		} else {
+			ev = eventInfo{kind: EventTransition, name: trans.Name, from: from, to: trans.To, cause: cmd.cause}
+			// Any transition is an entry, one back into the same state
+			// too (ADR-0047, item 3). The stay it ends is kept for the
+			// rules of the exit and of the transition.
+			after.ended = stay{after.life.EnteredAt, after.life.EnteredBy, after.life.EnteredFrom}
+			after.state, after.life.EnteredAt, after.life.EnteredBy, after.life.EnteredFrom = trans.To, secs, actor, from
+			after.step(c, formula.LifeEvent{Kind: formula.LifeMoved, From: from, To: trans.To, At: secs, By: actor})
+			path = append(path, after.state)
+		}
 	}
 
 	// The triggered variables whose trigger the command's own commit
 	// raised (ADR-0043), after the state change and before the rules: the
 	// entry of the initial state for a create, and exit, transition and
 	// entry for a transition. A set raises none of their triggers.
-	if c.triggered != nil && (cmd.op == opCreate || cmd.op == opTransition) {
+	if c.triggered != nil && (cmd.op == opCreate || cmd.op == opTransition) && !unmade {
 		kind, name := commitCreate, ""
-		if trans != nil {
+		switch {
+		case making != nil:
+			name = making.Name
+		case trans != nil && trans.Stays:
+			kind, name = commitStay, trans.Name
+		case trans != nil:
 			kind, name = commitTransition, trans.Name
 		}
 		if err := s.recomputeFor(c, after, kind, from, name, evalCtx, secs, cmd.preview, &res.errs); err != nil {
@@ -988,12 +1060,16 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 	// The rules of the command's own commit (ADR-0043), over the document
 	// as computed so far. A preview of a set that changes nothing is no
 	// commit and raises nothing; a migration raises nothing either.
-	if c.rules != nil && !unchanged && cmd.op != opMigrate {
+	if c.rules != nil && !unchanged && cmd.op != opMigrate && !unmade {
 		var err *Error
-		switch cmd.op {
-		case opCreate:
+		switch {
+		case cmd.op == opCreate && making != nil:
+			err = s.fireCommit(&rules, after, commitCreate, "", making.Name, nil)
+		case cmd.op == opCreate:
 			err = s.fireCommit(&rules, after, commitCreate, "", "", nil)
-		case opTransition:
+		case cmd.op == opTransition && trans.Stays:
+			err = s.fireCommit(&rules, after, commitStay, from, trans.Name, s.changesFor(c, beforeClass, before, after, changedKids))
+		case cmd.op == opTransition:
 			err = s.fireCommit(&rules, after, commitTransition, from, trans.Name, s.changesFor(c, beforeClass, before, after, changedKids))
 		default:
 			err = s.fireCommit(&rules, after, commitSet, "", "", s.changesFor(c, beforeClass, before, after, changedKids))
@@ -1015,8 +1091,8 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 	// fresh says the command itself began the stay the document is in,
 	// by creating it or by moving it: an after out of that state counts
 	// from the command's moment, and so has not come.
-	fresh := cmd.op == opCreate || trans != nil
-	if c.cls.States != nil && cmd.op != opMigrate {
+	fresh := cmd.op == opCreate || trans != nil && !trans.Stays
+	if c.cls.States != nil && cmd.op != opMigrate && !unmade {
 		cur := after
 		for n := 0; ; n++ {
 			evalCtx.State = cur.state
@@ -1103,10 +1179,17 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			}
 		}
 		res.doc = c.document(final, all)
-		if c.cls.States != nil {
+		if c.cls.States != nil && !unmade {
 			res.path = append([]string(nil), path...)
 			evalCtx.State = final.state
 			res.transitions = s.listTransitions(c, final, evalCtx, cmd.o.principal, fresh)
+		}
+		if cmd.makings != nil && c.cls.States != nil {
+			// The makings of the class, for the values given (ADR-0131,
+			// item 15), each over the document as that making would make
+			// it.
+			*cmd.makings = s.listMakings(c, after, dirty, &cmd, evalCtx)
+			evalCtx.State = final.state
 		}
 		if !s.answerWhole(c, c, final, res, &cmd, clock, "preview") {
 			s.veil(c, final, res.doc, &cmd, evalCtx)

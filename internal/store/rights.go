@@ -209,7 +209,15 @@ func (s *Store) checkWrites(c *class, cmd *command, row *docRow, evalCtx *formul
 	if c.rights == nil || cmd.engine || len(cmd.values) == 0 && cmd.op != opReset {
 		return nil
 	}
-	cells := c.cells(row.state)
+	// in is the row asked, as an override names it, and state the state
+	// a refusal says the document is in.
+	cells, in, state := c.cells(row.state), row.state, row.state
+	if cmd.op == opCreate && c.startRow {
+		// Which values may be given at a making is the row of start,
+		// where the class writes one (ADR-0131, item 7); the document is
+		// in no state yet.
+		cells, in, state = c.rights[model.Start], model.Start, ""
+	}
 	given := s.givenFor(c)
 	for name := range cmd.values {
 		cv, ok := c.exact[name]
@@ -237,10 +245,10 @@ func (s *Store) checkWrites(c *class, cmd *command, row *docRow, evalCtx *formul
 			continue
 		}
 		if cmd.lifts() {
-			cmd.lift("/rights/" + row.state + "/" + cv.v.Name + "/write")
+			cmd.lift("/rights/" + in + "/" + cv.v.Name + "/write")
 			continue
 		}
-		e := forbiddenWrite(c, cmd.o.principal, cv.v.Name, row.state, cells[i].write, err)
+		e := forbiddenWrite(c, cmd.o.principal, cv.v.Name, state, cells[i].write, err)
 		if !cmd.preview {
 			return e
 		}
@@ -396,6 +404,50 @@ func (s *Store) checkTransition(c *class, t *model.Transition, row *docRow, eval
 		return e
 	}
 	return forbiddenTransition(c, p, t, row.state, c.cls.Def.Access.Transition[t.Name], err)
+}
+
+// checkMaking asks who may make the document (ADR-0131, item 4): the
+// line of the making under access.transition, over the new document
+// with its defaults and the values given, and the create rule of the
+// class for a making that has no line of its own, the making create
+// among them. A preview reports the refusal under its errors and goes
+// on, as it does a rule.
+func (s *Store) checkMaking(c *class, t *model.Transition, row *docRow, cmd *command, evalCtx *formula.Context, res *result) *Error {
+	var rule *formula.Program
+	if t != nil {
+		rule = transitionRule(c, t)
+	}
+	if rule == nil {
+		return s.checkRule(c, ruleCreate, row, cmd, evalCtx, res)
+	}
+	if !asksRules(cmd) {
+		return nil
+	}
+	val, err := s.wev.run(c, rule, row, evalCtx)
+	if err == nil && val.Truth() {
+		return nil
+	}
+	if cmd.lifts() {
+		cmd.lift("/access/transition/" + t.Name)
+		return nil
+	}
+	p := cmd.o.principal
+	var e *Error
+	if p.Outside {
+		e = plainRefusal(CodeForbidden, "", plainMaking(c, t)).ruled("/access/transition/" + t.Name)
+	} else {
+		msg := fmt.Sprintf("%s may not make a document of %s by %s", who(p), c.cls.Name, t.Name)
+		if err != nil {
+			msg += ": the rule failed, " + guardFailure(err)
+		}
+		e = hintf(CodeForbidden, "", msg, "the rule of "+t.Name+": "+c.cls.Def.Access.Transition[t.Name])
+		e.Path = "/access/transition/" + t.Name
+	}
+	if !cmd.preview {
+		return e
+	}
+	res.errs = append(res.errs, e)
+	return nil
 }
 
 // transitionRulePath is the place of the rule a transition asks: its own,

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 	"github.com/FadoDB/fadodb/internal/query"
 )
 
@@ -73,11 +74,15 @@ type FlowSpread struct {
 
 // FlowTransition is a transition of the class in its flow, from one
 // state to one state: a transition that leaves several states is listed
-// once for each.
+// once for each. A making is listed from start, the place a document is
+// before it is made, and a move that stays with no to (ADR-0131): the
+// two every class of documents has without writing them follow the
+// transitions the class writes, create into the initial state and save
+// in every state that is not final, while the class leaves it open.
 type FlowTransition struct {
 	Name string `json:"name,omitempty"`
 	From string `json:"from"`
-	To   string `json:"to"`
+	To   string `json:"to,omitempty"`
 	// Automatic says the engine takes the transition by itself when its
 	// guard holds: one marked automatic, or one without a name, of a
 	// class stored before every transition had one (ADR-0116, item 9).
@@ -87,7 +92,9 @@ type FlowTransition struct {
 	// Retired says the class no longer has the transition, and
 	// documents moved along it in the period.
 	Retired bool `json:"retired,omitempty"`
-	// Moves is how many times a document moved along it in the period.
+	// Moves is how many times a document moved along it in the period:
+	// for a making, how many documents it made. A move that stays moves
+	// no document, and counts none.
 	Moves int64 `json:"moves"`
 }
 
@@ -155,7 +162,11 @@ func (s *Store) Flow(ctx context.Context, class string, period FlowPeriod, opts 
 	for _, name := range c.cls.States.List {
 		state(name).Retired = false
 	}
-	states[c.cls.States.Initial].Initial = true
+	// A class that writes its own makings may name no initial state
+	// (ADR-0131, item 5).
+	if st, ok := states[c.cls.States.Initial]; ok {
+		st.Initial = true
+	}
 	for _, name := range c.cls.States.Final {
 		states[name].Final = true
 	}
@@ -172,6 +183,20 @@ func (s *Store) Flow(ctx context.Context, class string, period FlowPeriod, opts 
 	for _, m := range moves {
 		if m.kind == EventCreated || m.kind == EventImported {
 			flow.Created += m.moves
+			// A creation is a move along its making, from start into the
+			// state the event names (ADR-0131, item 13): the making the
+			// class writes, by its name, and create where the event names
+			// none. An import puts a document in its state as a creation
+			// does (ADR-0108, item 18), and the copy keeps it as one, so
+			// it counts along create too. An event from before creations
+			// named their state tells no making.
+			if m.to != "" {
+				name := m.name
+				if name == "" {
+					name = model.MoveCreate
+				}
+				moved[edge{name, model.Start, m.to}] += m.moves
+			}
 			continue
 		}
 		moved[edge{m.name, m.from, m.to}] += m.moves
@@ -223,11 +248,35 @@ func (s *Store) Flow(ctx context.Context, class string, period FlowPeriod, opts 
 	// transition leaves, and after them the moves along what the class
 	// no longer has.
 	flow.Transitions = []FlowTransition{}
+	made := func(name, to string) {
+		at := edge{name, model.Start, to}
+		flow.Transitions = append(flow.Transitions, FlowTransition{Name: name, From: model.Start, To: to, Moves: moved[at]})
+		delete(moved, at)
+	}
+	// The transitions the class writes: a making from start, and after
+	// it the states the transition leaves.
 	for _, t := range c.cls.Transitions {
+		if t.Making && t.To != "" {
+			made(t.Name, t.To)
+		}
 		for _, from := range t.From {
 			at := edge{t.Name, from, t.To}
 			flow.Transitions = append(flow.Transitions, FlowTransition{Name: t.Name, From: from, To: t.To, Automatic: t.Name == "" || t.Automatic, Timed: t.Timed(), Moves: moved[at]})
 			delete(moved, at)
+		}
+	}
+	// After them the two moves a class has without writing them
+	// (ADR-0131, items 5 and 10): the making create, into the initial
+	// state, and the save every class has in every state that is not
+	// final, while it leaves it open.
+	if c.cls.DefaultCreate() {
+		made(model.MoveCreate, c.cls.States.Initial)
+	}
+	if c.cls.DefaultSave() {
+		for _, st := range c.cls.States.List {
+			if !c.cls.States.IsFinal(st) {
+				flow.Transitions = append(flow.Transitions, FlowTransition{Name: model.MoveSave, From: st})
+			}
 		}
 	}
 	gone := make([]edge, 0, len(moved))

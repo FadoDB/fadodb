@@ -599,6 +599,11 @@ func (s *Store) actionArgs(run *ruleRun, row *docRow, act *caction, elem childRo
 		if id != "" {
 			args["id"] = id
 		}
+		// The making the create takes, where the action names one
+		// (ADR-0131, item 12).
+		if a.Transition != "" {
+			args["transition"] = a.Transition
+		}
 		return args, nil
 	case model.ActionTransition:
 		args := Values{"class": a.Target, "id": id, "name": a.Transition}
@@ -1083,15 +1088,17 @@ func (s *Store) finish(ctx context.Context, row *outboxRow, status string, attem
 // reports whether that commit queued further actions.
 func (s *Store) perform(ctx context.Context, row *outboxRow, day int64, now time.Time) (*Document, bool, *Error) {
 	var args struct {
-		Class     string   `json:"class"`
-		ID        string   `json:"id"`
-		Name      string   `json:"name"`
-		Values    Values   `json:"values"`
-		Variables []string `json:"variables"`
-		Table     string   `json:"table"`
-		Row       Values   `json:"row"`
-		Key       Values   `json:"key"`
-		Set       Values   `json:"set"`
+		Class string `json:"class"`
+		ID    string `json:"id"`
+		Name  string `json:"name"`
+		// Transition is the making a create takes (ADR-0131, item 12).
+		Transition string   `json:"transition"`
+		Values     Values   `json:"values"`
+		Variables  []string `json:"variables"`
+		Table      string   `json:"table"`
+		Row        Values   `json:"row"`
+		Key        Values   `json:"key"`
+		Set        Values   `json:"set"`
 	}
 	if err := json.Unmarshal(row.args, &args); err != nil {
 		return nil, false, errf(CodeBadValue, "", "the arguments of the action do not read: %v", err)
@@ -1102,7 +1109,7 @@ func (s *Store) perform(ctx context.Context, row *outboxRow, day int64, now time
 		cause: row.eventID, depth: row.depth + 1, internal: true, day: day, hasDay: true}
 	switch row.action {
 	case model.ActionCreate:
-		cmd.op, cmd.id, cmd.values = opCreate, args.ID, args.Values
+		cmd.op, cmd.id, cmd.transition, cmd.values = opCreate, args.ID, args.Transition, args.Values
 	case model.ActionTransition:
 		cmd.op, cmd.id, cmd.transition, cmd.values = opTransition, args.ID, args.Name, args.Values
 	case model.ActionRefresh:

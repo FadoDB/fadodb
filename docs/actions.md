@@ -458,10 +458,15 @@ company's key is a secret of its connection, kept by the host program
 and never in the database. The outbox asks the model after the commit,
 never inside it, so what the engine computes is always the same.
 
-**Status on 2026-12-01.** The two definitions and the class below are
-checked on every push against a stand-in that answers as each service
-does (`TestExampleActions` in `fado/outbound`). They have not yet been
-tried against Anthropic's or OpenAI's own service.
+**Status on 2026-12-31.** Released with v0.11.0.
+The two definitions and the class below are checked on every push
+against a stand-in that answers as each service does
+(`TestExampleActions` in `fado/outbound`). `claude.ask` was also tried
+by hand against Anthropic's own service, on 2026-12-01, with the
+invoice below: Claude answered within seconds, the invoice went to
+`checked`, and Ann approved it. No test runs that trial, since it needs
+a key. `openai.ask` has not yet been tried against OpenAI's own
+service.
 
 ### Claude
 
@@ -646,8 +651,12 @@ that reads it, and keeps what the service answers. The design is in
 **Status on 2026-12-31.** Released with v0.11.0.
 The definition and the class below are checked on every push against a
 stand-in that takes the file as Anthropic's Messages API does, a PDF
-and a picture (`TestExampleActions` in `fado/outbound`). They have not
-yet been tried against Anthropic's own service.
+and a picture (`TestExampleActions` in `fado/outbound`). They were also
+tried by hand against Anthropic's own service, on 2026-12-01, with an
+invoice of one page as a PDF: Claude read the supplier, the number, the
+day it was issued and the total, the class wrote each into its
+variable, and the invoice went to `read`. A picture was not part of
+that trial. No test runs it, since it needs a key.
 
 ### A parameter that is a file
 
@@ -812,8 +821,12 @@ the same parts as every other.
 **Status on 2026-12-31.** Released with v0.11.0.
 The definition and the class below are checked on every push against a
 stand-in that answers as Anthropic's Messages API does when Claude
-fetches a page (`TestExampleActions` in `fado/outbound`). They have not
-yet been tried against Anthropic's own service.
+fetches a page (`TestExampleActions` in `fado/outbound`). They were
+also tried by hand against Anthropic's own service, on 2026-12-01, with
+the page of a company in an encyclopedia: Claude fetched that page and
+no other, answered from it, said what the page does not say, and the
+supplier went to `described`. No test runs that trial, since it needs a
+key.
 
 **A page can carry instructions.** A page is written by whoever runs its
 site, and it may hold words meant to steer the model that reads it:

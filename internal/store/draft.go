@@ -22,9 +22,6 @@ func (s *Store) PreviewDraft(ctx context.Context, definition []byte, id string, 
 	if _, e := s.worker(ctx, workDesign, opts); e != nil {
 		return nil, e
 	}
-	if transition != "" && id == "" {
-		return nil, hintf(CodeBadValue, "", "a transition moves an existing document; no id was given", "name a document of the stored class, or preview the create alone")
-	}
 	compact, err := compactJSON(definition)
 	if err != nil {
 		return nil, model.Diagnostics{{Code: model.CodeBadJSON, Pos: -1, Message: err.Error()}}
@@ -56,17 +53,19 @@ func (s *Store) PreviewDraft(ctx context.Context, definition []byte, id string, 
 	if transition != "" {
 		cmd.op = opTransition
 	}
+	var makings []TransitionInfo
 	if id == "" {
 		// A create under the draft: nothing is read, so the stored class
-		// is not needed, and the draft has no statements of its own.
-		cmd = command{op: opCreate, c: draft, values: values, o: o, preview: true}
+		// is not needed, and the draft has no statements of its own. The
+		// transition names the making it takes (ADR-0131, item 3).
+		cmd = command{op: opCreate, c: draft, transition: transition, values: values, o: o, preview: true, makings: &makings}
 	}
 	res, err := s.commit(ctx, cmd)
 	s.dropPlansOf(draft)
 	if err != nil {
 		return nil, err
 	}
-	return &Preview{Document: res.doc, Errors: res.errs, Path: res.path, Transitions: res.transitions, Rules: res.rules, Now: res.now, Override: res.lifted}, nil
+	return &Preview{Document: res.doc, Errors: res.errs, Path: res.path, Transitions: res.transitions, Makings: makings, Rules: res.rules, Now: res.now, Override: res.lifted}, nil
 }
 
 // dropPlansOf forgets the lookup plans made for a draft's programs, with

@@ -153,6 +153,17 @@ func plainTransition(c *class, t *model.Transition, state string) string {
 	return withDescription(label+" is not open to this caller while the "+c.classWords()+" is "+c.stateWords(state)+".", description)
 }
 
+// plainMaking is the message of a making that is not open to an outside
+// caller (ADR-0131, item 4); t is nil for the making create a class has
+// without writing it, which the create rule answers for.
+func plainMaking(c *class, t *model.Transition) string {
+	if t == nil {
+		return plainRule(c, ruleCreate)
+	}
+	label, description := c.transitionWords(t)
+	return withDescription(label+" is not open to this caller.", description)
+}
+
 // plainGuard is the message of a transition whose guard does not hold,
 // to an outside caller.
 func plainGuard(c *class, t *model.Transition) string {
@@ -277,7 +288,7 @@ type outsideStatesDef struct {
 type outsideTransitionDef struct {
 	Name        string          `json:"name,omitempty"`
 	From        json.RawMessage `json:"from"`
-	To          string          `json:"to"`
+	To          string          `json:"to,omitempty"`
 	Label       string          `json:"label,omitempty"`
 	Description string          `json:"description,omitempty"`
 }
