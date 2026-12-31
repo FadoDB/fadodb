@@ -434,10 +434,11 @@ Studio's own. Item 17 is refused with `not_supported`.
 - **The class format** (`internal/model`). `start` in `from`, a
   transition with no `to`, `initial` left out by a class that writes a
   making, the row `start` of `rights`, and `transition` on a create of
-  an action and of an inlet. Tests: the class of this record, whole; a
-  class of today, which has both moves without writing them; every
-  refusal; a class with a state named `start`; an action and an inlet
-  held to a making their class has.
+  an action and of an inlet. The bundle a page reads carries the row
+  `start` beside the rows of the states. Tests: the class of this
+  record, whole; a class of today, which has both moves without
+  writing them; every refusal; a class with a state named `start`; an
+  action and an inlet held to a making their class has.
 - **The commit** (`internal/store`). A create by a making, a move that
   stays, and `set` as the class's own `save`. Tests: the class of this
   record through its life, with a stand-in for its call; a database
