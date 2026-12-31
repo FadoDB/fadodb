@@ -48,7 +48,8 @@ pull request.
 ## Rules that are not negotiable
 
 - **No new dependency without an entry in `docs/dependencies.md`.** The core
-  module uses the standard library plus `modernc.org/sqlite`. Anything needing
+  module uses the standard library plus `modernc.org/sqlite` and the package
+  `webp` of `golang.org/x/image`. Anything needing
   cgo or a driver goes in a separate Go module.
 - **Hot paths do not allocate.** The VM loop, recalculation and the transition
   commit path use fixed-size buffers, no interface boxing of values, no

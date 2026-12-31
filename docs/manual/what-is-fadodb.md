@@ -72,7 +72,7 @@ class that the business can read, and it runs as written.
 
 **The developer.** FadoDB is a library: a program opens a database
 file and calls the engine. There is no server to run and nothing to
-install beside the program. The core is pure Go with one dependency.
+install beside the program. The core is pure Go with two dependencies.
 
 **The agent.** An AI agent is a caller like any other, with its own
 name in the log. It works well with FadoDB because nothing depends on

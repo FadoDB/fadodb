@@ -22,8 +22,9 @@ All notable changes to FadoDB are recorded here. The format follows
   command's answer. It now raises `fadodb.NoAnswer`, which names the
   status, as it does for a failure whose body is no JSON. A refusal of
   the server is raised as `fadodb.Refused` with its status, as before.
-- `CLAUDE.md` names both modules the core requires. It said the core
-  is the standard library plus `modernc.org/sqlite`; `go.mod` also
+- The README, the contributing guide, the manual and `CLAUDE.md` name
+  both modules the core requires. They said the core is the standard
+  library plus `modernc.org/sqlite`, or "one dependency"; `go.mod` also
   requires `golang.org/x/image`, of which the engine imports the
   package `webp` alone, as `docs/dependencies.md` says since
   2026-12-05.
