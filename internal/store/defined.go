@@ -54,10 +54,23 @@ type Definition struct {
 // by its hash, as the event of an imported document names it, and when
 // and by whom the package says it was made. Who imported it and when is
 // who defined the version and when.
+//
+// A version that came from a sandbox of the server, or in a sandbox from
+// its server (ADR-0137), names that one in place of a package, and Made is
+// who defined it there and when.
 type Imported struct {
-	Package string      `json:"package"`
+	Package string      `json:"package,omitempty"`
+	Sandbox string      `json:"sandbox,omitempty"`
+	Server  string      `json:"server,omitempty"`
 	Made    PackageMade `json:"made"`
 }
+
+// importedSandbox and importedServer begin what is kept in the place of
+// the hash of a package.
+const (
+	importedSandbox = "sandbox:"
+	importedServer  = "server:"
+)
 
 // importedDDL makes the table that keeps, beside the log of definitions,
 // the import that made a version (ADR-0120, item 4): a line for each
@@ -91,7 +104,15 @@ func importedOf(pkg, at, by sql.NullString) *Imported {
 	if !pkg.Valid {
 		return nil
 	}
-	return &Imported{Package: pkg.String, Made: PackageMade{At: at.String, By: by.String}}
+	out := &Imported{Made: PackageMade{At: at.String, By: by.String}}
+	if name, ok := strings.CutPrefix(pkg.String, importedSandbox); ok {
+		out.Sandbox = name
+	} else if name, ok := strings.CutPrefix(pkg.String, importedServer); ok {
+		out.Server = name
+	} else {
+		out.Package = pkg.String
+	}
+	return out
 }
 
 type execer interface {

@@ -32,7 +32,7 @@ func (s *Store) checkRefs(ctx context.Context, c *class, cmd *command, before, a
 		return nil
 	}
 	if c.names {
-		if e := s.checkNames(c, before, after, dirty, kids, tell); e != nil {
+		if e := s.checkNames(c, before, after, dirty, kids, tell, nil); e != nil {
 			return e
 		}
 	}
@@ -83,8 +83,9 @@ func (s *Store) checkRefs(ctx context.Context, c *class, cmd *command, before, a
 
 // checkNames refuses a value of the type definition that names none, or
 // one the database does not have (ADR-0133, item 9). A value the document
-// held already is not asked again.
-func (s *Store) checkNames(c *class, before, after *docRow, dirty []bool, kids map[*child][]childRow, tell func(*Error) *Error) *Error {
+// held already is not asked again. With tx given, what the one transaction
+// of an import defines is there too.
+func (s *Store) checkNames(c *class, before, after *docRow, dirty []bool, kids map[*child][]childRow, tell func(*Error) *Error, tx *inOne) *Error {
 	one := func(variable, value string) *Error {
 		l, ok := model.ParseDefinitionName(value)
 		if !ok {
@@ -93,15 +94,15 @@ func (s *Store) checkNames(c *class, before, after *docRow, dirty []bool, kids m
 		key := strings.ToUpper(l.Name)
 		switch l.Kind {
 		case model.LinkApp:
-			if _, ok := s.apps[key]; !ok {
+			if _, ok := s.apps[key]; !ok && (tx == nil || !tx.apps[key]) {
 				return errf(CodeUnknownApp, variable, "the database has no app %s", l.Name)
 			}
 		case model.LinkClass:
-			if _, ok := s.classes[key]; !ok {
+			if _, ok := s.classes[key]; !ok && (tx == nil || tx.classes[key] == nil) {
 				return errf(CodeUnknownClass, variable, "the database has no class %s", l.Name)
 			}
 		default:
-			if _, ok := s.tables[key]; !ok {
+			if _, ok := s.tables[key]; !ok && (tx == nil || tx.tables[key] == nil) {
 				return errf(CodeUnknownTable, variable, "the database has no table %s", l.Name)
 			}
 		}

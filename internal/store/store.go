@@ -152,6 +152,10 @@ type Options struct {
 	// makes none, and make_sandbox is refused. It is given at every Open,
 	// as fadodb serve gives it from its settings.
 	Sandboxes SandboxKeeper
+	// Server is the host program's part of a sandbox that a server made
+	// (ADR-0137): how the sandbox asks its server what is newer there. nil,
+	// the default, has no server to ask, and from_server is refused.
+	Server ItsServer
 	// Outbox configures the worker that runs the actions commits queue
 	// (ADR-0044).
 	Outbox OutboxOptions
@@ -575,10 +579,16 @@ type Store struct {
 	// there, and is taken here as a stored one is, whatever this program
 	// can carry out.
 	asStored bool
+	// takesStored says an import brings what a server holds into a sandbox
+	// of it: whether this process can carry a definition out is not asked
+	// then either. It is set under mu and cmu.
+	takesStored bool
 	// sandboxes is the host program's part of the sandboxes, nil when it
 	// makes none, and sandboxing makes and removes them one at a time.
 	sandboxes  SandboxKeeper
 	sandboxing sync.Mutex
+	// itsServer is, in a sandbox, how it asks the server it is of.
+	itsServer ItsServer
 	// testStep is called at the steps of an action when a test sets it.
 	testStep func(step string, row *outboxRow) *Error
 	// testMoved, when a test sets it, may refuse a document of a batch of
@@ -804,7 +814,7 @@ func open(path string, o Options) (*Store, error) {
 		be:   be,
 		path: path, db: db, now: o.Now, vm: formula.NewVM(), qvm: formula.NewVM(),
 		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{}, removed: map[string]*class{},
-		sandboxes: o.Sandboxes, tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
+		sandboxes: o.Sandboxes, itsServer: o.Server, tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
 		actions: map[string]*action{}, funcs: funcs, pushServices: pushServices, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
 		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, lent: lent, ownSecretFn: o.OwnSecret, setOwnSecretFn: o.SetOwnSecret, uses: uses, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
 		stop: make(chan struct{}), done: make(chan struct{}),

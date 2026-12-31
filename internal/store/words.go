@@ -79,21 +79,39 @@ func unknownWords(kind, target, language string) *Error {
 // wordsTarget finds what a definition of words translates, in its
 // current version, as a definition names it. The caller holds cmu.
 func (s *Store) wordsTarget(kind, target string) (model.WordsTarget, string, *Error) {
+	return s.wordsTargetIn(kind, target, nil)
+}
+
+// wordsTargetIn finds it as the import's one transaction leaves it when tx
+// is given.
+func (s *Store) wordsTargetIn(kind, target string, tx *inOne) (model.WordsTarget, string, *Error) {
+	classes, tables, schemas := s.classes, s.tables, s.schemas
+	if tx != nil {
+		if c, ok := tx.classes[strings.ToUpper(target)]; ok {
+			classes = map[string]*class{strings.ToUpper(target): c}
+		}
+		if t, ok := tx.tables[strings.ToUpper(target)]; ok {
+			tables = map[string]*table{strings.ToUpper(target): t}
+		}
+		if tx.schemas != nil {
+			schemas = tx.schemas
+		}
+	}
 	switch kind {
 	case model.WordsOfClass:
-		c, ok := s.classes[strings.ToUpper(target)]
+		c, ok := classes[strings.ToUpper(target)]
 		if !ok {
 			return model.WordsTarget{}, "", hintf(CodeUnknownClass, "/class", "unknown class "+strconv.Quote(target), "list_classes lists them; the class is defined before its words")
 		}
 		return model.WordsTarget{Class: c.cls}, c.cls.Name, nil
 	case model.WordsOfTable:
-		t, ok := s.tables[strings.ToUpper(target)]
+		t, ok := tables[strings.ToUpper(target)]
 		if !ok {
 			return model.WordsTarget{}, "", hintf(CodeUnknownTable, "/table", "unknown table "+strconv.Quote(target), "list_tables lists them; the table is defined before its words")
 		}
 		return model.WordsTarget{Table: t.def}, t.def.Name, nil
 	case model.WordsOfSchema:
-		sch, ok := s.schemas.Lookup(target)
+		sch, ok := schemas.Lookup(target)
 		if !ok {
 			return model.WordsTarget{}, "", hintf(CodeUnknownSchema, "/schema", "unknown schema "+strconv.Quote(target), "list_schemas lists them; the schema is defined before its words")
 		}
@@ -156,6 +174,13 @@ func (s *Store) DefineWords(ctx context.Context, data []byte, opts ...Option) (*
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	return s.defineWordsIn(ctx, data, o.principal, nil)
+}
+
+// defineWordsIn stores words, or their next version, for by, writing into
+// the import's one transaction when tx is given: the words are then the
+// store's once the transaction is committed. The caller holds mu and cmu.
+func (s *Store) defineWordsIn(ctx context.Context, data []byte, by Principal, tx *inOne) (*WordsInfo, error) {
 	// A bundle built before this definition is built again (ADR-0070).
 	s.defined++
 	compact, err := compactJSON(data)
@@ -167,10 +192,10 @@ func (s *Store) DefineWords(ctx context.Context, data []byte, opts ...Option) (*
 		return nil, diags
 	}
 	kind, given := def.Kind()
-	if e := s.wordsMay(ctx, kind, given, o.principal); e != nil {
+	if e := s.wordsMay(ctx, kind, given, by); e != nil {
 		return nil, e
 	}
-	t, target, te := s.wordsTarget(kind, given)
+	t, target, te := s.wordsTargetIn(kind, given, tx)
 	if te != nil {
 		return nil, model.Diagnostics{{Code: te.Code, Path: te.Path, Pos: -1, Message: te.Message, Hint: te.Hint}}
 	}
@@ -194,11 +219,15 @@ func (s *Store) DefineWords(ctx context.Context, data []byte, opts ...Option) (*
 	}
 	now := s.now().Unix()
 	w := s.writer
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return nil, storageErr("begin", err)
+	if tx == nil {
+		if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
+			return nil, storageErr("begin", err)
+		}
 	}
 	rollback := func(err error) (*WordsInfo, error) {
-		_ = s.rollbackWriter()
+		if tx == nil {
+			_ = s.rollbackWriter()
+		}
 		return nil, err
 	}
 	if _, err := w.ExecContext(ctx, "INSERT INTO words (kind, target, language, version, json, removed, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)"+
@@ -210,14 +239,22 @@ func (s *Store) DefineWords(ctx context.Context, data []byte, opts ...Option) (*
 		kind, target, def.Language, version, string(compact), now); err != nil {
 		return rollback(storageErr("store the version of the words", err))
 	}
-	defined, derr := recordDefinition(ctx, w, DefinitionWords, model.WordsName(kind, target, def.Language), version, o.principal, now)
+	defined, derr := recordDefinition(ctx, w, DefinitionWords, model.WordsName(kind, target, def.Language), version, by, now)
 	if derr != nil {
 		return rollback(derr)
+	}
+	stored := &wordsDef{def: def, kind: kind, target: target, json: compact, version: version, defined: defined}
+	if tx != nil {
+		tx.wrote(DefinitionWords, stored.name(), version)
+		tx.after = append(tx.after, func(context.Context) error {
+			s.registerWords(stored)
+			return nil
+		})
+		return &WordsInfo{Name: stored.name(), Version: version}, nil
 	}
 	if err := s.endTransaction(ctx); err != nil {
 		return nil, storageErr("commit", err)
 	}
-	stored := &wordsDef{def: def, kind: kind, target: target, json: compact, version: version, defined: defined}
 	s.registerWords(stored)
 	info := s.wordsInfo(stored)
 	return &info, nil

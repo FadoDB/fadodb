@@ -218,7 +218,7 @@ func (c *class) liveNeeds(cv *cvar, lists []*cvar) []bool {
 func (s *Store) givenPointers(ctx context.Context, c *class, row *docRow, dirty []bool, kids map[*child][]childRow, o options) *Error {
 	if c.names {
 		s.cmu.RLock()
-		e := s.checkNames(c, nil, row, dirty, kids, func(e *Error) *Error { return e })
+		e := s.checkNames(c, nil, row, dirty, kids, func(e *Error) *Error { return e }, nil)
 		s.cmu.RUnlock()
 		if e != nil {
 			return e

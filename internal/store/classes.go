@@ -1489,6 +1489,14 @@ func (s *Store) DefineSchema(ctx context.Context, data []byte, opts ...Option) (
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	return s.defineSchemaIn(ctx, data, o.principal, nil)
+}
+
+// defineSchemaIn stores a schema, or its next version, for by, writing
+// into the import's one transaction when tx is given: the schema is then
+// the store's once the transaction is committed. The caller holds mu and
+// cmu.
+func (s *Store) defineSchemaIn(ctx context.Context, data []byte, by Principal, tx *inOne) (*model.Schema, error) {
 	// A bundle built before this definition is built again (ADR-0070).
 	s.defined++
 	compact, err := compactJSON(data)
@@ -1504,17 +1512,18 @@ func (s *Store) DefineSchema(ctx context.Context, data []byte, opts ...Option) (
 		if bytes.Equal(s.schemaJSON[key], compact) {
 			return old, nil
 		}
-		for _, name := range s.order {
-			for _, used := range s.classes[strings.ToUpper(name)].cls.Schemas {
-				if strings.ToUpper(used.Name) == key {
-					return nil, model.Diagnostics{{Code: model.CodeNotSupported, Path: "/name", Pos: -1,
-						Message: "the class " + name + " uses the schema " + old.Name + "; redefining a schema in use is not supported yet",
-						Hint:    "define the new shape under another name"}}
-				}
-			}
+		if diags := s.schemaInUse(old); len(diags) > 0 {
+			return nil, diags
 		}
 	}
-	sch, diags := s.schemas.Define(def)
+	set := s.schemas
+	if tx != nil {
+		if tx.schemas == nil {
+			tx.schemas = s.schemas.Clone()
+		}
+		set = tx.schemas
+	}
+	sch, diags := set.Define(def)
 	if len(diags) > 0 {
 		return nil, diags
 	}
@@ -1524,11 +1533,33 @@ func (s *Store) DefineSchema(ctx context.Context, data []byte, opts ...Option) (
 		sch.Name, sch.Version, string(compact), now, now); err != nil {
 		return nil, storageErr("store the schema", err)
 	}
-	if _, err := recordDefinition(ctx, s.writer, DefinitionSchema, sch.Name, sch.Version, o.principal, now); err != nil {
+	if _, err := recordDefinition(ctx, s.writer, DefinitionSchema, sch.Name, sch.Version, by, now); err != nil {
 		return nil, err
 	}
-	s.schemaJSON[key] = compact
+	if tx == nil {
+		s.schemaJSON[key] = compact
+		return sch, nil
+	}
+	tx.wrote(DefinitionSchema, sch.Name, sch.Version)
+	tx.after = append(tx.after, func(context.Context) error {
+		s.schemas, s.schemaJSON[key] = set, compact
+		return nil
+	})
 	return sch, nil
+}
+
+// schemaInUse refuses another version of a schema that a class uses.
+func (s *Store) schemaInUse(old *model.Schema) model.Diagnostics {
+	for _, name := range s.order {
+		for _, used := range s.classes[strings.ToUpper(name)].cls.Schemas {
+			if strings.EqualFold(used.Name, old.Name) {
+				return model.Diagnostics{{Code: model.CodeNotSupported, Path: "/name", Pos: -1,
+					Message: "the class " + name + " uses the schema " + old.Name + "; redefining a schema in use is not supported yet",
+					Hint:    "define the new shape under another name"}}
+			}
+		}
+	}
+	return nil
 }
 
 func compactJSON(data []byte) ([]byte, error) {

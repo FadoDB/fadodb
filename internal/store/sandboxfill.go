@@ -18,13 +18,12 @@ import (
 // asked when it runs.
 
 // The kinds of thing a sandbox remembers the origin of, beside the kinds
-// of definition: the group of a name, a document of a design as
-// Class:id, and the rows of a table, whose mark is the change they were
-// read at.
+// of definition: the group of a name, a document of a design as Class:id,
+// and a row of a table as Table:key.
 const (
 	sandboxGroup    = "group"
 	sandboxDocument = "document"
-	sandboxRows     = "rows"
+	sandboxRow      = "row"
 )
 
 // sandboxContents is everything defined in a database at one moment.
@@ -35,17 +34,39 @@ type sandboxContents struct {
 	// and the files the documents name; the bytes of the files are read
 	// after, since a file never changes under its hash.
 	data AppPackage
-	// marks are the last change of each table whose rows go along.
-	marks map[string]string
+	// rows are the same rows as an import compares them, and origins what
+	// the sandbox remembers of all of it.
+	rows    []HeldRows
+	origins []SandboxOrigin
 	// empty are the tables that hold rows and come without them.
 	empty []string
 }
 
-// storedThing is a definition as the database stores it.
+// storedThing is a definition as the database stores it: with the app it
+// belongs to, and who defined that version and when.
 type storedThing struct {
 	name    string
 	version int
 	def     []byte
+	app, by string
+	at      int64
+}
+
+// stored is a definition with what is known of its version.
+func stored(name string, version int, def []byte, app string, d Defined) storedThing {
+	return storedThing{name: name, version: version, def: withoutVersion(def), app: app, by: d.By, at: d.At}
+}
+
+// definitions are the definitions by kind, each after those it may name.
+func (all *sandboxContents) definitions() []struct {
+	what   string
+	things []storedThing
+} {
+	return []struct {
+		what   string
+		things []storedThing
+	}{{DefinitionApp, all.apps}, {DefinitionSchema, all.schemas}, {DefinitionTable, all.tables}, {DefinitionAction, all.actions},
+		{DefinitionClass, all.classes}, {DefinitionInlet, all.inlets}, {DefinitionWords, all.words}}
 }
 
 // everythingDefined reads what a sandbox is made of. The commits of the
@@ -58,31 +79,53 @@ func (s *Store) everythingDefined(ctx context.Context) (*sandboxContents, error)
 	}
 	s.cmu.RLock()
 	defer s.cmu.RUnlock()
-	all := &sandboxContents{marks: map[string]string{}, empty: []string{}}
+	all, err := s.everythingHeld(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	h, err := s.sideOf(all)
+	if err != nil {
+		return nil, err
+	}
+	all.origins = firstOrigins(h)
+	return all, nil
+}
+
+// everythingHeld reads it for a caller that holds mu and cmu, with the
+// rows of the tables that say theirs go along, and of the tables also
+// names, in upper case.
+func (s *Store) everythingHeld(ctx context.Context, also map[string]bool) (*sandboxContents, error) {
+	all := &sandboxContents{empty: []string{}}
+	who, err := s.definers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	for _, name := range s.schemas.Names() {
 		// The vocabulary is in every database.
 		if def, own := s.schemaJSON[strings.ToUpper(name)]; own {
 			sch, _ := s.schemas.Lookup(name)
-			all.schemas = append(all.schemas, storedThing{sch.Name, sch.Version, def})
+			t := stored(sch.Name, sch.Version, nil, "", who[definedIn{DefinitionSchema, strings.ToUpper(sch.Name), sch.Version}])
+			t.def = def
+			all.schemas = append(all.schemas, t)
 		}
 	}
 	for _, name := range s.appOrder {
 		if a := s.apps[strings.ToUpper(name)]; a != nil && !strings.EqualFold(a.Name, model.SystemApp) {
-			all.apps = append(all.apps, storedThing{a.Name, a.Version, withoutVersion(a.json)})
+			all.apps = append(all.apps, stored(a.Name, a.Version, a.json, a.Name, who[definedIn{DefinitionApp, strings.ToUpper(a.Name), a.Version}]))
 		}
 	}
 	for _, name := range s.actionOrder {
 		a := s.actions[strings.ToUpper(name)]
-		all.actions = append(all.actions, storedThing{a.spec.Name, a.spec.Version, withoutVersion(a.json)})
+		all.actions = append(all.actions, stored(a.spec.Name, a.spec.Version, a.json, "", a.defined))
 	}
 	for _, name := range s.inletOrder {
 		if in := s.inlets[strings.ToUpper(name)]; !in.removed {
-			all.inlets = append(all.inlets, storedThing{in.spec.Name, in.spec.Version, withoutVersion(in.json)})
+			all.inlets = append(all.inlets, stored(in.spec.Name, in.spec.Version, in.json, "", in.defined))
 		}
 	}
 	for _, key := range s.wordsOrder {
 		if w := s.words[key]; !w.removed {
-			all.words = append(all.words, storedThing{model.WordsName(w.kind, w.target, w.def.Language), w.version, withoutVersion(w.json)})
+			all.words = append(all.words, stored(w.name(), w.version, w.json, s.appOfTarget(w), w.defined))
 		}
 	}
 	s.people.mu.RLock()
@@ -117,7 +160,7 @@ func (s *Store) everythingDefined(ctx context.Context) (*sandboxContents, error)
 		if strings.EqualFold(c.cls.Name, model.DesignRecordClass) {
 			return nil, hintf(CodeNotSupported, "", "the database keeps a class "+c.cls.Name+" of its own, from before the engine had one, and a sandbox has the engine's", "")
 		}
-		all.classes = append(all.classes, storedThing{c.cls.Name, c.cls.Version, withoutVersion(c.json)})
+		all.classes = append(all.classes, stored(c.cls.Name, c.cls.Version, c.json, c.cls.App, c.cls.Defined))
 		if c.cls.DesignOf != nil && c.cls.States != nil {
 			if err := take(c); err != nil {
 				return nil, err
@@ -129,8 +172,8 @@ func (s *Store) everythingDefined(ctx context.Context) (*sandboxContents, error)
 		if t == nil || t.system {
 			continue
 		}
-		all.tables = append(all.tables, storedThing{t.def.Name, t.def.Version, withoutVersion(t.json)})
-		if !t.def.SandboxRows {
+		all.tables = append(all.tables, stored(t.def.Name, t.def.Version, t.json, t.def.App, t.def.Defined))
+		if !t.def.SandboxRows && !also[strings.ToUpper(name)] {
 			var holds bool
 			if err := s.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM "+quote(t.name)+")").Scan(&holds); err != nil {
 				return nil, storageErr("read "+t.def.Name, err)
@@ -140,20 +183,54 @@ func (s *Store) everythingDefined(ctx context.Context) (*sandboxContents, error)
 			}
 			continue
 		}
-		rows, err := t.everyRow(ctx)
+		held, err := s.heldRowsOf(ctx, t)
 		if err != nil {
 			return nil, err
 		}
-		var mark string
-		if err := s.db.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key = ?", rowsKey+t.tableKey()).Scan(&mark); err != nil && err != sql.ErrNoRows {
-			return nil, storageErr("read the last change of "+t.def.Name, err)
+		all.rows = append(all.rows, held)
+		rows := make([]Values, len(held.Rows))
+		for i, r := range held.Rows {
+			rows[i] = r.Values
 		}
-		all.marks[t.def.Name] = mark
 		all.data.Rows = append(all.data.Rows, PackageRows{Table: t.def.Name, Rows: rows})
 	}
-	var err error
 	all.data.Files, err = s.filesHeld(ctx, files.hashes)
 	return all, err
+}
+
+// definers are who defined the versions of the apps and the schemas, and
+// when: the store keeps that in memory for every other definition.
+func (s *Store) definers(ctx context.Context) (map[definedIn]Defined, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT what, name, version, defined_by, defined_at FROM definitions WHERE what IN (?, ?)", DefinitionApp, DefinitionSchema)
+	if err != nil {
+		return nil, storageErr("read who defined", err)
+	}
+	defer rows.Close()
+	out := map[definedIn]Defined{}
+	for rows.Next() {
+		var k definedIn
+		var by sql.NullString
+		var d Defined
+		if err := rows.Scan(&k.what, &k.name, &k.version, &by, &d.At); err != nil {
+			return nil, storageErr("read who defined", err)
+		}
+		k.name, d.By = strings.ToUpper(k.name), by.String
+		out[k] = d
+	}
+	return out, storageErr("read who defined", rows.Err())
+}
+
+// appOfTarget is the app of the class or the table that words translate.
+func (s *Store) appOfTarget(w *wordsDef) string {
+	if t, _, e := s.wordsTarget(w.kind, w.target); e == nil {
+		switch {
+		case t.Class != nil:
+			return t.Class.App
+		case t.Table != nil:
+			return t.Table.App
+		}
+	}
+	return ""
 }
 
 // fillSandbox makes the database of a sandbox at the path and brings
@@ -263,10 +340,10 @@ func (s *Store) fillData(ctx context.Context, all *sandboxContents, by Principal
 	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return storageErr("begin", err)
 	}
-	tx := &inOne{apps: map[string]bool{}, tables: map[string]*table{}, actions: map[string]*model.ActionSpec{}, classes: map[string]*class{}}
+	tx := newInOne()
 	err := s.importData(ctx, &all.data, plan, options{principal: by}, tx, s.sandboxOf)
 	if err == nil {
-		err = s.keepOrigins(ctx, all)
+		err = remember(ctx, s.writer, all.origins)
 	}
 	if err == nil {
 		err = storageErr("commit", s.endTransaction(ctx))
@@ -277,45 +354,6 @@ func (s *Store) fillData(ctx context.Context, all *sandboxContents, by Principal
 	}
 	for _, adopt := range tx.after {
 		if err := adopt(ctx); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// keepOrigins writes, for each thing of the sandbox, the version it had
-// on the server and the version it has here, so that a change on either
-// side is known from then on (ADR-0137, items 7 and 18).
-func (s *Store) keepOrigins(ctx context.Context, all *sandboxContents) error {
-	keep := func(what, name string, there int64, mark string) error {
-		_, err := s.writer.ExecContext(ctx, "INSERT INTO fado_sandbox_things (what, name, there, here, mark) VALUES (?, ?, ?, 1, ?)", what, name, there, mark)
-		return storageErr("keep where the "+what+" "+name+" came from", err)
-	}
-	for _, kind := range []struct {
-		what   string
-		things []storedThing
-	}{{DefinitionSchema, all.schemas}, {DefinitionApp, all.apps}, {DefinitionTable, all.tables}, {DefinitionAction, all.actions},
-		{DefinitionClass, all.classes}, {DefinitionInlet, all.inlets}, {DefinitionWords, all.words}} {
-		for _, t := range kind.things {
-			if err := keep(kind.what, t.name, int64(t.version), ""); err != nil {
-				return err
-			}
-		}
-	}
-	for _, g := range all.groups {
-		if err := keep(sandboxGroup, g.Name, 0, ""); err != nil {
-			return err
-		}
-	}
-	for _, d := range all.data.Documents {
-		for _, doc := range d.Documents {
-			if err := keep(sandboxDocument, d.Class+":"+doc.ID, doc.version, ""); err != nil {
-				return err
-			}
-		}
-	}
-	for _, r := range all.data.Rows {
-		if err := keep(sandboxRows, r.Table, 0, all.marks[r.Table]); err != nil {
 			return err
 		}
 	}
