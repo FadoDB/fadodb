@@ -1477,16 +1477,22 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	// move, which no action of the document holds back. A follow stands
 	// outside it too (ADR-0091, ADR-0093): it names no document, and the
 	// one of a schedule waits for a moment that may be a month off.
+	//
+	// A look reads dueLook rows. A call in flight is still pending, and
+	// stands before the calls that wait, so the look at the calls reads
+	// no fewer rows than there are workers: with fewer it would see only
+	// the calls in flight once that many were, and start no further one.
 	engine := "'" + strings.Join([]string{model.ActionCreate, model.ActionTransition, model.ActionRefresh, model.ActionTableInsert, model.ActionTableUpdate, model.ActionTableDelete, ActionTimer, ActionFollow, ActionCheck}, "', '") + "'"
 	for _, due := range []struct {
-		dst  **sql.Stmt
-		only string
-	}{{&s.stmts.dueOutbox, ""}, {&s.stmts.dueEngine, " AND o.action IN (" + engine + ")"}, {&s.stmts.dueCalls, " AND o.action NOT IN (" + engine + ")"}} {
+		dst   **sql.Stmt
+		only  string
+		limit int
+	}{{&s.stmts.dueOutbox, "", dueLook}, {&s.stmts.dueEngine, " AND o.action IN (" + engine + ")", dueLook}, {&s.stmts.dueCalls, " AND o.action NOT IN (" + engine + ")", max(dueLook, s.outbox.Workers)}} {
 		*due.dst, err = s.db.PrepareContext(ctx, "SELECT o.event_id, o.idx, o.class, o.doc_id, o.action, o.args, o.principal_id, o.principal_groups, o.depth FROM outbox o"+
 			" WHERE o.status = 'pending' AND o.due_at <= ?"+due.only+
 			" AND (o.action IN ('"+ActionTimer+"', '"+ActionFollow+"') OR NOT EXISTS (SELECT 1 FROM outbox p WHERE p.class = o.class AND p.doc_id = o.doc_id AND p.status = 'pending' AND p.action NOT IN ('"+ActionTimer+"', '"+ActionFollow+"')"+
 			" AND (p.event_id < o.event_id OR (p.event_id = o.event_id AND p.idx < o.idx))))"+
-			" ORDER BY o.due_at, o.event_id, o.idx LIMIT 64")
+			" ORDER BY o.due_at, o.event_id, o.idx LIMIT "+strconv.Itoa(due.limit))
 		if err != nil {
 			return storageErr("prepare", err)
 		}

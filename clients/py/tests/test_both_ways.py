@@ -14,6 +14,7 @@ GitHub, where a skipped test would not show.
 """
 
 import hashlib
+import http.server
 import json
 import os
 import re
@@ -358,6 +359,25 @@ class InTheSameProcess(BothWays, unittest.TestCase):
         self.assertTrue(_library.version())
 
 
+class Gateway(http.server.BaseHTTPRequestHandler):
+    """What stands before a server, a gateway or a proxy, when it answers
+    for it: every request gets the status and the body the test said."""
+
+    def answer(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        status, body = self.server.says
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    do_GET = do_POST = answer
+
+    def log_message(self, *args):
+        pass
+
+
 class OverHTTP(BothWays, unittest.TestCase):
     """Through a server that serves the database."""
 
@@ -433,6 +453,37 @@ class OverHTTP(BothWays, unittest.TestCase):
     def test_no_server(self):
         with self.assertRaises(fadodb.NoAnswer):
             fadodb.connect("http://127.0.0.1:9", key="k", timeout=5).exec("list_classes")
+
+    def test_a_failure_is_no_answer(self):
+        gateway = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Gateway)
+        self.addCleanup(gateway.server_close)
+        threading.Thread(target=gateway.serve_forever, daemon=True).start()
+        self.addCleanup(gateway.shutdown)
+        db = fadodb.connect("http://127.0.0.1:%d" % gateway.server_address[1], key="k", timeout=5)
+
+        # A gateway that does not reach the server says so with a status
+        # of its own and JSON of its own, in which there is no error.
+        gateway.says = 503, b'{"message": "Service Unavailable"}'
+        for call in (lambda: db.exec("list_classes"),
+                     lambda: db.put_file(b"a scan"),
+                     lambda: db.get_file("Claim", "C-7", "00")):
+            with self.assertRaises(fadodb.NoAnswer) as failed:
+                call()
+            self.assertIn("503", str(failed.exception))
+        # Or with a page for people.
+        gateway.says = 502, b"<html>Bad Gateway</html>"
+        with self.assertRaises(fadodb.NoAnswer) as failed:
+            db.exec("list_classes")
+        self.assertIn("502", str(failed.exception))
+
+        # A refusal says its error, and is raised with its status.
+        gateway.says = 429, b'{"error": {"code": "too_many_requests", "message": "later"}}'
+        with self.assertRaises(fadodb.Refused) as refused:
+            db.exec("list_classes")
+        self.assertEqual((refused.exception.status, refused.exception.code), (429, "too_many_requests"))
+        # And an answer that came with a success is the answer.
+        gateway.says = 200, b'{"classes": []}'
+        self.assertEqual(db.exec("list_classes"), {"classes": []})
 
 
 if __name__ == "__main__":
