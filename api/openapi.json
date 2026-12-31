@@ -2146,7 +2146,7 @@
                 "schema": {
                   "properties": {
                     "versions": {
-                      "description": "the versions, oldest first; a version an import made says its package under imported, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed"
+                      "description": "the versions, oldest first; a version an import made says under imported its package, or the sandbox or the server it came from, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed"
                     }
                   },
                   "required": [
@@ -3870,18 +3870,34 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "from_sandbox": {
+                    "description": "the name of a sandbox of this server, in place of a package: what was changed there comes here",
+                    "type": "string"
+                  },
+                  "from_server": {
+                    "description": "true in a sandbox, in place of a package: what is newer on its server comes into the sandbox",
+                    "type": "boolean"
+                  },
                   "package": {
-                    "description": "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
+                    "description": "the facts of an app's package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
                     "type": "object"
+                  },
+                  "reason": {
+                    "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
                   },
                   "sandbox": {
                     "description": "a sandbox of the server to carry it out in",
                     "type": "string"
+                  },
+                  "take": {
+                    "description": "of an import from a sandbox or a server, the lines that go, each as preview_import answers it under take; when left out, every line that is not refused and was not changed on both sides",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
-                "required": [
-                  "package"
-                ],
                 "type": "object"
               }
             }
@@ -3911,7 +3927,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108).",
+        "summary": "Imports an app's package (ADR-0108), what was changed in a sandbox of the server, or, in a sandbox, what is newer on its server (ADR-0137), in one commit: every thing as preview_import says, or nothing when anything it takes is refused or the storage fails. Give one of package, from_sandbox and from_server.",
         "tags": [
           "Definitions"
         ],
@@ -6450,18 +6466,34 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "from_sandbox": {
+                    "description": "the name of a sandbox of this server, in place of a package: what was changed there comes here",
+                    "type": "string"
+                  },
+                  "from_server": {
+                    "description": "true in a sandbox, in place of a package: what is newer on its server comes into the sandbox",
+                    "type": "boolean"
+                  },
                   "package": {
-                    "description": "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
+                    "description": "the facts of an app's package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
                     "type": "object"
+                  },
+                  "reason": {
+                    "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
                   },
                   "sandbox": {
                     "description": "a sandbox of the server to carry it out in",
                     "type": "string"
+                  },
+                  "take": {
+                    "description": "of an import from a sandbox or a server, the lines that go, each as preview_import answers it under take; when left out, every line that is not refused and was not changed on both sides",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
-                "required": [
-                  "package"
-                ],
                 "type": "object"
               }
             }
@@ -6475,7 +6507,7 @@
                 "schema": {
                   "properties": {
                     "import": {
-                      "description": "what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is"
+                      "description": "what the import would do. Of a package: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is. From a sandbox or a server: from, its name, and under things a line for each definition, group, page and table with rows that was changed there since the two last held the same: its kind, name, title and app; its status, new, version, changed for rows of a table that is here, refused with the findings, or removed for what is gone there and stays here; under brings the version there, by whom and when, and under replaces the one here; both, true when it was changed on both sides; for rows how many are new, changed, changed on both sides and removed; taken, true when the import takes the line; and take, the text that names it. refused is true when a line the caller named in take is refused"
                     }
                   },
                   "required": [
@@ -6491,7 +6523,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108).",
+        "summary": "Answers what an import would do, thing by thing, and writes nothing: of an app's package (ADR-0108), of what was changed in a sandbox of the server, or, in a sandbox, of what is newer on its server (ADR-0137). Give one of package, from_sandbox and from_server.",
         "tags": [
           "Definitions"
         ],

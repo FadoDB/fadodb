@@ -369,8 +369,10 @@ I make one in the sandbox.
 ```
 ````
 
-By itself the runner makes no sandbox: `make_sandbox` writes on the
-server, and a person sends it.
+By itself the runner makes no sandbox and brings nothing from one:
+`make_sandbox` and `import_app` write on the server, and a person sends
+them. The model may ask what an import would change, with
+`preview_import`.
 
 An operator who wants the agent to write on a server says so for that
 piece of work, with `"writes": "anywhere"`. In either case the server

@@ -2009,14 +2009,17 @@ func (c *call) importFrom() ([]byte, *store.ImportFrom, error) {
 		}
 	}
 	const hint = "package is a file of an app, from_sandbox names a sandbox of this server, and from_server is true in a sandbox"
+	no := func(path, message, hint string) error {
+		return &store.Error{Code: store.CodeBadValue, Path: path, Message: message, Hint: hint}
+	}
 	switch {
 	case len(given) == 0:
-		return nil, nil, badJSON("", c.cmd.Name+" needs one of package, from_sandbox and from_server", hint)
+		return nil, nil, no("", c.cmd.Name+" needs one of package, from_sandbox and from_server", hint)
 	case len(given) > 1:
-		return nil, nil, badJSON(pointer(given[1]), c.cmd.Name+" takes "+given[0]+" or "+given[1]+", not both", hint)
+		return nil, nil, no(pointer(given[1]), c.cmd.Name+" takes "+given[0]+" or "+given[1]+", not both", hint)
 	case given[0] == "package":
 		if c.given("take") != nil {
-			return nil, nil, badJSON("/take", "take is of an import from a sandbox or a server; a package is imported whole", "leave take out")
+			return nil, nil, no("/take", "take is of an import from a sandbox or a server; a package is imported whole", "leave take out")
 		}
 		raw, err := c.thePackage()
 		if c.flag("data") {
@@ -2024,7 +2027,7 @@ func (c *call) importFrom() ([]byte, *store.ImportFrom, error) {
 		}
 		return raw, nil, err
 	case c.flag("data"):
-		return nil, nil, badJSON("/data", "data is of a package; an import from a sandbox or a server brings the pages and the rows that the definitions let through, and no other document", "leave data out")
+		return nil, nil, no("/data", "data is of a package; an import from a sandbox or a server brings the pages and the rows that the definitions let through, and no other document", "leave data out")
 	}
 	from := &store.ImportFrom{Sandbox: c.text("from_sandbox"), Server: c.flag("from_server")}
 	take, e := c.texts("take")

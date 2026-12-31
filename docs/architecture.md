@@ -1427,8 +1427,14 @@ a command sent to `/v1/` does.
   connected to the server and works in the sandbox. With `as` beside it
   the command is played as a person made in the sandbox: the store looks
   at whether they may be, writes who plays them, and gives back the
-  caller the command then runs as (`internal/store/played.go`). An import from a
-  sandbox, emptying it and test addresses are planned.
+  caller the command then runs as (`internal/store/played.go`). What was
+  changed in a sandbox comes to the server by `import_app`, and what is
+  newer on the server goes into the sandbox by the same command there
+  (`internal/store/sandboximport.go`): each side says what it holds
+  (`sandboxheld.go`), the sandbox remembers what both last held the same,
+  and the lines the caller takes are written in one transaction. The two
+  programs ask each other over the pipe the server started the sandbox
+  with. Emptying a sandbox and test addresses are planned.
 - The class bundle, `get_bundle`, and its form for a browser's cache,
   `GET /v1/bundle` (ADR-0070); the engine keeps no layouts (ADR-0069).
 

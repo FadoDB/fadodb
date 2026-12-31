@@ -1,6 +1,6 @@
 # ADR-0137: A server makes its own sandboxes, has one from its first day, and takes back what was built there
 
-- Status: Accepted (the owner, 2026-12-29: "accept ADR-0137, build step 1"); step 1 of its five steps, items 1 to 12, built on 2026-12-29, and step 2, items 13 and 14, on 2026-12-30 (the owner: "yes, start step 2, the agent working inside a sandbox"); item 23, added on 2026-12-30 (the owner: "yes, the agent may play a test person, in a sandbox only") and built the same day; nothing of steps 3 to 5 (see "Settled while building"). Amends ADR-0110 (a sandbox is also made by a running server, and holds everything defined), ADR-0108 (an import takes a sandbox in place of a file, and brings rows and pages; step 3), ADR-0130 (the agent runner works in a sandbox of its server; step 2) and ADR-0059 (the settings gain `sandboxes`)
+- Status: Accepted (the owner, 2026-12-29: "accept ADR-0137, build step 1"); step 1 of its five steps, items 1 to 12, built on 2026-12-29, and step 2, items 13 and 14, on 2026-12-30 (the owner: "yes, start step 2, the agent working inside a sandbox"); item 23, added on 2026-12-30 (the owner: "yes, the agent may play a test person, in a sandbox only") and built the same day; step 3, items 16 to 19, the engine's part, on 2026-12-31 (the owner, asked whether to start it: "39 yes"); nothing of steps 4 and 5 (see "Settled while building"). Amends ADR-0110 (a sandbox is also made by a running server, and holds everything defined), ADR-0108 (an import takes a sandbox in place of a file, and brings rows and pages; step 3), ADR-0130 (the agent runner works in a sandbox of its server; step 2) and ADR-0059 (the settings gain `sandboxes`)
 - Date: 2026-12-29
 
 ## Context
@@ -351,11 +351,57 @@ Item 23, on 2026-12-30.
 27. **On a database that is no sandbox the two tables stay empty.** An
     event written there costs one comparison more.
 
-What a designer meets until the later steps are built: the sandbox does
-not follow the server, and nothing goes back by itself (step 3; an app
-goes by `export_app` and `import_app`, as before), and it is not emptied
-(step 4). To start from what the server has now, make another, and
-remove it when its work is done.
+Step 3, items 16 to 19, on 2026-12-31.
+
+28. **The two commands of an import take the sandbox**: `preview_import`
+    and `import_app` with `from_sandbox` in place of `package`, and in a
+    sandbox with `from_server`. No new command, and one list for both
+    ways.
+29. **What was changed is worked out from three things**: what one side
+    holds, what the other holds, and what both held when they last held
+    the same, which the sandbox remembers by a hash of each definition,
+    page and row. A thing both hold the same has no line, whoever changed
+    it first. A sandbox made before this keeps versions and no hashes, and
+    goes by those; which side changed a row nobody can then say, so one
+    that differs counts as changed on both.
+30. **A row is one thing.** The line is of the table, with how many rows
+    are new, changed, and changed on both sides. One row changed on both
+    makes the line one that is not taken by itself.
+31. **An import removes nothing.** What is gone on the other side has a
+    line that says `removed` and cannot be taken. To remove it here is
+    `remove_class` and its kind, with what they ask first.
+32. **A line is taken as it was seen.** The list names each line with a
+    stamp of what both sides held. When either changed since, the import
+    is refused with `stale_version`, so nothing goes that nobody has seen.
+33. **A refused line refuses only what is asked for.** Taken by itself an
+    import leaves refused lines out, and with them what needs them. A
+    line the caller names that is refused refuses the import, and nothing
+    is written.
+34. **What Dan may do is asked line by line** (item 17). A page: the
+    class's rule for making or changing it, on the page as it stands here,
+    and for a state it enters a transition the caller may take. Rows: the
+    table's rule for writing. An inlet: an administrator. Design records
+    are a designer's, as in an import of a package. The list itself tells
+    no title and no key of a row the caller may not read here.
+35. **A changed page is its next version here.** Who made it and when
+    stays; its one event is `imported`, and says who changed it in the
+    sandbox. A page that was deleted here does not come again under its
+    id. A design record the engine sent to review by itself is no change.
+36. **Each version says the sandbox, or the server, it came from**, under
+    `imported` (ADR-0120), by a member of its own beside `package`, and
+    keeps it after the sandbox is removed.
+37. **The two programs ask each other over the pipe the server started the
+    sandbox with**, and a file goes through a folder in the sandbox's own.
+    Neither waits for the other while its own commits wait. Files are
+    brought first, only those of the lines that go, and kept under their
+    hashes, as those of a package are. An import whose sandbox does not
+    hear of it is made all the same.
+38. **An inlet is changed on the server.** A sandbox takes no message from
+    outside, and a program that takes none defines no inlet. One that is
+    newer on the server comes into the sandbox as it is.
+
+What a designer meets until the later steps are built: the sandbox is not
+emptied (step 4), and its actions reach no test system (step 5).
 
 ## Performance
 
@@ -368,6 +414,13 @@ demonstration database of 5.9 MB: 6 apps, 17 classes, 8 screens.
 | its file | 1.7 MB |
 | the first request to one that sleeps | 55 ms |
 | the memory of one that is awake, at rest | 35 MB |
+
+On 2026-12-31, on the same machine, the list of an import on a database
+of 154 classes, 201 pages and 10,000 rows of tables that say
+`sandbox_rows`, both sides awake: 76 to 89 ms, of which the server's
+commits wait for about 25 ms while it reads what it holds, and again
+while it works the lines out. Twelve such lists at once of some 3,000
+rows, six each way between two programs: about 100 ms for all.
 
 A server without `sandboxes` in its settings does nothing it did not do
 before; one with them compares the name in `Host` once for each request.

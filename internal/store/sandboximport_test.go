@@ -407,6 +407,56 @@ func TestAnImportGivesNobodyARight(t *testing.T) {
 	logIsClean(t, s, "the server")
 }
 
+// The list tells Dan no more than reading would: not the title of a page
+// that is somebody's own, and not whose rate it is that both changed.
+func TestAnImportsListTellsWhatMayBeRead(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	must := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	as := As(sbOlga)
+	must("the pages", second(s.DefineClass(ctx, []byte(`{"name": "HelpPage", "title": "text", "design_of": "app", "variables": {"app": {"type": "text"}, "text": {"type": "text"}, "open": {"type": "bool"}},
+ "states": {"initial": "draft", "list": ["draft"]}, "access": {"read": "open OR INGROUP(\"help\")", "create": "TRUE", "update": "TRUE", "delete": "TRUE"}}`), as)))
+	for _, id := range []string{"h-1", "h-2", "h-3"} {
+		must("a page", second(s.Create(ctx, "HelpPage", Values{"app": "Expenses", "text": "the page " + id, "open": id == "h-1"}, as, WithID(id))))
+	}
+	must("the pay", second(s.DefineTable(ctx, []byte(`{"name": "Pay", "sandbox_rows": true, "columns": {"person": "text", "rate": "int"}, "key": ["person"], "access": {"read": "INGROUP(\"finance\")", "write": "TRUE"}}`), as)))
+	must("the pay", second(s.ImportRows(ctx, "Pay", []Values{{"person": "ann", "rate": 5}}, As(sbAnn))))
+	box, _ := boxOf(t, s, k)
+	all := As(Principal{ID: "dan", Kind: ActorPerson, Groups: []string{"finance", "help"}, System: []string{GroupAdministrators, GroupDesigners}})
+	k.clock.days(1)
+	for _, id := range []string{"h-1", "h-2"} {
+		must("a page there", second(box.Set(ctx, "HelpPage", id, Values{"text": "another " + id}, all)))
+	}
+	must("a page gone there", box.Delete(ctx, "HelpPage", "h-3", all))
+	must("the pay there", second(box.ImportRows(ctx, "Pay", []Values{{"person": "ann", "rate": 6}}, all)))
+	must("the pay here", second(s.ImportRows(ctx, "Pay", []Values{{"person": "ann", "rate": 7}}, As(sbAnn))))
+	for _, c := range []struct {
+		by   Option
+		want string
+	}{
+		{As(sbDan), "another h-1, , , map[], 1"},
+		{As(Principal{ID: "dan", Kind: ActorPerson, Groups: []string{"finance", "help"}, System: sbDan.System}), "another h-1, another h-2, the page h-3, map[person:ann], 1"},
+	} {
+		p, err := s.PreviewImportFrom(ctx, ImportFrom{Sandbox: "second-approval"}, c.by)
+		if err != nil {
+			t.Fatal(err)
+		}
+		pay, key := lineOf(t, p, ImportRows, "Pay").Rows, Values{}
+		if len(pay.Keys) > 0 {
+			key = pay.Keys[0]
+		}
+		got := fmt.Sprintf("%s, %s, %s, %v, %d", lineOf(t, p, thingDocument, "HelpPage:h-1").Title, lineOf(t, p, thingDocument, "HelpPage:h-2").Title, lineOf(t, p, thingDocument, "HelpPage:h-3").Title, key, pay.Both)
+		if got != c.want {
+			t.Errorf("the list tells %s, want %s", got, c.want)
+		}
+	}
+}
+
 // What a line needs is here or goes with it: a class without its table is
 // refused when it is taken alone, and by itself falls out of the import
 // with what stands on it.

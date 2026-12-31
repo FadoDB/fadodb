@@ -187,12 +187,12 @@ func TestTheCommandsOfAnImportFromASandbox(t *testing.T) {
 		object     string
 		code, path string
 	}{
-		{s, `{}`, CodeBadJSON, ""},
-		{s, `{"from_server": false}`, CodeBadJSON, ""},
-		{s, `{"package": {"hash": "00"}, "from_sandbox": "second-approval"}`, CodeBadJSON, "/from_sandbox"},
-		{s, `{"from_sandbox": "second-approval", "from_server": true}`, CodeBadJSON, "/from_server"},
-		{s, `{"from_sandbox": "second-approval", "data": true}`, CodeBadJSON, "/data"},
-		{s, `{"package": {"hash": "00"}, "take": []}`, CodeBadJSON, "/take"},
+		{s, `{}`, store.CodeBadValue, ""},
+		{s, `{"from_server": false}`, store.CodeBadValue, ""},
+		{s, `{"package": {"hash": "00"}, "from_sandbox": "second-approval"}`, store.CodeBadValue, "/from_sandbox"},
+		{s, `{"from_sandbox": "second-approval", "from_server": true}`, store.CodeBadValue, "/from_server"},
+		{s, `{"from_sandbox": "second-approval", "data": true}`, store.CodeBadValue, "/data"},
+		{s, `{"package": {"hash": "00"}, "take": []}`, store.CodeBadValue, "/take"},
 		{s, `{"from_sandbox": "second-approval", "take": [1]}`, CodeBadJSON, "/take/0"},
 		{s, `{"from_sandbox": "second-approval", "take": ["class:Memo"]}`, store.CodeBadValue, "/take/0"},
 		{s, `{"from_sandbox": "second-approval", "take": ["rows:Limits#000000000000"]}`, store.CodeStaleVersion, "/take/0"},

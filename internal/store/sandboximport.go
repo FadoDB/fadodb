@@ -509,7 +509,11 @@ func (x *exchange) compareRows(src, tgt *HeldRows, base map[string]SandboxOrigin
 		default:
 			l.Rows.Both++
 			if len(l.Rows.Keys) < mostKeys {
-				l.Rows.Keys = append(l.Rows.Keys, r.Values)
+				named := Values{}
+				for _, k := range src.Key {
+					named[k], _ = field(r.Values, k)
+				}
+				l.Rows.Keys = append(l.Rows.Keys, named)
 			}
 		}
 		l.rows = append(l.rows, r)
@@ -656,12 +660,43 @@ func (x *exchange) show(plan *ImportPreview) {
 	}
 }
 
+// maySee says whether the caller may read the document of a line where it
+// goes, for its title to be in the list.
+func (s *Store) maySee(l *exchanged, o options, now int64) bool {
+	name, _, _ := strings.Cut(l.Name, ":")
+	c := s.classes[strings.ToUpper(name)]
+	if c == nil || c.cls.States == nil {
+		// The class is new, and comes with it.
+		return true
+	}
+	def := l.def
+	if l.src == nil {
+		def = l.tgt.Def
+	}
+	var d PackageDocument
+	if json.Unmarshal(def, &d) != nil {
+		return false
+	}
+	row, _, e := c.importedRow(d, s.limits)
+	if e != nil {
+		return false
+	}
+	evalCtx := contextOf(o.principal, now)
+	evalCtx.ID, evalCtx.State = row.id, row.state
+	may, _ := s.wev.may(c, ruleRead, row, &evalCtx)
+	return may
+}
+
 // bar marks what the caller may not take whatever else goes (ADR-0137,
-// item 17): an import gives nobody a right they do not have. The caller
-// holds mu and cmu.
+// item 17): an import gives nobody a right they do not have. Nor does its
+// list tell them what they may not read: no title of a page, and no key
+// of a row. The caller holds mu and cmu.
 func (s *Store) bar(x *exchange, o options) {
 	now := s.now().Unix()
 	for _, l := range x.lines {
+		if l.Kind == thingDocument && l.Title != "" && !s.maySee(l, o, now) {
+			l.Title = ""
+		}
 		if l.Status == ImportRemoved {
 			continue
 		}
@@ -677,6 +712,9 @@ func (s *Store) bar(x *exchange, o options) {
 				l.past = past
 				if e != nil {
 					l.barred = findings(e)
+				}
+				if past, e := s.tableRefusal(t, false, o, now); past || e != nil {
+					l.Rows.Keys = nil
 				}
 			}
 		}

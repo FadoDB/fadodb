@@ -54,6 +54,7 @@ type HeldThing struct {
 // wrote one, and when.
 type HeldRows struct {
 	Table string    `json:"table"`
+	Key   []string  `json:"key"`
 	By    string    `json:"by,omitempty"`
 	At    int64     `json:"at,omitempty"`
 	Rows  []HeldRow `json:"rows"`
@@ -198,7 +199,7 @@ func rowKey(key []string, row Values) string {
 // heldRowsOf are the rows of a table as an import compares them, with who
 // wrote the newest one. The caller holds mu.
 func (s *Store) heldRowsOf(ctx context.Context, t *table) (HeldRows, error) {
-	out := HeldRows{Table: t.def.Name, Rows: []HeldRow{}}
+	out := HeldRows{Table: t.def.Name, Key: t.def.Key, Rows: []HeldRow{}}
 	rows, err := t.everyRow(ctx)
 	if err != nil {
 		return out, err

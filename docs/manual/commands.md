@@ -794,8 +794,8 @@ It answers:
 | [`remove_sandbox`](#remove_sandbox) | Takes a sandbox away with everything in it: its documents, and what was changed there and not brought to the server. The one named sandbox, which every server has, is never removed. It is a database administrator's; send preview_remove first. | destroys |
 | [`define_action`](#define_action) | Defines an action a rule may name. | writes |
 | [`define_app`](#define_app) | Defines an app, a name for the classes and tables that belong together, or the next version of one. | writes |
-| [`preview_import`](#preview_import) | Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). | reads |
-| [`import_app`](#import_app) | Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). | writes |
+| [`preview_import`](#preview_import) | Answers what an import would do, thing by thing, and writes nothing: of an app's package (ADR-0108), of what was changed in a sandbox of the server, or, in a sandbox, of what is newer on its server (ADR-0137). Give one of package, from_sandbox and from_server. | reads |
+| [`import_app`](#import_app) | Imports an app's package (ADR-0108), what was changed in a sandbox of the server, or, in a sandbox, what is newer on its server (ADR-0137), in one commit: every thing as preview_import says, or nothing when anything it takes is refused or the storage fails. Give one of package, from_sandbox and from_server. | writes |
 | [`validate_class`](#validate_class) | Reports what define_class would refuse, storing nothing. | reads |
 | [`validate_classes`](#validate_classes) | Reports what define_classes would refuse, storing nothing. | reads |
 | [`validate_action`](#validate_action) | Reports what define_action would refuse, storing nothing. | reads |
@@ -1054,31 +1054,37 @@ It answers:
 
 ### preview_import
 
-Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). It reads; in Go it is the call `PreviewImport`.
+Answers what an import would do, thing by thing, and writes nothing: of an app's package (ADR-0108), of what was changed in a sandbox of the server, or, in a sandbox, of what is newer on its server (ADR-0137). Give one of package, from_sandbox and from_server. It reads; in Go it is the call `PreviewImport`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `package` | object | needed | the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
+| `package` | object |  | the facts of an app's package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
 | `data` | true or false |  | true brings the documents, the rows and the files of a package exported with data too; for an administrator who is a designer |
+| `from_sandbox` | text |  | the name of a sandbox of this server, in place of a package: what was changed there comes here |
+| `from_server` | true or false |  | true in a sandbox, in place of a package: what is newer on its server comes into the sandbox |
+| `take` | list of texts |  | of an import from a sandbox or a server, the lines that go, each as preview_import answers it under take; when left out, every line that is not refused and was not changed on both sides |
 
-And, of the members that mean the same everywhere: `for`.
+And, of the members that mean the same everywhere: `reason`, `for`.
 
 It answers:
 
 | Member | What it holds |
 |---|---|
-| `import` | what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is |
+| `import` | what the import would do. Of a package: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is. From a sandbox or a server: from, its name, and under things a line for each definition, group, page and table with rows that was changed there since the two last held the same: its kind, name, title and app; its status, new, version, changed for rows of a table that is here, refused with the findings, or removed for what is gone there and stays here; under brings the version there, by whom and when, and under replaces the one here; both, true when it was changed on both sides; for rows how many are new, changed, changed on both sides and removed; taken, true when the import takes the line; and take, the text that names it. refused is true when a line the caller named in take is refused |
 
 ### import_app
 
-Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). It writes; in Go it is the call `ImportApp`.
+Imports an app's package (ADR-0108), what was changed in a sandbox of the server, or, in a sandbox, what is newer on its server (ADR-0137), in one commit: every thing as preview_import says, or nothing when anything it takes is refused or the storage fails. Give one of package, from_sandbox and from_server. It writes; in Go it is the call `ImportApp`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `package` | object | needed | the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
+| `package` | object |  | the facts of an app's package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
 | `data` | true or false |  | true brings the documents, the rows and the files of a package exported with data too: each document keeps its id, its values and its state, with one event, imported; for an administrator who is a designer |
+| `from_sandbox` | text |  | the name of a sandbox of this server, in place of a package: what was changed there comes here |
+| `from_server` | true or false |  | true in a sandbox, in place of a package: what is newer on its server comes into the sandbox |
+| `take` | list of texts |  | of an import from a sandbox or a server, the lines that go, each as preview_import answers it under take; when left out, every line that is not refused and was not changed on both sides |
 
-And, of the members that mean the same everywhere: `for`.
+And, of the members that mean the same everywhere: `reason`, `for`.
 
 It answers:
 
@@ -1320,7 +1326,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `versions` | the versions, oldest first; a version an import made says its package under imported, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed |
+| `versions` | the versions, oldest first; a version an import made says under imported its package, or the sandbox or the server it came from, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed |
 
 ### preview_draft
 
@@ -2643,6 +2649,7 @@ A few calls of the Go package have no command.
 | `GuardLineage` | it is the call of lineage with guard: true, what the guard of a move saw (ADR-0116, item 7); Lineage is the call of lineage with a variable |
 | `HasSecondStep` | the server's page /auth/account shows it to the person |
 | `ImageOf` | the measure of a picture is answered by the put of its bytes, which travel beside the commands, with the server (ADR-0113) |
+| `ImportFrom` | it is import_app with from_sandbox or from_server (ADR-0137, step 3); ImportApp is the call of a package |
 | `Inlet` | it answers one entry of the list that list_inlets answers whole |
 | `InvitationPhoneCode` | it is the code the server's page /auth/invite shows, for a phone's camera |
 | `InvitationQuestion` | it is the question the server's page /auth/invite gives the browser, to make a passkey |
@@ -2670,6 +2677,7 @@ A few calls of the Go package have no command.
 | `PhoneQuestion` | it is the question the server's page /auth/phone gives the phone's browser, to make a passkey |
 | `PhoneSignInQuestion` | it is the question the server's page /auth/phone gives a phone that holds a passkey already, to use it |
 | `Ping` | it asks whether the database answers; a server answers it at GET /v1/health, for anybody |
+| `PreviewImportFrom` | it is preview_import with from_sandbox or from_server (ADR-0137, step 3); PreviewImport is the call of a package |
 | `PushSigningKey` | the key the pushes are signed with never travels in a command |
 | `PutBlob` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `ReachOf` | it answers where a person is reached, their phones with what a message is sent to them with: it is for the program that sends; get_user and list_phones answer a caller |

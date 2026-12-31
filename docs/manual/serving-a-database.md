@@ -900,7 +900,7 @@ address is not given; `DocumentWithin` answers a class's.
 
 On main, not yet in a release
 ([ADR-0137](../adr/0137-a-server-makes-its-own-sandboxes.md), its first
-two steps).
+three steps).
 
 A sandbox is a second database, on the same server at an address of its
 own, where a change is tried and reaches nobody. Acme's server is told
@@ -1037,12 +1037,105 @@ what it refuses her is refused. The log says who played her as well:
 The agent a person connected does it the same way, and is then named as
 the one who played.
 
+### Bringing it to the server
+
+In `second-approval` Dan gave Expense a state `approved` and put what
+each team may spend into a new table, Limits. Dan asks the server what
+would change on it, and nothing is written:
+
+<!-- what an import from a sandbox would do -->
+```
+fadodb exec preview_import '{"from_sandbox": "second-approval"}'
+```
+
+<!-- the list of an import from a sandbox -->
+```jsonc
+{"import": {"from": "second-approval", "things": [
+  {"kind": "table", "name": "Limits", "app": "Expenses", "status": "new", "version": 1,
+   "brings": {"version": 1, "by": "dan", "at": 1798621200},
+   "taken": true, "take": "table:Limits#8c1f0d3a92be"},
+  {"kind": "class", "name": "Expense", "app": "Expenses", "status": "version", "version": 2,
+   "brings": {"version": 2, "by": "dan", "at": 1798621200},
+   "replaces": {"version": 1, "at": 1798534800},
+   "taken": true, "take": "class:Expense#02b7e4c61d58"},
+  {"kind": "group", "name": "finance", "status": "new", "version": 1,
+   "brings": {"by": "dan", "at": 1798621200},
+   "taken": true, "take": "group:finance#12f1beeb9412"},
+  {"kind": "rows", "name": "Limits", "app": "Expenses", "status": "new", "rows": {"new": 2},
+   "brings": {"by": "dan", "at": 1798621200},
+   "taken": true, "take": "rows:Limits#e95a7710bc34"}],
+ "groups": [], "refused": false}}
+```
+
+A line is a definition, a group, a document of a class that says
+`design_of`, a [design record](design-records.md), or the rows of one
+table that says `sandbox_rows`. Only what was changed in the sandbox
+since the two last held the same has a line. The group finance has one
+because Test Ann was put in it there; it comes with nobody in it. The
+test expenses, the test people and the rows of any other table stay in
+the sandbox.
+
+| In a line | What it says |
+|---|---|
+| `status` | `new`; `version`, the next one of what is here; `changed`, rows of a table that is here; `refused`; `removed`, gone in the sandbox and still here: an import removes nothing |
+| `brings`, `replaces` | the version in the sandbox and the one here, by whom and when |
+| `both` | it was changed on the server too, since the sandbox got it |
+| `rows` | of a table, how many rows are `new`, `changed`, changed on `both` sides and `removed`; `keys` names the first ten of those changed on both |
+| `refusals` | why the line is refused, each with a code and a message |
+| `taken`, `take` | whether the import takes the line, and what names it |
+
+`import_app` takes every line whose `taken` is true, in one commit or not
+at all:
+
+<!-- an import from a sandbox -->
+```
+fadodb exec import_app '{"from_sandbox": "second-approval"}'
+```
+
+To say which lines go, Dan sends them in `take`, as the list gave them:
+`"take": ["table:Limits#8c1f0d3a92be"]`. One that changed on either side
+since Dan read the list is refused with `stale_version`, so nothing goes
+that Dan has not seen. Typed by hand, `"table:Limits"` takes the line as
+it is now.
+
+- **What both sides changed is never mixed.** The line says `both` and is
+  not taken unless `take` names it. Then the sandbox's stands on the
+  server, and the server's own version stays in its history. Of a table
+  this is asked row by row: the line is `both` when one row was changed
+  on both sides.
+- **It gives nobody a right.** Whoever imports is a designer. A page
+  needs the right to create or change it on the server, and a state it
+  enters there a transition the caller may take. Rows need the table's
+  `write` rule. An inlet is an administrator's. What the caller may not
+  do is refused in its line, and the rest goes. A line named in `take`
+  that is refused refuses the import.
+- **A line and what it needs go together.** Expense reads the table
+  Limits, so taken alone it is refused, and with the table it goes.
+- **Each version says where it came from**, under
+  [`imported`](apps.md#which-versions-an-import-made): the sandbox, and
+  who made it there and when. A document gets one event, `imported`.
+- **No rule fires.** What follows a table is worked out again, as after
+  `import_rows`.
+
+**The other way.** While Dan works, Olga changes the server. In the
+sandbox the same two commands take `"from_server": true`, and their list
+is of what is newer on the server:
+
+<!-- what is newer on the server -->
+```
+fadodb exec preview_import '{"from_server": true, "sandbox": "second-approval"}'
+```
+
+Everything above holds there too, with the two sides changed over.
+
 ### How they are kept
 
 **What a sandbox does not do.** It sends nothing outside: an action that
 would call another system ends at once, with `outbound_off`, whatever
 hosts the server may call. It takes no message from outside, sends no
-mail and reaches no phone. It has none of the server's secrets.
+mail and reaches no phone. It has none of the server's secrets. An inlet
+is changed on the server, since a program that takes no message from
+outside defines none.
 
 **How it runs.** Each sandbox is a program of its own, which the server
 starts when somebody opens it and ends when nobody used it for 30
@@ -1075,12 +1168,11 @@ its own because a browser keeps one sign-in for a name.
 sandboxes, and hold work that is nowhere else yet.
 
 Not yet: a command of a file, such as `put_file`, meant for a sandbox;
-an import from a sandbox by a press, and bringing into it what
-is newer on the server; emptying it; people invited into it to accept
-the work; and test addresses for its actions. Until then an app goes
-from a sandbox to the server as a file ([An app from one database to
-another](apps.md#an-app-from-one-database-to-another)). A database on
-Postgres makes none: `fadodb sandbox new` makes one of it.
+emptying it; people invited into it to accept the work; and test
+addresses for its actions. A database on Postgres makes none: `fadodb
+sandbox new` makes one of it, and an app goes from that one to the server
+as a file ([An app from one database to
+another](apps.md#an-app-from-one-database-to-another)).
 
 ## A server with the analytical engine
 

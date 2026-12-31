@@ -1033,6 +1033,57 @@ func TestTheChapterOnTheSandboxes(t *testing.T) {
 	}) {
 		t.Errorf("the chapter tells of the event %v, and there are %v", tells, events.Events)
 	}
+	// What Dan built there, and the list of what it would change here.
+	for _, c := range []struct{ command, object string }{
+		{"define_table", `{"definition": {"name": "Limits", "app": "Expenses", "sandbox_rows": true, "columns": {"team": "text", "most": "int"}, "key": ["team"], "access": {"read": "TRUE", "write": "TRUE"}}`},
+		{"import_rows", `{"table": "Limits", "rows": [{"team": "it", "most": 2000}, {"team": "sales", "most": 5000}]`},
+		{"define_class", `{"definition": {"name": "Expense", "app": "Expenses", "title": "what", "variables": {"what": {"type": "text"}, "team": {"type": "text"}, "most": {"type": "int", "formula": "LOOKUP(Limits, most, team = THIS.team)"}},
+ "states": {"initial": "filed", "list": ["filed", "approved", "paid"]}, "transitions": [{"name": "approve", "from": "filed", "to": "approved"}, {"name": "pay", "from": ["filed", "approved"], "to": "paid"}],
+ "rules": [{"on": "transition", "name": "pay", "do": [{"action": "bank.note"}]}], "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`},
+	} {
+		if code, _, wrong := tool("exec", c.command, c.object+`, "sandbox": "second-approval"}`); code != 0 {
+			t.Fatalf("%s in the sandbox: %s", c.command, wrong)
+		}
+	}
+	type line = map[string]any
+	var says, answers struct {
+		Import struct {
+			From    string
+			Things  []line
+			Refused bool
+		}
+	}
+	if err := json.Unmarshal([]byte(fenceAfter(t, chapter, "<!-- the list of an import from a sandbox -->")), &says); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, wrong := exec(strings.TrimSpace(fenceAfter(t, chapter, "<!-- what an import from a sandbox would do -->"))); code != 0 || json.Unmarshal([]byte(out), &answers) != nil {
+		t.Fatalf("what an import would do: %d %s%s", code, out, wrong)
+	}
+	// When it was, and the stamp of a line, are of the day.
+	ofTheDay := func(lines []line) []line {
+		for _, l := range lines {
+			for _, side := range []string{"brings", "replaces"} {
+				if v, ok := l[side].(map[string]any); ok {
+					delete(v, "at")
+				}
+			}
+			name, stamp, _ := strings.Cut(fmt.Sprint(l["take"]), "#")
+			l["take"] = fmt.Sprint(name, len(stamp))
+		}
+		return lines
+	}
+	if got, want := ofTheDay(answers.Import.Things), ofTheDay(says.Import.Things); !reflect.DeepEqual(got, want) || answers.Import.From != says.Import.From {
+		t.Errorf("the chapter's list is\n%v\nand the server's\n%v", want, got)
+	}
+	if code, out, wrong := exec(strings.TrimSpace(fenceAfter(t, chapter, "<!-- an import from a sandbox -->"))); code != 0 || strings.Count(out, `"taken":true`) != 4 {
+		t.Errorf("the import: %d %s%s", code, out, wrong)
+	}
+	if code, out, wrong := tool("exec", "create", `{"class": "Expense", "values": {"what": "Hotel", "team": "it"}}`); code != 0 || !strings.Contains(out, "2000") {
+		t.Errorf("an expense on the server after it: %d %s%s", code, out, wrong)
+	}
+	if code, out, wrong := exec(strings.TrimSpace(fenceAfter(t, chapter, "<!-- what is newer on the server -->"))); code != 0 || !strings.Contains(out, `"from":"acme","things":[]`) {
+		t.Errorf("what is newer on the server: %d %s%s", code, out, wrong)
+	}
 	if code, _, wrong := tool("exec", "make_sandbox", `{"name": "third"}`); code == 0 || !strings.Contains(wrong, strings.TrimSpace(fenceAfter(t, chapter, "<!-- at the limit of sandboxes -->"))) {
 		t.Errorf("at the limit: %d %s", code, wrong)
 	}
