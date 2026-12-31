@@ -21,8 +21,8 @@ release is built for, and a test holds it to them:
 | github.com/google/uuid | v1.6.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | github.com/jackc/pgpassfile | v1.0.0 | fadodb, libfadodb |
 | github.com/jackc/pgservicefile | v0.0.0-20240606120523-5a60cdf6a761 | fadodb, libfadodb |
-| github.com/jackc/pgx/v5 | v5.13.0 | fadodb, libfadodb |
-| github.com/jackc/puddle/v2 | v2.2.3 | fadodb, libfadodb |
+| github.com/jackc/pgx/v5 | v5.14.1 | fadodb, libfadodb |
+| github.com/jackc/puddle/v2 | v2.2.4 | fadodb, libfadodb |
 | github.com/mattn/go-isatty | v0.0.24 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | github.com/ncruces/go-strftime | v1.1.0 | fadodb, fadodb-core, libfadodb, libfadodb-core |
 | github.com/remyoudompheng/bigfft | v0.0.0-20230129092748-24d4a6f8daec | fadodb, fadodb-core, libfadodb, libfadodb-core |
@@ -287,7 +287,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-## github.com/jackc/pgx/v5 v5.13.0
+## github.com/jackc/pgx/v5 v5.14.1
 
 LICENSE:
 
@@ -316,7 +316,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
 WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ````
 
-## github.com/jackc/puddle/v2 v2.2.3
+## github.com/jackc/puddle/v2 v2.2.4
 
 LICENSE:
 
