@@ -463,14 +463,13 @@ var commands = []*Command{
 	{Group: Definitions, Name: "define_app", Mark: Writes, Call: "DefineApp", Does: "Defines an app, a name for the classes and tables that belong together, or the next version of one.",
 		Fields: []Field{req("definition", JSON, theDefinition)},
 		Answer: answer("app", theStored), takes: asCaller, run: runDefineApp},
-	{Group: Definitions, Name: "preview_import", Mark: Reads, Call: "PreviewImport", Does: "Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108).",
-		Fields: []Field{req("package", Object, "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts"),
-			opt("data", Flag, "true brings the documents, the rows and the files of a package exported with data too; for an administrator who is a designer")},
-		Answer: answer("import", "what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is"), takes: asCaller, run: runPreviewImport},
-	{Group: Definitions, Name: "import_app", Mark: Writes, Call: "ImportApp", Does: "Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108).",
-		Fields: []Field{req("package", Object, "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts"),
-			opt("data", Flag, "true brings the documents, the rows and the files of a package exported with data too: each document keeps its id, its values and its state, with one event, imported; for an administrator who is a designer")},
-		Answer: answer("import", "what the import did, as preview_import says it"), takes: asCaller, run: runImportApp},
+	{Group: Definitions, Name: "preview_import", Mark: Reads, Call: "PreviewImport", Does: "Answers what an import would do, thing by thing, and writes nothing: of an app's package (ADR-0108), of what was changed in a sandbox of the server, or, in a sandbox, of what is newer on its server (ADR-0137). Give one of package, from_sandbox and from_server.",
+		Fields: importFields("true brings the documents, the rows and the files of a package exported with data too; for an administrator who is a designer"),
+		Answer: answer("import", "what the import would do. Of a package: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is. "+
+			"From a sandbox or a server: from, its name, and under things a line for each definition, group, page and table with rows that was changed there since the two last held the same: its kind, name, title and app; its status, new, version, changed for rows of a table that is here, refused with the findings, or removed for what is gone there and stays here; under brings the version there, by whom and when, and under replaces the one here; both, true when it was changed on both sides; for rows how many the table has there and here, and how many are new, changed, changed on both sides and removed; taken, true when the import takes the line; and take, the text that names it. refused is true when a line the caller named in take is refused"), takes: asCaller | takesReason, run: runPreviewImport},
+	{Group: Definitions, Name: "import_app", Mark: Writes, Call: "ImportApp", Does: "Imports an app's package (ADR-0108), what was changed in a sandbox of the server, or, in a sandbox, what is newer on its server (ADR-0137), in one commit: every thing as preview_import says, or nothing when anything it takes is refused or the storage fails. Give one of package, from_sandbox and from_server.",
+		Fields: importFields("true brings the documents, the rows and the files of a package exported with data too: each document keeps its id, its values and its state, with one event, imported; for an administrator who is a designer"),
+		Answer: answer("import", "what the import did, as preview_import says it"), takes: asCaller | takesReason, run: runImportApp},
 	{Group: Definitions, Name: "validate_class", Mark: Reads, Call: "ValidateClass", Does: "Reports what define_class would refuse, storing nothing.", takes: asNobody,
 		Fields: []Field{req("definition", JSON, theDefinition)},
 		Answer: answer("diagnostics", "the findings; an empty list when nothing is wrong"), run: runValidateClass},
@@ -521,7 +520,7 @@ var commands = []*Command{
 			"kinds", "the kinds of function, each with what it means for where a function may stand"), run: runListFunctions},
 	{Group: Definitions, Name: "definitions", Mark: Reads, Call: "Definitions", Does: "Lists the versions of one class, schema, table, action, inlet, app or words, with who defined each and when, and the import that made it; to administrators and designers, and to an agent working for an administrator, also who removed a table or words and when.", takes: asCaller,
 		Fields: []Field{req("what", Text, "class, schema, table, action, inlet, app or words"), req("name", Text, "its name; for words, what they translate, its name and the language: class/Invoice/pl")},
-		Answer: answer("versions", "the versions, oldest first; a version an import made says its package under imported, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed"), run: runDefinitions},
+		Answer: answer("versions", "the versions, oldest first; a version an import made says under imported its package, or the sandbox or the server it came from, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed"), run: runDefinitions},
 	{Group: Definitions, Name: "preview_draft", Mark: Reads, Call: "PreviewDraft", Does: "Tries a class definition that is not stored on a create, or on a document of the stored class of the same name, writing nothing.",
 		Fields: []Field{req("definition", JSON, "the draft, as JSON"), opt("id", Text, "the id of a document of the stored class; left out, the preview is of a create"),
 			opt("values", Object, theValues), opt("transition", Text, "the name of a transition to take")},
@@ -792,6 +791,16 @@ var commands = []*Command{
 			"outside", "when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, and it reads classes without their lines (ADR-0127)"), takes: asCaller, run: runWhoami},
 }
 
+// importFields are what the two commands of an import take, with what
+// data means to each.
+func importFields(data string) []Field {
+	return []Field{opt("package", Object, "the facts of an app's package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts"),
+		opt("data", Flag, data),
+		opt("from_sandbox", Text, "the name of a sandbox of this server, in place of a package: what was changed there comes here"),
+		opt("from_server", Flag, "true in a sandbox, in place of a package: what is newer on its server comes into the sandbox"),
+		opt("take", Texts, "of an import from a sandbox or a server, the lines that go, each as preview_import answers it under take; when left out, every line that is not refused and was not changed on both sides")}
+}
+
 // NotCommands are the methods of fado.DB that are not commands, each
 // with why (ADR-0055, item 2).
 var NotCommands = map[string]string{
@@ -799,6 +808,8 @@ var NotCommands = map[string]string{
 	"GuardLineage":        "it is the call of lineage with guard: true, what the guard of a move saw (ADR-0116, item 7); Lineage is the call of lineage with a variable",
 	"CommentWith":         "it is the call of comment with all the command takes, the words, the thread and the suggestion (ADR-0121); Comment is the call of a comment on the whole document",
 	"DesignCounts":        "the counts are the member design of get_app, get_class and get_table (ADR-0114, item 10)",
+	"PreviewImportFrom":   "it is preview_import with from_sandbox or from_server (ADR-0137, step 3); PreviewImport is the call of a package",
+	"ImportFrom":          "it is import_app with from_sandbox or from_server (ADR-0137, step 3); ImportApp is the call of a package",
 	"ExportApp":           "the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108)",
 	"Close":               "closing a database is for the program that opened it",
 	"MaxQuestion":         "the limit is set by the program that opens the database, with the option of that name, and read by it",

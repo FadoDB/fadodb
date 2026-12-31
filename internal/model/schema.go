@@ -3,6 +3,8 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -90,6 +92,11 @@ func NewSchemaSet() *SchemaSet {
 func (s *SchemaSet) Lookup(name string) (*Schema, bool) {
 	sch, ok := s.byKey[upper(name)]
 	return sch, ok
+}
+
+// Clone is the set as it is now: a schema defined in it is none of s.
+func (s *SchemaSet) Clone() *SchemaSet {
+	return &SchemaSet{byKey: maps.Clone(s.byKey), order: slices.Clone(s.order)}
 }
 
 // Names lists the schemas in definition order.

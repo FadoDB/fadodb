@@ -95,7 +95,11 @@ type PackageNeed struct {
 
 // ImportPreview is what an import would do, or did (ADR-0108, item 10).
 type ImportPreview struct {
-	App    string        `json:"app"`
+	App string `json:"app,omitempty"`
+	// From is the sandbox, or in a sandbox the server, that an import takes
+	// from when it takes no package (ADR-0137); its things are the lines of
+	// what would change.
+	From   string        `json:"from,omitempty"`
 	Things []ImportThing `json:"things"`
 	Groups []ImportGroup `json:"groups"`
 	// Refused says that the import is refused: a thing says why.
@@ -132,12 +136,29 @@ type ImportThing struct {
 	// defined it and when.
 	Replaces *ImportReplaced    `json:"replaces,omitempty"`
 	Refusals []model.Diagnostic `json:"refusals,omitempty"`
-	def      []byte
+	// What follows is of an import between a server and its sandbox alone
+	// (ADR-0137, items 16 to 19). Title is the title of a document, whose
+	// name is Class:id, and App the app a thing belongs to.
+	Title string `json:"title,omitempty"`
+	App   string `json:"app,omitempty"`
+	// Brings is the version the line brings, where it comes from: its
+	// number there, who made it and when.
+	Brings *ImportReplaced `json:"brings,omitempty"`
+	// Both says that both sides changed the thing since they last held the
+	// same: such a line goes only when the caller takes it by name.
+	Both bool `json:"both,omitempty"`
+	// Rows counts the rows of a table the line brings.
+	Rows *ImportedRows `json:"rows,omitempty"`
+	// Taken says that the line goes, or went, and Take is how a caller
+	// names it.
+	Taken bool   `json:"taken,omitempty"`
+	Take  string `json:"take,omitempty"`
+	def   []byte
 }
 
 // ImportReplaced is the version a new version replaces.
 type ImportReplaced struct {
-	Version int    `json:"version"`
+	Version int    `json:"version,omitempty"`
 	By      string `json:"by,omitempty"`
 	At      int64  `json:"at,omitempty"`
 }
@@ -503,40 +524,17 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 		return nil, err
 	}
 	if plan.Refused {
-		for _, t := range plan.Things {
-			if t.Status == ImportRefused && len(t.Refusals) > 0 {
-				d := t.Refusals[0]
-				return plan, &Error{Code: CodeNotAllowed, Variable: t.Name, Path: d.Path,
-					Message: "the import is refused, and nothing was written: the " + t.Kind + " " + t.Name + ": " + d.Message,
-					Hint:    "preview_import lists every refusal"}
-			}
-		}
-		return plan, &Error{Code: CodeNotAllowed, Message: "the import is refused, and nothing was written", Hint: "preview_import lists every refusal"}
+		return plan, plan.refusal()
 	}
 	// Everything in one transaction (ADR-0108, item 11): the app, its
 	// tables, its actions, its classes and its groups are committed
 	// together, or none of them is, and the store takes them as its own
 	// only once they are.
-	tx := &inOne{apps: map[string]bool{}, tables: map[string]*table{}, actions: map[string]*model.ActionSpec{}, classes: map[string]*class{}}
+	tx := newInOne()
 	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
 		return plan, storageErr("begin the import; nothing was written", err)
 	}
-	undo := func(err error) (*ImportPreview, error) {
-		_ = s.rollbackWriter()
-		s.wakeAt = 0
-		// What failed is said as one refusal, with its code: a check that
-		// read the storage answers its findings.
-		var e *Error
-		if !errors.As(err, &e) {
-			e = &Error{Code: CodeStorage, Message: err.Error()}
-			var diags model.Diagnostics
-			if errors.As(err, &diags) && len(diags) > 0 {
-				e.Code, e.Path = diags[0].Code, diags[0].Path
-			}
-		}
-		e.Message += "; the import was taken back, and nothing was written"
-		return plan, e
-	}
+	undo := func(err error) (*ImportPreview, error) { return plan, s.takeBack(err) }
 	for _, t := range plan.Things {
 		if t.Kind != thingApp || (t.Status != ImportNew && t.Status != ImportVersion) {
 			continue
@@ -610,6 +608,40 @@ func (s *Store) ImportApp(ctx context.Context, raw []byte, opts ...Option) (*Imp
 	return plan, nil
 }
 
+// refusal is the refusal of an import whose plan refuses something: the
+// first of what it refuses. Of an import from a sandbox or a server that
+// is a line the caller took: one that is refused and stays refuses
+// nothing.
+func (p *ImportPreview) refusal() *Error {
+	for _, t := range p.Things {
+		if t.Status == ImportRefused && len(t.Refusals) > 0 && (p.From == "" || t.Taken) {
+			d := t.Refusals[0]
+			return &Error{Code: CodeNotAllowed, Variable: t.Name, Path: d.Path,
+				Message: "the import is refused, and nothing was written: the " + t.Kind + " " + t.Name + ": " + d.Message,
+				Hint:    "preview_import lists every refusal"}
+		}
+	}
+	return &Error{Code: CodeNotAllowed, Message: "the import is refused, and nothing was written", Hint: "preview_import lists every refusal"}
+}
+
+// takeBack takes the one transaction of an import back, and says what
+// failed as one refusal, with its code: a check that read the storage
+// answers its findings.
+func (s *Store) takeBack(err error) error {
+	_ = s.rollbackWriter()
+	s.wakeAt = 0
+	var e *Error
+	if !errors.As(err, &e) {
+		e = &Error{Code: CodeStorage, Message: err.Error()}
+		var diags model.Diagnostics
+		if errors.As(err, &diags) && len(diags) > 0 {
+			e.Code, e.Path = diags[0].Code, diags[0].Path
+		}
+	}
+	e.Message += "; the import was taken back, and nothing was written"
+	return e
+}
+
 // inOne is the one transaction an import of an app writes everything in
 // (ADR-0108, item 11). Each definition writes into it, and what it makes
 // of the store's memory waits in after until the transaction is
@@ -626,10 +658,17 @@ type inOne struct {
 	// version, as the store will hold them: an import with data writes
 	// their documents.
 	classes map[string]*class
+	// schemas are the schemas as the transaction leaves them, nil while it
+	// has defined none.
+	schemas *model.SchemaSet
 	// defined are the versions the transaction wrote into the log of
 	// definitions: an import says of each the package it came in
 	// (ADR-0120).
 	defined []definedIn
+}
+
+func newInOne() *inOne {
+	return &inOne{apps: map[string]bool{}, tables: map[string]*table{}, actions: map[string]*model.ActionSpec{}, classes: map[string]*class{}}
 }
 
 // definedIn names a line of the log of definitions a transaction wrote.
@@ -677,6 +716,16 @@ func (s *Store) envIn(tx *inOne) model.Env {
 		return known(name)
 	}
 	env.Apps = func(name string) bool { return tx.apps[strings.ToUpper(name)] || apps(name) }
+	if tx.schemas != nil {
+		env.Schemas = tx.schemas
+	}
+	stored := env.Classes
+	env.Classes = func(name string) (*model.Class, bool) {
+		if c, ok := tx.classes[strings.ToUpper(name)]; ok {
+			return c.cls, true
+		}
+		return stored(name)
+	}
 	return env
 }
 
@@ -876,75 +925,11 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 		_, ok := s.apps[strings.ToUpper(name)]
 		return ok || ownApp(name)
 	}
-	sources := formula.NewSourceSet()
-	laid := map[string]*formula.Source{}
-	for i, h := range things {
-		if h.kind != thingTable || !writes(statuses[i].Status) {
-			continue
-		}
-		def, err := s.defineTableLocked(ctx, statuses[i].def, o, apps, true)
-		if err != nil {
-			statuses[i].Status, statuses[i].Refusals = ImportRefused, findings(err)
-			continue
-		}
-		laid[strings.ToUpper(def.Name)] = def.Source()
+	laid := make([]*ImportThing, len(statuses))
+	for i := range statuses {
+		laid[i] = &statuses[i]
 	}
-	for _, name := range s.tableOrder {
-		key := strings.ToUpper(name)
-		if src, ok := laid[key]; ok {
-			sources.Add(src)
-			delete(laid, key)
-		} else if t, ok := s.tables[key]; ok {
-			sources.Add(t.src)
-		}
-	}
-	for _, key := range sortedKeys(laid) {
-		sources.Add(laid[key])
-	}
-	specs := map[string]*model.ActionSpec{}
-	for i, h := range things {
-		if h.kind != thingAction || !writes(statuses[i].Status) {
-			continue
-		}
-		spec, diags, _ := s.compileAction(statuses[i].def)
-		if len(diags) > 0 {
-			statuses[i].Status, statuses[i].Refusals = ImportRefused, diags
-			continue
-		}
-		specs[strings.ToUpper(spec.Name)] = spec
-	}
-	env := s.env()
-	env.Sources = sources
-	env.Apps = apps
-	known := env.Actions
-	env.Actions = func(name string) (*model.ActionSpec, bool) {
-		if spec, ok := specs[strings.ToUpper(name)]; ok {
-			return spec, true
-		}
-		return known(name)
-	}
-	var datas [][]byte
-	var at []int
-	for i, h := range things {
-		if h.kind == thingClass && writes(statuses[i].Status) {
-			datas = append(datas, statuses[i].def)
-			at = append(at, i)
-		}
-	}
-	if len(datas) > 0 {
-		if _, diags := s.compileClassesIn(ctx, datas, true, env); len(diags) > 0 {
-			for _, d := range diags {
-				n, rest := splitIndex(d.Path)
-				if n < 0 || n >= len(at) {
-					continue
-				}
-				d.Path = rest
-				i := at[n]
-				statuses[i].Status = ImportRefused
-				statuses[i].Refusals = append(statuses[i].Refusals, d)
-			}
-		}
-	}
+	s.layOver(ctx, laid, o, apps, s.schemas)
 	plan.Things = append(plan.Things[:1], append(statuses, plan.Things[1:]...)...)
 
 	// The groups, by name.
@@ -986,6 +971,106 @@ func (s *Store) planImport(ctx context.Context, pkg *AppPackage, o options) (*Im
 		}
 	}
 	return plan, nil
+}
+
+// laidOver is the database with the things of an import laid over it, as
+// the checks of the import see it before anything is written.
+type laidOver struct {
+	env model.Env
+	// tables and classes are those the import writes, by their names in
+	// upper case. The classes are there once every one of them compiles.
+	tables  map[string]*model.Table
+	classes map[string]*pending
+}
+
+// layOver checks the tables, the actions and the classes an import would
+// write, each against the database with the others laid over it, and
+// marks one that is refused so, with why. apps says which apps there will
+// be, and schemas which schemas. The caller holds mu and cmu.
+func (s *Store) layOver(ctx context.Context, things []*ImportThing, o options, apps func(string) bool, schemas *model.SchemaSet) *laidOver {
+	over := &laidOver{tables: map[string]*model.Table{}, classes: map[string]*pending{}}
+	sources := formula.NewSourceSet()
+	laid := map[string]*formula.Source{}
+	for _, t := range things {
+		if t.Kind != thingTable || !writes(t.Status) {
+			continue
+		}
+		def, err := s.defineTableLocked(ctx, t.def, o, apps, true)
+		if err != nil {
+			t.Status, t.Refusals = ImportRefused, findings(err)
+			continue
+		}
+		over.tables[strings.ToUpper(def.Name)] = def
+		laid[strings.ToUpper(def.Name)] = def.Source()
+	}
+	for _, name := range s.tableOrder {
+		key := strings.ToUpper(name)
+		if src, ok := laid[key]; ok {
+			sources.Add(src)
+			delete(laid, key)
+		} else if t, ok := s.tables[key]; ok {
+			sources.Add(t.src)
+		}
+	}
+	for _, key := range sortedKeys(laid) {
+		sources.Add(laid[key])
+	}
+	specs := map[string]*model.ActionSpec{}
+	for _, t := range things {
+		if t.Kind != thingAction || !writes(t.Status) {
+			continue
+		}
+		spec, diags, _ := s.compileAction(t.def)
+		if len(diags) > 0 {
+			t.Status, t.Refusals = ImportRefused, diags
+			continue
+		}
+		specs[strings.ToUpper(spec.Name)] = spec
+	}
+	env := s.env()
+	env.Sources, env.Apps, env.Schemas = sources, apps, schemas
+	known := env.Actions
+	env.Actions = func(name string) (*model.ActionSpec, bool) {
+		if spec, ok := specs[strings.ToUpper(name)]; ok {
+			return spec, true
+		}
+		return known(name)
+	}
+	over.env = env
+	var datas [][]byte
+	var at []*ImportThing
+	for _, t := range things {
+		if t.Kind == thingClass && writes(t.Status) {
+			datas = append(datas, t.def)
+			at = append(at, t)
+		}
+	}
+	if len(datas) == 0 {
+		return over
+	}
+	ps, diags := s.compileClassesIn(ctx, datas, true, env)
+	for _, d := range diags {
+		n, rest := splitIndex(d.Path)
+		if n < 0 || n >= len(at) {
+			continue
+		}
+		d.Path = rest
+		at[n].Status = ImportRefused
+		at[n].Refusals = append(at[n].Refusals, d)
+	}
+	if len(diags) == 0 {
+		for _, p := range ps {
+			over.classes[strings.ToUpper(p.cls.Name)] = p
+		}
+		stored := env.Classes
+		over.env.Classes = func(name string) (*model.Class, bool) {
+			if p, ok := over.classes[strings.ToUpper(name)]; ok {
+				return p.cls, true
+			}
+			return stored(name)
+		}
+	}
+	return over
 }
 
 // onlyTheAppCalls says whether every class of the database whose rules

@@ -259,10 +259,14 @@ and is answered:
 
 - **`package`** is the hash of the package, whole: the one the event
   `imported` of a document names, and the one `POST /v1/blobs` answered
-  when the package was put on the server.
+  when the package was put on the server. A version that came from
+  [a sandbox](serving-a-database.md#bringing-it-to-the-server) says its
+  name under `sandbox` in its place, and in a sandbox one that came from
+  the server says the server's under `server`.
 - **`made`** is what the package says of itself: when it was made, and
   by whom, an id of the database it came from. The engine does not
-  check it.
+  check it. From a sandbox or a server it is when the version was
+  defined there, and by whom.
 - **`get_app`, `get_table`, `get_class` and `get_action`** answer the
   same `imported` for the version they read, beside `defined`.
 - **A version somebody defined has no `imported`**, and neither has a
@@ -313,6 +317,11 @@ say it, under `import`; `import_app` does it, and answers what it did.
 Both, and the export, are a designer's
 ([Who may](notions/who-may.md)); in Go they are `ExportApp`,
 `PreviewImport` and `ImportApp`.
+
+What was built in a sandbox of the server itself needs no file: the same
+two commands take `from_sandbox` in place of `package`, and bring only
+what was changed there ([Bringing it to the
+server](serving-a-database.md#bringing-it-to-the-server)).
 
 ### With its documents
 

@@ -168,6 +168,9 @@ first. The agent Dan connected needs no second connection: it says
 makes and the expenses it files are in the sandbox and not on the
 server. With `as` beside it the agent does the command as one of those
 test people ([Playing a test person](serving-a-database.md#playing-a-test-person)).
+What it built goes to the server with `import_app` and `from_sandbox`,
+line by line as `preview_import` shows it ([Bringing it to the
+server](serving-a-database.md#bringing-it-to-the-server)).
 An agent with a key of its own is in no sandbox
 ([Working there from the server](serving-a-database.md#working-there-from-the-server)).
 On main, not yet in a release. The door `fadodb mcp` starts on the
@@ -831,7 +834,7 @@ not see them:
   cannot move an invoice.
 - `--tools get,query,transitions,transition` offers these tools and no
   other. A short list also costs an agent less to read: the whole list
-  is about 129,000 characters.
+  is about 131,000 characters.
 
 An agent that calls a tool the door does not offer is told why:
 

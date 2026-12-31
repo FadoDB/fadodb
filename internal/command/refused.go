@@ -164,6 +164,8 @@ func (c *call) tried() store.Tried {
 		t.Name = c.text("key")
 	case "add_client":
 		t.Name, t.ID = c.text("id"), ""
+	case "preview_import", "import_app":
+		t.Name = c.text("from_sandbox")
 	default:
 		// The one thing the command names, whatever it is called.
 		if t.Name = name; t.Name == "" {

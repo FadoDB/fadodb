@@ -57,6 +57,12 @@ type hereKeeper struct {
 	people  func() []SandboxMember
 	changed func() int64
 	fails   error
+	// server is the server the sandboxes are of, and deaf says they do not
+	// hear what it took.
+	server ItsServer
+	deaf   bool
+	// also is what else a sandbox is opened with.
+	also func(*Options)
 }
 
 func (k *hereKeeper) Most() int                  { return k.most }
@@ -100,7 +106,11 @@ func (k *hereKeeper) Look(name string) SandboxLook {
 // open opens a sandbox as the program that serves it does.
 func (k *hereKeeper) open(name string) *Store {
 	k.t.Helper()
-	s, err := Open(k.path(name), Options{Users: true, Now: k.clock.Now, Outbox: OutboxOptions{Manual: true}})
+	o := Options{Users: true, Now: k.clock.Now, CheckpointEvery: time.Hour, Outbox: OutboxOptions{Manual: true}, Server: itsServer{k.t, k.server}}
+	if k.also != nil {
+		k.also(&o)
+	}
+	s, err := Open(k.path(name), o)
 	if err != nil {
 		k.t.Fatal(err)
 	}
@@ -154,6 +164,73 @@ func (k *hereKeeper) Send(ctx context.Context, name string, by SandboxCaller, co
 	return json.Marshal(said)
 }
 
+func (k *hereKeeper) Held(ctx context.Context, name string) (*SandboxHeld, error) {
+	s := k.open(name)
+	defer s.Close()
+	h, err := s.Held(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return overThePipe(k.t, h), nil
+}
+
+func (k *hereKeeper) File(ctx context.Context, name, hash string) (io.ReadCloser, error) {
+	s := k.open(name)
+	defer s.Close()
+	return readWhole(s.HeldFile(ctx, hash))
+}
+
+func (k *hereKeeper) Took(ctx context.Context, name string, origins []SandboxOrigin) error {
+	if k.deaf {
+		return errors.New("the sandbox does not hear")
+	}
+	s, side := k.side(name)
+	defer s.Close()
+	return side.Took(ctx, origins)
+}
+
+// overThePipe is what comes out at the other end of the pipe between the
+// two programs, which is JSON.
+func overThePipe[T any](t *testing.T, v *T) *T {
+	t.Helper()
+	text, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := new(T)
+	if err := json.Unmarshal(text, out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+func readWhole(r io.ReadCloser, err error) (io.ReadCloser, error) {
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	text, err := io.ReadAll(r)
+	return io.NopCloser(strings.NewReader(string(text))), err
+}
+
+// itsServer is how a sandbox of these tests asks its server.
+type itsServer struct {
+	t *testing.T
+	s ItsServer
+}
+
+func (i itsServer) Held(ctx context.Context) (*SandboxHeld, error) {
+	h, err := i.s.Held(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return overThePipe(i.t, h), nil
+}
+
+func (i itsServer) File(ctx context.Context, hash string) (io.ReadCloser, error) {
+	return readWhole(i.s.File(ctx, hash))
+}
+
 func (k *hereKeeper) Remove(_ context.Context, name string) error {
 	return os.RemoveAll(filepath.Dir(k.path(name)))
 }
@@ -162,13 +239,15 @@ func (k *hereKeeper) People(changed func() int64, people func() []SandboxMember)
 	k.changed, k.people = changed, people
 }
 
+func (k *hereKeeper) Serves(server ItsServer) { k.server = server }
+
 // serverOfAcme is Acme's server with something of every kind defined.
 func serverOfAcme(t *testing.T, most int) (*Store, *hereKeeper) {
 	t.Helper()
 	ctx := context.Background()
 	clock := &still{now: time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)}
 	k := &hereKeeper{t: t, folder: t.TempDir(), most: most, clock: clock, made: map[string]int{}}
-	s, err := Open(filepath.Join(t.TempDir(), "acme.fado"), Options{Users: true, Now: clock.Now, Outbox: OutboxOptions{Manual: true}, Inbound: true, MaxText: 5000, TimeZone: "Europe/Warsaw", Sandboxes: k,
+	s, err := Open(filepath.Join(t.TempDir(), "acme.fado"), Options{Users: true, Now: clock.Now, CheckpointEvery: time.Hour, Outbox: OutboxOptions{Manual: true}, Inbound: true, MaxText: 5000, TimeZone: "Europe/Warsaw", Sandboxes: k,
 		Outbound: &fakeOutbound{connections: map[string][]string{"bank": {"bank.example"}}},
 		Secrets:  func(context.Context, string, string) (string, error) { return bankSecret, nil }})
 	if err != nil {
@@ -291,7 +370,7 @@ func TestASandboxHoldsEverythingDefined(t *testing.T) {
 	if err := box.db.QueryRow("SELECT there FROM fado_sandbox_things WHERE what = 'class' AND name = 'Note'").Scan(&version); err != nil || version != 2 {
 		t.Errorf("Note came at version %d, %v; want 2", version, err)
 	}
-	if err := box.db.QueryRow("SELECT count(*) FROM fado_sandbox_things").Scan(&all); err != nil || all != 17 {
+	if err := box.db.QueryRow("SELECT count(*) FROM fado_sandbox_things").Scan(&all); err != nil || all != 18 {
 		t.Errorf("%d things came, %v", all, err)
 	}
 	logIsClean(t, box, "the sandbox")

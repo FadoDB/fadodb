@@ -285,7 +285,7 @@ func (s *Store) Inlet(name string) (*InletInfo, bool) {
 func (s *Store) ValidateInlet(data []byte) model.Diagnostics {
 	s.cmu.RLock()
 	defer s.cmu.RUnlock()
-	_, diags, _ := s.compileInlet(data)
+	_, diags, _ := s.compileInlet(data, s.env())
 	return diags
 }
 
@@ -293,8 +293,8 @@ func (s *Store) ValidateInlet(data []byte) model.Diagnostics {
 // and checks it against the stored one of the same name, the user it
 // names and what this process was opened with. It returns the version
 // the definition would get. The caller holds cmu.
-func (s *Store) compileInlet(data []byte) (*model.InletSpec, model.Diagnostics, int) {
-	spec, diags := model.DefineInlet(data, s.env())
+func (s *Store) compileInlet(data []byte, env model.Env) (*model.InletSpec, model.Diagnostics, int) {
+	spec, diags := model.DefineInlet(data, env)
 	if spec == nil {
 		return nil, diags, 0
 	}
@@ -312,7 +312,7 @@ func (s *Store) compileInlet(data []byte) (*model.InletSpec, model.Diagnostics, 
 				"omit version, or write "+itoa(version))
 		}
 	}
-	if s.asStored {
+	if s.asStored || s.takesStored {
 		return spec, diags, version
 	}
 	// Whether this process takes messages from outside is its host
@@ -359,6 +359,13 @@ func (s *Store) DefineInlet(ctx context.Context, data []byte, opts ...Option) (*
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	return s.defineInletIn(ctx, data, o.principal, nil)
+}
+
+// defineInletIn stores an inlet, or its next version, for by, writing into
+// the import's one transaction when tx is given: the inlet is then the
+// store's once the transaction is committed. The caller holds mu and cmu.
+func (s *Store) defineInletIn(ctx context.Context, data []byte, by Principal, tx *inOne) (*InletInfo, error) {
 	compact, err := compactJSON(data)
 	if err != nil {
 		return nil, model.Diagnostics{{Code: model.CodeBadJSON, Pos: -1, Message: err.Error()}}
@@ -366,18 +373,22 @@ func (s *Store) DefineInlet(ctx context.Context, data []byte, opts ...Option) (*
 	if old := s.inlets[upperName(data)]; old != nil && !old.removed && bytes.Equal(old.json, compact) {
 		return s.inletInfo(old), nil
 	}
-	spec, diags, version := s.compileInlet(data)
+	spec, diags, version := s.compileInlet(data, s.envIn(tx))
 	if len(diags) > 0 {
 		return nil, diags
 	}
 	spec.Version = version
 	now := s.now().Unix()
 	w := s.writer
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return nil, storageErr("begin", err)
+	if tx == nil {
+		if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
+			return nil, storageErr("begin", err)
+		}
 	}
 	rollback := func(err error) (*InletInfo, error) {
-		_ = s.rollbackWriter()
+		if tx == nil {
+			_ = s.rollbackWriter()
+		}
 		return nil, err
 	}
 	if _, err := w.ExecContext(ctx, "INSERT INTO inlets (name, version, json, removed, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)"+
@@ -388,14 +399,22 @@ func (s *Store) DefineInlet(ctx context.Context, data []byte, opts ...Option) (*
 	if _, err := w.ExecContext(ctx, "INSERT INTO inlet_versions (inlet, version, json, created_at) VALUES (?, ?, ?, ?)", spec.Name, version, string(compact), now); err != nil {
 		return rollback(storageErr("store the inlet version", err))
 	}
-	defined, derr := recordDefinition(ctx, w, DefinitionInlet, spec.Name, version, o.principal, now)
+	defined, derr := recordDefinition(ctx, w, DefinitionInlet, spec.Name, version, by, now)
 	if derr != nil {
 		return rollback(derr)
+	}
+	in := &inlet{spec: spec, json: compact, defined: defined}
+	if tx != nil {
+		tx.wrote(DefinitionInlet, spec.Name, version)
+		tx.after = append(tx.after, func(context.Context) error {
+			s.registerInlet(in)
+			return nil
+		})
+		return s.inletInfo(in), nil
 	}
 	if err := s.endTransaction(ctx); err != nil {
 		return nil, storageErr("commit", err)
 	}
-	in := &inlet{spec: spec, json: compact, defined: defined}
 	s.registerInlet(in)
 	return s.inletInfo(in), nil
 }

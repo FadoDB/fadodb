@@ -68,7 +68,15 @@ in a table everybody needs and that names no person's money, such as
 cost centres; `empty_tables` names the tables that came without rows,
 which you fill with made-up ones. A server's sandbox sends nothing
 outside: an action there ends with `outbound_off`. When
-it holds, the app goes to production with its design records:
-the export from the sandbox (`fadodb app export`, or
-`GET /v1/export_app` at a server), then `preview_import` and
-`import_app` in production ([`hand-over`](hand-over.md)).
+it holds, the app goes to production with its design records and its
+screens. From a server's own sandbox, `preview_import` with
+`{"from_sandbox": "sandbox"}`, sent to the server itself, answers what
+would change there, a line for each thing: show the person that list,
+with what is refused and why, and what both sides changed. Send
+`import_app` when they say so, with the lines they chose in `take`, each
+as the list gave it. When something is newer on the server,
+`{"from_server": true, "sandbox": "sandbox"}` brings it into the sandbox
+the same way. The rows of a table that does not say `sandbox_rows` do not
+come back. From a sandbox made at the machine it is a file: the export
+(`fadodb app export`, or `GET /v1/export_app` at a server), then the same
+two commands with `package` in production ([`hand-over`](hand-over.md)).

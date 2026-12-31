@@ -46,6 +46,9 @@ const (
 	// sandboxEnds is how long the program of a sandbox is given to end
 	// what it runs, before it is stopped.
 	sandboxEnds = stopWithin + 5*time.Second
+	// sandboxGives is how long the server takes at most to answer what a
+	// sandbox asks it.
+	sandboxGives = 2 * time.Minute
 )
 
 // How long a sandbox runs with nobody asking it anything, and how often
@@ -134,6 +137,7 @@ type sandboxKeeper struct {
 	// changed and people are the database's, given when it is opened.
 	changed func() int64
 	people  func() []store.SandboxMember
+	server  store.ItsServer
 
 	// hosts is known once the server listens; ended says it stops.
 	hosts atomic.Pointer[sandboxHosts]
@@ -225,6 +229,8 @@ func (k *sandboxKeeper) People(changed func() int64, people func() []store.Sandb
 	k.changed, k.people = changed, people
 }
 
+func (k *sandboxKeeper) Serves(server store.ItsServer) { k.server = server }
+
 // at is the folder of a sandbox, and file its database.
 func (k *sandboxKeeper) at(name string) string { return filepath.Join(k.folder, name) }
 func (k *sandboxKeeper) file(name string) string {
@@ -306,6 +312,44 @@ func (k *sandboxKeeper) Documents(ctx context.Context, name string) ([]store.Rem
 	defer done()
 	answer, err := run.ask(ctx, sandboxAsk{Do: sandboxDocuments})
 	return answer.Classes, err
+}
+
+// Held, File and Took are what an import from a sandbox asks it
+// (ADR-0137, items 16 to 18).
+func (k *sandboxKeeper) Held(ctx context.Context, name string) (*store.SandboxHeld, error) {
+	run, done, err := k.wake(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	answer, err := run.ask(ctx, sandboxAsk{Do: sandboxHeld})
+	if err == nil && answer.Held == nil {
+		err = &fado.Error{Code: "storage", Message: "the sandbox " + name + " did not say what it holds"}
+	}
+	return answer.Held, err
+}
+
+func (k *sandboxKeeper) File(ctx context.Context, name, hash string) (io.ReadCloser, error) {
+	run, done, err := k.wake(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	defer done()
+	answer, err := run.ask(ctx, sandboxAsk{Do: sandboxFile, Hash: hash})
+	if err != nil {
+		return nil, err
+	}
+	return run.files.take(answer.File)
+}
+
+func (k *sandboxKeeper) Took(ctx context.Context, name string, origins []store.SandboxOrigin) error {
+	run, done, err := k.wake(ctx, name)
+	if err != nil {
+		return err
+	}
+	defer done()
+	_, err = run.ask(ctx, sandboxAsk{Do: sandboxTook, Origins: origins})
+	return err
 }
 
 // Send posts a command to the door of a sandbox, as one of the server's
@@ -577,10 +621,18 @@ type sandboxRun struct {
 	addr string
 	// secret is what it knows a request of the server's own by.
 	secret string
+	// server is what it may ask, and files where a file goes from one of
+	// the two to the other.
+	server store.ItsServer
+	files  passing
 
-	cmd   *exec.Cmd
-	in    io.WriteCloser
-	gone  chan struct{}
+	cmd  *exec.Cmd
+	gone chan struct{}
+	// in is written to under writes alone: whoever reads what the program
+	// says never waits for the program to read.
+	writes sync.Mutex
+	in     io.WriteCloser
+
 	mu    sync.Mutex
 	last  int64
 	waits map[int64]chan sandboxAnswer
@@ -601,6 +653,11 @@ func (r *sandboxRun) alive() bool {
 // start starts the program of a sandbox and waits until it serves. The
 // caller holds the lock of its box.
 func (k *sandboxKeeper) start(name string) (*sandboxRun, error) {
+	files := passingOf(k.at(name))
+	// What was on its way when an earlier program ended.
+	if err := os.RemoveAll(string(files)); err != nil {
+		return nil, err
+	}
 	cmd := exec.Command(k.self[0], k.self[1:]...)
 	cmd.Env = sandboxEnv(os.Environ())
 	cmd.Dir = k.at(name)
@@ -616,7 +673,7 @@ func (k *sandboxKeeper) start(name string) (*sandboxRun, error) {
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	r := &sandboxRun{cmd: cmd, in: in, gone: make(chan struct{}), waits: map[int64]chan sandboxAnswer{}, secret: rand.Text()}
+	r := &sandboxRun{cmd: cmd, in: in, gone: make(chan struct{}), waits: map[int64]chan sandboxAnswer{}, secret: rand.Text(), server: k.server, files: files}
 	first := make(chan sandboxAnswer, 1)
 	go r.listen(out, first)
 	setup := k.setup
@@ -656,6 +713,12 @@ func (r *sandboxRun) listen(out io.Reader, first chan<- sandboxAnswer) {
 		if json.Unmarshal(line, &said) != nil {
 			continue
 		}
+		if said.Wants != nil {
+			// What it wants may take a moment, and what it answers
+			// meanwhile is read.
+			go r.give(*said.Wants)
+			continue
+		}
 		if said.ID == 0 {
 			select {
 			case first <- said:
@@ -667,12 +730,47 @@ func (r *sandboxRun) listen(out io.Reader, first chan<- sandboxAnswer) {
 		to := r.waits[said.ID]
 		delete(r.waits, said.ID)
 		r.mu.Unlock()
-		if to != nil {
+		switch {
+		case to != nil:
 			to <- said
+		case said.File != "":
+			// Whoever asked for it gave up.
+			r.files.drop(said.File)
 		}
 	}
 	_ = r.cmd.Wait()
 	close(r.gone)
+}
+
+// give answers what the program of a sandbox asks its server: what the
+// server holds, or a file of it.
+func (r *sandboxRun) give(want sandboxWant) {
+	given := sandboxAsk{ID: want.ID, Do: sandboxGiven}
+	ctx, cancel := context.WithTimeout(context.Background(), sandboxGives)
+	defer cancel()
+	var err error
+	switch {
+	case r.server == nil:
+		err = errors.New("the server answers no sandbox yet")
+	case want.Do == sandboxHeld:
+		given.Held, err = r.server.Held(ctx)
+	case want.Do == sandboxFile:
+		given.File, err = r.files.put("down", want.ID, func() (io.ReadCloser, error) { return r.server.File(ctx, want.Hash) })
+	default:
+		err = errors.New("the sandbox asked " + want.Do + ", which its server does not know")
+	}
+	if err != nil {
+		given.Error = asRefusal(err)
+	}
+	// A program that ended has nobody waiting.
+	_ = r.tell(given)
+}
+
+// tell writes one line to the program.
+func (r *sandboxRun) tell(q sandboxAsk) error {
+	r.writes.Lock()
+	defer r.writes.Unlock()
+	return json.NewEncoder(r.in).Encode(q)
 }
 
 // ask sends the program a question and waits for its answer.
@@ -682,8 +780,8 @@ func (r *sandboxRun) ask(ctx context.Context, q sandboxAsk) (sandboxAnswer, erro
 	r.last++
 	q.ID = r.last
 	r.waits[q.ID] = to
-	err := json.NewEncoder(r.in).Encode(q)
 	r.mu.Unlock()
+	err := r.tell(q)
 	if err == nil {
 		select {
 		case said := <-to:

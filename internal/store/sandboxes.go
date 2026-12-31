@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"regexp"
 	"strconv"
 )
@@ -47,12 +48,21 @@ type SandboxKeeper interface {
 	// error with no answer says that the command did not reach it, or
 	// that its answer did not come back.
 	Send(ctx context.Context, name string, by SandboxCaller, command string, object []byte) ([]byte, error)
+	// Held is what the sandbox holds now, for an import from it, File opens
+	// a file it holds by its hash, and Took tells it what its server took
+	// (ADR-0137, step 3).
+	Held(ctx context.Context, name string) (*SandboxHeld, error)
+	File(ctx context.Context, name, hash string) (io.ReadCloser, error)
+	Took(ctx context.Context, name string, origins []SandboxOrigin) error
 	// Remove stops the sandbox and takes its files away.
 	Remove(ctx context.Context, name string) error
 	// People gives the keeper the people of the server who are in its
 	// sandboxes, as they are at the moment it asks, and a number that is
 	// another once they may have changed. Open calls it.
 	People(changed func() int64, people func() []SandboxMember)
+	// Serves gives the keeper the server its sandboxes are of, for what
+	// one of them asks of it (Options.Server there). Open calls it.
+	Serves(server ItsServer)
 }
 
 // SandboxLook is what the place of a sandbox tells of it.

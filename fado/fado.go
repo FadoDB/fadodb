@@ -224,8 +224,8 @@ type (
 	Defined    = store.Defined
 	Definition = store.Definition
 	// Imported says the import that made a version (ADR-0120): the
-	// package by its hash, and when and by whom the package says it was
-	// made. A Definition and a StoredDefinition hold it under Imported,
+	// package by its hash, or the sandbox or the server it came from
+	// (ADR-0137), and when and by whom it was made there. A Definition and a StoredDefinition hold it under Imported,
 	// nil for a version somebody defined.
 	Imported = store.Imported
 	// StoredDefinition is one version of a class, a schema, a table or an
@@ -2715,6 +2715,14 @@ type (
 	ImportThing    = store.ImportThing
 	ImportGroup    = store.ImportGroup
 	ImportReplaced = store.ImportReplaced
+	// ImportFrom says from where an import takes in place of a package: a
+	// sandbox of the server, or a sandbox's own server (ADR-0137, step 3).
+	// ImportedRows counts the rows a line of it brings.
+	ImportFrom   = store.ImportFrom
+	ImportedRows = store.ImportedRows
+	// ItsServer is how a sandbox asks the server it is of, for
+	// Options.Server.
+	ItsServer = store.ItsServer
 )
 
 // What an import does with a thing of a package (ADR-0108, item 10).
@@ -2725,6 +2733,10 @@ const (
 	ImportCopy      = store.ImportCopy
 	ImportThere     = store.ImportThere
 	ImportRefused   = store.ImportRefused
+	// Of an import from a sandbox or a server: rows of a table that is
+	// here already, and what is gone there and stays here.
+	ImportChanged = store.ImportChanged
+	ImportRemoved = store.ImportRemoved
 )
 
 // The kinds of thing an import with data names beside the definitions
@@ -2761,6 +2773,26 @@ func (db *DB) ImportApp(ctx context.Context, pkg []byte, opts ...Option) (*Impor
 	out, err := db.s.ImportApp(ctx, pkg, opts...)
 	if err != nil {
 		db.refused(ctx, err, opts, store.Tried{Command: "import_app", Change: true})
+	}
+	return out, err
+}
+
+// PreviewImportFrom answers what an import from a sandbox of the server,
+// or in a sandbox from its server, would change here, line by line, and
+// writes nothing (ADR-0137, step 3). It is a designer's.
+func (db *DB) PreviewImportFrom(ctx context.Context, from ImportFrom, opts ...Option) (*ImportPreview, error) {
+	return db.s.PreviewImportFrom(ctx, from, opts...)
+}
+
+// ImportFrom takes what was changed in a sandbox of the server, or in a
+// sandbox what is newer on its server, in one commit: the lines the
+// caller names in from.Take, or every one that is not refused and was not
+// changed on both sides. A line named that is refused refuses the import.
+// It is a designer's, and gives nobody a right they do not have.
+func (db *DB) ImportFrom(ctx context.Context, from ImportFrom, opts ...Option) (*ImportPreview, error) {
+	out, err := db.s.ImportFrom(ctx, from, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "import_app", Change: true, Name: from.Sandbox})
 	}
 	return out, err
 }

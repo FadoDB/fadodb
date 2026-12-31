@@ -108,7 +108,7 @@ All notable changes to FadoDB are recorded here. The format follows
   total of a group in a `QUERY`. `MIN` and `MAX` of the values of one
   document take numbers alone, as before.
 - A server makes sandboxes of its own database (ADR-0137, accepted; the
-  first two of its five steps). A sandbox is a second database at an address
+  first three of its five steps). A sandbox is a second database at an address
   of its own, where a change is tried and reaches nobody.
   - The operator says how many: `"sandboxes": {"most": 3}` in the
     settings of `fadodb serve`, with `url`, the form of their addresses,
@@ -143,11 +143,24 @@ All notable changes to FadoDB are recorded here. The format follows
     who is a user of the server is played, and nobody outside a sandbox.
     Who played whom is a log of its own, `played`, and an event says
     `played_by`.
+  - What was built in a sandbox comes to the server: `preview_import` and
+    `import_app` take `from_sandbox`, the name of one, in place of
+    `package`. A line for each thing changed there since the two last held
+    the same says what it brings, what it replaces, whether it was changed
+    on both sides, and why it is refused; `take` names the lines that go.
+    They go in one commit, with the pages and the rows, and give nobody a
+    right they do not have. What both sides changed goes only when it is
+    named, and an import removes nothing. In a sandbox the same two
+    commands take `"from_server": true` and bring what is newer on the
+    server. A version says under `imported` which `sandbox` or `server` it
+    came from.
   - A database on Postgres makes none; `fadodb sandbox new` is as it was.
   - In Go: `Options.Sandboxes`, a `SandboxKeeper` of the host program's,
+    `Options.Server`, an `ItsServer` of the program that serves a sandbox,
     `DB.MakeSandbox`, `DB.Sandboxes`, `DB.OpenSandbox`,
-    `DB.RemoveSandbox`, `DB.SandboxSide` and `DB.EnterWithTicket`. The
-    new code is `unknown_sandbox`.
+    `DB.RemoveSandbox`, `DB.PreviewImportFrom`, `DB.ImportFrom`,
+    `DB.SandboxSide` and `DB.EnterWithTicket`. The new code is
+    `unknown_sandbox`.
 - One command reads every log (ADR-0139, accepted, items 11 and 12):
   `log` answers the entries of all thirteen logs in one list, the newest
   first. Each says who did what, to what, when and how it ended, and
@@ -934,6 +947,14 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- An import of a package no longer stops every write when the database
+  holds one of its design records as an older version of the engine wrote
+  it. The import waited for a lock it held itself, until the program was
+  started again. Making a sandbox could wait the same way when a class
+  was defined at that moment.
+- A design record that a package changes is no longer counted as made
+  again by the flow, the throughput and the stays of its class. Its event
+  is the one of a change, or of the transition into its state.
 - `check_log` answers `refusals`, how many entries the log of refusals
   holds, as the reference said it does. Sent over the wire it left the
   member out; `fadodb check` and `DB.CheckLog` had it.
