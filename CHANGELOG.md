@@ -931,6 +931,14 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- An import of a package no longer stops every write when the database
+  holds one of its design records as an older version of the engine wrote
+  it. The import waited for a lock it held itself, until the program was
+  started again. Making a sandbox could wait the same way when a class
+  was defined at that moment.
+- A design record that a package changes is no longer counted as made
+  again by the flow, the throughput and the stays of its class. Its event
+  is the one of a change, or of the transition into its state.
 - `check_log` answers `refusals`, how many entries the log of refusals
   holds, as the reference said it does. Sent over the wire it left the
   member out; `fadodb check` and `DB.CheckLog` had it.

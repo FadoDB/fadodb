@@ -1105,7 +1105,8 @@ it is now.
   on both sides.
 - **It gives nobody a right.** Whoever imports is a designer. A page
   needs the right to create or change it on the server, and a state it
-  enters there a transition the caller may take. Rows need the table's
+  enters there a transition the caller may take: when no transition
+  leads to it, the page is refused. Rows need the table's
   `write` rule. An inlet is an administrator's. What the caller may not
   do is refused in its line, and the rest goes. A line named in `take`
   that is refused refuses the import.
@@ -1113,7 +1114,10 @@ it is now.
   Limits, so taken alone it is refused, and with the table it goes.
 - **Each version says where it came from**, under
   [`imported`](apps.md#which-versions-an-import-made): the sandbox, and
-  who made it there and when. A document gets one event, `imported`.
+  who made it there and when. A new page gets one event, `imported`. A
+  page that was on the server gets the event of any change, or the
+  transition into the state it enters; the event's reason says where it
+  came from.
 - **No rule fires.** What follows a table is worked out again, as after
   `import_rows`.
 

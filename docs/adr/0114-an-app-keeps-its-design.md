@@ -216,7 +216,8 @@ them.
       item 18);
     - a record whose id the database holds is given the package's
       version, as a definition of the app is (ADR-0108, item 12), not
-      refused as a document with data would be;
+      refused as a document with data would be, and has the event of a
+      change or of the transition into its state (ADR-0137, point 35);
     - a record the database holds and the package lacks is kept;
     - `confirmed_by` stays as it was written where the record came
       from, an id of that database;

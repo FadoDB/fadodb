@@ -193,7 +193,7 @@ func TestAnImportFromASandbox(t *testing.T) {
 		}
 	}
 	var kind, reason string
-	if err := s.db.QueryRow("SELECT kind, reason FROM events WHERE class = 'Screen' AND doc_id = 'screen-1' AND after_version = 3").Scan(&kind, &reason); err != nil || kind != EventImported || !strings.HasPrefix(reason, "imported from the sandbox second-approval; changed by dan at 2026-12-30T09:00:00Z") {
+	if err := s.db.QueryRow("SELECT kind, reason FROM events WHERE class = 'Screen' AND doc_id = 'screen-1' AND after_version = 3").Scan(&kind, &reason); err != nil || kind != EventSet || !strings.HasPrefix(reason, "imported from the sandbox second-approval; changed by dan at 2026-12-30T09:00:00Z") {
 		t.Errorf("the event of the page: %s, %q, %v", kind, reason, err)
 	}
 	logIsClean(t, s, "the server after the import")
@@ -288,6 +288,105 @@ func TestWhatBothSidesChanged(t *testing.T) {
 	wantLines(t, "what Dan has left to bring", p, err, "class Note: version 3 *", "rows Rates: changed +1 ~0 !0 -0 *")
 	logIsClean(t, s, "the server")
 	logIsClean(t, box, "the sandbox")
+}
+
+// A page that is here already is changed by an import, and is not made
+// again: the flow, the throughput, the paths and the stays count it as they
+// count a page changed or moved by hand. A page that enters another state
+// does so by the transition that leads there.
+func TestAPageAnImportChangesIsNotMadeAgain(t *testing.T) {
+	ctx := context.Background()
+	s, k := serverOfAcme(t, 3)
+	as := As(sbOlga)
+	must := func(what string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("%s: %v", what, err)
+		}
+	}
+	checked := strings.NewReplacer(`"list": ["draft", "published"]`, `"list": ["draft", "checked", "published"]`,
+		`[{"name": "publish", "from": "draft", "to": "published"}]`,
+		`[{"name": "check", "from": "draft", "to": "checked"}, {"name": "publish", "from": "checked", "to": "published"}]`).Replace(acmeScreen)
+	must("the class", second(s.DefineClass(ctx, []byte(checked), as)))
+	for _, id := range []string{"screen-2", "screen-3", "screen-4"} {
+		must("a page", second(s.Create(ctx, "Screen", Values{"app": "Expenses", "heading": id}, as, WithID(id))))
+	}
+	box, dan := boxOf(t, s, k)
+	k.clock.days(1)
+	must("a change", second(box.Set(ctx, "Screen", "screen-1", Values{"heading": "File it"}, dan)))
+	must("one step", second(box.Transition(ctx, "Screen", "screen-2", "check", nil, dan)))
+	must("two steps", second(box.Transition(ctx, "Screen", "screen-3", "check", nil, dan)))
+	must("two steps", second(box.Transition(ctx, "Screen", "screen-3", "publish", nil, dan)))
+	must("a new page", second(box.Create(ctx, "Screen", Values{"app": "Expenses", "heading": "screen-5"}, dan, WithID("screen-5"))))
+	// Olga moves on what Dan only changes: nothing leads back to a draft.
+	must("Dan's change", second(box.Set(ctx, "Screen", "screen-4", Values{"heading": "Dan's"}, dan)))
+	must("Olga's step", second(s.Transition(ctx, "Screen", "screen-4", "check", nil, as)))
+	k.clock.days(1)
+	from := ImportFrom{Sandbox: "second-approval"}
+	p, err := s.PreviewImportFrom(ctx, from, As(sbDan))
+	wantLines(t, "the list", p, err,
+		"document Screen:screen-1: version 3 *", "document Screen:screen-2: version 2 *", "document Screen:screen-3: version 2 *",
+		"document Screen:screen-4: version 3 both", "document Screen:screen-5: new 1 *")
+	back := ImportFrom{Sandbox: from.Sandbox, Take: []string{lineOf(t, p, thingDocument, "Screen:screen-4").Take}}
+	p, err = s.PreviewImportFrom(ctx, back, As(sbDan))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := lineOf(t, p, thingDocument, "Screen:screen-4"); l.Status != ImportRefused || len(l.Refusals) != 1 || l.Refusals[0].Code != string(CodeWrongState) || !strings.Contains(l.Refusals[0].Message, "no transition of Screen leads to draft") {
+		t.Errorf("a page no transition takes back: %+v", l)
+	}
+	if _, err := s.ImportFrom(ctx, back, As(sbDan)); err == nil || !strings.Contains(err.Error(), "no transition of Screen leads to draft") {
+		t.Errorf("the import of a page no transition takes back: %v", err)
+	}
+	if _, err := s.ImportFrom(ctx, from, As(sbDan)); err != nil {
+		t.Fatal(err)
+	}
+
+	rows, err := s.db.Query(`SELECT doc_id, kind, coalesce(name, ''), coalesce(from_state, ''), coalesce(to_state, ''), coalesce(reason, '') FROM events WHERE class = 'Screen' AND actor_id = 'dan' ORDER BY doc_id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var got []string
+	for rows.Next() {
+		var id, kind, name, from, to, reason string
+		if err := rows.Scan(&id, &kind, &name, &from, &to, &reason); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(reason, "imported from the sandbox second-approval; ") {
+			t.Errorf("the reason of %s: %q", id, reason)
+		}
+		got = append(got, fmt.Sprintf("%s %s %s %s>%s", id, kind, name, from, to))
+	}
+	if want := []string{"screen-1 set  >", "screen-2 transition check draft>checked", "screen-3 transition publish draft>published", "screen-5 imported  >draft"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("the events of the import:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	flow, err := s.Flow(ctx, "Screen", FlowPeriod{}, as)
+	if err != nil || flow.Created != 5 {
+		t.Errorf("the flow counts %d pages made, %v, want 5", flow.Created, err)
+	}
+	if through, err := s.Throughput(ctx, "Screen", ThroughputAsk{}, as); err != nil || through.Created != 5 {
+		t.Errorf("the throughput counts %+v, %v, want 5 made", through, err)
+	}
+	paths, err := s.Paths(ctx, "Screen", PathsAsk{}, as)
+	if err != nil {
+		t.Fatal(err)
+	}
+	took := map[string]int64{}
+	for _, w := range paths.Paths {
+		took[strings.Join(w.States, ">")] = w.Documents
+	}
+	if want := map[string]int64{"draft": 1, "draft>checked": 2, "draft>published": 2}; !reflect.DeepEqual(took, want) {
+		t.Errorf("the paths are %v, want %v", took, want)
+	}
+	stays, err := s.SQL(ctx, `SELECT state, entry_version, exit_version, entered_via, entered_from, duration FROM "Screen_states" WHERE id IN ('screen-1', 'screen-3') ORDER BY id, entry_version`, nil, asSetup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "[[draft 1 1 <nil> <nil> 0] [published 2 <nil> publish draft <nil>] [draft 1 1 <nil> <nil> 172800] [published 2 <nil> publish draft <nil>]]"; fmt.Sprint(stays.Rows) != want {
+		t.Errorf("the stays:\n%v\nwant\n%s", stays.Rows, want)
+	}
+	logIsClean(t, s, "the server after the import")
 }
 
 // lineOf is the line of a thing, which the test cannot go on without.

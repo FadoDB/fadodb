@@ -379,13 +379,19 @@ Step 3, items 16 to 19, on 2026-12-31.
     is written.
 34. **What Dan may do is asked line by line** (item 17). A page: the
     class's rule for making or changing it, on the page as it stands here,
-    and for a state it enters a transition the caller may take. Rows: the
-    table's rule for writing. An inlet: an administrator. Design records
+    and for a state it enters a transition the caller may take; a state no
+    transition leads to is refused, so an import takes back no step that
+    was made here. Rows: the table's rule for writing. An inlet: an administrator. Design records
     are a designer's, as in an import of a package. The list itself tells
     no title and no key of a row the caller may not read here.
 35. **A changed page is its next version here.** Who made it and when
-    stays; its one event is `imported`, and says who changed it in the
-    sandbox. A page that was deleted here does not come again under its
+    stays. A new page has one event, `imported`, which counts it as one
+    that arrived. A page that was here has the event of any change, a
+    `set`, or the transition into the state it enters, so the flow, the
+    throughput and the stays do not count it as made again. The reason of
+    each says the sandbox, and who wrote the page there and when. The same
+    holds for a design record a package gives another version (ADR-0114,
+    item 14). A page that was deleted here does not come again under its
     id. A design record the engine sent to review by itself is no change.
 36. **Each version says the sandbox, or the server, it came from**, under
     `imported` (ADR-0120), by a member of its own beside `package`, and

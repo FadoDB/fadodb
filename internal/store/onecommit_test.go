@@ -699,7 +699,7 @@ func TestAnImportFromASandboxIsOneCommit(t *testing.T) {
 				t.Errorf("after the failures, the store holds\n%s\nand with none\n%s", got, want)
 			}
 			for _, q := range []string{"SELECT what, name, version, defined_by FROM definitions", "SELECT what, name, version, package FROM fado_imported", `SELECT currency, rate FROM "Rates"`,
-				`SELECT "id", "title", "state", "version", "created_by" FROM "Screen"`, "SELECT what, name, there, here, mark FROM fado_sandbox_things WHERE what <> 'document' OR name LIKE 'Screen:%'"} {
+				`SELECT "id", "title", "state", "version", "created_by" FROM "Screen"`, "SELECT what, name, there, here, mark FROM fado_sandbox_things WHERE what <> 'document' OR substr(name, 1, 7) = 'Screen:'"} {
 				if got, want := answered(t, s.db, q), answered(t, twin.db, q); got != want {
 					t.Errorf("%s: after the failures\n%s\nand with none\n%s", q, got, want)
 				}

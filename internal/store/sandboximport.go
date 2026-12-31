@@ -93,6 +93,9 @@ type exchanged struct {
 	src, tgt *HeldThing
 	// rows are the rows the line writes.
 	rows []HeldRow
+	// entered is the transition by which a document enters the state it
+	// comes in, when it is in another here.
+	entered *model.Transition
 	// barred is why this caller may not take the line, whatever else is
 	// taken.
 	barred model.Diagnostics
@@ -941,23 +944,26 @@ func (s *Store) judgeDocument(ctx context.Context, l *exchanged, tx *inOne, docs
 	}
 	if row.state != from {
 		// It enters another state: the caller may take a transition that
-		// leads there.
+		// leads there, one that leaves the state it is in before another.
+		ways := leading(c, from, row.state)
+		if len(ways) == 0 {
+			return hintf(CodeWrongState, "", "the document "+d.ID+" is in "+from+" here, and no transition of "+name+" leads to "+row.state,
+				"where it comes from, move it on to the state it is in here, and import it again"), nil
+		}
 		var no *Error
-		for _, t := range c.cls.Transitions {
-			if t.To != row.state {
-				continue
-			}
+		for _, t := range ways {
 			ok, err := s.permitted(&s.wev, c, t, row, &evalCtx)
 			if ok {
-				no = nil
+				l.entered, no = t, nil
 				break
 			}
-			if no == nil {
-				rule := c.accessSrc[ruleUpdate]
-				if transitionRule(c, t) != nil {
-					rule = c.cls.Def.Access.Transition[t.Name]
-				}
-				no = forbiddenTransition(c, o.principal, t, from, rule, err)
+			if no != nil {
+				continue
+			}
+			if transitionRule(c, t) != nil {
+				no = forbiddenTransition(c, o.principal, t, from, c.cls.Def.Access.Transition[t.Name], err)
+			} else {
+				no = forbiddenBy(c, ruleUpdate, o.principal, row.id, err)
 			}
 		}
 		if no != nil {
@@ -1154,7 +1160,7 @@ func (s *Store) writeDocuments(ctx context.Context, x *exchange, taken []*exchan
 				if d, err = l.document(); err != nil {
 					break
 				}
-				d.by, d.at = l.src.By, l.src.At
+				d.by, d.at, d.entered = l.src.By, l.src.At, l.entered
 				var version int64
 				if version, err = s.importDocument(ctx, c, d, l.tgt != nil, o, x.there, now, wakes); err != nil {
 					break

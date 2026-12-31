@@ -15,6 +15,7 @@ import (
 
 	"github.com/FadoDB/fadodb/internal/formula"
 	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/state"
 )
 
 // An app with its data (ADR-0108, step 2): the package carries every
@@ -49,6 +50,9 @@ type PackageDocument struct {
 	by      string
 	at      int64
 	files   []string
+	// entered is the transition by which an import moves the document it
+	// writes over into State.
+	entered *model.Transition
 }
 
 // PackageRows are the rows of one table of a package.
@@ -251,7 +255,9 @@ func (s *Store) documentsOf(ctx context.Context, c *class, named func([]formula.
 }
 
 // documentsAre reads the documents of the ids as they stand, under the
-// version of the class that computed each.
+// version of the class that computed each. The caller holds cmu, so an
+// older version is looked up here: asking classAt for it would wait for
+// the caller.
 func (s *Store) documentsAre(ctx context.Context, c *class, ids []string, named func([]formula.Value, []filePair)) ([]PackageDocument, error) {
 	docs := make([]PackageDocument, 0, len(ids))
 	for _, id := range ids {
@@ -259,9 +265,11 @@ func (s *Store) documentsAre(ctx context.Context, c *class, ids []string, named 
 		if err != nil {
 			return nil, storageErr("read the document "+id+" of "+c.cls.Name, err)
 		}
-		vc, row, err := s.underVersion(ctx, c, row, false)
-		if err != nil {
-			return nil, err
+		vc := c
+		if row.classVersion != c.cls.Version && row.classVersion != 0 {
+			if vc, row, err = s.readUnder(ctx, c, s.versions[strings.ToUpper(c.cls.Name)][row.classVersion], row, false); err != nil {
+				return nil, err
+			}
 		}
 		kids, err := vc.loadChildren(ctx, row.id, row.version, nil, false)
 		if err != nil {
@@ -591,11 +599,13 @@ func (s *Store) importDocuments(ctx context.Context, c *class, pd PackageDocumen
 	return nil
 }
 
-// importDocument writes one document as it stands where it comes from:
-// a new one, or, over the one the class holds, its next version, which
-// keeps who created it here and when, and says the state it entered. Its
-// one event is imported, and the reason says from where, and who wrote it
-// there and when. It answers the version written.
+// importDocument writes one document as it stands where it comes from. A
+// new one has one event, imported. Over the one the class holds it writes
+// the next version, which keeps who created it here and when: a set, or,
+// when it enters another state, a transition, the one that leads there,
+// so that nothing counts it as made again. The reason of the event says
+// from where it came, and who wrote it there and when. It answers the
+// version written.
 func (s *Store) importDocument(ctx context.Context, c *class, d *PackageDocument, over bool, o options, source string, now time.Time, wakes *bool) (int64, error) {
 	row, kids, e := c.importedRow(*d, s.limits)
 	if e != nil {
@@ -617,9 +627,16 @@ func (s *Store) importDocument(ctx context.Context, c *class, d *PackageDocument
 		if before, err = c.scanW(c.w.selectCurrent.QueryRowContext(ctx, d.ID), false); err != nil {
 			return 0, storageErr("read the document "+d.ID+" of "+c.cls.Name, err)
 		}
-		row.version, row.life, ev.from = before.version+1, before.life, before.state
+		row.version, row.life = before.version+1, before.life
 		row.life.Version, row.life.UpdatedAt, row.life.UpdatedBy = row.version, secs, actor
+		ev = eventInfo{kind: EventSet}
 		if row.state != before.state {
+			ev = eventInfo{kind: EventTransition, from: before.state, to: row.state, origin: OriginCommand}
+			if by := d.entered; by != nil {
+				ev.name = by.Name
+			} else if ways := leading(c, before.state, row.state); len(ways) > 0 {
+				ev.name = ways[0].Name
+			}
 			row.life.EnteredAt, row.life.EnteredBy, row.life.EnteredFrom = secs, actor, before.state
 		}
 		// Every list is written as it is where the document comes from.
@@ -631,7 +648,7 @@ func (s *Store) importDocument(ctx context.Context, c *class, d *PackageDocument
 	}
 	s.actAs(o.principal)
 	did, by, at := "created", d.CreatedBy, d.CreatedAt
-	if over {
+	if over && d.at != 0 {
 		did, by, at = "changed", d.by, d.at
 	}
 	from := "imported from " + source
@@ -654,6 +671,22 @@ func (s *Store) importDocument(ctx context.Context, c *class, d *PackageDocument
 		*wakes = *wakes || n > 0
 	}
 	return row.version, nil
+}
+
+// leading are the transitions of a class that lead to a state, first those
+// that leave the other one.
+func leading(c *class, from, to string) []*model.Transition {
+	var direct, others []*model.Transition
+	for _, t := range c.cls.Transitions {
+		switch {
+		case t.To != to:
+		case state.From(t, from):
+			direct = append(direct, t)
+		default:
+			others = append(others, t)
+		}
+	}
+	return append(direct, others...)
 }
 
 // importedRow makes the row of a document of a package as it stands: its
