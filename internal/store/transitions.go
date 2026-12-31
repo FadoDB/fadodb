@@ -510,6 +510,12 @@ func resolveTransition(c *class, name, from string, p Principal) (*model.Transit
 		}
 		return nil, hintf(CodeForbidden, "", t.Name+" is automatic: the engine takes it by itself when its guard holds", "the guard: "+t.GuardSrc).ruled("/transitions/" + t.Name)
 	}
+	if t.Making && len(t.From) == 0 {
+		// A making that leaves no state (ADR-0131, item 2): a create
+		// takes it, and no document that exists does.
+		return nil, hintf(CodeWrongState, "", fmt.Sprintf("%s makes a document, and leaves no state; the document is in %s", t.Name, from),
+			`a create takes it, with "transition": "`+t.Name+`"`)
+	}
 	if !state.From(t, from) {
 		hint := "no transition leaves " + from
 		if leaving := state.Leaving(cls, from); len(leaving) > 0 {

@@ -213,6 +213,10 @@ func TestMaking_TheRecordsClass(t *testing.T) {
 		t.Errorf("the save carries a value the rights of draft close: %v", err)
 	}
 
+	// keep_draft only makes: no document that exists takes it.
+	if _, err := s.Transition(ctx, "WhitelistCheck", draft.ID, "keep_draft", nil, As(financeAnn)); !errors.As(err, &e) || e.Code != CodeWrongState || !strings.Contains(e.Message, "makes a document") {
+		t.Errorf("a making taken by a document that exists: %v", err)
+	}
 	// ask leaves draft as it leaves start: one name, both ways (item 2).
 	asked, err := s.Transition(ctx, "WhitelistCheck", draft.ID, "ask", nil, As(financeAnn))
 	if err != nil || asked.State != "asked" || asked.Version != 4 || asked.StateEnteredFrom != "draft" {
