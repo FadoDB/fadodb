@@ -14,9 +14,10 @@ import (
 // What is its own goes with it, in one transaction; what outside it
 // depends on it refuses the removal and is named.
 
-// RemovalOf names what a removal takes away: one of the three.
+// RemovalOf names what a removal takes away: one of the four. A sandbox
+// is one the server made of its database (ADR-0137).
 type RemovalOf struct {
-	Class, App, Table string
+	Class, App, Table, Sandbox string
 }
 
 // Removal says what a removal took away, or would take: how many
@@ -79,13 +80,16 @@ func (s *Store) RemoveTable(ctx context.Context, name string, opts ...Option) er
 // and writes nothing (ADR-0133, item 10).
 func (s *Store) PreviewRemove(ctx context.Context, of RemovalOf, opts ...Option) (*Removal, error) {
 	n := 0
-	for _, name := range []string{of.Class, of.App, of.Table} {
+	for _, name := range []string{of.Class, of.App, of.Table, of.Sandbox} {
 		if name != "" {
 			n++
 		}
 	}
 	if n != 1 {
-		return nil, hintf(CodeBadValue, "", "a removal names one class, one app or one table", `write {"class": "Vendor"}, {"app": "Expenses"} or {"table": "Rates"}`)
+		return nil, hintf(CodeBadValue, "", "a removal names one class, one app, one table or one sandbox", `write {"class": "Vendor"}, {"app": "Expenses"}, {"table": "Rates"} or {"sandbox": "second-approval"}`)
+	}
+	if of.Sandbox != "" {
+		return s.previewSandbox(ctx, of.Sandbox, opts)
 	}
 	return s.remove(ctx, of, true, opts)
 }
@@ -101,7 +105,7 @@ type removing struct {
 }
 
 func (s *Store) remove(ctx context.Context, of RemovalOf, preview bool, opts []Option) (*Removal, error) {
-	o, e := s.worker(ctx, workDesign, opts)
+	o, e := s.asked(ctx, opts, "")
 	if e != nil {
 		return nil, e
 	}
@@ -109,6 +113,17 @@ func (s *Store) remove(ctx context.Context, of RemovalOf, preview bool, opts []O
 	defer s.endCommit()
 	if s.closed {
 		return nil, errf(CodeClosed, "", "the store is closed")
+	}
+	// A removal is a designer's work. The maker of a free class removes
+	// that class too (ADR-0142, item 6), and nothing else.
+	if !o.principal.in(GroupDesigners) {
+		var c *class
+		if of.Class != "" && of.App == "" && of.Table == "" {
+			c = s.classes[strings.ToUpper(of.Class)]
+		}
+		if e := s.makerMay(ctx, c, o.principal); e != nil {
+			return nil, e
+		}
 	}
 	// Nobody defines anything while the writer's lock is held, so the
 	// definitions are read without theirs; it is taken once they change.
@@ -194,7 +209,7 @@ func (s *Store) toRemove(of RemovalOf) (*removing, *Error) {
 	case of.Class != "":
 		c, ok := s.classes[strings.ToUpper(of.Class)]
 		if !ok {
-			return nil, errf(CodeUnknownClass, "", "unknown class %q", of.Class)
+			return nil, s.noSuchClass(of.Class)
 		}
 		if c.brought {
 			e := hintf(CodeReadOnly, "", c.cls.Name+" is a class the engine brings to every database, and nobody removes it", "remove the classes of the database's own")
@@ -206,7 +221,7 @@ func (s *Store) toRemove(of RemovalOf) (*removing, *Error) {
 	case of.Table != "":
 		t, ok := s.tables[strings.ToUpper(of.Table)]
 		if !ok {
-			return nil, errf(CodeUnknownTable, "", "unknown table %q", of.Table)
+			return nil, s.noSuchTable(of.Table)
 		}
 		if t.system {
 			return nil, systemWrite(t, "removes it")

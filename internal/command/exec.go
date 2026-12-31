@@ -29,6 +29,14 @@ type call struct {
 	// answers what depends on them: the design records a definition
 	// counts (ADR-0114, item 10).
 	caller store.Principal
+	// note is what the door is told beside the answer (ExecNoted).
+	note Note
+	// sandbox is the member of that name, of a command meant for a sandbox
+	// of the server (insandbox.go); nil for every other.
+	sandbox []byte
+	// as is the member of that name beside it: whom the command is played
+	// as there.
+	as []byte
 }
 
 // given is the value of a member, nil when it was not given.
@@ -54,28 +62,65 @@ func (c *call) given(name string) []byte {
 //
 // The caller is the door's to know (item 4). The one thing the object
 // says about it is for, whom it acts for, which the engine checks.
+//
+// Every refusal is kept in the log of refusals before it is answered
+// (ADR-0136), but that of a command that could not be read, or that only
+// asks.
 func Exec(ctx context.Context, s *store.Store, p store.Principal, name string, object []byte) ([]byte, error) {
+	answer, _, err := ExecNoted(ctx, s, p, name, object)
+	return answer, err
+}
+
+// ExecNoted is Exec for a door that tells whoever runs it what came of
+// the log of refusals. The note is a value and not a pointer to fill, so
+// that a command that is carried out costs its door no allocation.
+func ExecNoted(ctx context.Context, s *store.Store, p store.Principal, name string, object []byte) ([]byte, Note, error) {
 	cmd, ok := byName[name]
 	if !ok {
-		return refuse(unknownCommand(name))
+		answer, err := refuse(unknownCommand(name))
+		return answer, Note{}, err
 	}
 	if cmd.Users && !s.KeepsUsers() {
 		// A database whose program says itself who is calling keeps no
 		// users: the lists these commands keep would be read by nobody
 		// (ADR-0057, item 9).
-		return refuse(&store.Error{Code: CodeUnknownCommand, Message: "this database does not offer " + name + ": it keeps no users of its own",
+		answer, err := refuse(&store.Error{Code: CodeUnknownCommand, Message: "this database does not offer " + name + ": it keeps no users of its own",
 			Hint: "the program that serves it says itself who is calling; users, groups and keys are kept by a database a server opens for callers of its own, as fadodb serve does"})
+		return answer, Note{}, err
 	}
 	c := &call{ctx: ctx, s: s, cmd: cmd}
 	if e := c.read(object); e != nil {
-		return refuse(e)
+		answer, err := refuse(e)
+		return answer, Note{}, err
 	}
 	c.caller = p
+	if c.sandbox != nil {
+		return c.inSandbox(p)
+	}
+	if c.as != nil {
+		if !p.HandedOn() {
+			answer, err := refuse(badJSON(pointer(PlayedAs), "a command is played as somebody else in a sandbox alone, and this one names none",
+				"a server that makes sandboxes takes "+InSandbox+" beside "+PlayedAs+"; a command is otherwise of whoever sends it"))
+			return answer, Note{}, err
+		}
+		// A server handed the command on to be played (ADR-0137, item 23):
+		// from here on it is of the person who is played.
+		played, err := s.Play(ctx, p, unquote(c.as), c.tried())
+		if err != nil {
+			c.kept(err)
+			answer, err := refuse(err)
+			return answer, c.note, err
+		}
+		p, c.caller = played, played
+	}
 	if e := c.options(p); e != nil {
-		return refuse(e)
+		c.kept(e)
+		answer, err := refuse(e)
+		return answer, c.note, err
 	}
 	c.out = make([]byte, 0, 512)
 	if err := cmd.run(c); err != nil {
+		c.kept(err)
 		if p.Outside {
 			// An outside caller hears no line of the class (ADR-0127,
 			// item 2): the refusals of the lines were worded for it where
@@ -83,9 +128,10 @@ func Exec(ctx context.Context, s *store.Store, p store.Principal, name string, o
 			// every other forbidden and guard_false.
 			err = store.ForOutside(err)
 		}
-		return refuse(err)
+		answer, err := refuse(err)
+		return answer, c.note, err
 	}
-	return c.out, nil
+	return c.out, c.note, nil
 }
 
 // Code is the code of an error Exec returned, as a door needs it to pick
@@ -177,6 +223,12 @@ func (c *call) read(object []byte) *store.Error {
 			c.raw[i] = value
 			return nil
 		}
+		if name == InSandbox && c.cmd.GoesToSandbox() {
+			return c.meant(value)
+		}
+		if name == PlayedAs && c.cmd.GoesToSandbox() {
+			return c.playedAs(value)
+		}
 		return badJSON(pointer(name), c.cmd.Name+" takes no "+strconv.Quote(name), c.cmd.takesText())
 	})
 	if !isObject {
@@ -190,6 +242,7 @@ func (c *call) read(object []byte) *store.Error {
 			return badJSON(pointer(f.Name), c.cmd.Name+" needs "+f.Name+": "+f.Does, c.cmd.takesText())
 		}
 	}
+	c.ownSandbox()
 	return nil
 }
 
@@ -501,7 +554,9 @@ func runTransitionMany(c *call) error {
 	if e != nil {
 		return e
 	}
-	return c.outcomes(c.s.TransitionMany(c.ctx, c.text("class"), c.text("transition"), ids, values, c.opts...))
+	moves, err := c.s.TransitionMany(c.ctx, c.text("class"), c.text("transition"), ids, values, c.opts...)
+	c.moved(moves)
+	return c.outcomes(moves, err)
 }
 
 func runPreviewMany(c *call) error {
@@ -543,6 +598,9 @@ func runTransitions(c *call) error {
 func runLive(c *call) error {
 	r := store.LiveRead{Class: c.text("class"), ID: c.text("id"), Variable: c.text("variable"), Where: c.text("where")}
 	var e *store.Error
+	if r.Values, e = c.values("values"); e != nil {
+		return e
+	}
 	if r.Order, e = c.texts("order"); e != nil {
 		return e
 	}
@@ -1077,6 +1135,14 @@ func runGetAction(c *call) error {
 
 // runListClasses answers the classes, or those of one app (ADR-0077).
 func runListClasses(c *call) error {
+	if c.given("free") != nil {
+		// The free classes, or the designers' (ADR-0142, item 10).
+		classes, err := c.s.ClassesThat(c.text("app"), c.flag("free"))
+		if err != nil {
+			return err
+		}
+		return c.answer("classes", list(classes), nil)
+	}
 	if c.given("app") == nil {
 		return c.answer("classes", list(c.s.Classes()), nil)
 	}
@@ -1323,6 +1389,47 @@ func runSetSecret(c *call) error {
 	return c.empty(c.s.SetSecret(c.ctx, c.text("connection"), c.text("secret"), c.text("value"), c.opts...))
 }
 
+func runRemoveSecret(c *call) error {
+	return c.empty(c.s.RemoveSecret(c.ctx, c.text("connection"), c.text("secret"), c.opts...))
+}
+
+func runListConnections(c *call) error {
+	got, err := c.s.Connections(c.ctx, c.opts...)
+	return c.answer("connections", list(got), err)
+}
+
+func runSetConnection(c *call) error {
+	change := store.ConnectionChange{Secrets: c.text("secrets")}
+	limits, e := c.values("limits")
+	if e != nil {
+		return e
+	}
+	for secrets, value := range limits {
+		if change.Limits == nil {
+			change.Limits = make(map[string]*float64, len(limits))
+		}
+		switch amount := value.(type) {
+		case nil:
+			change.Limits[secrets] = nil
+		case float64:
+			change.Limits[secrets] = &amount
+		default:
+			return &store.Error{Code: store.CodeBadValue, Path: pointer("limits") + pointer(secrets), Message: "a limit is a number, or null to take it away"}
+		}
+	}
+	got, err := c.s.SetConnection(c.ctx, c.text("connection"), change, c.opts...)
+	return c.answer("connection", got, err)
+}
+
+func runUsage(c *call) error {
+	by, e := c.texts("by")
+	if e != nil {
+		return e
+	}
+	got, err := c.s.Usage(c.ctx, store.UsageAsk{Since: c.text("since"), Until: c.text("until"), By: by}, c.opts...)
+	return c.answer("usage", list(got), err)
+}
+
 func runRemoveInlet(c *call) error {
 	return c.empty(c.s.RemoveInlet(c.ctx, c.text("name"), c.opts...))
 }
@@ -1408,8 +1515,8 @@ func runRemoveWords(c *call) error { return c.empty(c.s.RemoveWords(c.ctx, c.wor
 // runRemoveTable takes a table away (ADR-0082).
 func runRemoveTable(c *call) error { return c.empty(c.s.RemoveTable(c.ctx, c.text("name"), c.opts...)) }
 
-// runRemoveClass, runRemoveApp and runPreviewRemove take away a class or
-// an app with what is its own (ADR-0133).
+// runRemoveClass and runRemoveApp take away a class or an app with what
+// is its own (ADR-0133), and runPreviewRemove says what would go.
 func runRemoveClass(c *call) error {
 	gone, err := c.s.RemoveClass(c.ctx, c.text("name"), c.opts...)
 	return c.answer("removal", gone, err)
@@ -1421,8 +1528,24 @@ func runRemoveApp(c *call) error {
 }
 
 func runPreviewRemove(c *call) error {
-	would, err := c.s.PreviewRemove(c.ctx, store.RemovalOf{Class: c.text("class"), App: c.text("app"), Table: c.text("table")}, c.opts...)
+	would, err := c.s.PreviewRemove(c.ctx, store.RemovalOf{Class: c.text("class"), App: c.text("app"), Table: c.text("table"), Sandbox: c.text("sandbox")}, c.opts...)
 	return c.answer("removal", would, err)
+}
+
+// runMakeSandbox and the three after it are the sandboxes a server makes
+// of its own database (ADR-0137).
+func runMakeSandbox(c *call) error {
+	made, err := c.s.MakeSandbox(c.ctx, c.text("name"), c.opts...)
+	return c.answer("sandbox", made, err)
+}
+
+func runListSandboxes(c *call) error { return c.whole(c.s.Sandboxes(c.ctx, c.opts...)) }
+
+func runOpenSandbox(c *call) error { return c.whole(c.s.OpenSandbox(c.ctx, c.text("name"), c.opts...)) }
+
+func runRemoveSandbox(c *call) error {
+	gone, err := c.s.RemoveSandbox(c.ctx, c.text("name"), c.opts...)
+	return c.answer("removal", gone, err)
 }
 
 func runOutbox(c *call) error {
@@ -1458,6 +1581,53 @@ func runReads(c *call) error {
 	return c.answer("reads", list(reads), err)
 }
 
+func runRefusals(c *call) error {
+	var f store.RefusalsFilter
+	var e *store.Error
+	if f.Since, e = c.moment("since"); e != nil {
+		return e
+	}
+	if f.Until, e = c.moment("until"); e != nil {
+		return e
+	}
+	after, e := c.integer("after")
+	if e != nil {
+		return e
+	}
+	limit, e := c.integer("limit")
+	if e != nil {
+		return e
+	}
+	if f.Codes, e = c.texts("codes"); e != nil {
+		return e
+	}
+	f.By, f.Class, f.ID, f.Table, f.Command = c.text("by"), c.text("class"), c.text("id"), c.text("table"), c.text("command")
+	f.After, f.Limit = after, int(limit)
+	refusals, err := c.s.Refusals(c.ctx, f, c.opts...)
+	return c.answer("refusals", list(refusals), err)
+}
+
+func runLog(c *call) error {
+	var f store.LogFilter
+	var e *store.Error
+	if f.Since, e = c.moment("since"); e != nil {
+		return e
+	}
+	if f.Until, e = c.moment("until"); e != nil {
+		return e
+	}
+	limit, e := c.integer("limit")
+	if e != nil {
+		return e
+	}
+	if f.Logs, e = c.texts("logs"); e != nil {
+		return e
+	}
+	f.By, f.Class, f.ID, f.Table, f.After, f.Limit = c.text("by"), c.text("class"), c.text("id"), c.text("table"), c.text("after"), int(limit)
+	page, err := c.s.Log(c.ctx, f, c.opts...)
+	return c.whole(page, err)
+}
+
 func runRetryAction(c *call) error {
 	return c.empty(c.s.RetryAction(c.ctx, c.text("action_key"), c.opts...))
 }
@@ -1480,6 +1650,10 @@ func runCheckLog(c *call) error {
 	c.out = strconv.AppendInt(c.out, int64(check.Sealed), 10)
 	c.next("sealed_from")
 	c.out = strconv.AppendInt(c.out, check.SealedFrom, 10)
+	c.next("refusals")
+	c.out = strconv.AppendInt(c.out, int64(check.Refusals), 10)
+	c.next("refusals_let_go")
+	c.out = strconv.AppendInt(c.out, check.RefusalsLetGo, 10)
 	c.next("faults")
 	c.out = append(c.out, faults...)
 	c.close()
@@ -1829,27 +2003,70 @@ func (c *call) thePackage() ([]byte, error) {
 	return c.s.PackageFile(c.ctx, facts.Hash)
 }
 
+// importFrom reads from where a command imports: the bytes of a package,
+// or the sandbox or the server it names.
+func (c *call) importFrom() ([]byte, *store.ImportFrom, error) {
+	var given []string
+	for _, name := range [...]string{"package", "from_sandbox", "from_server"} {
+		if value := c.given(name); value != nil && string(value) != "false" {
+			given = append(given, name)
+		}
+	}
+	const hint = "package is a file of an app, from_sandbox names a sandbox of this server, and from_server is true in a sandbox"
+	no := func(path, message, hint string) error {
+		return &store.Error{Code: store.CodeBadValue, Path: path, Message: message, Hint: hint}
+	}
+	switch {
+	case len(given) == 0:
+		return nil, nil, no("", c.cmd.Name+" needs one of package, from_sandbox and from_server", hint)
+	case len(given) > 1:
+		return nil, nil, no(pointer(given[1]), c.cmd.Name+" takes "+given[0]+" or "+given[1]+", not both", hint)
+	case given[0] == "package":
+		if c.given("take") != nil {
+			return nil, nil, no("/take", "take is of an import from a sandbox or a server; a package is imported whole", "leave take out")
+		}
+		raw, err := c.thePackage()
+		if c.flag("data") {
+			c.opts = append(c.opts, store.WithData())
+		}
+		return raw, nil, err
+	case c.flag("data"):
+		return nil, nil, no("/data", "data is of a package; an import from a sandbox or a server brings the pages and the rows that the definitions let through, and no other document", "leave data out")
+	}
+	from := &store.ImportFrom{Sandbox: c.text("from_sandbox"), Server: c.flag("from_server")}
+	take, e := c.texts("take")
+	if e != nil {
+		return nil, nil, e
+	}
+	from.Take = take
+	return nil, from, nil
+}
+
 func runPreviewImport(c *call) error {
-	raw, err := c.thePackage()
+	raw, from, err := c.importFrom()
 	if err != nil {
 		return err
 	}
-	if c.flag("data") {
-		c.opts = append(c.opts, store.WithData())
+	var plan *store.ImportPreview
+	if from != nil {
+		plan, err = c.s.PreviewImportFrom(c.ctx, *from, c.opts...)
+	} else {
+		plan, err = c.s.PreviewImport(c.ctx, raw, c.opts...)
 	}
-	plan, err := c.s.PreviewImport(c.ctx, raw, c.opts...)
 	return c.answer("import", plan, err)
 }
 
 func runImportApp(c *call) error {
-	raw, err := c.thePackage()
+	raw, from, err := c.importFrom()
 	if err != nil {
 		return err
 	}
-	if c.flag("data") {
-		c.opts = append(c.opts, store.WithData())
+	var done *store.ImportPreview
+	if from != nil {
+		done, err = c.s.ImportFrom(c.ctx, *from, c.opts...)
+	} else {
+		done, err = c.s.ImportApp(c.ctx, raw, c.opts...)
 	}
-	done, err := c.s.ImportApp(c.ctx, raw, c.opts...)
 	if err != nil {
 		return err
 	}

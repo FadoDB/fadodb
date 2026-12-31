@@ -28,7 +28,7 @@ a person (a message, a phone): a notice today is an action to a
 service the organisation already has, such as its chat or its e-mail,
 through a connection the operator allows.
 
-**Built from record 0116** (proposed, on main, not yet in a release):
+**Built from record 0116** (proposed, released with v0.11.0):
 a document that moves by itself as soon as the documents that name it
 are in a state, by a named transition marked `"automatic": true` whose
 guard looks at them; and one action that moves all the documents that

@@ -493,6 +493,19 @@ func (vm *VM) JSONList(src, path string) (elements []any, found bool, err error)
 	return list, true, nil
 }
 
+// JSONAt follows a dotted path into a json text, as JSONVALUE follows
+// one, and answers what it leads to, parsed: a text, a number, true or
+// false, a list, an object, or nil. found is false when the path leads
+// nowhere. A text that is no json is an error (ADR-0134).
+func (vm *VM) JSONAt(src, path string) (at any, found bool, err error) {
+	doc, err := vm.parsed(src)
+	if err != nil {
+		return nil, false, errors.New("invalid json")
+	}
+	at, found = jsonAt(doc, path)
+	return at, found, nil
+}
+
 // fnJSONValue reads one value at a dotted path and renders it as text.
 func fnJSONValue(vm *VM, args []Value) (Value, *EvalError) {
 	if args[0].kind == KindNull {

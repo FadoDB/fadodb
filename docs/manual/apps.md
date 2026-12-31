@@ -5,8 +5,9 @@ the expenses of a company, its help desk. A person sees the app as one place of
 work; a designer keeps its classes together; an agent that is asked to
 build something for the help desk finds what is there already.
 
-An app holds no document and decides nothing. Who may do what is said
-by each class, as before.
+An app holds no document. Who may do what with a document is said by
+its class, as before. The app says one thing of its own: who may make
+a [free class](free-classes.md) in it.
 
 ## Defining an app
 
@@ -27,6 +28,7 @@ Dan is a designer at Acme. He makes the app for expenses:
 | `label` | what people read in its place | no; the name, where it is left out |
 | `description` | what the app is for, in a sentence | no |
 | `icon`, `color` | how a face shows it, as in the header of a class; nothing to the engine | no |
+| `classes` | who may make a free class in the app, under `define`: a list of groups, or a condition over the caller and the clock; see [Free classes](free-classes.md#the-app-says-who-may) | no; the app then has no free classes |
 
 `define_app` takes the definition and answers it as it was stored,
 with its version and who defined it. It is for a designer, as
@@ -99,7 +101,7 @@ the expenses, so Dan puts them into Expenses:
   that has rows, or that a class reads, is refused as before
   ([changing a table](tables.md#changing-a-table)).
 - **A class of one app reads a table of another**, as it reads one of
-  none. The app decides nothing.
+  none. The app says nothing about it.
 - **`list_tables` with `app`** answers the tables of the app.
 
 ## Reading what there is
@@ -130,7 +132,7 @@ needs to belong to it.
 
 ## An app from one database to another
 
-**Status on 2026-12-02.** On main for Phase 11, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 the first two steps of [ADR-0108](../adr/0108-an-app-exported-and-imported.md),
 which is proposed. An app goes from one database to another without its
 documents, or with them. This is how an app goes from a sandbox to
@@ -232,7 +234,7 @@ only the app's classes call it.
 
 ### Which versions an import made
 
-**Status on 2026-12-07.** On main, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 [ADR-0120](../adr/0120-a-version-says-the-import-that-made-it.md),
 which is proposed.
 
@@ -257,10 +259,14 @@ and is answered:
 
 - **`package`** is the hash of the package, whole: the one the event
   `imported` of a document names, and the one `POST /v1/blobs` answered
-  when the package was put on the server.
+  when the package was put on the server. A version that came from
+  [a sandbox](serving-a-database.md#bringing-it-to-the-server) says its
+  name under `sandbox` in its place, and in a sandbox one that came from
+  the server says the server's under `server`.
 - **`made`** is what the package says of itself: when it was made, and
   by whom, an id of the database it came from. The engine does not
-  check it.
+  check it. From a sandbox or a server it is when the version was
+  defined there, and by whom.
 - **`get_app`, `get_table`, `get_class` and `get_action`** answer the
   same `imported` for the version they read, beside `defined`.
 - **A version somebody defined has no `imported`**, and neither has a
@@ -311,6 +317,11 @@ say it, under `import`; `import_app` does it, and answers what it did.
 Both, and the export, are a designer's
 ([Who may](notions/who-may.md)); in Go they are `ExportApp`,
 `PreviewImport` and `ImportApp`.
+
+What was built in a sandbox of the server itself needs no file: the same
+two commands take `from_sandbox` in place of `package`, and bring only
+what was changed there ([Bringing it to the
+server](serving-a-database.md#bringing-it-to-the-server)).
 
 ### With its documents
 
@@ -391,9 +402,13 @@ imported on the machine; and Studio's "Promote to production".
 
 ## A sandbox of a database
 
-**Status on 2026-12-01.** On main for Phase 11, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 [ADR-0110](../adr/0110-a-sandbox-made-from-a-database.md), which is
-proposed. A sandbox is made without the documents of the database.
+proposed. A sandbox is made without the documents of the database. This
+section is of a sandbox made on the machine, by a command, while no
+server holds the database. A server makes sandboxes of its own database
+while it runs: [The sandboxes of a
+server](serving-a-database.md#the-sandboxes-of-a-server).
 
 A sandbox is a second database where a change to the apps is tried,
 with test documents that nobody at the database itself sees, before the
@@ -467,8 +482,7 @@ fadodb sandbox new acme-sandbox.fado --of acme.fado --admin olga --with-document
 Each app comes with its data as [With its documents](#with-its-documents)
 says; without a reason the sandbox is refused, and nothing is made.
 
-Not yet: sample documents; a sandbox made from a server's address while
-the server runs; and Studio's "Promote to production".
+Not yet: sample documents, and Studio's "Promote to production".
 
 ## What an app does not do yet
 

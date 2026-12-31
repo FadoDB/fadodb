@@ -22,6 +22,10 @@ type Definition struct {
 	// App names the app the class belongs to (ADR-0077); empty for a
 	// class that belongs to none.
 	App string `json:"app,omitempty"`
+	// Free says the class is a free class (ADR-0142): one a person the
+	// app lets through defines without being a designer. It asks for its
+	// reader, keeps nothing it asked, and does not act.
+	Free bool `json:"free,omitempty"`
 	// Title is a formula over pure functions and the document's own
 	// variables (ADR-0018); empty means TITLE equals ID.
 	Title     string                  `json:"title,omitempty"`
@@ -42,6 +46,11 @@ type Definition struct {
 	// deleted (ADR-0133): any, never, finished or unfinished; any when
 	// left out.
 	Deleting string `json:"deleting,omitempty"`
+	// DesignOf names the variable that says which app a document of the
+	// class belongs to the design of (ADR-0137): its documents are part
+	// of what is defined, as the screens of an app are, and come into a
+	// sandbox with it. Empty for a class whose documents are not.
+	DesignOf string `json:"design_of,omitempty"`
 	// VariableOrder lists the variables in the order they were written,
 	// SectionOrder the sections of the top level.
 	VariableOrder []string `json:"-"`
@@ -211,6 +220,16 @@ type StatesDef struct {
 	// in that state, and the transitions leaving it, are taken in person
 	// (ADR-0124); a state left out takes the class's word.
 	InPerson map[string]bool `json:"in_person,omitempty"`
+	// Agent says, by a state's name, what an agent is asked to do in that
+	// state (ADR-0143). A state that has an entry is a state an agent
+	// works; who the agent is stays with the lines of the class.
+	Agent map[string]AgentDef `json:"agent,omitempty"`
+}
+
+// AgentDef is what a class says of a state an agent works (ADR-0143):
+// the instruction, in words and no formula.
+type AgentDef struct {
+	Instruction string `json:"instruction"`
 }
 
 // TransitionDef is one transition. From is one state as text or a list

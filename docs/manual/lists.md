@@ -81,7 +81,7 @@ sorted by number.
 | Part | In the example | What it says |
 |---|---|---|
 | the source | `Invoice` | the class whose documents are listed, or a table whose rows are; see [A table as the source](#a-table-as-the-source) |
-| the columns | `{number, net, state, margin}` | what each row shows: variables of the source, or its system columns, such as `state` and `title` |
+| the columns | `{number, net, state, margin}` | what each row shows: variables of the source, or its system columns: `id`, `title`, `state`, `version`, `class_version`, `created_at`, `updated_at`, `state_entered_at`, `created_by`, `updated_by` and `state_entered_by` |
 | the condition | `order = REF()` | which documents are listed. Left out, every document of the source is |
 | the sort | `{number}` | the order of the rows, a leading `-` for descending, as in `{-net, number}`. Left out, the rows are sorted by id |
 
@@ -326,6 +326,31 @@ is asked with the engine's eyes, as a `LOOKUP` is.
 `COUNT(prices)` in a live variable. Keep the list, and work the
 figure out of the kept one.
 
+## Every class as the source
+
+`SystemDocuments` is the documents of every class at once. A page of
+what somebody started, whatever it was, is one list and stays right
+when a class is added:
+
+```jsonc
+"started": {"mode": "live", "formula": "QUERY(SystemDocuments, {title, class, state, created_at}, CREATEDBY() = USER(), {-created_at})"}
+```
+
+Its columns are what every document has, and `class`, `app` and
+`finished`. Each reader gets the documents the read rule of each class
+lets them read, and a row says its class beside its `id`. Totals and
+figures work over it as over a class. It stands in a live variable
+alone. The chapter on the system tables has [its columns and a page
+played step by step](system-tables.md#the-documents-of-every-class).
+
+A `LOOKUP` compares the column, `created_by = USER()`: its condition
+stands in the document that asks, so `CREATEDBY()` there is who made
+that document, and in a `QUERY` it is who made the row.
+
+```jsonc
+"last_started": {"type": "datetime", "mode": "live", "formula": "LOOKUP(SystemDocuments, MAX(created_at), created_by = USER())"}
+```
+
 ## A list that is kept
 
 A live list is for browsing: it is asked again for every reader, and
@@ -555,7 +580,7 @@ takes the first two, and joins their numbers.
 |---|---|
 | `COUNT(invoices)` | how many rows the list has |
 | `COUNT(invoices.net)` | how many of them have a value in the column |
-| `SUM(invoices.net)`, `MIN(invoices.net)`, `MAX(invoices.net)` | the sum, the smallest and the largest value of a column |
+| `SUM(invoices.net)`, `MIN(invoices.net)`, `MAX(invoices.net)` | the sum, the smallest and the largest value of a column. Of days and of moments, `MIN` is the earliest and `MAX` the latest |
 | `AVERAGE(invoices.net)` | the mean of a column |
 | `MEDIAN(invoices.net)` | the middle value of a column; of an even number of values, the mean of the two in the middle |
 | `COUNTUNIQUE(invoices.state)` | how many different values a column has |
@@ -1015,6 +1040,7 @@ place in the formula.
 | a `QUERY` in a triggered variable that does not say its columns | `missing` |
 | a `QUERY` inside a larger formula | `bad_formula` |
 | a source nobody defined | `bad_formula` |
+| `SystemDocuments` in a triggered variable | `not_allowed` |
 | a column the source has not | `bad_formula` |
 | the middle value of each group, `MEDIAN` among the columns | `not_supported` |
 | a function that is no total among the columns | `not_allowed` |

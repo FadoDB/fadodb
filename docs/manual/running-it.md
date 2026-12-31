@@ -239,9 +239,23 @@ has. A blob is the bytes of one file: here the scans of `R-1` and
 Every event carries a seal: a fingerprint of what it wrote, its
 version of the document, the rows of its lists, the event itself and
 its documents, chained to the seal of the event before. The check
-works every seal out again from what the file holds. When Adam, who
-looks after the machine, opens `books.fado` with an SQLite tool and
-makes himself the one who filed `R-1`:
+works every seal out again from what the file holds.
+
+The database itself refuses to change an entry of a log or to remove
+one. Adam, who looks after the machine, opens `books.fado` with an
+SQLite tool and wants to make himself the one who filed `R-1`, with
+`UPDATE events SET actor_id = 'adam' WHERE doc_id = 'R-1'`. The answer
+is:
+
+<!-- the log refuses -->
+```text
+the log is only added to
+```
+
+That stops a mistake. It does not stop Adam, who holds the file: he
+takes the trigger that refuses it off, with
+`DROP TRIGGER fado_log_events_changed`, and makes the change. Then the
+check names it:
 
 <!-- the check, an event altered -->
 ```text
@@ -299,11 +313,29 @@ the log: 2 events, all sealed, every seal matches
   left the directory of files out fails the check.
 - **The database file itself is not checked.** The check opens it, and
   says how many classes and tables it read.
+- **Every log is only added to**, and the command
+  [`log`](every-log-at-once.md) reads them all: the events, the changes
+  of tables, definitions, users, groups and connections, the reads, the
+  refusals, the sign-ins, what was used and the messages from other
+  systems. The database refuses a change and a removal in all of them,
+  on Postgres `TRUNCATE` too. Four things are left to the engine: the
+  seal of an event, the line of a version that is defined again, old
+  messages, which go after their days, and the old entries of a log that
+  was [given a time](every-log-at-once.md#how-long-a-log-is-kept). A trigger that was taken off is
+  there again at the next opening. A database made before this gets its
+  triggers when it is opened (ADR-0139).
 - **The seal stops a change by anybody but the holder of the file.**
   Whoever holds the file can change an event and work out every seal
   after it again, and the check then finds nothing. The latest seal
   signed with a key that is not in the file, and handed out of it, is
   what stops that: planned, not built (ADR-0103).
+- **The refusals have seals of their own.** A database that has
+  refused something says how many entries its
+  [log of refusals](the-log-of-refusals.md) holds, and an entry that
+  does not match its seal is named by its number. When old refusals were
+  let go, the check begins with the first that stays, and says up to
+  which number they went. It does not notice when the holder of the file
+  cuts off the last entries.
 - **A database made before the seal** is sealed from the first event
   an engine with the seal wrote; the check says from when, and how
   many events before that are not sealed.
@@ -333,7 +365,7 @@ the log: 2 events, all sealed, every seal matches
 <!-- the size -->
 | What | The file |
 |---|---|
-| a new database, with no class | about 570 KB |
+| a new database, with no class | about 690 KB |
 | a receipt created, or changed | about half a kilobyte more each time |
 | a receipt deleted | not smaller. Its versions and its events stay |
 

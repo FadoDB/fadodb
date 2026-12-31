@@ -50,6 +50,10 @@ type Options struct {
 	// and show_flow give the page, so that it links to the server's own
 	// page of a document; empty when the server was given none.
 	URL string
+	// Sandboxes says the server makes sandboxes of its database, so that
+	// every command takes the name of one to be carried out in (ADR-0137,
+	// item 13).
+	Sandboxes bool
 }
 
 // Withheld answers why the door offers a command as no tool, and "" for
@@ -64,6 +68,8 @@ func Withheld(name string) string {
 		return "its answer holds the secret of a link that sets a password, which would stay in the conversation of an agent; a link is made at a terminal and given to the person"
 	case "create_invitation":
 		return "its answer holds the secret of an invitation, which lets a person in and would stay in the conversation of an agent; an invitation is made at a terminal and given to the person"
+	case "open_sandbox":
+		return "its answer is an address that signs a person in, which would stay in the conversation of an agent; the person opens the sandbox on the server's own page"
 	case "set_secret":
 		return "it takes the secret of a connection, which would stay in the conversation of an agent; a person sets it in Studio or at a terminal, and an agent reads whether it is there in list_inlets and list_actions (ADR-0126)"
 	}
@@ -308,7 +314,7 @@ func New(send Send, o Options) (*Door, error) {
 			Name:        c.Name,
 			Title:       title(c.Name),
 			Description: describe(c, d.tools),
-			InputSchema: c.Schema(),
+			InputSchema: schemaOf(c, o.Sandboxes && !forFiles),
 			Annotations: hints{
 				// A tool for files changes the folder or the database:
 				// neither leaves everything as it was.
@@ -325,6 +331,15 @@ func New(send Send, o Options) (*Door, error) {
 	d.listed = listed
 	d.says = says(o, d.tools)
 	return d, nil
+}
+
+// schemaOf is what a tool takes: the object of its command, and where the
+// server makes sandboxes, the one to carry it out in.
+func schemaOf(c *command.Command, sandboxes bool) map[string]any {
+	if sandboxes {
+		return c.SandboxSchema()
+	}
+	return c.Schema()
 }
 
 // Tools lists the names of the tools the door offers, in the order of
@@ -442,6 +457,16 @@ func says(o Options, tools map[string]bool) string {
 		b.WriteString(" and read each one that may be the same thing; match by meaning, not by name. Ask the person you work for which one to use, and never keep a thing twice.")
 		b.WriteString(" Then draft at once, in the person's words, and ask three to five questions on the draft about how the thing works in their business and their country, each with what you would do if they say nothing: where its rows come from, typed, imported or sent by another system; who corrects them, and whether they want a screen for it; whether one may be removed once documents name it; a key that never changes, never an e-mail; who may read what is personal; and for a process, who files, who decides, the limits and the deadlines. Build once the person has confirmed the plan.")
 		break
+	}
+	if o.Sandboxes {
+		b.WriteString(" This server makes sandboxes of its database: a sandbox is a second one, with everything that is defined here and none of its documents, where a change is tried and reaches nobody. A command that says sandbox, the name of one, is carried out there, as whoever sent it")
+		if tools["list_sandboxes"] {
+			b.WriteString("; list_sandboxes lists them")
+		}
+		b.WriteString(". Build and try there first, and say the sandbox in every command of that work: one that leaves it out is carried out here.")
+		if tools["create_user"] {
+			b.WriteString(" Where a step needs another person, such as a class where nobody approves what they filed, play one: create_user makes a test person in the sandbox, with the groups the step asks for, and a command that says as, their id, beside sandbox is done as them. Nobody who is a user here is played, and nobody outside a sandbox.")
+		}
 	}
 	if tools[ToolShowDocument] {
 		b.WriteString(" show_document shows a document to the person on the server's page, inside the conversation, where the agent's program shows pages; it answers what get answers. Use get to read a document for yourself.")

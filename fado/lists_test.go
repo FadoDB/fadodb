@@ -315,6 +315,7 @@ func TestLists(t *testing.T) {
 		"a QUERY in a triggered variable that does not say its columns": {list(`"mode": "triggered", "on": ["refresh"], "formula": "QUERY(Invoice, number)"`)},
 		"a QUERY inside a larger formula":                               {live(`IF(TRUE, QUERY(Invoice, number), BLANK)`)},
 		"a source nobody defined":                                       {live(`QUERY(Nothing, number)`)},
+		"SystemDocuments in a triggered variable":                       {list(`"type": "rows", "mode": "triggered", "on": ["refresh"], "schema": {"title": "text"}, "formula": "QUERY(SystemDocuments, title)"`)},
 		"a column the source has not":                                   {live(`QUERY(Invoice, {number, nothing})`)},
 		"the middle value of each group, MEDIAN among the columns":      {live(`QUERY(Invoice, {owner, MEDIAN(net)})`)},
 		"a function that is no total among the columns":                 {live(`QUERY(Invoice, {owner, UPPER(number)})`)},

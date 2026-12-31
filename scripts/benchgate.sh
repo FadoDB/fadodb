@@ -25,8 +25,10 @@
 # projection, the write check, the rules of a commit, an action of the
 # outbox, a timer, the read of a document's life, a message from
 # outside beside the same move sent with a key (ADR-0065), the read
-# of a list of other documents (ADR-0076), a figure worked out of
-# such a list (ADR-0081), a transition with a value brought before
+# of a list of other documents (ADR-0076), the same on values and
+# not on a document (ADR-0135), a figure worked out of
+# such a list (ADR-0081), the newest documents of every class
+# (ADR-0135), a transition with a value brought before
 # its guard (ADR-0078), a free question that two indexes fit, with
 # the looks into both, and the drafts of one order in a class that has
 # every index the engine keeps (ADR-0075), the part of a message
@@ -80,7 +82,7 @@ PLACEMENTS="${BENCH_PLACEMENTS:-5}"
 # How long one benchmark runs in a round; the go tool's own second when
 # it is not given.
 BENCHTIME="${BENCH_BENCHTIME:-}"
-PATTERN="${BENCH_PATTERN:-^Benchmark(VM_Arithmetic5|VM_Exact5|Recalculate|Recalculate50|LookupIndexed|LookupKeyedStatement|LookupClass|Transition|ExecTransition|DoorTransition|WhoIsCalling|TransitionAccess|TransitionMany|Transitions10|GuardLoop|Project|WriteCheck|Rules|Outbox|Timer|LifeEditors|TransitionKeyed|Receive|LiveList|LiveFigure|TransitionBefore|QueryLook|DraftsOfOneOrder|ReceiveLines|RequestLines|Follow)$}"
+PATTERN="${BENCH_PATTERN:-^Benchmark(VM_Arithmetic5|VM_Exact5|Recalculate|Recalculate50|LookupIndexed|LookupKeyedStatement|LookupClass|Transition|ExecTransition|DoorTransition|WhoIsCalling|TransitionAccess|TransitionMany|Transitions10|GuardLoop|Project|WriteCheck|Rules|Outbox|Timer|LifeEditors|TransitionKeyed|Receive|LiveList|LiveListOnValues|LiveFigure|EveryNewest|TransitionBefore|QueryLook|DraftsOfOneOrder|ReceiveLines|RequestLines|Follow)$}"
 PACKAGES="${BENCH_PACKAGES:-./internal/formula/ ./internal/store/}"
 # A benchmark whose database grows with every round allocates a little
 # more or less in a later round than in an early one, so its allocations
@@ -105,13 +107,17 @@ ROUNDS="${BENCH_ROUNDS:-20x}"
 # each operation. A benchmark that says how many bytes it handles has a
 # table of bytes a second too, B/s, where more is better and which the
 # time already holds: its rows are read past, and not taken for rows of
-# the table before them.
+# the table before them. A CSV with no row to judge is a comparison that
+# was not made, which is no ok: on #413 a shell without benchstat on its
+# path measured for five minutes, compared nothing and said ok, and what
+# it should have found was found on GitHub.
 evaluate_csv() {
   awk -F, -v time_pct="$TIME_PCT" -v bytes_pct="$BYTES_PCT" '
     $1 == "" && $3 == "CI" { unit = $2; next }
     $1 == "" || $1 == "geomean" { next }
     unit != "sec/op" && unit != "B/op" && unit != "allocs/op" { next }
     {
+      judged++
       delta = $6
       # benchstat cannot express a change from zero as a percentage. Treat a
       # measured increase from a zero baseline as a regression (0 -> 1 allocs).
@@ -130,7 +136,10 @@ evaluate_csv() {
         bad = 1
       }
     }
-    END { exit bad ? 1 : 0 }
+    END {
+      if (!judged) { print "benchgate: nothing was compared"; bad = 1 }
+      exit bad ? 1 : 0
+    }
   ' "$1"
 }
 
@@ -280,6 +289,10 @@ fi
 cd "$(dirname "$0")/.."
 # shellcheck source=scripts/layoutpad.sh
 . scripts/layoutpad.sh
+if ! command -v benchstat > /dev/null; then
+  echo "benchgate: benchstat, which compares the two trees, is not on the path: make tools installs it in $(go env GOPATH)/bin" >&2
+  exit 1
+fi
 BASE="${1:-origin/main}"
 work="$(mktemp -d)"
 cleanup() {

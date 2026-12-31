@@ -6,15 +6,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/netip"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/FadoDB/fadodb/fado"
 	"github.com/FadoDB/fadodb/fado/httpdoor"
 	"github.com/FadoDB/fadodb/fado/notify"
 	"github.com/FadoDB/fadodb/internal/model"
@@ -34,9 +37,20 @@ import (
 //	    "hosts": ["hooks.acme.example"],
 //	    "connections": {
 //	      "slack": ["slack.com"],
-//	      "books": ["books.acme.internal:8443"]
+//	      "books": ["books.acme.internal:8443"],
+//	      "claude": ["api.anthropic.com"]
 //	    },
-//	    "request_seconds": 60
+//	    "request_seconds": 60,
+//	    "lent": ["claude"],
+//	    "usage": {
+//	      "claude": {
+//	        "what": "model",
+//	        "counts": {
+//	          "tokens_in": "usage.input_tokens",
+//	          "tokens_out": "usage.output_tokens"
+//	        }
+//	      }
+//	    }
 //	  },
 //	  "limits": {
 //	    "request_bytes": 16777216,
@@ -77,6 +91,11 @@ import (
 //	      "from": "FadoDB at Acme <fado@acme.example>",
 //	      "service": "mailersend"
 //	    }
+//	  },
+//	  "sandboxes": {
+//	    "most": 3,
+//	    "folder": "/srv/fado/acme/sandboxes",
+//	    "url": "https://{name}-acme.fado.example"
 //	  }
 //	}
 type settings struct {
@@ -89,6 +108,11 @@ type settings struct {
 	// reply included; zero is the usual of package fado/outbound, ten
 	// seconds. A model asked a question often needs a minute.
 	requestTime time.Duration
+	// lent are the connections the operator lends its secrets for, and
+	// usage what is counted in the replies on a connection, each a
+	// connection of connections (ADR-0134, items 1 and 6).
+	lent  []string
+	usage map[string]store.UsageOf
 	// limits are the limits of the door; a limit the file does not give
 	// is zero, which is the door's own.
 	limits httpdoor.Limits
@@ -100,6 +124,9 @@ type settings struct {
 	// keepDays is how many days the messages of the inlets are kept
 	// (ADR-0126, item 3); 0 is the engine's 30.
 	keepDays int
+	// keepLogs is how many months a log is kept, by its name; one that is
+	// not there is kept for good.
+	keepLogs map[string]int
 	// mailDomains are the domains the server takes mail at for its
 	// inlets: a test email goes only to them (ADR-0126, item 5).
 	mailDomains []string
@@ -147,6 +174,23 @@ type settings struct {
 	// mail says how Send mail goes out (ADR-0118, item 12); nil when the
 	// file does not say, and the server then sends no mail.
 	mail *mailSetting
+	// sandboxes says how many sandboxes the server may make of its
+	// database, and where they stand (ADR-0137); nil when the file does
+	// not say, and the server then makes none.
+	sandboxes *sandboxSetting
+	// written is the file as it was read.
+	written []byte
+}
+
+// sandboxSetting is what the operator says of the sandboxes of a server.
+type sandboxSetting struct {
+	// most is how many there may be, the default one among them.
+	most int
+	// folder is where their files are; empty, beside the database.
+	folder string
+	// url is the address of each, with {name} in the name of its host;
+	// empty, at this machine alone.
+	url string
 }
 
 // mailSetting is how the server sends mail: through a sending service,
@@ -193,15 +237,20 @@ var engineMemoryForm = regexp.MustCompile(`^[1-9][0-9]{0,5}(MB|GB)$`)
 
 // The names a settings file may hold, at each place.
 var (
-	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone", "notify"}
+	settingsMembers = []string{"outbound", "limits", "inbound", "url", "proxies", "sessions", "grants", "signon", "analytics", "timezone", "notify", "sandboxes", "logs"}
 	notifyMembers   = []string{"push", "push_services", "mail"}
 	mailMembers     = []string{"from", "service", "smtp", "user"}
 	engineMembers   = []string{"memory", "threads", "folder"}
 	sessionMembers  = []string{"idle_hours", "days"}
 	grantMembers    = []string{"idle_days"}
 	signonMembers   = []string{"label", "issuer", "client_id", "company_emails"}
-	outboundMembers = []string{"hosts", "connections", "request_seconds"}
+	outboundMembers = []string{"hosts", "connections", "request_seconds", "lent", "usage"}
+	usageMembers    = []string{"with", "what", "counts", "total", "cost", "limit", "most", "included"}
+	costMembers     = []string{"name", "per", "size", "rates"}
+	rateMembers     = []string{"what", "from", "over", "each"}
 	limitMembers    = []string{"request_bytes", "command_seconds", "commands", "streams"}
+	sandboxMembers  = []string{"most", "folder", "url"}
+	logsMembers     = []string{"keep_months"}
 	inboundMembers  = []string{"message_bytes", "messages", "keep_days", "mail_domains"}
 )
 
@@ -215,6 +264,24 @@ const longestRequest = 10 * time.Minute
 
 // calls reports whether the settings let an action call anything.
 func (s *settings) calls() bool { return len(s.hosts) > 0 || len(s.connections) > 0 }
+
+// keepMonths reads how many months each log is kept.
+func keepMonths(raw json.RawMessage) (map[string]int, error) {
+	const at = "logs.keep_months"
+	given, err := members(raw, at, fado.KeptLogs())
+	if err != nil {
+		return nil, err
+	}
+	months := map[string]int{}
+	for log, raw := range given {
+		n, err := countOf(raw, at+"."+log)
+		if err != nil || n > fado.MaxKeepMonths {
+			return nil, fmt.Errorf("%s.%s is a whole number of months from 1 to %d, and here it is %s; leave it out to keep the log for good", at, log, fado.MaxKeepMonths, shown(raw))
+		}
+		months[log] = int(n)
+	}
+	return months, nil
+}
 
 // readSettings reads the file of settings at the path.
 func readSettings(path string) (*settings, error) {
@@ -245,7 +312,7 @@ func parseSettings(data []byte) (*settings, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &settings{}
+	s := &settings{written: data}
 	if raw, given := top["outbound"]; given {
 		out, err := members(raw, "outbound", outboundMembers)
 		if err != nil {
@@ -263,6 +330,16 @@ func parseSettings(data []byte) (*settings, error) {
 		}
 		if raw, given := out["request_seconds"]; given {
 			if s.requestTime, err = secondsUpTo(raw, "outbound.request_seconds", longestRequest); err != nil {
+				return nil, err
+			}
+		}
+		if raw, given := out["lent"]; given {
+			if s.lent, err = lentList(raw, s.connections); err != nil {
+				return nil, err
+			}
+		}
+		if raw, given := out["usage"]; given {
+			if s.usage, err = usageOf(raw, s.connections); err != nil {
 				return nil, err
 			}
 		}
@@ -326,6 +403,17 @@ func parseSettings(data []byte) (*settings, error) {
 		}
 		if raw, given := in["mail_domains"]; given {
 			if s.mailDomains, err = hostList(raw, "inbound.mail_domains"); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if raw, given := top["logs"]; given {
+		logs, err := members(raw, "logs", logsMembers)
+		if err != nil {
+			return nil, err
+		}
+		if raw, given := logs["keep_months"]; given {
+			if s.keepLogs, err = keepMonths(raw); err != nil {
 				return nil, err
 			}
 		}
@@ -442,6 +530,11 @@ func parseSettings(data []byte) (*settings, error) {
 			}
 		}
 	}
+	if raw, given := top["sandboxes"]; given {
+		if s.sandboxes, err = sandboxesOf(raw); err != nil {
+			return nil, err
+		}
+	}
 	if s.mail != nil {
 		// The secrets of the mail are found under one name, as a
 		// connection's and a sign-on's are, and one name finds one secret.
@@ -458,6 +551,42 @@ func parseSettings(data []byte) (*settings, error) {
 	}
 	return s, nil
 }
+
+// sandboxesOf reads how many sandboxes the server may make and where
+// they stand (ADR-0137).
+func sandboxesOf(raw []byte) (*sandboxSetting, error) {
+	box, err := members(raw, "sandboxes", sandboxMembers)
+	if err != nil {
+		return nil, err
+	}
+	s := &sandboxSetting{}
+	most, given := box["most"]
+	if !given {
+		return nil, errors.New(`sandboxes needs most, how many the server may have, such as {"most": 3}`)
+	}
+	n, err := countOf(most, "sandboxes.most")
+	if err != nil || n > mostSandboxes {
+		return nil, fmt.Errorf("sandboxes.most is a whole number of sandboxes from 1 to %d, and here it is %s", mostSandboxes, shown(most))
+	}
+	s.most = int(n)
+	if raw, given := box["folder"]; given {
+		if err := json.Unmarshal(raw, &s.folder); err != nil || strings.TrimSpace(s.folder) == "" {
+			return nil, fmt.Errorf("sandboxes.folder is the folder the sandboxes are kept in, as text, and here it is %s", shown(raw))
+		}
+	}
+	if raw, given := box["url"]; given {
+		if err := json.Unmarshal(raw, &s.url); err != nil {
+			s.url = ""
+		}
+		if _, err := newSandboxHosts(s.url, ""); err != nil {
+			return nil, fmt.Errorf("sandboxes.url is the address of each sandbox, as text such as \"https://{name}-acme.fado.example\", and here it is %s: %v", shown(raw), err)
+		}
+	}
+	return s, nil
+}
+
+// mostSandboxes is the most sandboxes a server may be given.
+const mostSandboxes = 100
 
 // mailOf reads how the server sends mail: who the mails are from, and
 // either a sending service or a mail server of the client's own.
@@ -633,6 +762,207 @@ func connections(raw []byte) (map[string][]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// lentList reads the connections the operator lends its secrets for
+// (ADR-0134, item 1): each one of the connections, none twice.
+func lentList(raw []byte, connections map[string][]string) ([]string, error) {
+	var list []string
+	if err := json.Unmarshal(raw, &list); err != nil || list == nil {
+		return nil, fmt.Errorf(`outbound.lent is a list of connections, such as ["claude"], and here it is %s`, shown(raw))
+	}
+	for i, name := range list {
+		if _, known := connections[name]; !known {
+			return nil, fmt.Errorf("outbound.lent has %q, which is none of outbound.connections", name)
+		}
+		if contains(list[:i], name) {
+			return nil, fmt.Errorf("outbound.lent has %q twice", name)
+		}
+	}
+	return list, nil
+}
+
+// usageOf reads what is counted in the replies on a connection (ADR-0134,
+// item 6): by connection, the path to the name of what was used and the
+// path to each number; or the connection it is counted with, and nothing
+// else (ADR-0141, items 1 to 3). What a path is, the store says.
+func usageOf(raw []byte, connections map[string][]string) (map[string]store.UsageOf, error) {
+	named, err := members(raw, "outbound.usage", nil)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]store.UsageOf, len(named))
+	for name, raw := range named {
+		where := "outbound.usage." + name
+		if _, known := connections[name]; !known {
+			return nil, fmt.Errorf("outbound.usage has %q, which is none of outbound.connections", name)
+		}
+		given, err := members(raw, where, usageMembers)
+		if err != nil {
+			return nil, err
+		}
+		var u store.UsageOf
+		if raw, has := given["with"]; has {
+			if err := json.Unmarshal(raw, &u.With); err != nil || u.With == "" {
+				return nil, fmt.Errorf(`%s.with is the name of the connection this one is counted with, such as "model", and here it is %s`, where, shown(raw))
+			}
+			delete(given, "with")
+			if len(given) > 0 {
+				return nil, fmt.Errorf("%s has with and %s, and with stands alone: what is counted, what it costs and the limit are said once, in outbound.usage.%s", where, strings.Join(slices.Sorted(maps.Keys(given)), ", "), u.With)
+			}
+			out[name] = u
+			continue
+		}
+		if raw, has := given["what"]; has {
+			if err := json.Unmarshal(raw, &u.What); err != nil || u.What == "" {
+				return nil, fmt.Errorf(`%s.what is the path to the name of what was used, such as "model", and here it is %s`, where, shown(raw))
+			}
+		}
+		raw, has := given["counts"]
+		if !has {
+			return nil, fmt.Errorf(`%s needs counts, the path to each number by its name, such as {"tokens_in": "usage.input_tokens"}, or with, the connection it is counted with`, where)
+		}
+		paths, err := members(raw, where+".counts", nil)
+		if err != nil {
+			return nil, err
+		}
+		u.Counts = make(map[string]string, len(paths))
+		for count, raw := range paths {
+			var path string
+			if err := json.Unmarshal(raw, &path); err != nil {
+				return nil, fmt.Errorf(`%s.counts.%s is the path to a number, such as "usage.input_tokens", and here it is %s`, where, count, shown(raw))
+			}
+			u.Counts[count] = path
+		}
+		if raw, has := given["total"]; has {
+			if u.Total, err = countNames(raw, where+".total"); err != nil {
+				return nil, err
+			}
+		}
+		if raw, has := given["cost"]; has {
+			if u.Cost, err = costOf(raw, where+".cost"); err != nil {
+				return nil, err
+			}
+		}
+		if raw, has := given["limit"]; has {
+			amount, err := figure(raw, where+".limit")
+			if err != nil {
+				return nil, err
+			}
+			u.Limit = &amount
+		}
+		if raw, has := given["most"]; has {
+			amount, err := figure(raw, where+".most")
+			if err != nil {
+				return nil, err
+			}
+			u.Most = &amount
+		}
+		if raw, has := given["included"]; has {
+			amount, err := figure(raw, where+".included")
+			if err != nil {
+				return nil, err
+			}
+			u.Included = &amount
+		}
+		out[name] = u
+	}
+	if err := store.CheckUsage(out); err != nil {
+		return nil, fmt.Errorf("outbound.usage: %v", err)
+	}
+	return out, nil
+}
+
+// costOf reads what the replies on a connection cost (ADR-0138, item 1).
+// What it says of a mistake names the place and never a figure: the rates
+// are the operator's, and what a server writes is read by others (item 5).
+func costOf(raw []byte, where string) (*store.UsageCost, error) {
+	given, err := braced(raw, where, costMembers)
+	if err != nil {
+		return nil, err
+	}
+	c := &store.UsageCost{}
+	if err := json.Unmarshal(given["name"], &c.Name); err != nil || c.Name == "" {
+		return nil, fmt.Errorf(`%s.name is the name the cost is counted under, such as "cost"`, where)
+	}
+	if raw, has := given["per"]; has {
+		if c.Per, err = figure(raw, where+".per"); err != nil {
+			return nil, err
+		}
+		if c.Per <= 0 {
+			return nil, fmt.Errorf("%s.per is how many a rate is for, a number above 0", where)
+		}
+	}
+	if raw, has := given["size"]; has {
+		if c.Size, err = countNames(raw, where+".size"); err != nil {
+			return nil, err
+		}
+	}
+	var rates []json.RawMessage
+	if err := json.Unmarshal(given["rates"], &rates); err != nil || len(rates) == 0 {
+		return nil, fmt.Errorf("%s.rates is a list of rates, each with what and each", where)
+	}
+	for i, raw := range rates {
+		at := where + ".rates, rate " + strconv.Itoa(i+1)
+		given, err := braced(raw, at, rateMembers)
+		if err != nil {
+			return nil, err
+		}
+		r := store.UsageRate{}
+		if err := json.Unmarshal(given["what"], &r.What); err != nil || r.What == "" {
+			return nil, fmt.Errorf(`%s: what is the name of what was used, or "*" for any other`, at)
+		}
+		if raw, has := given["from"]; has {
+			if err := json.Unmarshal(raw, &r.From); err != nil || r.From == "" {
+				return nil, fmt.Errorf(`%s: from is the first day it holds, written as "2027-03-01"`, at)
+			}
+		}
+		if raw, has := given["over"]; has {
+			if r.Over, err = figure(raw, at+": over"); err != nil {
+				return nil, err
+			}
+		}
+		each, err := braced(given["each"], at+": each", nil)
+		if err != nil {
+			return nil, err
+		}
+		r.Each = make(map[string]float64, len(each))
+		for count, raw := range each {
+			if r.Each[count], err = figure(raw, at+": "+count); err != nil {
+				return nil, err
+			}
+		}
+		c.Rates = append(c.Rates, r)
+	}
+	return c, nil
+}
+
+// braced reads the members of an object of the cost, without showing what
+// stands there when it is none.
+func braced(raw []byte, where string, known []string) (map[string]json.RawMessage, error) {
+	if len(raw) == 0 || raw[0] != '{' {
+		return nil, fmt.Errorf("%s is an object, written in braces", where)
+	}
+	return members(raw, where, known)
+}
+
+// figure reads a number of 0 or more, without showing what stands there
+// when it is none.
+func figure(raw []byte, where string) (float64, error) {
+	var n *float64
+	if err := json.Unmarshal(raw, &n); err != nil || n == nil || *n < 0 {
+		return 0, fmt.Errorf("%s is a number of 0 or more", where)
+	}
+	return *n, nil
+}
+
+// countNames reads a list of names of counts.
+func countNames(raw []byte, where string) ([]string, error) {
+	var names []string
+	if err := json.Unmarshal(raw, &names); err != nil || len(names) == 0 {
+		return nil, fmt.Errorf(`%s is a list of names of counts, such as ["tokens_in", "tokens_out"]`, where)
+	}
+	return names, nil
 }
 
 // signOns reads the company sign-ons of the settings. A sign-on is

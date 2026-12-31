@@ -604,3 +604,107 @@ func values(args []driver.NamedValue) []driver.Value {
 	}
 	return out
 }
+
+// So is an import between a server and its sandbox (ADR-0137, item 16),
+// either way: with every kind of thing in it, and with what both sides
+// changed. The statement that fails leaves nothing written, here and in
+// what the sandbox remembers, and the import made after it is the one a
+// twin makes.
+func TestAnImportFromASandboxIsOneCommit(t *testing.T) {
+	ctx := context.Background()
+	fail := func(t *testing.T, s *Store, from ImportFrom, by Option) {
+		t.Helper()
+		stored, held := everything(t, s), heldOf(s)
+		for n := 1; ; n++ {
+			if n > 2000 {
+				t.Fatal("the import never got past the planted failures")
+			}
+			planted.arm(n)
+			_, err := s.ImportFrom(ctx, from, by)
+			failed, commits := planted.disarm()
+			if failed == "" {
+				if err != nil || commits != 1 {
+					t.Fatalf("with no statement failed, the import committed %d times: %v", commits, err)
+				}
+				if n < 40 {
+					t.Errorf("the import wrote in %d statements; the test counted few of them", n-1)
+				}
+				t.Logf("each of the %d statements of the import failed once", n-1)
+				return
+			}
+			if err == nil {
+				t.Fatalf("the failure planted at statement %d did not stop the import:\n%s", n, failed)
+			}
+			if codeOfErr(err) != CodeStorage {
+				t.Errorf("the failure planted at statement %d is answered %v", n, err)
+			}
+			if now := everything(t, s); now != stored {
+				t.Fatalf("the failure planted at statement %d left the database changed:\n%s", n, failed)
+			}
+			if now := heldOf(s); now != held {
+				t.Fatalf("the failure planted at statement %d left the store holding\n%s\nin place of\n%s", n, now, held)
+			}
+		}
+	}
+	// built is a server and its sandbox with something to import, the one
+	// that takes it opened through the driver whose statements fail.
+	built := func(t *testing.T, into bool, faulty bool) (*Store, *Store, Option) {
+		t.Helper()
+		if faulty && !into {
+			testDriver = planted.wrap
+		}
+		s, k := serverOfAcme(t, 3)
+		testDriver = nil
+		if _, err := s.MakeSandbox(ctx, "second-approval", As(sbDan)); err != nil {
+			t.Fatal(err)
+		}
+		if faulty && into {
+			testDriver = planted.wrap
+		}
+		box := k.open("second-approval")
+		testDriver = nil
+		dan := As(Principal{ID: "dan", Kind: ActorPerson, System: []string{GroupAdministrators, GroupDesigners}})
+		if into {
+			secondApproval(t, s, As(sbOlga))
+		} else {
+			secondApproval(t, box, dan)
+		}
+		return s, box, dan
+	}
+	for _, into := range []bool{false, true} {
+		name := "from the sandbox"
+		if into {
+			name = "from the server"
+		}
+		t.Run(name, func(t *testing.T) {
+			takes := func(faulty bool) (*Store, ImportFrom, Option) {
+				s, box, dan := built(t, into, faulty)
+				if into {
+					return box, ImportFrom{Server: true}, dan
+				}
+				return s, ImportFrom{Sandbox: "second-approval"}, As(sbDan)
+			}
+			s, from, by := takes(true)
+			// The file is kept before the import begins, in a transaction of
+			// its own: here it is there already.
+			if _, err := s.PutBlob(ctx, "approve.png", "image/png", strings.NewReader("another picture"), As(sbOlga)); err != nil {
+				t.Fatal(err)
+			}
+			fail(t, s, from, by)
+			twin, from, by := takes(false)
+			if _, err := twin.ImportFrom(ctx, from, by); err != nil {
+				t.Fatal(err)
+			}
+			if got, want := heldOf(s), heldOf(twin); got != want {
+				t.Errorf("after the failures, the store holds\n%s\nand with none\n%s", got, want)
+			}
+			for _, q := range []string{"SELECT what, name, version, defined_by FROM definitions", "SELECT what, name, version, package FROM fado_imported", `SELECT currency, rate FROM "Rates"`,
+				`SELECT "id", "title", "state", "version", "created_by" FROM "Screen"`, "SELECT what, name, there, here, mark FROM fado_sandbox_things WHERE what <> 'document' OR substr(name, 1, 7) = 'Screen:'"} {
+				if got, want := answered(t, s.db, q), answered(t, twin.db, q); got != want {
+					t.Errorf("%s: after the failures\n%s\nand with none\n%s", q, got, want)
+				}
+			}
+			logIsClean(t, s, "the one that takes")
+		})
+	}
+}

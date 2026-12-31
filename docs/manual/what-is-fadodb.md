@@ -72,7 +72,7 @@ class that the business can read, and it runs as written.
 
 **The developer.** FadoDB is a library: a program opens a database
 file and calls the engine. There is no server to run and nothing to
-install beside the program. The core is pure Go with one dependency.
+install beside the program. The core is pure Go with two dependencies.
 
 **The agent.** An AI agent is a caller like any other, with its own
 name in the log. It works well with FadoDB because nothing depends on
@@ -109,7 +109,7 @@ class; the evidence is the log.
 
 FadoDB is before version 1.0. This is what works on main, through the
 Go package `fado`, the server and the library of C. The last release
-is v0.10.0, Phase 10's:
+is v0.11.0, Phase 11's:
 
 | Works on main | Comes later |
 |---|---|
@@ -123,8 +123,9 @@ is v0.10.0, Phase 10's:
 | the engine's own indexes, a decision that stands on what the document holds, values that follow a table or the clock, comments, where a value comes from, the history of a table's rows, signing in with a passkey (Phase 8) | |
 | an analytical engine for large reports: the program `fadodb` answers the questions that read a whole class from a copy in DuckDB ([opening a database](opening-a-database.md#an-analytical-engine)) (Phase 8) | |
 | the engine called from other languages than Go, through the library of C, and Python ([in a program of another language](other-languages.md)) (Phase 9) | |
-| the seal of the log: `fadodb check` finds a change made to the file behind the engine's back ([checking](running-it.md#checking)) (Phase 10) | the latest seal signed with a key outside the file |
+| the seal of the log: `fadodb check` finds a change made to the file behind the engine's back, and the database refuses to change or remove an entry of a log ([checking](running-it.md#checking)) (Phase 10) | the latest seal signed with a key outside the file |
 | a database on Postgres in place of a file: `fadodb` makes, serves and checks one by its address, and the library of C with the analytical engine opens one ([a database on Postgres](a-database-on-postgres.md)) (Phase 10) | files kept in a directory, for a database on Postgres |
+| the AI layer: a rule asks a model, sends it a file or a link, and keeps the answer ([asking a model](../actions.md#asking-a-model)); an agent is given the guide at the door, asks what waits for a person, works in a sandbox, and what it is refused is kept; a document and a flow are shown in the conversation ([the door for agents](the-door-for-agents.md)); an app is exported and imported, and keeps its design ([apps](apps.md)) (Phase 11) | the door proven on Copilot; promotion to production in one step |
 
 The [roadmap](../../ROADMAP.md) has the phases, the
 [changelog](../../CHANGELOG.md) what each release changed, and

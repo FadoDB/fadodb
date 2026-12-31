@@ -17,8 +17,7 @@ which shipped with v0.6.0, and for
 which shipped with Phase 8
 ([ADR-0085](adr/0085-lists-in-and-out.md)), and for
 [asking a model](#asking-a-model), [reading a file](#reading-a-file) and
-[reading a link](#reading-a-link), which are on main for Phase 11 and
-not yet in a release. FadoDB carries no ready-made definitions for
+[reading a link](#reading-a-link), which shipped with v0.11.0, Phase 11's release. FadoDB carries no ready-made definitions for
 particular services but those that ask a model: by the owner's ruling
 they come with real needs, and until then an integration is a
 definition you write, which takes about twenty lines. A format for publishing several definitions together
@@ -228,6 +227,26 @@ is defined.
 The engine's own actions return something too: a `create` the `id` of
 the document it made, a `transition` the `state` and the `version` it
 left the other document in.
+
+### For which app
+
+What an action uses over a connection is counted for the app of its
+class ([What the requests used](manual/serving-a-database.md#what-the-requests-used)).
+One class may serve several apps: a complaint about any of them, say.
+The step then names the app, with a formula:
+
+```json
+{"action": "tickets.create",
+ "args": {"subject": "subject", "priority": "\"normal\""},
+ "app": "about_app",
+ "into": {"ticket_error": "ERROR"}}
+```
+
+Here `about_app` is a text of the document, such as `Expenses`. When it
+is blank, or the database has no app of that name, the app of the class
+is counted as before. The service isn't told, and `app` gives no right.
+Beside an action that goes over no connection it is refused, since
+nothing is counted there. (ADR-0147.)
 
 ## A list in a request
 
@@ -493,6 +512,16 @@ Claude through Anthropic's Messages API:
   `fadodb serve` the settings say `"outbound": {"connections":
   {"claude": ["api.anthropic.com"]}}`, and the key is the file
   `claude/key` of `--secrets-dir`, or `FADODB_SECRET_CLAUDE__KEY`.
+- **What the answers use** is counted when the settings say where a
+  reply tells it. For Claude, `what` is `model`, and the counts are
+  `usage.input_tokens`, `usage.output_tokens`,
+  `usage.cache_creation_input_tokens` and
+  `usage.cache_read_input_tokens`; in OpenAI's form they are
+  `usage.prompt_tokens` and `usage.completion_tokens`. The command
+  `usage` adds them up by person, model or app
+  ([What the requests used](manual/serving-a-database.md#what-the-requests-used)),
+  and an administrator sets
+  [a limit for the month](manual/serving-a-database.md#a-limit-for-the-month).
 - **The model** is `claude-opus-5-5` unless the rule names another, and
   it works at the effort `low`, which answers a short question soonest.
 - **`fallbacks`**, with its `anthropic-beta` header: when Claude
@@ -614,7 +643,7 @@ A rule sends one file its document holds, a scan or a PDF, to a service
 that reads it, and keeps what the service answers. The design is in
 [ADR-0107](adr/0107-an-action-sends-a-file.md).
 
-**Status on 2026-12-01.** On main for Phase 11, not yet in a release.
+**Status on 2026-12-31.** Released with v0.11.0.
 The definition and the class below are checked on every push against a
 stand-in that takes the file as Anthropic's Messages API does, a PDF
 and a picture (`TestExampleActions` in `fado/outbound`). They have not
@@ -780,7 +809,7 @@ tool: Anthropic fetches the page, so this database still calls
 `api.anthropic.com` and no other host, and the action definition has
 the same parts as every other.
 
-**Status on 2026-12-01.** On main for Phase 11, not yet in a release.
+**Status on 2026-12-31.** Released with v0.11.0.
 The definition and the class below are checked on every push against a
 stand-in that answers as Anthropic's Messages API does when Claude
 fetches a page (`TestExampleActions` in `fado/outbound`). They have not

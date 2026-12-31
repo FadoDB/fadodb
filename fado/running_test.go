@@ -442,7 +442,8 @@ func TestRunningIt(t *testing.T) {
 	hashes := []string{filed(db, "R-1", "a taxi"), filed(db, "R-2", "a hotel"), filed(db, "R-3", "a dinner")}
 	onDiskAs := func(hash string) string { return filepath.Join(checked+".blobs", hash[:2], hash) }
 	// behind runs a statement on the file as an SQLite tool would, with
-	// the database closed, and opens it again.
+	// the database closed and the trigger that refuses a change of an
+	// event taken off, and opens it again.
 	behind := func(stmt string) {
 		t.Helper()
 		db.Close()
@@ -450,7 +451,9 @@ func TestRunningIt(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		_, err = raw.Exec(stmt)
+		if _, err = raw.Exec("DROP TRIGGER fado_log_events_changed"); err == nil {
+			_, err = raw.Exec(stmt)
+		}
 		raw.Close()
 		if err != nil {
 			t.Fatal(err)
@@ -561,7 +564,7 @@ func TestRunningIt(t *testing.T) {
 	checks(t, page, "the size", map[string]func([]string){
 		"a new database, with no class": func(row []string) {
 			open(sized, looking).Close()
-			if empty = size(); empty < 520<<10 || empty > 620<<10 || row[1] != "about 570 KB" {
+			if empty = size(); empty < 640<<10 || empty > 740<<10 || row[1] != "about 690 KB" {
 				t.Errorf("a new database is %d bytes", empty)
 			}
 		},

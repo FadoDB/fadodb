@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/FadoDB/fadodb/internal/formula"
 	"github.com/FadoDB/fadodb/internal/model"
+	"github.com/FadoDB/fadodb/internal/state"
 )
 
 // An app with its data (ADR-0108, step 2): the package carries every
@@ -42,6 +44,15 @@ type PackageDocument struct {
 	Values    Values `json:"values"`
 	CreatedBy string `json:"created_by,omitempty"`
 	CreatedAt int64  `json:"created_at"`
+	// version is the version the document was read at, by and at who wrote
+	// it and when, and files the files it names.
+	version int64
+	by      string
+	at      int64
+	files   []string
+	// entered is the transition by which an import moves the document it
+	// writes over into State.
+	entered *model.Transition
 }
 
 // PackageRows are the rows of one table of a package.
@@ -123,30 +134,13 @@ func (s *Store) readData(ctx context.Context, pkg *AppPackage) ([]*readLog, erro
 	s.cmu.RLock()
 	defer s.cmu.RUnlock()
 	var entries []*readLog
-	sizes := map[string]int64{}
-	var hashes []string
-	named := func(vals []formula.Value, pairs []filePair) {
-		for _, fp := range pairs {
-			if fp.hash < 0 || vals[fp.hash].IsBlank() {
-				continue
-			}
-			h := vals[fp.hash].Str()
-			if _, ok := sizes[h]; !ok {
-				var size int64
-				if fp.size >= 0 && !vals[fp.size].IsBlank() {
-					size = vals[fp.size].Mant()
-				}
-				sizes[h] = size
-				hashes = append(hashes, h)
-			}
-		}
-	}
+	var files filesNamed
 	for _, def := range pkg.Definitions.Classes {
 		c := s.classes[strings.ToUpper(nameOf(def))]
 		if c == nil {
 			continue
 		}
-		docs, err := s.documentsOf(ctx, c, named)
+		docs, err := s.documentsOf(ctx, c, files.named)
 		if err != nil {
 			return nil, err
 		}
@@ -165,31 +159,74 @@ func (s *Store) readData(ctx context.Context, pkg *AppPackage) ([]*readLog, erro
 		if t == nil {
 			continue
 		}
-		rows, _, err := t.scanRows(ctx, t.readAll, 0)
+		out, err := t.everyRow(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if len(rows) == 0 {
+		if len(out) == 0 {
 			continue
 		}
-		out := make([]Values, len(rows))
-		for i, row := range rows {
-			out[i], _ = getFields(row, t.leafIndex, "", t.def.Fields)
-		}
 		pkg.Rows = append(pkg.Rows, PackageRows{Table: t.def.Name, Rows: out})
-		entries = append(entries, &readLog{command: "export_app", table: t.def.Name, rules: []string{"/access/read"}, rows: int64(len(rows)), hasRows: true, past: true})
+		entries = append(entries, &readLog{command: "export_app", table: t.def.Name, rules: []string{"/access/read"}, rows: int64(len(out)), hasRows: true, past: true})
 	}
+	var err error
+	if pkg.Files, err = s.filesHeld(ctx, files.hashes); err != nil {
+		return nil, err
+	}
+	return entries, nil
+}
+
+// everyRow reads every row of a table, in the order of its key.
+func (t *table) everyRow(ctx context.Context) ([]Values, error) {
+	rows, _, err := t.scanRows(ctx, t.readAll, 0)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Values, len(rows))
+	for i, row := range rows {
+		out[i], _ = getFields(row, t.leafIndex, "", t.def.Fields)
+	}
+	return out, nil
+}
+
+// filesNamed collects the files the documents that are read name, each
+// once.
+type filesNamed struct {
+	seen   map[string]bool
+	hashes []string
+}
+
+func (f *filesNamed) named(vals []formula.Value, pairs []filePair) {
+	for _, fp := range pairs {
+		if fp.hash < 0 || vals[fp.hash].IsBlank() {
+			continue
+		}
+		h := vals[fp.hash].Str()
+		if !f.seen[h] {
+			if f.seen == nil {
+				f.seen = map[string]bool{}
+			}
+			f.seen[h] = true
+			f.hashes = append(f.hashes, h)
+		}
+	}
+}
+
+// filesHeld answers the size of each of the files, all of which the blob
+// store holds.
+func (s *Store) filesHeld(ctx context.Context, hashes []string) ([]PackageFile, error) {
+	var out []PackageFile
 	for _, h := range hashes {
 		size, ok, err := s.blobs.Stat(ctx, h)
 		if err != nil {
 			return nil, &Error{Code: CodeStorage, Message: "read the file " + h + ": " + err.Error()}
 		}
 		if !ok {
-			return nil, hintf(CodeUnknownBlob, "", "a document of the app names the file "+h+", which the blob store does not hold", "check_blobs names the documents that name a file the store lacks")
+			return nil, hintf(CodeUnknownBlob, "", "a document names the file "+h+", which the blob store does not hold", "check_blobs names the documents that name a file the store lacks")
 		}
-		pkg.Files = append(pkg.Files, PackageFile{Hash: h, Size: size})
+		out = append(out, PackageFile{Hash: h, Size: size})
 	}
-	return entries, nil
+	return out, nil
 }
 
 // documentsOf reads every document of a class as it stands, under the
@@ -218,7 +255,9 @@ func (s *Store) documentsOf(ctx context.Context, c *class, named func([]formula.
 }
 
 // documentsAre reads the documents of the ids as they stand, under the
-// version of the class that computed each.
+// version of the class that computed each. The caller holds cmu, so an
+// older version is looked up here: asking classAt for it would wait for
+// the caller.
 func (s *Store) documentsAre(ctx context.Context, c *class, ids []string, named func([]formula.Value, []filePair)) ([]PackageDocument, error) {
 	docs := make([]PackageDocument, 0, len(ids))
 	for _, id := range ids {
@@ -226,22 +265,30 @@ func (s *Store) documentsAre(ctx context.Context, c *class, ids []string, named 
 		if err != nil {
 			return nil, storageErr("read the document "+id+" of "+c.cls.Name, err)
 		}
-		vc, row, err := s.underVersion(ctx, c, row, false)
-		if err != nil {
-			return nil, err
+		vc := c
+		if row.classVersion != c.cls.Version && row.classVersion != 0 {
+			if vc, row, err = s.readUnder(ctx, c, s.versions[strings.ToUpper(c.cls.Name)][row.classVersion], row, false); err != nil {
+				return nil, err
+			}
 		}
 		kids, err := vc.loadChildren(ctx, row.id, row.version, nil, false)
 		if err != nil {
 			return nil, err
 		}
-		named(row.vals, vc.files)
+		var own filesNamed
+		both := func(vals []formula.Value, pairs []filePair) {
+			named(vals, pairs)
+			own.named(vals, pairs)
+		}
+		both(row.vals, vc.files)
 		for ch, rs := range kids {
 			for _, r := range rs {
-				named(r, ch.files)
+				both(r, ch.files)
 			}
 		}
 		d := vc.document(row, kids)
-		docs = append(docs, PackageDocument{ID: row.id, Title: row.title, State: row.state, Values: d.Values, CreatedBy: row.life.CreatedBy, CreatedAt: row.life.CreatedAt})
+		docs = append(docs, PackageDocument{ID: row.id, Title: row.title, State: row.state, Values: d.Values, CreatedBy: row.life.CreatedBy, CreatedAt: row.life.CreatedAt,
+			version: row.version, by: row.life.UpdatedBy, at: row.life.UpdatedAt, files: own.hashes})
 	}
 	return docs, nil
 }
@@ -412,10 +459,10 @@ func (s *Store) putFiles(ctx context.Context, z *zip.Reader, pkg *AppPackage) er
 // document comes as it stands, under the class as the import leaves it:
 // its id, its values and its state are the package's; it is created by
 // the importer now, enters its state now, and its one event, imported,
-// keeps in its reason the package's hash and who created it and when. It
-// fires no rule and queues no action; a timer of its state counts from
-// now. The caller holds mu and cmu.
-func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPreview, o options, tx *inOne, hash string) error {
+// keeps in its reason where it came from, as source says it, and who
+// created it and when. It fires no rule and queues no action; a timer of
+// its state counts from now. The caller holds mu and cmu.
+func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPreview, o options, tx *inOne, source string) error {
 	target := map[string]string{}
 	for _, t := range plan.Things {
 		if t.Kind == ImportDocuments || t.Kind == ImportRows {
@@ -427,8 +474,6 @@ func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPre
 		}
 	}
 	now := s.now()
-	secs := now.Unix()
-	w := s.writer
 	for _, pr := range pkg.Rows {
 		key := strings.ToUpper(target[ImportRows+" "+strings.ToUpper(pr.Table)])
 		t := tx.tables[key]
@@ -438,42 +483,11 @@ func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPre
 		if t == nil {
 			return errf(CodeUnknownTable, "", "the table %s is not there to take the package's rows", pr.Table)
 		}
-		if err := s.tableChange(ctx, t, ChangeImport, o.principal, now); err != nil {
+		if err := s.importRowsIn(ctx, t, pr.Rows, o, now, tx); err != nil {
 			return err
 		}
-		upsert := t.upsertSQL()
-		vals := make([]formula.Value, len(t.leaves))
-		args := make([]any, 0, len(t.def.Columns))
-		for i, row := range pr.Rows {
-			for j := range vals {
-				vals[j] = formula.Blank()
-			}
-			if err := setFields(vals, t.leafIndex, "", t.def.Fields, row, s.limits); err != nil {
-				err.Variable = fmt.Sprintf("rows/%s[%d].%s", t.def.Name, i, err.Variable)
-				return err
-			}
-			for _, k := range t.def.Key {
-				if vals[t.leafIndex[strings.ToUpper(k)]].IsBlank() {
-					return errf(CodeRequired, fmt.Sprintf("rows/%s[%d].%s", t.def.Name, i, k), "a key column is not blank")
-				}
-			}
-			args = args[:0]
-			for j, l := range t.leaves {
-				args = encode(args, l, vals[j])
-			}
-			if _, err := w.ExecContext(ctx, upsert, args...); err != nil {
-				return storageErr(fmt.Sprintf("write row %d of %s", i, t.def.Name), err)
-			}
-		}
-		tx.after = append(tx.after, func(context.Context) error {
-			if t := s.tables[key]; t != nil {
-				t.rowsWritten(false)
-			}
-			return nil
-		})
 	}
-	s.actAs(o.principal)
-	actor, day, wakes := o.principal.ID, businessDay(o, now), false
+	wakes := false
 	for _, pd := range pkg.Documents {
 		key := strings.ToUpper(target[ImportDocuments+" "+strings.ToUpper(pd.Class)])
 		c, made := tx.classes[key], true
@@ -483,23 +497,10 @@ func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPre
 		if c == nil {
 			return errf(CodeUnknownClass, "", "the class %s is not there to take the package's documents", pd.Class)
 		}
-		if made {
-			// A class the transaction made has no statements until it is
-			// committed: its writer's are prepared for its documents, and
-			// closed after, for the class to prepare its own.
-			if err := c.prepare(ctx, w, nil); err != nil {
-				return err
-			}
-		} else {
-			// Its views are made again, for them to take an import for
-			// an entry into a state as a creation is.
-			for _, ddl := range append(c.dropViewDDL(), c.viewDDL()...) {
-				if err := s.makes(ctx, w, ddl); err != nil {
-					return storageErr("make the views of "+c.cls.Name+" again", err)
-				}
-			}
+		if err := s.toTakeDocuments(ctx, c, made); err != nil {
+			return err
 		}
-		err := s.importDocuments(ctx, c, pd, o, hash, actor, now, secs, day, &wakes)
+		err := s.importDocuments(ctx, c, pd, o, source, now, &wakes)
 		if made {
 			c.close()
 		}
@@ -516,45 +517,176 @@ func (s *Store) importData(ctx context.Context, pkg *AppPackage, plan *ImportPre
 	return nil
 }
 
-// importDocuments writes the documents of one class.
-func (s *Store) importDocuments(ctx context.Context, c *class, pd PackageDocuments, o options, hash, actor string, now time.Time, secs, day int64, wakes *bool) error {
-	for _, d := range pd.Documents {
-		row, kids, e := c.importedRow(d, s.limits)
-		if e != nil {
-			e.Variable = "documents/" + c.cls.Name + "/" + d.ID + "/" + e.Variable
-			return e
-		}
-		dirty := s.dirtyFor(c)
-		for i := range dirty {
-			dirty[i] = true
-		}
-		if e := s.checkFiles(ctx, c, row, dirty, kids); e != nil {
-			e.Variable = "documents/" + c.cls.Name + "/" + d.ID + "/" + e.Variable
-			return e
-		}
-		row.life = formula.Life{Version: 1, CreatedAt: secs, UpdatedAt: secs, EnteredAt: secs, CreatedBy: actor, UpdatedBy: actor, EnteredBy: actor}
-		from := "imported from the package " + hash
-		if d.CreatedBy != "" {
-			from += "; created by " + d.CreatedBy
-		}
-		from += " at " + time.Unix(d.CreatedAt, 0).UTC().Format(time.RFC3339)
-		s.acting.reason = from
-		eventID := s.ids.next(now)
-		ev := eventInfo{kind: EventImported, to: row.state, origin: OriginCommand}
-		if err := s.write(ctx, c, nil, row, kids, secs, eventID, actor, ev, "", "", day); err != nil {
-			return err
-		}
-		if c.timers {
-			evalCtx := contextOf(o.principal, secs)
-			evalCtx.ID = row.id
-			n, err := s.queueWakes(ctx, c, &command{op: opCreate, c: c, o: o}, nil, nil, row, true, &evalCtx, eventID, 0, secs)
-			if err != nil {
-				return err
-			}
-			*wakes = *wakes || n > 0
+// toTakeDocuments makes a class ready for the documents an import writes.
+// One the transaction made has no statements until it is committed: its
+// writer's are prepared for its documents, and the caller closes them
+// after, for the class to prepare its own. The views of any other are made
+// again, for them to take an import for an entry into a state as a
+// creation is.
+func (s *Store) toTakeDocuments(ctx context.Context, c *class, made bool) error {
+	if made {
+		return c.prepare(ctx, s.writer, nil)
+	}
+	for _, ddl := range append(c.dropViewDDL(), c.viewDDL()...) {
+		if err := s.makes(ctx, s.writer, ddl); err != nil {
+			return storageErr("make the views of "+c.cls.Name+" again", err)
 		}
 	}
 	return nil
+}
+
+// importRowsIn writes rows into the import's one transaction, as
+// import_rows writes them: one whose key is there is replaced.
+func (s *Store) importRowsIn(ctx context.Context, t *table, rows []Values, o options, now time.Time, tx *inOne) error {
+	if err := s.tableChange(ctx, t, ChangeImport, o.principal, now); err != nil {
+		return err
+	}
+	upsert := t.upsertSQL()
+	vals := make([]formula.Value, len(t.leaves))
+	args := make([]any, 0, len(t.def.Columns))
+	for i, row := range rows {
+		if e := t.importedRow(row, vals, s.limits); e != nil {
+			e.Variable = fmt.Sprintf("rows/%s[%d].%s", t.def.Name, i, e.Variable)
+			return e
+		}
+		args = args[:0]
+		for j, l := range t.leaves {
+			args = encode(args, l, vals[j])
+		}
+		if _, err := s.writer.ExecContext(ctx, upsert, args...); err != nil {
+			return storageErr(fmt.Sprintf("write row %d of %s", i, t.def.Name), err)
+		}
+	}
+	key := strings.ToUpper(t.def.Name)
+	tx.after = append(tx.after, func(context.Context) error {
+		if t := s.tables[key]; t != nil {
+			t.rowsWritten(false)
+		}
+		return nil
+	})
+	return nil
+}
+
+// importedRow reads a row that comes into the table into vals, one for
+// each leaf, and refuses one the table does not take.
+func (t *table) importedRow(row Values, vals []formula.Value, limits formula.Limits) *Error {
+	for j := range vals {
+		vals[j] = formula.Blank()
+	}
+	if err := setFields(vals, t.leafIndex, "", t.def.Fields, row, limits); err != nil {
+		return err
+	}
+	for _, k := range t.def.Key {
+		if vals[t.leafIndex[strings.ToUpper(k)]].IsBlank() {
+			return errf(CodeRequired, k, "a key column is not blank")
+		}
+	}
+	return nil
+}
+
+// importDocuments writes the documents of one class.
+func (s *Store) importDocuments(ctx context.Context, c *class, pd PackageDocuments, o options, source string, now time.Time, wakes *bool) error {
+	for i := range pd.Documents {
+		d := &pd.Documents[i]
+		if _, err := s.importDocument(ctx, c, d, false, o, source, now, wakes); err != nil {
+			var e *Error
+			if errors.As(err, &e) && e.Code != CodeStorage {
+				e.Variable = "documents/" + c.cls.Name + "/" + d.ID + "/" + e.Variable
+			}
+			return err
+		}
+	}
+	return nil
+}
+
+// importDocument writes one document as it stands where it comes from. A
+// new one has one event, imported. Over the one the class holds it writes
+// the next version, which keeps who created it here and when: a set, or,
+// when it enters another state, a transition, the one that leads there,
+// so that nothing counts it as made again. The reason of the event says
+// from where it came, and who wrote it there and when. It answers the
+// version written.
+func (s *Store) importDocument(ctx context.Context, c *class, d *PackageDocument, over bool, o options, source string, now time.Time, wakes *bool) (int64, error) {
+	row, kids, e := c.importedRow(*d, s.limits)
+	if e != nil {
+		return 0, e
+	}
+	dirty := s.dirtyFor(c)
+	for i := range dirty {
+		dirty[i] = true
+	}
+	if e := s.checkFiles(ctx, c, row, dirty, kids); e != nil {
+		return 0, e
+	}
+	secs, actor := now.Unix(), o.principal.ID
+	row.life = formula.Life{Version: 1, CreatedAt: secs, UpdatedAt: secs, EnteredAt: secs, CreatedBy: actor, UpdatedBy: actor, EnteredBy: actor}
+	ev := eventInfo{kind: EventImported, to: row.state, origin: OriginCommand}
+	var before *docRow
+	if over {
+		var err error
+		if before, err = c.scanW(c.w.selectCurrent.QueryRowContext(ctx, d.ID), false); err != nil {
+			return 0, storageErr("read the document "+d.ID+" of "+c.cls.Name, err)
+		}
+		row.version, row.life = before.version+1, before.life
+		row.life.Version, row.life.UpdatedAt, row.life.UpdatedBy = row.version, secs, actor
+		ev = eventInfo{kind: EventSet}
+		if row.state != before.state {
+			ev = eventInfo{kind: EventTransition, from: before.state, to: row.state, origin: OriginCommand}
+			if by := d.entered; by != nil {
+				ev.name = by.Name
+			} else if ways := leading(c, before.state, row.state); len(ways) > 0 {
+				ev.name = ways[0].Name
+			}
+			row.life.EnteredAt, row.life.EnteredBy, row.life.EnteredFrom = secs, actor, before.state
+		}
+		// Every list is written as it is where the document comes from.
+		for _, ch := range c.children {
+			if _, given := kids[ch]; !given {
+				kids[ch] = nil
+			}
+		}
+	}
+	s.actAs(o.principal)
+	did, by, at := "created", d.CreatedBy, d.CreatedAt
+	if over && d.at != 0 {
+		did, by, at = "changed", d.by, d.at
+	}
+	from := "imported from " + source
+	if by != "" {
+		from += "; " + did + " by " + by
+	}
+	s.acting.reason = from + " at " + time.Unix(at, 0).UTC().Format(time.RFC3339)
+	eventID := s.ids.next(now)
+	if err := s.write(ctx, c, before, row, kids, secs, eventID, actor, ev, "", "", businessDay(o, now)); err != nil {
+		return 0, err
+	}
+	if c.timers {
+		evalCtx := contextOf(o.principal, secs)
+		evalCtx.ID = row.id
+		fresh := before == nil || before.state != row.state
+		n, err := s.queueWakes(ctx, c, &command{op: opCreate, c: c, o: o}, c, before, row, fresh, &evalCtx, eventID, 0, secs)
+		if err != nil {
+			return 0, err
+		}
+		*wakes = *wakes || n > 0
+	}
+	return row.version, nil
+}
+
+// leading are the transitions of a class that lead to a state, first those
+// that leave the other one.
+func leading(c *class, from, to string) []*model.Transition {
+	var direct, others []*model.Transition
+	for _, t := range c.cls.Transitions {
+		switch {
+		case t.To != to:
+		case state.From(t, from):
+			direct = append(direct, t)
+		default:
+			others = append(others, t)
+		}
+	}
+	return append(direct, others...)
 }
 
 // importedRow makes the row of a document of a package as it stands: its

@@ -2,7 +2,8 @@
 
 Every database has the app `System`, the engine's own, and four tables
 in it that say what the database holds: its apps, its classes, its
-users and its groups. A formula, a page and an agent read them as they
+users and its groups. Beside them stands [the list of the documents of
+every class](#the-documents-of-every-class). A formula, a page and an agent read them as they
 read any [table](tables.md). Nobody writes them: the engine keeps
 their rows itself, and they are what the database holds at the moment
 they are read.
@@ -22,10 +23,13 @@ one of them.
 | `SystemUsers` | Users | user | `id` |
 | `SystemGroups` | Groups | group | `name` |
 
-`list_tables` lists them after the database's own tables, and
-`list_tables` with `"app": "System"` lists them alone. `get_table`
+`list_tables` lists them after the database's own tables, with
+`SystemDocuments` as the last, and `list_tables` with `"app": "System"`
+lists these alone. `get_table`
 reads the definition of one back; the engine defined it, and
-`defined.by` says `fadodb`.
+`defined.by` says `fadodb`. Of `SystemDocuments` it answers the columns,
+and `predefined`: it is part of the engine, and no version of it is
+kept.
 
 ## The columns
 
@@ -91,7 +95,7 @@ not by an id, and the start page to show the apps.
     "approvers":     {"type": "int", "mode": "live", "label": "Approvers in the company",
                       "formula": "LOOKUP(SystemGroups, members, name = \"approvers\")"}
   },
-  "states": {"initial": "draft", "list": ["draft", "submitted", "approved"]},
+  "states": {"initial": "draft", "list": ["draft", "submitted", "approved"], "final": ["approved"]},
   "transitions": [
     {"name": "submit", "from": "draft", "to": "submitted"},
     {"name": "approve", "from": "submitted", "to": "approved", "guard": "USER() = approver"}
@@ -139,6 +143,115 @@ What happens:
 - **Everybody may read them**, as `list_users` and `list_groups`
   answer everybody: the read rule of each is `TRUE`.
 
+## The documents of every class
+
+`SystemDocuments` is the documents of every class at once. A start page
+that shows what somebody started, or how much is not finished, asks one
+list and not one for each class, and stays right when a class is added.
+
+It stands among the system tables, and is no table: what it holds
+depends on who reads it. **Each reader gets the documents the read rule
+of each class lets them read**, as in a [list over one
+class](lists.md). It holds the classes that have states, without the
+engine's own and those of the app `System`.
+
+<!-- the columns of SystemDocuments -->
+| Column | Type | What it holds |
+|---|---|---|
+| `class` | text | the class of the document |
+| `app` | text | the app its class belongs to; blank for none |
+| `id` | text | its id |
+| `title` | text | its title |
+| `state` | text | the state it is in |
+| `finished` | bool | `TRUE` when that state is a final one of its class |
+| `version` | number | its version |
+| `created_at` | datetime | when it was made |
+| `created_by` | text | the id of the user who made it |
+| `updated_at` | datetime | when it was last changed |
+| `updated_by` | text | who changed it last |
+| `state_entered_at` | datetime | when it came to its state |
+| `state_entered_by` | text | who brought it there |
+
+A condition reads them by these names or by their functions, as
+`CREATEDBY()` and `STATE()`. The variables of a class are not among
+them: a list of expenses with their amounts is a list over Expense.
+
+At Acme a second class, a leave, is read by whoever asked for it and by
+the approvers:
+
+<!-- the leave -->
+```json
+{
+  "name": "Leave",
+  "label": "Leave",
+  "title": "days",
+  "variables": {
+    "days": {"type": "text", "required": true, "label": "Days"}
+  },
+  "states": {"initial": "asked", "list": ["asked", "granted", "refused"], "final": ["granted", "refused"]},
+  "transitions": [
+    {"name": "grant", "from": "asked", "to": "granted"},
+    {"name": "refuse", "from": "asked", "to": "refused"}
+  ],
+  "access": {"read": "CREATEDBY() = USER() OR INGROUP(\"approvers\")", "create": "TRUE", "update": "FALSE", "delete": "FALSE",
+             "transition": {"grant": "INGROUP(\"approvers\")", "refuse": "INGROUP(\"approvers\")"}}
+}
+```
+
+And Dan makes a page with two lists over every class. The page itself
+keeps nothing, so its class has [no
+states](live-variables.md#a-class-that-keeps-nothing):
+
+<!-- the desk -->
+```json
+{
+  "name": "Desk",
+  "label": "Desk",
+  "variables": {
+    "started": {"mode": "live", "label": "Started by me",
+                "formula": "QUERY(SystemDocuments, {title, class, state, created_at}, CREATEDBY() = USER(), {-created_at})"},
+    "open":    {"mode": "live", "label": "Not finished",
+                "formula": "QUERY(SystemDocuments, {class, COUNT(id)}, NOT finished)"}
+  },
+  "access": {"read": "TRUE", "create": "FALSE", "update": "FALSE", "delete": "FALSE"}
+}
+```
+
+What happens:
+
+<!-- what the desk shows -->
+| Step | Who | What | What the desk shows |
+|---|---|---|---|
+| 1 | Ann | asks for a leave of `3 to 7 August` | `started` for Ann: her leave, then her expense |
+| 2 | Marek | opens the desk | `started`: nothing; `open`: 1 Expense, 1 Leave |
+| 3 | Piotr | opens the desk; he is in no group | `open`: 1 Expense. Ann's leave is not his to read, so it is not counted either |
+| 4 | Marek | grants the leave | `open` for Marek: 1 Expense |
+
+The commands `query` and `count` take the name where they take a
+class, for a caller who has no class to ask through, such as an agent.
+Ann asks what she started and is not finished:
+
+<!-- the question -->
+```jsonc
+{"class": "SystemDocuments", "where": "NOT finished AND CREATEDBY() = USER()", "order": ["-created_at"], "limit": 20}
+```
+
+Each document in the answer says its class, and `app` and `finished`
+are its values.
+
+- **It stands in a live variable alone.** A variable that is kept, a
+  guard, a rule and an access rule that name it are refused when the
+  class is defined: what they decide may not depend on who looks.
+- **It is quick.** It is one question to the store, and each class
+  answers from its own indexes. The newest 50 of 150,000 documents in
+  100 classes take about 6 ms, and a condition no index serves, which
+  looks at all of them, about 35 ms.
+- **A question no index serves is stopped** after the time the
+  database allows, with `too_wide`, as one over a class is; a list its
+  designer wrote is not.
+- **A content administrator who gives a reason** reads past the rules,
+  and the log of reads keeps what was seen so, class by class.
+
 ## What is refused
 
 <!-- what is refused -->
@@ -148,7 +261,9 @@ What happens:
 | `remove_table` of a system table | `read_only` |
 | a rule whose `table.insert`, `table.update` or `table.delete` names a system table | `not_allowed`, when the class is defined |
 | a triggered variable that lists `table:SystemUsers`, or any system table | `not_supported`, when the class is defined |
-| a table or a class named `SystemApps`, `SystemClasses`, `SystemUsers` or `SystemGroups` | `reserved_name` |
+| a table or a class named `SystemApps`, `SystemClasses`, `SystemUsers`, `SystemGroups` or `SystemDocuments` | `reserved_name` |
+| `SystemDocuments` in a variable that is kept, a guard, a rule or an access rule | `not_allowed`, when the class is defined |
+| `table_rows`, `import_rows`, `delete_rows` or `remove_table` on `SystemDocuments` | `not_supported` |
 
 To change what a system table says, change what it shows: `define_app`,
 `define_class`, `create_user`, `set_user`, `create_group`,
@@ -159,12 +274,14 @@ the engine's.
 A database made before the engine had system tables gets them the
 first time it is opened. One where a designer made an app `System`
 keeps it with its words. One whose own table or class took the name of
-a system table keeps it, and that system table is left out of it.
+a system table keeps it, and that system table is left out of it. So it
+is with `SystemDocuments`.
 
 ## Not here yet
 
 - A value kept by a triggered variable that follows a system table,
   `table:SystemUsers`: refused for now.
+- The lineage of a value worked out of `SystemDocuments`.
 - Tables of the other things a database holds: schemas, tables,
   actions, inlets.
 - Whether an app is `hidden`, shown to designers only.

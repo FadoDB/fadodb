@@ -40,7 +40,7 @@ not read actions and inlets (ADR-0127).
 
 ## Refusals of a call
 
-What a call is answered with when the engine does not carry it out: a create, a set, a transition, a read. Nothing is written when a command is refused.
+What a call is answered with when the engine does not carry it out: a create, a set, a transition, a read. A refused command changes nothing, and leaves an entry in [the log of refusals](the-log-of-refusals.md).
 
 | Code | Meaning |
 |---|---|
@@ -71,7 +71,7 @@ What a call is answered with when the engine does not carry it out: a create, a 
 | `blob_too_large` | A file exceeds the database's blob limit, or the most one request of an action may carry (ADR-0107). |
 | `no_file` | An action was to send the file of a document, and the document held none there when its rule ran (ADR-0107). |
 | `terminal` | The document is in a terminal state and cannot change (ADR-0039). |
-| `stale_version` | The command said which version of the document its sender read, with the member version (in Go, Saw), and the document is at another one (ADR-0078, item 2). Nothing was written; the message names the version the document is at. Read the document again and decide on what it holds now. |
+| `stale_version` | The command said which version of the document its sender read, with the member version (in Go, Saw), and the document is at another one (ADR-0078, item 2). Nothing was written; the message names the version the document is at. Read the document again and decide on what it holds now. For an import from a sandbox or a server: a line named in take changed on one of the two sides since the list was read; read the list again (ADR-0137). |
 | `stateless` | Create or CreateMany on a class without states, a stateless application that stores no documents (ADR-0040). |
 | `unknown_transition` | The class has no named transition of that name (ADR-0040). |
 | `wrong_state` | The transition exists and does not leave the document's state. |
@@ -87,9 +87,10 @@ What a call is answered with when the engine does not carry it out: a create, a 
 | `bad_result` | What an action returned does not fit what its definition declares under returns. |
 | `outbound_off` | The action is sent as an HTTP request and this process sends none: it was opened without Options.Outbound (ADR-0045, item 7). |
 | `unknown_connection` | The host program gave this process no connection of that name. |
-| `conflict` | What is asked would override what the operator of the server keeps elsewhere: set_secret of a secret the environment gives (ADR-0126, item 2). |
+| `conflict` | What is asked would override what the operator of the server keeps elsewhere: set_secret of a secret the environment gives (ADR-0126, item 2); or take away what is in use: remove_secret while requests go with it (ADR-0147, item 9). |
 | `host_not_allowed` | The outbound rules of this process do not let a request go to that host, over that scheme or port, or to the address it resolves to; or the host is not one of the request's connection. |
 | `secret_unavailable` | The host program did not supply a secret a request reads. No answer: the request is tried again. |
+| `limit_reached` | The month has used what the limit of a request's connection gives (ADR-0138), or one it shares with others (ADR-0141). Nothing was sent; the action waits until a person raises the limit or the next month begins. |
 | `no_reply` | A request got no reply: the receiver was not reached, or did not answer in time. Tried again. |
 | `try_later` | The receiver answered 408, 429 or 5xx. Tried again, no sooner than the reply's Retry-After asks. |
 | `refused` | The receiver answered with a status that is neither a success nor a request to try again. A refusal. |
@@ -99,6 +100,7 @@ What a call is answered with when the engine does not carry it out: a create, a 
 | `in_use` | Another program holds the database alone, as a server does while it serves it (ADR-0059). The message says which. |
 | `unknown_user` | The database has no user of that id (ADR-0057). |
 | `unknown_group` | The database has no group of that name (ADR-0086). |
+| `unknown_sandbox` | The server has no sandbox of that name (ADR-0137). |
 | `unknown_inlet` | The database has no inlet of that name, or the program that holds it takes no messages from outside (ADR-0065). |
 | `unknown_words` | The database has no words of that class, table or schema in that language, or no such version of them (ADR-0068, item 6). |
 | `bad_message` | A message from outside is not what its inlet reads: it holds no JSON, lacks what a formula of the inlet looks for, or gives a value the formula cannot turn into what it fills (ADR-0065). |

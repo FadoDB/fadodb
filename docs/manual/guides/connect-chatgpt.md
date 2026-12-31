@@ -7,7 +7,8 @@ at its own address, and ChatGPT comes in through it in one of two
 ways: for Ann, or as a user of its own.
 
 **Tried by hand on 2026-12-12**, with ChatGPT Business on the web,
-against a server on main (after v0.10.0). The steps are taken in
+against a server on main after v0.10.0; what it ran is released since
+with v0.11.0. The steps are taken in
 ChatGPT, so no test runs them. The names of ChatGPT's screens are
 OpenAI's and may change: their own page is
 [Connecting custom MCP servers in ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).

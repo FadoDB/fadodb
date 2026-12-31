@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"sort"
 	"strconv"
@@ -639,59 +640,20 @@ func (s *Store) importDesign(ctx context.Context, pkg *AppPackage, plan *ImportP
 		}
 	}
 	renames := renamesOf(plan)
-	// Its views are made again, for them to take an import for an entry
-	// into a state as a creation is, as for a class's documents.
-	for _, ddl := range append(c.dropViewDDL(), c.viewDDL()...) {
-		if err := s.makes(ctx, s.writer, ddl); err != nil {
-			return storageErr("make the views of "+c.cls.Name+" again", err)
-		}
+	if err := s.toTakeDocuments(ctx, c, false); err != nil {
+		return err
 	}
-	now := s.now()
-	secs := now.Unix()
-	actor, day := o.principal.ID, businessDay(o, now)
+	now, wakes := s.now(), false
 	for _, raw := range pkg.Design {
 		d := withRenames(raw, renames)
 		if st := status[d.ID]; st != ImportNew && st != ImportVersion {
 			continue
 		}
-		row, kids, e := c.importedRow(d, s.limits)
-		if e != nil {
-			e.Variable = "design/" + d.ID + "/" + e.Variable
-			return e
-		}
-		var before *docRow
-		if status[d.ID] == ImportVersion {
-			var err error
-			if before, err = c.scanW(c.w.selectCurrent.QueryRowContext(ctx, d.ID), false); err != nil {
-				return storageErr("read the design record "+d.ID, err)
+		if _, err := s.importDocument(ctx, c, &d, status[d.ID] == ImportVersion, o, "the package "+hash, now, &wakes); err != nil {
+			var e *Error
+			if errors.As(err, &e) && e.Code != CodeStorage {
+				e.Variable = "design/" + d.ID + "/" + e.Variable
 			}
-			row.version = before.version + 1
-			row.life = before.life
-			row.life.Version, row.life.UpdatedAt, row.life.UpdatedBy = row.version, secs, actor
-			if row.state != before.state {
-				row.life.EnteredAt, row.life.EnteredBy, row.life.EnteredFrom = secs, actor, before.state
-			}
-			// Every list is written as the package says it.
-			for _, ch := range c.children {
-				if _, given := kids[ch]; !given {
-					kids[ch] = nil
-				}
-			}
-		} else {
-			row.life = formula.Life{Version: 1, CreatedAt: secs, UpdatedAt: secs, EnteredAt: secs, CreatedBy: actor, UpdatedBy: actor, EnteredBy: actor}
-		}
-		s.actAs(o.principal)
-		from := "imported from the package " + hash
-		if d.CreatedBy != "" {
-			from += "; created by " + d.CreatedBy
-		}
-		from += " at " + time.Unix(d.CreatedAt, 0).UTC().Format(time.RFC3339)
-		s.acting.reason = from
-		ev := eventInfo{kind: EventImported, to: row.state, origin: OriginCommand}
-		if before != nil {
-			ev.from = before.state
-		}
-		if err := s.write(ctx, c, before, row, kids, secs, s.ids.next(now), actor, ev, "", "", day); err != nil {
 			return err
 		}
 	}

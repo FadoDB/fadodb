@@ -18,7 +18,7 @@ pure Go. Read
 make tools      # install staticcheck, govulncheck, benchstat
 make build      # bin/fadodb-core, the program in pure Go
 make full       # bin/fadodb, the same program with the analytical engine (cgo, a C compiler)
-make test       # go test -race ./...
+make test       # every test under the race detector (scripts/racetest.sh)
 make gates      # lint, vuln, depgate, sizegate, filegate, test  (what CI runs on the core)
 make analytics  # the DuckDB module: separate go.mod, needs cgo and a C compiler
 make benchgate BASE=origin/main   # the full comparison: run it before pushing a change to a hot path
@@ -29,8 +29,10 @@ go test -count=1 -run TestName ./internal/formula/
 ## Invariants
 
 1. **No new dependency** without an entry in `docs/dependencies.md`. The core
-   module is the standard library plus `modernc.org/sqlite`. Nothing with cgo
-   in the core; separate Go modules for `analytics/` and `postgres/`.
+   module is the standard library plus `modernc.org/sqlite` and
+   `golang.org/x/image`, of which only the package `webp` is imported.
+   Nothing with cgo in the core; separate Go modules for `analytics/`,
+   `cabi/` and `postgres/`.
 2. **Hot paths do not allocate.** VM loop, recalculation, transition commit:
    fixed buffers, no interface boxing of values, no reflection, prepared
    statements. Add a benchmark with `-benchmem` for any hot-path change and

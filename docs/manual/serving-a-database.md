@@ -121,6 +121,15 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `outbound.hosts` | the hosts a request without a connection may go to | none |
 | `outbound.connections` | the connections a definition may name, each with the hosts its requests, and so its secrets, may go to | none |
 | `outbound.request_seconds` | how long one request of an action may wait for its answer, in seconds, at most 600; it may have a fraction. A model asked a question often needs a minute ([Asking a model](../actions.md#asking-a-model)) | 10 |
+| `outbound.lent` | the connections [the server's secrets are lent for](#a-connection-whose-secrets-you-lend), each one of `outbound.connections`; it needs `--secrets-dir` | none |
+| `outbound.usage.NAME.with` | the connection that NAME is counted with, at the same rates and up to the same limit ([One limit for several connections](#one-limit-for-several-connections)). Nothing else stands beside it | NAME is counted on its own |
+| `outbound.usage.NAME.what` | on the connection NAME, the path in a reply to the name of what was used, such as the model ([What the requests used](#what-the-requests-used)) | what was used has no name |
+| `outbound.usage.NAME.counts` | on the connection NAME, the path in a reply to each number to count, by the name it is counted under; from 1 to 20 | the replies on NAME are not counted |
+| `outbound.usage.NAME.total` | the counts that [a limit in counts](#a-limit-for-the-month) adds up | all the counts |
+| `outbound.usage.NAME.cost` | what a reply on NAME costs when it came for the server's secrets: `name`, `per`, `size` and `rates` ([What a reply costs](#what-a-reply-costs)) | the replies on NAME have no cost |
+| `outbound.usage.NAME.limit` | how much a month may use on NAME with the server's secrets, in the cost, or in the counts without one, until an administrator sets another limit ([A limit for the month](#a-limit-for-the-month)) | none until an administrator sets one |
+| `outbound.usage.NAME.most` | the highest limit anybody may set for your secrets on NAME, which holds where none is set ([What you allow and what is included](#what-you-allow-and-what-is-included)) | an administrator sets any limit |
+| `outbound.usage.NAME.included` | how much of a month on NAME you include, told to administrators; nothing stops at it | nothing is said of it |
 | `limits.request_bytes` | the largest request, in bytes | 16777216, which is 16 MiB |
 | `limits.command_seconds` | how long one command may run, in seconds; it may have a fraction | 30 |
 | `limits.commands` | how many commands run at once | 64 |
@@ -130,6 +139,7 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `inbound.messages` | how many messages from outside are worked at once | 16 |
 | `inbound.mail_domains` | the domains the server takes mail at for its inlets: a test email goes only to them ([Testing an inlet](a-way-in-for-messages.md#testing-an-inlet)) | none |
 | `inbound.keep_days` | how many days the database keeps the list of the messages its inlets were sent ([The list of the messages](a-way-in-for-messages.md#the-list-of-the-messages)) | 30 |
+| `logs.keep_months.LOG` | how many months the log LOG is kept, from 1 to 120: `reads`, `refusals`, `sign_ins` or `usage` ([How long a log is kept](every-log-at-once.md#how-long-a-log-is-kept)) | the log is kept for good |
 | `url` | the address people reach the server at, from which its pages and their sessions are named ([Signing in](signing-in.md)) | people sign in on this machine only |
 | `proxies` | the addresses of the proxies in front of the server, each an address or a range such as `10.0.0.0/8`: from them, a sign-in's address is read in `X-Forwarded-For` ([Signing in](signing-in.md#the-settings)) | none: the caller is the address of the connection |
 | `sessions.idle_hours` | how long a session holds unused, in hours, at most 8 | 8 |
@@ -148,6 +158,9 @@ fadodb serve acme.fado --settings settings.json --secrets-dir /run/secrets/fadod
 | `notify.mail.from` | who the mails of Send mail are from: an address, or a name and the address in angle brackets, `"FadoDB at Acme <fado@acme.example>"` ([Telling people](telling-people.md#mail)) | the server sends no mail |
 | `notify.mail.service` | the sending service the mails go through, `"mailersend"`; its key is the server's secret `key` of `mail` | none: give this or `notify.mail.smtp` |
 | `notify.mail.smtp` | a mail server of your own the mails go through, with its port, `"smtp.acme.example:587"` | none |
+| `sandboxes.most` | how many [sandboxes](#the-sandboxes-of-a-server) the server may make of its database, the first among them, from 1 to 100 | the server makes none |
+| `sandboxes.url` | the address of each sandbox, with `{name}` once in the name of its host, `"https://{name}-acme.fado.example"`; needed when people reach the server from other machines | at `http://NAME.localhost` and the server's port, on this machine alone |
+| `sandboxes.folder` | the folder their files are kept in | beside the database: `acme-sandboxes` for `acme.fado` |
 | `notify.mail.user` | who the server signs in to that mail server as; the password is the server's secret `password` of `mail` | it does not sign in |
 
 - **The settings are the operator's.** Where the server listens, what
@@ -340,6 +353,338 @@ other system needs no operator:
 - **It is no tool of an agent.** The secret would stay in the agent's
   conversation; an agent reads whether a secret is there.
 - A server without `--secrets-dir` refuses it with `not_supported`.
+
+### A connection whose secrets you lend
+
+You may run a server for an organisation and give it a key of your own,
+for a model for example, so that its people start at once. Later the
+organisation may want its own key, on its own account. Name the
+connection under `outbound.lent`:
+
+<!-- a connection lent -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"claude": ["api.anthropic.com"]},
+    "lent": ["claude"]
+  }
+}
+```
+
+The connection now has two sets of secrets, kept apart:
+
+| Whose | Who sets it | Where |
+|---|---|---|
+| the server's | you, as any secret | `claude/key` in the directory of secrets, or the environment |
+| the organisation's own | its administrator, with `set_secret` | `.own/claude/key` in the directory of secrets |
+
+An administrator sets the own secret, then chooses it:
+
+```jsonc
+// set_secret
+{"connection": "claude", "secret": "key", "value": "…"}
+// set_connection
+{"connection": "claude", "secrets": "own"}
+```
+
+- **The next request goes with the secrets chosen.** The server is not
+  restarted. `{"secrets": "server"}` goes back to yours, at any time.
+- **Yours is never written over.** On a lent connection `set_secret`
+  sets the own secret, also when the environment gives yours.
+- **The own secret is chosen once it is there.** Until then
+  `set_connection` is refused with `secret_unavailable`.
+- **A request never turns from one to the other by itself.** When the
+  own secret is missing, or the service refuses it, the action fails
+  and says so. Your key does not pay for it. This holds when you take
+  the connection off `outbound.lent` too.
+- **`list_connections` tells an administrator** which secrets each
+  connection goes with, who chose them and when, and whether they are
+  there. The database keeps every change.
+- **An own secret is taken away** with `remove_secret`,
+  `{"connection": "claude", "secret": "key"}`. While requests go with it
+  this is refused with `conflict`: choose yours first. It never takes
+  yours.
+- **The own secrets are files.** A copy of the database does not hold
+  them. If you copy the directory of secrets to the server whole, leave
+  `.own` as it is.
+
+## What the requests used
+
+A service such as a model says in its reply what the answer used. Say
+where, under `outbound.usage`, and the database counts it:
+
+<!-- what is counted -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"claude": ["api.anthropic.com"]},
+    "usage": {
+      "claude": {
+        "what": "model",
+        "counts": {
+          "tokens_in": "usage.input_tokens",
+          "tokens_out": "usage.output_tokens"
+        }
+      }
+    }
+  }
+}
+```
+
+`what` and each of `counts` is a path into the body of the reply, as
+`JSONVALUE` reads one. The names are yours. An administrator asks with
+the command `usage`:
+
+```jsonc
+{"since": "2026-12-01", "until": "2027-01-01", "by": ["what", "user"]}
+```
+
+<!-- what usage answers -->
+```jsonc
+{"usage": [
+  {"by": {"user": "ann", "what": "claude-opus-5-5"}, "calls": 12, "counts": {"tokens_in": 48210, "tokens_out": 6120}},
+  {"by": {"user": "bob", "what": "claude-opus-5-5"}, "calls": 3, "counts": {"tokens_in": 9100, "tokens_out": 1045}}
+]}
+```
+
+- **`by`** is any of `day`, `what`, `user`, `app`, `class`, `document`,
+  `action`, `connection` and `secrets`, which is `own` or `server`.
+  Without it there is one row for everything.
+- **`since` is the first day** and `until` the day the period ends
+  before, both in the time zone of the database.
+- **Every reply is counted**, whichever action asked, in whichever
+  class, and a trial with `try_action` too. An action needs nothing in
+  its definition, so one that somebody adds tomorrow is counted.
+- **`user` is the person.** What an agent asked for somebody is that
+  person's. A step the clock takes is of whoever's change set the clock.
+- **`app` is the app of the class whose rule asked**, or the one the
+  rule's step names ([For which app](../actions.md#for-which-app)).
+- **A reply with a status of 2xx is counted, and no other.** A request
+  that is sent again is counted again, since it is used again. A reply
+  whose answer the action refuses (`ok`) is counted.
+- **A reply without the numbers is a call without counts.** You see it
+  in `calls`. A batch, which is asked for in one request and answered
+  later, is counted this way.
+- **A server that is killed** between a reply and the row for it has
+  one call it did not count.
+- **The rows are kept.** The engine deletes none.
+
+## What a reply costs
+
+When you lend your secrets for a service that is paid for by use, say
+what its replies cost. The engine knows no price: the rates are yours,
+and stand in the settings alone. The figures here are invented.
+
+<!-- what a reply costs -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"model": ["model.example"]},
+    "usage": {
+      "model": {
+        "what": "model",
+        "counts": {
+          "read": "usage.input_tokens",
+          "written": "usage.output_tokens"
+        },
+        "cost": {
+          "name": "points",
+          "per": 1000,
+          "size": ["read"],
+          "rates": [
+            {"what": "small", "each": {"read": 7, "written": 11}},
+            {"what": "small", "over": 50000, "each": {"read": 13, "written": 17}},
+            {"what": "small", "from": "2027-03-01", "each": {"read": 6, "written": 9}},
+            {"what": "*", "each": {"read": 70, "written": 110}}
+          ]
+        }
+      }
+    }
+  }
+}
+```
+
+A reply of `small` that read 2,000 and wrote 500 costs 2 × 7 + 0.5 × 11,
+which is 19.5 points. `usage` answers the cost among the counts, under
+the name you gave it:
+
+<!-- what usage answers with a cost -->
+```jsonc
+{"calls": 1, "counts": {"points": 19.5, "read": 2000, "written": 500}}
+```
+
+| Member | What it says |
+|---|---|
+| `name` | what the cost is called |
+| `per` | how many of a number a rate is for; 1 when it is left out |
+| `size` | the counts that add up to the size of a request, for `over` |
+| `rates` | the rates, in any order |
+| `what` | the name the reply gives, letter for letter; `*` is any name without a rate of its own |
+| `each` | the rate of every count |
+| `over` | the rate is for a request larger than this, and holds for the whole reply |
+| `from` | the first day it holds, in the time zone of the database |
+
+- **A new price is written down before its day.** The rates of a name
+  with a later `from` replace all its earlier ones, those with `over`
+  too.
+- **A forgotten rate is found when the server starts.** It does not
+  start when `*` is missing, or a rate leaves out a count. What is free
+  has the rate 0.
+- **The cost is worked out once**, when the reply is counted, and kept
+  with it. Other rates change nothing that was kept.
+- **Only what went with your secrets has a cost.** What went with the
+  organisation's own is billed to them by the service.
+- **Nobody is told the rates.** No command answers them, and a mistake
+  in them is reported by its place, without the figure. Let the file of
+  the settings be read by the server's own user alone:
+  `chmod 600 settings.json`.
+
+## A limit for the month
+
+An administrator says how much a calendar month may use over a
+connection that is counted, for each set of secrets:
+
+```jsonc
+// set_connection
+{"connection": "model", "limits": {"server": 500, "own": 2000000}}
+```
+
+With your secrets the limit is in the cost, when you say what a reply
+costs. With the organisation's own it is in the counts added up, those
+of `total`. `null` takes a limit away.
+
+- **At the limit nothing more is sent.** It holds for every action on
+  the connection, whoever wrote it. The rest of the database works as
+  before.
+- **The work waits.** An action stays `pending` in the outbox, with the
+  code `limit_reached`, and uses up none of its attempts. The later
+  actions of its document wait behind it. `try_action` is refused.
+- **It goes on by itself** when the limit is raised or taken away, when
+  the other secrets are chosen, and when the next month begins.
+- **Only a person sets a limit.** An agent is refused, also one that
+  acts for an administrator.
+- **A limit is passed by a little.** What a request uses is known from
+  its reply, so the requests under way are finished and counted: four
+  at most from the outbox.
+- **You may give the first limit** for your secrets, with
+  `outbound.usage.NAME.limit`. It holds until an administrator sets
+  another.
+- **`list_connections` tells an administrator** how much each limit is,
+  in what, how much this month used, who set it, and how many actions
+  wait.
+- **A limit remembers what it was set in.** When you rename the cost,
+  take it away or count other things, the requests wait until a person
+  sets the limit again.
+
+### The news of a limit
+
+Each administrator is told when four fifths of a limit are used, and
+once more when it is reached:
+
+> model has used 83% of the limit of this month
+>
+> At the limit nothing more is sent over it until an administrator
+> raises the limit or the next month begins.
+
+- **It goes over the first channel the person keeps on** and can be
+  reached on: a phone, a chat or mail, as the server is
+  [set up to tell people](telling-people.md).
+- **Once for each limit in a month.** A server that starts again
+  doesn't say it twice. A limit that was raised is told of again.
+- **It gives a percentage and no amount.** A message is read on a locked
+  phone.
+- **An agent isn't told**, nor is an administrator who is disabled.
+- **The log keeps it**, under `connection_changes`, as `limit_near` and
+  `limit_reached`, done by nobody.
+
+### What you allow and what is included
+
+You pay for what goes with your secrets. Two more numbers say what you
+agreed with the organisation:
+
+<!-- the most and what is included -->
+```jsonc
+{
+  "outbound": {
+    "connections": {"model": ["model.example"]},
+    "usage": {
+      "model": {
+        "counts": {"read": "usage.input_tokens"},
+        "limit": 500,
+        "most": 900,
+        "included": 300
+      }
+    }
+  }
+}
+```
+
+- **`most` is the highest limit anybody may set.** `set_connection` with
+  more is refused with `out_of_range`. Where nobody set a limit, or an
+  administrator took it away, `most` is the limit.
+- **Lowering `most` holds from the next start**, also under a limit that
+  was set before.
+- **`included` stops nothing.** `list_connections` gives both numbers to
+  an administrator, so that a page can show how much is left.
+- **Both are for your secrets alone**, in the cost, or in the counts
+  without one. The organisation pays for its own.
+
+## One limit for several connections
+
+Two connections may ask the same service and come to one bill: one for
+the agent that helps the designers, say, and one for the agent that
+answers everybody. Say in the settings that one is counted `with` the
+other:
+
+<!-- one limit for two connections -->
+```jsonc
+{
+  "outbound": {
+    "connections": {
+      "model": ["model.example"],
+      "chat": ["model.example"]
+    },
+    "usage": {
+      "model": {
+        "what": "model",
+        "counts": {
+          "read": "usage.input_tokens",
+          "written": "usage.output_tokens"
+        }
+      },
+      "chat": {"with": "model"}
+    }
+  }
+}
+```
+
+What goes over `chat` is counted as what goes over `model`, at the same
+rates when `model` has a `cost`, and the two share one limit. Any number
+of connections may be counted with one.
+
+- **`with` stands alone.** What is counted, what it costs and your first
+  limit are written once, at `model`. The server doesn't start when
+  something stands beside `with`, or when `with` names a connection that
+  is not counted, the connection itself, or one that has a `with` too.
+- **The limit is set over any of them.** `set_connection` with `chat`
+  sets the same limit as with `model`, and `null` takes it away for
+  both. At the limit nothing goes over either, and both go on when it is
+  raised.
+- **There is still one for each set of secrets.** What goes over `chat`
+  with the organisation's own secrets counts toward `own`, and what goes
+  over `model` with yours toward `server`.
+- **`list_connections` gives the shared limit with each of them**, with
+  what all of them used. `chat` has `"with": "model"` there, which says
+  that the two limits are one. `usage` by `connection` still tells what
+  went over each.
+- **What the month used before counts too.** Where the connections had
+  limits of their own, the lowest holds for all of them, until a person
+  sets one or takes it away.
+- **Without `with` again, each is on its own.** A limit that was set for
+  all of them stays with `model`.
+
+One agent can then use up what the other needs. When each is to have a
+share of its own, leave `with` out and set two limits.
 
 ## Actions that need a Go function
 
@@ -612,6 +957,288 @@ pages gives the same addresses within them too, `Links.Within` and
 `Links.WithinNoApp`, which a message to a phone carries when the whole
 address is not given; `DocumentWithin` answers a class's.
 
+## The sandboxes of a server
+
+Released with v0.11.0
+([ADR-0137](../adr/0137-a-server-makes-its-own-sandboxes.md), its first
+three steps).
+
+A sandbox is a second database, on the same server at an address of its
+own, where a change is tried and reaches nobody. Acme's server is told
+that it may have two:
+
+<!-- the settings of sandboxes -->
+```jsonc
+{"sandboxes": {"most": 2}}
+```
+
+It says so when it starts, and makes the first one itself, named
+`sandbox`:
+
+<!-- what it says of the sandboxes -->
+```
+fadodb serve: it makes sandboxes of its database, at most 2, each at http://NAME.localhost:8080, in the folder acme-sandboxes
+fadodb serve: it made the sandbox sandbox of acme, at http://sandbox.localhost:8080
+```
+
+Dan, a designer, makes another to try a second approval in:
+
+<!-- a sandbox is made -->
+```
+fadodb exec make_sandbox '{"name": "second-approval"}'
+```
+
+```jsonc
+{"sandbox":{"name":"second-approval","url":"http://second-approval.localhost:8080","made_at":1798534800,"made_by":"dan","size":1257472,"asleep":true,"empty_tables":["Vendors"]}}
+```
+
+<!-- what a sandbox of a server holds -->
+| What | In the sandbox |
+|---|---|
+| everything defined: apps, classes, tables, actions, inlets, schemas and words, of an app or of none | as the server has it at that moment |
+| the documents of a class that says [`design_of`](class.md#the-blocks), such as the screens of an app, and the [design records](design-records.md) | each as it stands, with its files |
+| the rows of a table that says [`sandbox_rows`](tables.md#the-definition) | all of them |
+| the groups | by name, label and description, with nobody in them |
+| the rows of any other table | none; `empty_tables` names each that has rows on the server |
+| every other document, users, keys, secrets, comments and histories | none |
+
+**Who works there.** The designers and the administrators of the server
+are both in each of its sandboxes, for as long as they are that on the
+server. A person opens one with `open_sandbox`, which answers an address
+for their own browser: it opens the sandbox once, within a minute, and
+nobody signs in again. The browser goes on to the first page of the
+sandbox, or to the one a program adds to the address, as
+`&next=/reports.html`. An agent is refused that address, since whoever
+opens it is signed in as the person. In a sandbox they make the test
+people they need, with `create_user`.
+
+### Working there from the server
+
+A command sent to the server can say where it is carried out, in one
+member, `sandbox`. Dan files a test expense in `second-approval`:
+
+<!-- a command for a sandbox -->
+```
+fadodb exec create '{"class": "Expense", "id": "t1", "values": {"what": "Train"}, "sandbox": "second-approval"}'
+```
+
+The server hands the command on, and answers what the sandbox answered.
+Dan may do there what Dan's groups in the sandbox let them do. The
+server has no expense `t1`, and its log has no entry of one:
+
+<!-- the server has none -->
+```
+fadodb exec get '{"class": "Expense", "id": "t1"}'
+```
+
+```jsonc
+{"error":{"code":"unknown_document","message":"no document t1 of class Expense"}}
+```
+
+This is how an agent works in a sandbox. It stays connected where the
+person connected it, acts for that person, and says the sandbox in each
+command. The sandbox logs it as `dan~claude.ai`, for Dan, as the server
+would.
+
+- **Who may**: the designers and the administrators of the server, and
+  the agent such a person connected. A service, or an agent with a key
+  of its own, is in no sandbox of the server.
+- **Which commands**: every one but `subscribe`. `wait_for_changes`
+  waits for changes in the sandbox. In `preview_remove` the member alone
+  names the sandbox whose removal is asked about, and beside `class`,
+  `app` or `table` the sandbox that thing is in.
+- **A refusal** of the sandbox is answered as the sandbox gave it, and
+  is in the sandbox's log of refusals. In
+  [the server's own lines](#what-it-writes), `to_sandbox` says where a command
+  went.
+- **When no answer comes** from the sandbox, the server says so, and
+  nobody knows whether the command was carried out. Sent again with the
+  same `key`, it makes no second commit.
+- **A command that leaves the member out is carried out on the
+  server.** Nothing remembers the sandbox of the command before.
+
+`show_document` and `show_flow`, which show a page in the conversation,
+show the server's own documents and classes alone.
+
+### Playing a test person
+
+Many classes ask for two people: nobody approves the expense they filed.
+To try one, Dan makes a person in the sandbox, with the groups the
+second step asks for:
+
+<!-- a test person -->
+```
+fadodb exec create_user '{"id": "test-ann", "kind": "person", "groups": ["finance"], "sandbox": "second-approval"}'
+```
+
+and takes that step as them, with `as` beside `sandbox`:
+
+<!-- a step played as them -->
+```
+fadodb exec transition '{"class": "Expense", "id": "t1", "transition": "pay", "sandbox": "second-approval", "as": "test-ann"}'
+```
+
+The step is Test Ann's, with her groups. The class sees nobody else, and
+what it refuses her is refused. The log says who played her as well:
+
+<!-- the event of a played step -->
+```jsonc
+{"kind": "transition", "name": "pay", "actor_id": "test-ann", "actor_kind": "person", "played_by": "dan"}
+```
+
+- **Only in a sandbox.** Without `sandbox` the member is refused.
+- **Only a person made in that sandbox.** A user of the server is never
+  played, nor one who came to the sandbox from the server, one who is
+  disabled there, an agent or a service.
+- **Every command played so is in a log of its own**, a read and a
+  refusal too. [`log`](every-log-at-once.md) shows it under `played`, in
+  the sandbox: who played whom, with which command, on what. In
+  [the server's own lines](#what-it-writes) it is `played_as`.
+
+The agent a person connected does it the same way, and is then named as
+the one who played.
+
+### Bringing it to the server
+
+In `second-approval` Dan gave Expense a state `approved` and put what
+each team may spend into a new table, Limits. Dan asks the server what
+would change on it, and nothing is written:
+
+<!-- what an import from a sandbox would do -->
+```
+fadodb exec preview_import '{"from_sandbox": "second-approval"}'
+```
+
+<!-- the list of an import from a sandbox -->
+```jsonc
+{"import": {"from": "second-approval", "things": [
+  {"kind": "table", "name": "Limits", "app": "Expenses", "status": "new", "version": 1,
+   "brings": {"version": 1, "by": "dan", "at": 1798621200},
+   "taken": true, "take": "table:Limits#8c1f0d3a92be"},
+  {"kind": "class", "name": "Expense", "app": "Expenses", "status": "version", "version": 2,
+   "brings": {"version": 2, "by": "dan", "at": 1798621200},
+   "replaces": {"version": 1, "at": 1798534800},
+   "taken": true, "take": "class:Expense#02b7e4c61d58"},
+  {"kind": "group", "name": "finance", "status": "new", "version": 1,
+   "brings": {"by": "dan", "at": 1798621200},
+   "taken": true, "take": "group:finance#12f1beeb9412"},
+  {"kind": "rows", "name": "Limits", "app": "Expenses", "status": "new", "rows": {"there": 2, "new": 2},
+   "brings": {"by": "dan", "at": 1798621200},
+   "taken": true, "take": "rows:Limits#e95a7710bc34"}],
+ "groups": [], "refused": false}}
+```
+
+A line is a definition, a group, a document of a class that says
+`design_of`, a [design record](design-records.md), or the rows of one
+table that says `sandbox_rows`. Only what was changed in the sandbox
+since the two last held the same has a line. The group finance has one
+because Test Ann was put in it there; it comes with nobody in it. The
+test expenses, the test people and the rows of any other table stay in
+the sandbox.
+
+| In a line | What it says |
+|---|---|
+| `status` | `new`; `version`, the next one of what is here; `changed`, rows of a table that is here; `refused`; `removed`, gone in the sandbox and still here: an import removes nothing |
+| `brings`, `replaces` | the version in the sandbox and the one here, by whom and when |
+| `both` | it was changed on the server too, since the sandbox got it |
+| `rows` | of a table, how many rows it has `there`, where the import takes from, and `here`, before the import; how many are `new`, `changed`, changed on `both` sides and `removed`; `keys` names the first ten of those changed on both |
+| `refusals` | why the line is refused, each with a code and a message |
+| `taken`, `take` | whether the import takes the line, and what names it |
+
+`import_app` takes every line whose `taken` is true, in one commit or not
+at all:
+
+<!-- an import from a sandbox -->
+```
+fadodb exec import_app '{"from_sandbox": "second-approval"}'
+```
+
+To say which lines go, Dan sends them in `take`, as the list gave them:
+`"take": ["table:Limits#8c1f0d3a92be"]`. One that changed on either side
+since Dan read the list is refused with `stale_version`, so nothing goes
+that Dan has not seen. Typed by hand, `"table:Limits"` takes the line as
+it is now.
+
+- **What both sides changed is never mixed.** The line says `both` and is
+  not taken unless `take` names it. Then the sandbox's stands on the
+  server, and the server's own version stays in its history. Of a table
+  this is asked row by row: the line is `both` when one row was changed
+  on both sides.
+- **It gives nobody a right.** Whoever imports is a designer. A page
+  needs the right to create or change it on the server, and a state it
+  enters there a transition the caller may take: when no transition
+  leads to it, the page is refused. Rows need the table's
+  `write` rule. An inlet is an administrator's. What the caller may not
+  do is refused in its line, and the rest goes. A line named in `take`
+  that is refused refuses the import.
+- **A line and what it needs go together.** Expense reads the table
+  Limits, so taken alone it is refused, and with the table it goes.
+- **Each version says where it came from**, under
+  [`imported`](apps.md#which-versions-an-import-made): the sandbox, and
+  who made it there and when. A new page gets one event, `imported`. A
+  page that was on the server gets the event of any change, or the
+  transition into the state it enters; the event's reason says where it
+  came from.
+- **No rule fires.** What follows a table is worked out again, as after
+  `import_rows`.
+
+**The other way.** While Dan works, Olga changes the server. In the
+sandbox the same two commands take `"from_server": true`, and their list
+is of what is newer on the server:
+
+<!-- what is newer on the server -->
+```
+fadodb exec preview_import '{"from_server": true, "sandbox": "second-approval"}'
+```
+
+Everything above holds there too, with the two sides changed over.
+
+### How they are kept
+
+**What a sandbox does not do.** It sends nothing outside: an action that
+would call another system ends at once, with `outbound_off`, whatever
+hosts the server may call. It takes no message from outside, sends no
+mail and reaches no phone. It has none of the server's secrets. An inlet
+is changed on the server, since a program that takes no message from
+outside defines none.
+
+**How it runs.** Each sandbox is a program of its own, which the server
+starts when somebody opens it and ends when nobody used it for 30
+minutes; its timers wait meanwhile. So nothing a sandbox does holds the
+server up. It stops with the server. Its lines in the server's log begin
+with its name.
+
+**How many.** The operator says it, and no command changes it. At the
+limit `make_sandbox` is refused:
+
+<!-- at the limit of sandboxes -->
+```
+2 of 2 sandboxes: remove one first
+```
+
+`list_sandboxes` answers them, with their size and the limit. An
+administrator removes one with `remove_sandbox`, and
+`preview_remove` with `{"sandbox": "second-approval"}` says first how
+many documents go with it. The one named `sandbox` is never removed.
+
+**Behind an address of your own.** With
+`"url": "https://{name}-acme.fado.example"` the sandbox
+`second-approval` is at `https://second-approval-acme.fado.example`.
+Three things are yours to arrange: that the names under
+`fado.example` lead to this server, that the certificate covers them, and
+that a proxy in front passes the name on in `Host`. Each has a name of
+its own because a browser keeps one sign-in for a name.
+
+**Back it up with its server.** Its files are in the folder of the
+sandboxes, and hold work that is nowhere else yet.
+
+Not yet: a command of a file, such as `put_file`, meant for a sandbox;
+emptying it; people invited into it to accept the work; and test
+addresses for its actions. A database on Postgres makes none: `fadodb
+sandbox new` makes one of it, and an app goes from that one to the server
+as a file ([An app from one database to
+another](apps.md#an-app-from-one-database-to-another)).
+
 ## A server with the analytical engine
 
 FadoDB is two programs from the same code (ADR-0017, ADR-0089).
@@ -759,14 +1386,19 @@ health, as JSON:
 | `command` | the name the request was sent to: a command, `blobs`, `file` or `blob` for a file, `metrics` for the counts, or `in/` and the name of an inlet for [a message from outside](a-way-in-for-messages.md); for a request to [the door for agents](the-door-for-agents.md#at-the-server-itself), the command of the tool it called, or `mcp` when it called none |
 | `door` | `mcp` for a request to the door for agents; left out otherwise |
 | `user` | the id of who sent it, empty when the server could not tell; for a message from outside, the user its inlet acts as |
+| `to_sandbox` | the sandbox the command was [carried out in](#working-there-from-the-server); left out for a command of the server's own |
+| `played_as` | the test person it was [played as](#playing-a-test-person) there; left out when the caller played nobody |
 | `status` | the status of the reply; 499 when the caller left before the command ended |
-| `code` | the code of the refusal; left out when the command ran |
+| `code` | the code of the refusal; left out when the command ran. A tool that [the door for agents](the-door-for-agents.md#what-is-no-tool) does not offer has its name under `command` and the code `not_allowed` here |
+| `refused` | how many documents of a `transition_many` were refused, when some were: the command itself ran, with the status 200 |
 | `ms` | how long it took, in milliseconds |
 | `ignored` | true for a message from outside that its inlet does not act on; left out otherwise |
+| `entry_missing` | why the entry of a refusal could not be written into [the log of refusals](the-log-of-refusals.md); left out otherwise |
 | `error` | for a command that failed in the engine, with the code `internal`: what failed. The caller is not told. For a message from outside that was refused, the words of the refusal, which its sender is not given |
 
 A line never holds the body of a request, a value of a document or a
-key.
+key. Which document was refused, and with which values, is in the
+database, in [the log of refusals](the-log-of-refusals.md).
 
 A command whose caller left before it ended is stopped, as one that
 ran out of time is. Olga's assistant stops waiting for a slow
@@ -917,6 +1549,12 @@ A request of at most 16 MiB, a command that runs at most 30 seconds,
 [the settings](#the-settings) say otherwise;
 [the commands over HTTP](commands.md#over-http) says what a caller is
 answered beyond them.
+
+Commands that read take turns, eight at a time, so that a page that
+asks forty things at once is answered from the connections the store
+keeps ready. A read waits for its turn for a tenth of a second at the
+most and then begins beside the others: a slow question holds back no
+quick one for longer than that.
 
 ## Not here yet
 

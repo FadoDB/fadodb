@@ -23,6 +23,12 @@ type LogCheck struct {
 	// since 1970; 0 when no event is sealed. A database made before the
 	// seal is sealed from the first event an engine with the seal wrote.
 	SealedFrom int64 `json:"sealed_from,omitempty"`
+	// Refusals is how many entries the log of refusals holds, which has
+	// a chain of seals of its own (ADR-0136).
+	Refusals int `json:"refusals"`
+	// RefusalsLetGo is the number of the last entry of that log that was
+	// let go when its time was over; 0 when none was (ADR-0146).
+	RefusalsLetGo int64 `json:"refusals_let_go,omitempty"`
 	// Faults are the places where the log does not match its seals, in
 	// the order of the log. None is a log that nobody altered unseen.
 	Faults []LogFault `json:"faults"`
@@ -55,9 +61,11 @@ type LogFault struct {
 	// Event is the event concerned, with its kind, its name and its
 	// moment, when there is one.
 	Event string `json:"event,omitempty"`
-	Kind  string `json:"kind,omitempty"`
-	Name  string `json:"name,omitempty"`
-	At    int64  `json:"at,omitempty"`
+	// Refusal is the seq of the entry of the log of refusals concerned.
+	Refusal int64  `json:"refusal,omitempty"`
+	Kind    string `json:"kind,omitempty"`
+	Name    string `json:"name,omitempty"`
+	At      int64  `json:"at,omitempty"`
 	// Class, ID and Version are the document concerned.
 	Class   string `json:"class,omitempty"`
 	ID      string `json:"id,omitempty"`
@@ -75,7 +83,8 @@ const maxLogFaults = 100
 // the event before, and names every event whose seal does not match;
 // and it names the rows of the histories, the lists and event_docs that
 // no event wrote, and the documents whose current row is not their last
-// version. It reads one snapshot of the database and stops no commit.
+// version. The log of refusals is checked by its own seals (ADR-0136). It
+// reads one snapshot of the database and stops no commit.
 // It is the work of a database administrator.
 func (s *Store) CheckLog(ctx context.Context, opts ...Option) (*LogCheck, error) {
 	if _, e := s.worker(ctx, workOperate, opts); e != nil {
@@ -111,7 +120,44 @@ func (s *Store) checkLog(ctx context.Context) (*LogCheck, error) {
 	if err := k.currents(ctx); err != nil {
 		return nil, err
 	}
+	if err := k.refusals(ctx); err != nil {
+		return nil, err
+	}
 	return k.check, nil
+}
+
+// refusals walks the log of refusals in its order and works out each
+// seal again (ADR-0136, item 12). Where the beginning of the log was let
+// go, the first entry that stays was sealed after the last that went,
+// whose seal the log of what was let go has kept (ADR-0146).
+func (k *logChecker) refusals(ctx context.Context) error {
+	place, prev, err := letGoUpTo(ctx, k.tx, LogRefusals)
+	if err != nil {
+		return err
+	}
+	k.check.RefusalsLetGo = place
+	for {
+		batch, err := k.query(ctx, "SELECT * FROM fado_refusals WHERE seq > ? ORDER BY seq LIMIT 500", place)
+		if err != nil {
+			return storageErr("read the log of refusals", err)
+		}
+		if len(batch) == 0 {
+			return nil
+		}
+		for _, r := range batch {
+			place, _ = r.int("seq")
+			k.check.Refusals++
+			seal, _ := r.get("seal").([]byte)
+			if want := sealRefusal(prev, r); !bytes.Equal(want[:], seal) {
+				at, _ := r.int("at")
+				version, _ := r.int("version")
+				k.fault(LogFault{What: FaultChanged, Refusal: place, Kind: r.text("command"), Name: r.text("name"), At: at,
+					Class: r.text("class"), ID: r.text("doc_id"), Version: version,
+					Message: "the seal does not match what the log of refusals holds: the entry was changed, or an entry before it was taken out or put in"})
+			}
+			prev = seal
+		}
+	}
 }
 
 // fault records a fault, up to the bound for its kind.
@@ -214,7 +260,10 @@ func rowBytes(b []byte, table string, r logRow, leave map[string]bool) []byte {
 }
 
 var (
-	leaveOfEvent   = map[string]bool{"rowid": true, "seal": true}
+	leaveOfEvent = map[string]bool{"rowid": true, "seal": true}
+	// The month an entry is kept under on Postgres is no part of what it
+	// says (ADR-0146).
+	leaveOfRefusal = map[string]bool{"seal": true, "month": true}
 	leaveOfHistory = map[string]bool{"valid_to": true}
 	leaveOfVersion = map[string]bool{"version": true}
 )

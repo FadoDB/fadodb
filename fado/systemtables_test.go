@@ -1,6 +1,7 @@
 package fado_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FadoDB/fadodb/fado"
 )
@@ -62,7 +64,7 @@ func TestSystemTables(t *testing.T) {
 		defs[row[0]] = d
 	}
 	listed, _ := db.Exec(ctx, fado.Principal{ID: "ann"}, "list_tables", []byte(`{"app": "System"}`))
-	if !strings.Contains(string(listed), `"tables":["SystemApps","SystemClasses","SystemUsers","SystemGroups"]`) {
+	if !strings.Contains(string(listed), `"tables":["SystemApps","SystemClasses","SystemUsers","SystemGroups","SystemDocuments"]`) {
 		t.Errorf("the tables of System: %s", listed)
 	}
 	shown := map[string]int{}
@@ -195,7 +197,31 @@ func TestSystemTables(t *testing.T) {
 			  "who_name": {"mode": "triggered", "formula": "LOOKUP(SystemUsers, name, id = THIS.who)", "on": ["table:SystemUsers"]}}}`), setup)
 			return err
 		}()),
-		"a table or a class named SystemApps, SystemClasses, SystemUsers or SystemGroups": tableFinding(db, `{"name": "SystemClasses", "columns": {"n": "text"}, "key": ["n"]}`),
+		"a table or a class named SystemApps, SystemClasses, SystemUsers, SystemGroups or SystemDocuments": tableFinding(db, `{"name": "SystemDocuments", "columns": {"n": "text"}, "key": ["n"]}`),
+		"SystemDocuments in a variable that is kept, a guard, a rule or an access rule": allOf(t, []string{
+			`"variables": {"n": {"type": "number", "formula": "LOOKUP(SystemDocuments, COUNT(id), state = \"a\")"}}, "states": {"initial": "a", "list": ["a"]}`,
+			`"variables": {"n": {"type": "number", "mode": "triggered", "on": ["refresh"], "formula": "LOOKUP(SystemDocuments, COUNT(id), state = \"a\")"}}, "states": {"initial": "a", "list": ["a"]}`,
+			`"variables": {}, "states": {"initial": "a", "list": ["a", "b"]}, "transitions": [{"name": "go", "from": "a", "to": "b", "guard": "LOOKUP(SystemDocuments, COUNT(id), state = \"a\") > 0"}]`,
+			`"variables": {"n": {"type": "number"}}, "states": {"initial": "a", "list": ["a", "b"]}, "rules": [{"on": "enter", "state": "a", "if": "LOOKUP(SystemDocuments, COUNT(id), state = \"a\") > 0", "do": [{"action": "set", "set": {"n": "1"}}]}]`,
+			`"variables": {}, "states": {"initial": "a", "list": ["a"]}, "access": {"read": "LOOKUP(SystemDocuments, COUNT(id), state = \"a\") > 0", "create": "TRUE"}`,
+		}, func(rest string) string {
+			_, err := db.DefineClass(ctx, []byte(`{"name": "Note", `+rest+`}`), setup)
+			return codeOf(err)
+		}),
+		"table_rows, import_rows, delete_rows or remove_table on SystemDocuments": allOf(t, []string{"table_rows", "import_rows", "delete_rows", "remove_table"}, func(command string) string {
+			var err error
+			switch command {
+			case "table_rows":
+				_, err = db.TableRows(ctx, "SystemDocuments", ann)
+			case "import_rows":
+				_, err = db.ImportRows(ctx, "SystemDocuments", []fado.Values{{"id": "1"}}, root, fado.Reason("a test"))
+			case "delete_rows":
+				_, err = db.DeleteRows(ctx, "SystemDocuments", []fado.Values{{"id": "1", "class": "Expense"}}, root, fado.Reason("a test"))
+			case "remove_table":
+				err = db.RemoveTable(ctx, "SystemDocuments", dan)
+			}
+			return codeOfErr(err)
+		}),
 	}
 	if len(refused) != len(tried) {
 		t.Errorf("the chapter refuses %d things; the test tries %d", len(refused), len(tried))
@@ -204,5 +230,143 @@ func TestSystemTables(t *testing.T) {
 		if refused[what] != code {
 			t.Errorf("%s: the engine answers %s, the chapter says %q", what, code, refused[what])
 		}
+	}
+}
+
+// allOf tries each and answers the one code all of them are refused with.
+func allOf(t *testing.T, each []string, try func(string) string) string {
+	t.Helper()
+	first := try(each[0])
+	for _, one := range each[1:] {
+		if got := try(one); got != first {
+			t.Errorf("%s: %s, and %s: %s", each[0], first, one, got)
+		}
+	}
+	return first
+}
+
+// TestSystemDocuments plays the section on the documents of every class
+// (ADR-0135): its columns against what the engine answers, and the desk
+// of Acme step by step.
+func TestSystemDocuments(t *testing.T) {
+	page, err := os.ReadFile(filepath.Join("..", "docs", "manual", "system-tables.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page = bytes.ReplaceAll(page, []byte("\r\n"), []byte("\n"))
+	ctx := context.Background()
+	now := time.Date(2026, 7, 1, 9, 0, 0, 0, time.UTC)
+	db, err := fado.Open(filepath.Join(t.TempDir(), "acme.fado"), fado.Options{Outbox: fado.OutboxOptions{Manual: true}, Now: func() time.Time { now = now.Add(time.Minute); return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	stored, err := db.Definition(ctx, fado.DefinitionTable, "SystemDocuments", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		App     string `json:"app"`
+		Columns map[string]struct {
+			Type string `json:"type"`
+		} `json:"columns"`
+	}
+	if err := json.Unmarshal(stored.Definition, &d); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := db.Exec(ctx, fado.Principal{ID: "ann"}, "get_table", []byte(`{"name": "SystemDocuments"}`)); !strings.Contains(string(got), `"predefined":true,"defined":{"by":"fadodb","kind":"service"}`) {
+		t.Errorf("get_table of SystemDocuments: %s", got)
+	}
+	columns := rows(marked(t, page, "the columns of SystemDocuments"))
+	if d.App != "System" || len(columns) != len(d.Columns) {
+		t.Errorf("the chapter shows %d columns, and the engine answers %+v", len(columns), d)
+	}
+	for _, row := range columns {
+		if d.Columns[row[0]].Type != row[1] {
+			t.Errorf("%s is %q; the chapter says %q", row[0], d.Columns[row[0]].Type, row[1])
+		}
+	}
+
+	for _, name := range []string{"the expense", "the leave", "the desk"} {
+		if _, err := db.DefineClass(ctx, []byte(marked(t, page, name)), setup); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	ann := fado.As(fado.Principal{ID: "ann", Kind: fado.ActorPerson, Groups: []string{"clerks"}})
+	marek := fado.As(fado.Principal{ID: "marek", Kind: fado.ActorPerson, Groups: []string{"approvers"}})
+	piotr := fado.As(fado.Principal{ID: "piotr", Kind: fado.ActorPerson})
+	if _, err := db.Create(ctx, "Expense", fado.Values{"amount": "120.00 PLN", "approver": "marek"}, ann); err != nil {
+		t.Fatal(err)
+	}
+	shows := func(who fado.Option) (started, open string) {
+		t.Helper()
+		v, err := db.LivePage(ctx, fado.LiveRead{Class: "Desk", Variable: "started"}, who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mine, counts []string
+		for _, r := range v.Rows {
+			if r.ID == "" {
+				t.Errorf("a row of started says no id: %+v", r)
+			}
+			mine = append(mine, r.Class)
+		}
+		if v, err = db.LivePage(ctx, fado.LiveRead{Class: "Desk", Variable: "open"}, who); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range v.Rows {
+			counts = append(counts, fmt.Sprint(r.Values["count_id"], " ", r.Values["class"]))
+		}
+		return strings.Join(mine, ", "), strings.Join(counts, ", ")
+	}
+	steps := rows(marked(t, page, "what the desk shows"))
+	if len(steps) != 4 {
+		t.Fatalf("the chapter tells %d steps", len(steps))
+	}
+	says := func(step int, text string) {
+		t.Helper()
+		if !strings.Contains(steps[step-1][3], text) {
+			t.Errorf("step %d: the engine shows %q; the chapter says %q", step, text, steps[step-1][3])
+		}
+	}
+	// 1. Ann asks for a leave.
+	leave, err := db.Create(ctx, "Leave", fado.Values{"days": "3 to 7 August"}, ann)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if started, _ := shows(ann); started != "Leave, Expense" {
+		t.Errorf("step 1: Ann started %s", started)
+	}
+	says(1, "her leave, then her expense")
+	// 2. Marek opens the desk.
+	started, open := shows(marek)
+	if started != "" {
+		t.Errorf("step 2: Marek started %s", started)
+	}
+	says(2, "started: nothing; open: "+open)
+	// 3. Piotr reads no leave of somebody else's.
+	_, open = shows(piotr)
+	says(3, "open: "+open+".")
+	// Ann's question.
+	var f fado.Filter
+	if err := json.Unmarshal(jsoncAt(t, page, "the question"), &f); err != nil {
+		t.Fatal(err)
+	}
+	docs, err := db.Query(ctx, f, ann)
+	if err != nil || len(docs) != 2 || docs[0].Class != "Leave" || docs[0].Title != "3 to 7 August" || docs[1].Class != "Expense" || docs[0].Values["finished"] != false || docs[0].Values["app"] != nil || len(docs[0].Values) != 2 {
+		t.Errorf("Ann's question is answered %+v, %v", docs, err)
+	}
+	if n, err := db.Count(ctx, f, ann); err != nil || n != 2 {
+		t.Errorf("Ann counts %d, %v", n, err)
+	}
+	// 4. Marek grants the leave.
+	if _, err := db.Transition(ctx, "Leave", leave.ID, "grant", nil, marek); err != nil {
+		t.Fatal(err)
+	}
+	_, open = shows(marek)
+	says(4, open)
+	if strings.Contains(open, "Leave") {
+		t.Errorf("step 4: a granted leave is not finished: %s", open)
 	}
 }

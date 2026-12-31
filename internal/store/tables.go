@@ -288,9 +288,19 @@ func (s *Store) table(name string) (*table, *Error) {
 	defer s.cmu.RUnlock()
 	t, ok := s.tables[strings.ToUpper(name)]
 	if !ok {
-		return nil, errf(CodeUnknownTable, "", "unknown table %q", name)
+		return nil, s.noSuchTable(name)
 	}
 	return t, nil
+}
+
+// noSuchTable is the refusal of a name that is no table, for a caller
+// that holds the lock of the definitions: SystemDocuments is listed
+// among the tables and is none, so its refusal says what reads it.
+func (s *Store) noSuchTable(name string) *Error {
+	if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
+		return everySource()
+	}
+	return errf(CodeUnknownTable, "", "unknown table %q", name)
 }
 
 // Tables lists the explicit tables: the database's own in definition
@@ -299,7 +309,17 @@ func (s *Store) table(name string) (*table, *Error) {
 func (s *Store) Tables() []string {
 	s.cmu.RLock()
 	defer s.cmu.RUnlock()
-	return s.listed(func(*table) bool { return true })
+	return s.withEvery(s.listed(func(*table) bool { return true }))
+}
+
+// withEvery is the tables with SystemDocuments after them: it is no
+// table, and is listed among the engine's, where whoever looks for what
+// a formula can read finds it (ADR-0135).
+func (s *Store) withEvery(names []string) []string {
+	if s.listsEveryHeld() {
+		names = append(names, model.SystemDocuments)
+	}
+	return names
 }
 
 // listed lists the tables that pass keep, the database's own first.
@@ -336,7 +356,11 @@ func (s *Store) TablesOf(name string) ([]string, error) {
 	if _, ok := s.apps[strings.ToUpper(name)]; !ok {
 		return nil, s.noSuchApp(name)
 	}
-	return s.listed(func(t *table) bool { return strings.EqualFold(t.def.App, name) }), nil
+	names := s.listed(func(t *table) bool { return strings.EqualFold(t.def.App, name) })
+	if strings.EqualFold(name, model.SystemApp) {
+		names = s.withEvery(names)
+	}
+	return names, nil
 }
 
 // Table returns a compiled table definition by name.
@@ -825,7 +849,7 @@ func (s *Store) ImportRows(ctx context.Context, name string, rows []Values, opts
 	}
 	if past {
 		r := &readLog{command: "import_rows", table: t.def.Name, rules: []string{"/access/write"}, rows: int64(len(rows)), hasRows: true, past: true}
-		if err := s.insertRead(ctx, w, o, r); err != nil {
+		if err := s.readInChange(ctx, o, r); err != nil {
 			return rollback(err)
 		}
 	}

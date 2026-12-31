@@ -219,7 +219,8 @@ order:
 | `transition` | `approve` | `requested` | `approved` | marek |
 | `transition` | `cancel` | `approved` | `cancelled` | ola |
 
-The refused steps are not in it: a refusal writes nothing.
+The refused steps are not in it: they changed nothing. They are in
+[the log of refusals](../the-log-of-refusals.md).
 
 A formula can read this life of its document: `STATE()` for the state
 it is in, `ENTEREDAT()` for when it entered it, `ENTRIES("requested")`

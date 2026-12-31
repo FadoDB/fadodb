@@ -167,7 +167,7 @@ func (s *Store) checkRule(c *class, k accessRule, row *docRow, cmd *command, eva
 // as the hint, or that the class has none and what to add.
 func forbiddenBy(c *class, k accessRule, p Principal, id string, err error) *Error {
 	if p.Outside {
-		return plainRefusal(CodeForbidden, "", plainRule(c, k))
+		return plainRefusal(CodeForbidden, "", plainRule(c, k)).ruled("/access/" + k.String())
 	}
 	name := c.cls.Name
 	var what string
@@ -180,6 +180,9 @@ func forbiddenBy(c *class, k accessRule, p Principal, id string, err error) *Err
 		what = "delete the document " + id + " of " + name
 	default:
 		what = "see the document " + id + " of " + name
+		if id == "" {
+			what = "read " + name
+		}
 	}
 	msg := who(p) + " may not " + what
 	if err != nil {

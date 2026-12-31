@@ -199,7 +199,13 @@ complete; the engine accepts it as it stands, with no note.
    write the table. Whether you may define at all is the host
    program's to say: defining is for the system group `designers`,
    which it gives a caller in `Principal.System`. Without it expect
-   `forbidden`, naming the group. Every version you define is recorded
+   `forbidden`, naming the group. One kind of class needs no designer:
+   a free class, which says `"free": true` and names an app whose
+   `classes.define` lets you, or the person you work for, through. It
+   looks at other documents and tables in live variables only, has no
+   rules, and each of its pointers says `"on_delete": "empty"` or
+   `"cascade"`. It is the way to keep a page of questions for a person
+   who is no designer: `docs/manual/free-classes.md`. Every version you define is recorded
    with your id, what you are and for whom you act, and
    `Definitions(ctx, "class", name)` lists them for every caller. A class may speak of a system group
    as of any group, and `INGROUP("everyone")` is true for every caller
@@ -231,6 +237,18 @@ complete; the engine accepts it as it stands, with no note.
    the class: there a substitute and the person's own agent are refused,
    whatever the lines say, and the nearest word wins, so a transition
    may say `false` in a state that says `true` (ADR-0124).
+   When the client says an agent does a step, give the agent the state
+   as you would give it to a person, by its name or a group in the
+   lines, and say what it is asked to do there, in words:
+   `"states": {..., "agent": {"coding": {"instruction": "Choose the
+   cost centre, write it into cost_centre and take coded. If you cannot
+   tell, write why into note and take cannot_code."}}}` (ADR-0143).
+   The word names nobody and the engine refuses nothing because of it:
+   write the agent's bounds in `rights` and `access.transition`, a
+   guard for what must be written before it releases, and ask the
+   client for the way back to a person, by a transition a person takes
+   and by time (`after`). `docs/manual/guides/a-state-an-agent-works.md`
+   has a whole class.
    The class `Substitution` is the engine's; a class of yours may read
    it, and may not take its name (`reserved_name`).
 9. **Validate.** Write the class to a file and ask the tool:

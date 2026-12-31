@@ -68,11 +68,20 @@ under `diagnostics`.
   the command is sent through: in a Go program, the principal given to
   `Exec`. The one thing a command says about its caller is `for`, whom
   the caller acts for, and the engine lets that through only while a
-  substitution says so.
+  substitution says so. In a sandbox a command can also say whom it is
+  played as.
 - **A member the command does not take is refused**, with `bad_json`
   and the place of the member. So is a member given twice, a member of
   the wrong JSON type, and a command that lacks a member it needs. A
   member given as `null` is read as left out.
+- **On a server that makes sandboxes, a command can say where it is
+  carried out**: in the sandbox of the name it gives under `sandbox`, by
+  what the caller may do there
+  ([Working there from the server](serving-a-database.md#working-there-from-the-server),
+  ADR-0137). With `as` beside it the command is done there as a test
+  person ([Playing a test person](serving-a-database.md#playing-a-test-person)).
+  Every command takes the two but `subscribe`, and the lists below leave
+  them out. Any other database refuses `sandbox` with `not_supported`.
 - **An answer names what it holds**: a document under `document`, a
   list under its plural, a count under its name. A list that is empty is
   `[]`.
@@ -113,7 +122,7 @@ A command takes the ones its list below shows, and no other.
 | [`transition_many`](#transition_many) | Moves several documents of one class along one transition; a document that cannot move is reported and the others move. | writes |
 | [`delete`](#delete) | Removes a document; its history and its events stay. A pointer to it that says on_delete: cascade takes its own document along, one that says empty is emptied, and every other blocks: the refusal, blocked, names what holds the document under blockers. All of it is one commit, and every document that goes asks its own delete line. | destroys |
 | [`transitions`](#transitions) | Lists the transitions leaving a document's state, each with whether the caller may take it now. | reads |
-| [`live`](#live) | Works a live variable of a document out for the caller, now: one value, or the list a QUERY gives. Nothing is kept. | reads |
+| [`live`](#live) | Works a live variable out for the caller, now, on a document or, for a class without states, on values given: one value, or the list a QUERY gives. Nothing is kept. | reads |
 | [`due`](#due) | Lists the documents of a class that a commit would move now: a guard on time holds, or a timer has come. | reads |
 | [`waiting`](#waiting) | Answers what waits for the caller, or for whoever the caller acts for, in every class at once: the documents that are not finished and that they may change, or move along a transition whose rule lets them, the longest waiting first. | reads |
 | [`history`](#history) | Reads every committed version of a document, oldest first. | reads |
@@ -129,8 +138,8 @@ A command takes the ones its list below shows, and no other.
 | [`preview`](#preview) | Runs a create, a set or a transition without writing anything. | reads |
 | [`preview_delete`](#preview_delete) | Answers what a delete of a document would do, without deleting it: under goes the documents that would go with it, under emptied those a pointer of which would be emptied, and under errors what refuses it, blocked with its blockers among them. | reads |
 | [`preview_many`](#preview_many) | Runs the batch transition_many would run, without writing anything. | reads |
-| [`query`](#query) | Reads the documents of a class that match a filter. | reads |
-| [`count`](#count) | Counts the documents of a class that match a filter. | reads |
+| [`query`](#query) | Reads the documents of a class that match a filter, or of every class at once. | reads |
+| [`count`](#count) | Counts the documents of a class that match a filter, or of every class at once. | reads |
 | [`flow`](#flow) | Answers the flow of a class: the documents the caller may read in each state now, and their moves along each transition. | reads |
 | [`throughput`](#throughput) | Answers how many documents of a class the caller may read were made and how many finished in each day, week or month: whether the pile grows. | reads |
 | [`paths`](#paths) | Answers the paths the documents of a class took through its states, the most taken first, for the documents the caller may read. | reads |
@@ -319,13 +328,14 @@ It answers:
 
 ### live
 
-Works a live variable of a document out for the caller, now: one value, or the list a QUERY gives. Nothing is kept. It reads; in Go it is the call `Live`.
+Works a live variable out for the caller, now, on a document or, for a class without states, on values given: one value, or the list a QUERY gives. Nothing is kept. It reads; in Go it is the call `Live`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `class` | text | needed | the name of the class |
-| `id` | text | needed | the id of the document |
+| `id` | text |  | the id of the document; left out for a class without states, which keeps none |
 | `variable` | text | needed | the live variable: one that says "mode": "live" in its class |
+| `values` | object |  | for a class without states: the values the variable is worked out on, by variable; those left out have their defaults, and nothing is kept |
 | `where` | text |  | for a list: a condition of the reader's own, a formula over the rows as the where of query is; the list answers the rows that meet its own condition and this one, and every row of the list when left out |
 | `order` | list of texts |  | for a list: the columns to sort by, a leading "-" for descending; the order of the formula when left out |
 | `limit` | whole number |  | for a list: the most rows to answer; 1,000 when left out, 10,000 at most |
@@ -340,7 +350,7 @@ It answers:
 |---|---|
 | `value` | for one value: what the variable is for this caller at this moment |
 | `columns` | for a list: its columns in the order of the formula, each with its name, its type and the label the source gives it |
-| `rows` | for a list: the documents the caller may read, each with its id and the columns the caller may read in it |
+| `rows` | for a list: the documents the caller may read, each with its id, in a list over every class its class, and the columns the caller may read in it |
 | `more` | for a list: true when rows follow the last one answered |
 
 ### due
@@ -376,7 +386,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `waiting` | for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title and state, since, the moment it entered that state, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one |
+| `waiting` | for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count, and under agent what the class asks an agent to do in the states in which a document of the page waits, by the name of the state, each with its instruction; documents, the page asked for, the longest waiting first, each with its class, id, title, state and version, since, the moment it entered that state, created_by, who made it, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one |
 
 ### history
 
@@ -627,12 +637,12 @@ It answers:
 
 ### query
 
-Reads the documents of a class that match a filter. It reads; in Go it is the call `Query`.
+Reads the documents of a class that match a filter, or of every class at once. It reads; in Go it is the call `Query`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `class` | text | needed | the name of the class |
-| `where` | text |  | a formula over the variables of the class; every document when left out |
+| `class` | text | needed | the name of the class, or SystemDocuments for the documents of every class at once (get_table answers its columns) |
+| `where` | text |  | a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out |
 | `order` | list of texts |  | the variables to sort by, a leading "-" for descending; by id when left out |
 | `limit` | whole number |  | the most documents to answer |
 | `offset` | whole number |  | how many documents to skip |
@@ -648,12 +658,12 @@ It answers:
 
 ### count
 
-Counts the documents of a class that match a filter. It reads; in Go it is the call `Count`.
+Counts the documents of a class that match a filter, or of every class at once. It reads; in Go it is the call `Count`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `class` | text | needed | the name of the class |
-| `where` | text |  | a formula over the variables of the class; every document when left out |
+| `class` | text | needed | the name of the class, or SystemDocuments for the documents of every class at once (get_table answers its columns) |
+| `where` | text |  | a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out |
 
 And, of the members that mean the same everywhere: `reason`, `at`, `for`.
 
@@ -770,18 +780,22 @@ It answers:
 
 | Command | What it does | |
 |---|---|---|
-| [`define_class`](#define_class) | Defines a class, or the next version of one. | writes |
+| [`define_class`](#define_class) | Defines a class, or the next version of one. For a designer; a free class is also for whoever its app lets through, and its next version for its maker. | writes |
 | [`define_classes`](#define_classes) | Defines several classes in one call, all or none: how classes that name each other are defined. | writes |
 | [`define_schema`](#define_schema) | Defines a named schema of an object. | writes |
 | [`define_table`](#define_table) | Defines a table of reference data. | writes |
 | [`remove_table`](#remove_table) | Takes a table away with its rows, its definition and its words; refused with blocked, naming each under blockers, while a class reads it, an action writes it or a document that names it holds it. The log of definitions says who removed it. | writes |
-| [`remove_class`](#remove_class) | Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first. | destroys |
+| [`remove_class`](#remove_class) | Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer, and for the maker of a free class; send preview_remove first. | destroys |
 | [`remove_app`](#remove_app) | Takes an app away with its classes and their documents, its tables and their rows, its design records and its screens, all in one commit or nothing. Refused with blocked, naming each under blockers, while something outside the app depends on what is in it. For a designer; send preview_remove first. | destroys |
-| [`preview_remove`](#preview_remove) | Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three. | reads |
+| [`preview_remove`](#preview_remove) | Answers what the removal of a class, an app, a table or a sandbox would take away and what holds it, and writes nothing. Name one of the four. | reads |
+| [`make_sandbox`](#make_sandbox) | Makes a sandbox of the database: a second one, on the same server at an address of its own, where a change is tried and reaches nobody. Everything defined at this moment is in it, with the documents of the classes that say design_of, such as screens, the design records, and the rows of the tables that say sandbox_rows; no other document or row, and no key or secret. Refused with not_allowed at the number the server may have. For a designer or an administrator. | writes |
+| [`list_sandboxes`](#list_sandboxes) | Lists the sandboxes the server made of its database, the oldest first, and how many it may have. For a designer or an administrator. | reads |
+| [`open_sandbox`](#open_sandbox) | Answers an address that opens a sandbox in the caller's browser without signing in again, once and within a minute. For a person who is a designer or an administrator; an agent is refused. | writes |
+| [`remove_sandbox`](#remove_sandbox) | Takes a sandbox away with everything in it: its documents, and what was changed there and not brought to the server. The one named sandbox, which every server has, is never removed. It is a database administrator's; send preview_remove first. | destroys |
 | [`define_action`](#define_action) | Defines an action a rule may name. | writes |
 | [`define_app`](#define_app) | Defines an app, a name for the classes and tables that belong together, or the next version of one. | writes |
-| [`preview_import`](#preview_import) | Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). | reads |
-| [`import_app`](#import_app) | Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). | writes |
+| [`preview_import`](#preview_import) | Answers what an import would do, thing by thing, and writes nothing: of an app's package (ADR-0108), of what was changed in a sandbox of the server, or, in a sandbox, of what is newer on its server (ADR-0137). Give one of package, from_sandbox and from_server. | reads |
+| [`import_app`](#import_app) | Imports an app's package (ADR-0108), what was changed in a sandbox of the server, or, in a sandbox, what is newer on its server (ADR-0137), in one commit: every thing as preview_import says, or nothing when anything it takes is refused or the storage fails. Give one of package, from_sandbox and from_server. | writes |
 | [`validate_class`](#validate_class) | Reports what define_class would refuse, storing nothing. | reads |
 | [`validate_classes`](#validate_classes) | Reports what define_classes would refuse, storing nothing. | reads |
 | [`validate_action`](#validate_action) | Reports what define_action would refuse, storing nothing. | reads |
@@ -791,7 +805,7 @@ It answers:
 | [`get_table`](#get_table) | Reads a table's definition back as it was defined. | reads |
 | [`get_action`](#get_action) | Reads an action's definition back as it was defined. | reads |
 | [`get_app`](#get_app) | Reads an app back as it was defined. | reads |
-| [`list_classes`](#list_classes) | Lists the classes: all of them, or those of one app. | reads |
+| [`list_classes`](#list_classes) | Lists the classes: all of them, those of one app, the free classes or the designers'. | reads |
 | [`list_apps`](#list_apps) | Lists the apps. | reads |
 | [`list_schemas`](#list_schemas) | Lists the schemas. | reads |
 | [`list_tables`](#list_tables) | Lists the tables: all of them, or those of one app. | reads |
@@ -810,13 +824,17 @@ It answers:
 | [`remove_inlet`](#remove_inlet) | Closes an inlet: its messages are answered as those of a name that is no inlet. Its versions stay. For a database administrator. | writes |
 | [`get_inlet`](#get_inlet) | Reads an inlet back as it was defined. | reads |
 | [`list_inlets`](#list_inlets) | Lists the inlets. | reads |
-| [`set_secret`](#set_secret) | Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent. | writes |
+| [`set_secret`](#set_secret) | Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. On a connection the server lends its secrets for, it is the organisation's own, kept beside the server's, and set_connection chooses between them. It is a database administrator's, and no tool of an agent. | writes |
+| [`remove_secret`](#remove_secret) | Takes the organisation's own secret of a connection away, on a connection the server lends its secrets for; the database keeps who did it and when. It is refused while the requests go with the organisation's own secrets: set_connection chooses the server's first. The server's own secrets are the operator's, and this takes none of them. It is a database administrator's. | destroys |
+| [`list_connections`](#list_connections) | Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, what is counted in its replies, and the limits of a month: how much, how much is used, who set it, and how many actions wait because it is reached. Never a secret, and never a rate. It is a database administrator's. | reads |
+| [`set_connection`](#set_connection) | Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. The own ones are refused while one is not set; a request never turns from one to the other by itself. It also sets how much a calendar month may use over a connection whose replies are counted: at the limit nothing more is sent, and the actions wait until it is raised or the next month begins. Connections the server counts together share one limit, whichever of them it is set over. Only a person sets a limit, and an agent is refused. Both hold from the next request, and the database keeps who set them and when. It is a database administrator's. | writes |
+| [`usage`](#usage) | Adds up what the requests over the counted connections used, such as the tokens of a model: how many replies came and the sum of each number, by day, by what was used, by person, app, class, document, action or connection, or by whose secrets they went with. Every reply is counted, whichever action asked. The server's settings say what is counted. It is a database administrator's. | reads |
 | [`inlet_messages`](#inlet_messages) | Lists the messages the inlets were sent, newest first, and how many came each day: when, the inlet, whether it was taken, ignored or refused, the code of a refusal, the document it made or changed, and how long it took. Never a body, a header or a secret. A server keeps them for the days its settings say, 30 when they say nothing. It is a database administrator's. | reads |
 | [`test_inlet`](#test_inlet) | Sends a real message to an inlet through the real way, and answers each step with its time: sent, taken, ignored or refused, and the document. Without to, the message is signed with the inlet's own secret and sent to the server's own public address; with to, one email goes through the server's own mail to that address, under a domain the server takes mail at for its inlets, and the test waits for it to come back. The document is real and stays. It is a database administrator's. | writes |
 
 ### define_class
 
-Defines a class, or the next version of one. It writes; in Go it is the call `DefineClass`.
+Defines a class, or the next version of one. For a designer; a free class is also for whoever its app lets through, and its next version for its maker. It writes; in Go it is the call `DefineClass`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -892,7 +910,7 @@ It answers `{}`.
 
 ### remove_class
 
-Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first. It destroys; in Go it is the call `RemoveClass`.
+Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer, and for the maker of a free class; send preview_remove first. It destroys; in Go it is the call `RemoveClass`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -924,13 +942,14 @@ It answers:
 
 ### preview_remove
 
-Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three. It reads; in Go it is the call `PreviewRemove`.
+Answers what the removal of a class, an app, a table or a sandbox would take away and what holds it, and writes nothing. Name one of the four. It reads; in Go it is the call `PreviewRemove`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `class` | text |  | the name of a class |
 | `app` | text |  | the name of an app |
 | `table` | text |  | the name of a table |
+| `sandbox` | text |  | the name of a sandbox |
 
 And, of the members that mean the same everywhere: `for`.
 
@@ -939,6 +958,68 @@ It answers:
 | Member | What it holds |
 |---|---|
 | `removal` | what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied; under blocked the refusal it would get, with its blockers |
+
+### make_sandbox
+
+Makes a sandbox of the database: a second one, on the same server at an address of its own, where a change is tried and reaches nobody. Everything defined at this moment is in it, with the documents of the classes that say design_of, such as screens, the design records, and the rows of the tables that say sandbox_rows; no other document or row, and no key or secret. Refused with not_allowed at the number the server may have. For a designer or an administrator. It writes; in Go it is the call `MakeSandbox`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `name` | text | needed | what is tried in it, such as second-approval: small letters, digits and hyphens, at most 30 |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `sandbox` | its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them |
+
+### list_sandboxes
+
+Lists the sandboxes the server made of its database, the oldest first, and how many it may have. For a designer or an administrator. It reads; in Go it is the call `Sandboxes`.
+
+It takes nothing of its own; of the members that mean the same everywhere, `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `most` | how many sandboxes the server may have, which its operator sets; 0 when it makes none |
+| `sandboxes` | for each, its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them |
+
+### open_sandbox
+
+Answers an address that opens a sandbox in the caller's browser without signing in again, once and within a minute. For a person who is a designer or an administrator; an agent is refused. It writes; in Go it is the call `OpenSandbox`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `name` | text | needed | the name of the sandbox |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `url` | the address, for the caller's own browser |
+| `ends` | until when it opens, in seconds since the epoch |
+
+### remove_sandbox
+
+Takes a sandbox away with everything in it: its documents, and what was changed there and not brought to the server. The one named sandbox, which every server has, is never removed. It is a database administrator's; send preview_remove first. It destroys; in Go it is the call `RemoveSandbox`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `name` | text | needed | the name of the sandbox |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `removal` | what went: the classes, each with how many documents, when the sandbox could still say |
 
 ### define_action
 
@@ -974,31 +1055,37 @@ It answers:
 
 ### preview_import
 
-Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108). It reads; in Go it is the call `PreviewImport`.
+Answers what an import would do, thing by thing, and writes nothing: of an app's package (ADR-0108), of what was changed in a sandbox of the server, or, in a sandbox, of what is newer on its server (ADR-0137). Give one of package, from_sandbox and from_server. It reads; in Go it is the call `PreviewImport`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `package` | object | needed | the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
+| `package` | object |  | the facts of an app's package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
 | `data` | true or false |  | true brings the documents, the rows and the files of a package exported with data too; for an administrator who is a designer |
+| `from_sandbox` | text |  | the name of a sandbox of this server, in place of a package: what was changed there comes here |
+| `from_server` | true or false |  | true in a sandbox, in place of a package: what is newer on its server comes into the sandbox |
+| `take` | list of texts |  | of an import from a sandbox or a server, the lines that go, each as preview_import answers it under take; when left out, every line that is not refused and was not changed on both sides |
 
-And, of the members that mean the same everywhere: `for`.
+And, of the members that mean the same everywhere: `reason`, `for`.
 
 It answers:
 
 | Member | What it holds |
 |---|---|
-| `import` | what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is |
+| `import` | what the import would do. Of a package: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is. From a sandbox or a server: from, its name, and under things a line for each definition, group, page and table with rows that was changed there since the two last held the same: its kind, name, title and app; its status, new, version, changed for rows of a table that is here, refused with the findings, or removed for what is gone there and stays here; under brings the version there, by whom and when, and under replaces the one here; both, true when it was changed on both sides; for rows how many the table has there and here, and how many are new, changed, changed on both sides and removed; taken, true when the import takes the line; and take, the text that names it. refused is true when a line the caller named in take is refused |
 
 ### import_app
 
-Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108). It writes; in Go it is the call `ImportApp`.
+Imports an app's package (ADR-0108), what was changed in a sandbox of the server, or, in a sandbox, what is newer on its server (ADR-0137), in one commit: every thing as preview_import says, or nothing when anything it takes is refused or the storage fails. Give one of package, from_sandbox and from_server. It writes; in Go it is the call `ImportApp`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
-| `package` | object | needed | the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
+| `package` | object |  | the facts of an app's package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts |
 | `data` | true or false |  | true brings the documents, the rows and the files of a package exported with data too: each document keeps its id, its values and its state, with one event, imported; for an administrator who is a designer |
+| `from_sandbox` | text |  | the name of a sandbox of this server, in place of a package: what was changed there comes here |
+| `from_server` | true or false |  | true in a sandbox, in place of a package: what is newer on its server comes into the sandbox |
+| `take` | list of texts |  | of an import from a sandbox or a server, the lines that go, each as preview_import answers it under take; when left out, every line that is not refused and was not changed on both sides |
 
-And, of the members that mean the same everywhere: `for`.
+And, of the members that mean the same everywhere: `reason`, `for`.
 
 It answers:
 
@@ -1061,7 +1148,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `class` | the definition as it was given, with its name, its version and who defined it, the notes of the class, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them |
+| `class` | the definition as it was given, with its name, its version and who defined it, the notes of the class, for a free class under maker who made it, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them |
 
 ### get_bundle
 
@@ -1149,11 +1236,12 @@ It answers:
 
 ### list_classes
 
-Lists the classes: all of them, or those of one app. It reads; in Go it is the call `Classes`.
+Lists the classes: all of them, those of one app, the free classes or the designers'. It reads; in Go it is the call `Classes`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
 | `app` | text |  | the name of an app, for the classes that belong to it; every class when left out |
+| `free` | true or false |  | true for the free classes, which people make in an app without being designers; false for the designers'; both when left out |
 
 It answers:
 
@@ -1239,7 +1327,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `versions` | the versions, oldest first; a version an import made says its package under imported, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed |
+| `versions` | the versions, oldest first; a version an import made says under imported its package, or the sandbox or the server it came from, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed |
 
 ### preview_draft
 
@@ -1431,7 +1519,7 @@ It answers:
 
 ### set_secret
 
-Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent. It writes; in Go it is the call `SetSecret`.
+Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. On a connection the server lends its secrets for, it is the organisation's own, kept beside the server's, and set_connection chooses between them. It is a database administrator's, and no tool of an agent. It writes; in Go it is the call `SetSecret`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1442,6 +1530,67 @@ Sets one secret of a connection an inlet or an action names, where the server re
 And, of the members that mean the same everywhere: `for`.
 
 It answers `{}`.
+
+### remove_secret
+
+Takes the organisation's own secret of a connection away, on a connection the server lends its secrets for; the database keeps who did it and when. It is refused while the requests go with the organisation's own secrets: set_connection chooses the server's first. The server's own secrets are the operator's, and this takes none of them. It is a database administrator's. It destroys; in Go it is the call `RemoveSecret`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `connection` | text | needed | the connection, as a definition names it |
+| `secret` | text | needed | the name of the secret |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers `{}`.
+
+### list_connections
+
+Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, what is counted in its replies, and the limits of a month: how much, how much is used, who set it, and how many actions wait because it is reached. Never a secret, and never a rate. It is a database administrator's. It reads; in Go it is the call `Connections`.
+
+It takes nothing of its own; of the members that mean the same everywhere, `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `connections` | the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, with, the connection this one is counted with, whose limits are then those of both together, counts, the names of the numbers usage adds up, cost, the name it has for what a reply cost, limits by whose secrets, server or own, each with its amount, of, the numbers it adds up, used, reached and set, resting, how many actions wait, most, the highest limit anybody may set for the server's secrets, and included, how much of a month the operator gives, at which nothing stops |
+
+### set_connection
+
+Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. The own ones are refused while one is not set; a request never turns from one to the other by itself. It also sets how much a calendar month may use over a connection whose replies are counted: at the limit nothing more is sent, and the actions wait until it is raised or the next month begins. Connections the server counts together share one limit, whichever of them it is set over. Only a person sets a limit, and an agent is refused. Both hold from the next request, and the database keeps who set them and when. It is a database administrator's. It writes; in Go it is the call `SetConnection`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `connection` | text | needed | the connection, as a definition names it |
+| `secrets` | text |  | own or server; as it is when left out |
+| `limits` | object |  | the limits of a month, by whose secrets the requests go with, as {"server": 500, "own": 2000000}: for the server's in the cost when the settings say what a reply costs, else in the counts added up; null takes a limit away, and one left out stays |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `connection` | the connection as list_connections lists it |
+
+### usage
+
+Adds up what the requests over the counted connections used, such as the tokens of a model: how many replies came and the sum of each number, by day, by what was used, by person, app, class, document, action or connection, or by whose secrets they went with. Every reply is counted, whichever action asked. The server's settings say what is counted. It is a database administrator's. It reads; in Go it is the call `Usage`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `since` | text |  | the first day of the period, as 2026-12-01, in the database's time zone; the first day kept when left out |
+| `until` | text |  | the day the period ends before, as 2027-01-01; today is in it when left out |
+| `by` | list of texts |  | what the rows are added up by, any of day, what, user, app, class, document, action, connection and secrets; one row for everything when left out |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `usage` | the rows, in the order of by: by, the value of each name asked for; calls, how many replies there were; and counts, the sum of each number by its name |
 
 ### inlet_messages
 
@@ -1497,6 +1646,8 @@ It answers:
 | [`check_blobs`](#check_blobs) | Recomputes the hash of every file the database holds, and looks for every file a document holds. | reads |
 | [`check_log`](#check_log) | Works the seal of every event out again from what the event wrote, and names every place where the log does not match its seals. | reads |
 | [`reads`](#reads) | Lists the log of reads: what a content administrator saw past a rule, with the reason, and every SQL statement. It is a database administrator's. | reads |
+| [`refusals`](#refusals) | Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values. | reads |
+| [`log`](#log) | Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used, the messages of the inlets, what was played in a sandbox and what was let go of a log whose time was over are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when. | reads |
 
 ### table_rows
 
@@ -1672,7 +1823,9 @@ It answers:
 | `events` | how many events the log holds |
 | `sealed` | how many of them carry a seal |
 | `sealed_from` | the moment of the first sealed event, in seconds since 1970; 0 when none is |
-| `faults` | the places where the log does not match, in the order of the log, each {"what", "event", "kind", "name", "at", "class", "id", "version", "message"}; what is changed, unsealed, carried, stray or current |
+| `refusals` | how many entries the log of refusals holds, which has seals of its own |
+| `refusals_let_go` | the seq of the last refusal that was let go when the time of the log was over; 0 when none was |
+| `faults` | the places where the log does not match, in the order of the log, each {"what", "event", "refusal", "kind", "name", "at", "class", "id", "version", "message"}, with event the event or refusal the seq of the refusal; what is changed, unsealed, carried, stray or current |
 
 ### reads
 
@@ -1697,6 +1850,56 @@ It answers:
 | Member | What it holds |
 |---|---|
 | `reads` | the entries, oldest first: seq, when, who, of what kind and for whom, the command, the class or the table, the documents it showed past a rule and the rules, the reason; for a count how many it counted past a rule; for a table how many rows; for SQL the statement, its arguments and how many rows it returned or the code it failed with |
+
+### refusals
+
+Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values. It reads; in Go it is the call `Refusals`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `by` | text |  | only what this caller was refused |
+| `class` | text |  | only what was tried on this class; with id, on one document |
+| `id` | text |  | only what was tried on this document; needs class |
+| `table` | text |  | only what was tried on this table |
+| `command` | text |  | only refusals of this command, such as transition or set |
+| `codes` | list of texts |  | only refusals with one of these codes, such as guard_false and forbidden |
+| `since` | moment |  | the first moment of the period |
+| `until` | moment |  | the moment the period ends before |
+| `after` | whole number |  | the seq of the last entry already read, to read on from |
+| `limit` | whole number |  | the most entries to answer: 1,000 when left out, at most 10,000 |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `refusals` | the entries, oldest first: seq, at, by, of what kind and for whom; the command, and under name the transition or what else it named; the class, the id, the version and the state of the document as it stood, or the table, the user or the group; the code, the variable, the path of the rule and class_version, the version of the class that has it; hidden true for a document the caller was told does not exist; values, brought (what was brought for the guard) and rows with row_count, as they were tried, variables for the names of those the reader may not read, left_out for those too long to keep; times on an entry that counts: how often the refusal of the entry of came again within a minute, or with no of how many more had the code past 60 entries in a minute |
+
+### log
+
+Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used, the messages of the inlets, what was played in a sandbox and what was let go of a log whose time was over are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when. It reads; in Go it is the call `Log`.
+
+| Member | Type | | What it is |
+|---|---|---|---|
+| `logs` | list of texts |  | only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, let_go, played, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out |
+| `by` | text |  | only what this user did |
+| `class` | text |  | only what concerns this class: its documents and its definition |
+| `id` | text |  | only what concerns this document; needs class |
+| `table` | text |  | only what concerns this table: its rows and its definition |
+| `since` | moment |  | the first moment of the period |
+| `until` | moment |  | the moment the period ends before |
+| `limit` | whole number |  | the most entries to answer: 100 when left out, at most 1,000 |
+| `after` | text |  | the next of the answer before, to read on from; the other members as they were |
+
+And, of the members that mean the same everywhere: `for`.
+
+It answers:
+
+| Member | What it holds |
+|---|---|
+| `entries` | the entries, the newest first: log, the log it is in, and seq, its number there; at, the moment, to the second; by, who did it, of what kind and for whom; what, the transition, the action or the command that does such a thing, spelled the same whether it was done or refused; on, what it was done to, a document as Class/id and anything else as its kind and its name, such as user/jan; version, of a definition; outcome, one of done, refused, failed and ignored, with the code of a refusal or a failure; times on an entry that counts: how often it came again |
+| `next` | where to go on from, given back as after; left out when there is nothing more |
 
 ## Users, groups and keys
 
@@ -1940,7 +2143,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `changes` | the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it |
+| `changes` | the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it, or the client the person did not allow to act for them |
 
 ### create_key
 
@@ -2206,7 +2409,7 @@ It answers:
 
 | Member | What it holds |
 |---|---|
-| `sign_ins` | the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through |
+| `sign_ins` | the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through; tries on an entry for a wait after too many failures: how often somebody tried meanwhile |
 
 ### add_client
 
@@ -2354,7 +2557,7 @@ Authorization: Bearer …
   | 400 | `bad_json` |
   | 401 | `sign_in_refused`, `unauthenticated` |
   | 403 | `forbidden`, `reason_required` |
-  | 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |
+  | 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_sandbox`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |
   | 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `conflict`, `words_gone` |
   | 413 | `blob_too_large`, `too_large` |
   | 422 | every other refusal |
@@ -2448,8 +2651,10 @@ A few calls of the Go package have no command.
 | `DocumentLink` | the link of a document is in every answer of a command that holds one; a Go program asks it for the documents it answers itself |
 | `DocumentWithin` | the address of a document within the program's own pages is carried by a message to a phone alone, when the program gave no whole address; no answer gives it |
 | `EnterByPhone` | it signs in the browser that showed the code, at /auth/phone/enter, with the secret of its cookie |
+| `EnterWithTicket` | it signs in the browser that open_sandbox sent, on the sandbox's own page /auth/enter |
 | `Exchange` | a code and a pass never travel in a command: the server's address /auth/token takes them |
 | `Exec` | it is the door the commands come through |
+| `ExecNoted` | it is Exec, for a server that also logs how many documents of a batch were refused (ADR-0136) |
 | `ExportApp` | the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108) |
 | `FeedCopy` | the copy in the analytical engine is fed by the database itself, and by the program that opened it when it will not wait; a caller of the server never sees the copy |
 | `FinishSignIn` | it belongs to a sign-in under way on the server's page /auth/signin |
@@ -2458,11 +2663,15 @@ A few calls of the Go package have no command.
 | `GuardLineage` | it is the call of lineage with guard: true, what the guard of a move saw (ADR-0116, item 7); Lineage is the call of lineage with a variable |
 | `HasSecondStep` | the server's page /auth/account shows it to the person |
 | `ImageOf` | the measure of a picture is answered by the put of its bytes, which travel beside the commands, with the server (ADR-0113) |
+| `ImportFrom` | it is import_app with from_sandbox or from_server (ADR-0137, step 3); ImportApp is the call of a package |
 | `Inlet` | it answers one entry of the list that list_inlets answers whole |
 | `InvitationPhoneCode` | it is the code the server's page /auth/invite shows, for a phone's camera |
 | `InvitationQuestion` | it is the question the server's page /auth/invite gives the browser, to make a passkey |
 | `InvitationSignInQuestion` | it is the question the server's page /auth/invite gives a device that holds a passkey already, to use it |
 | `Invited` | it belongs to the server's page /auth/invite, which an invitation opens |
+| `KeepGone` | the door of a server tells the database of a key or a pass that no longer holds (ADR-0136); refusals reads the entry |
+| `KeepWithheld` | the door for agents tells the database of a command it does not offer them (ADR-0136); refusals reads the entry |
+| `KeepWrongKey` | the pages of a server tell the database of a wrong key an agent or a service signed in with (ADR-0136); sign_ins reads the entry |
 | `KnownClient` | it answers a client to the server's page /auth/authorize; list_clients lists them |
 | `LivePage` | it is live with the page of a list given, for a Go program: the command takes the page in the same call |
 | `MarkTold` | it is for the program that tells people: it writes that a person was reached |
@@ -2482,6 +2691,7 @@ A few calls of the Go package have no command.
 | `PhoneQuestion` | it is the question the server's page /auth/phone gives the phone's browser, to make a passkey |
 | `PhoneSignInQuestion` | it is the question the server's page /auth/phone gives a phone that holds a passkey already, to use it |
 | `Ping` | it asks whether the database answers; a server answers it at GET /v1/health, for anybody |
+| `PreviewImportFrom` | it is preview_import with from_sandbox or from_server (ADR-0137, step 3); PreviewImport is the call of a package |
 | `PushSigningKey` | the key the pushes are signed with never travels in a command |
 | `PutBlob` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `ReachOf` | it answers where a person is reached, their phones with what a message is sent to them with: it is for the program that sends; get_user and list_phones answer a caller |
@@ -2489,6 +2699,7 @@ A few calls of the Go package have no command.
 | `Renew` | a pass never travels in a command: the server's address /auth/token takes it |
 | `Revoke` | a pass never travels in a command: the server's address /auth/revoke takes it; end_grant ends a grant by its id |
 | `SandboxOf` | what a database is a sandbox of is set by the program that makes it, with the option of that name, and read by it; a caller reads it in whoami |
+| `SandboxSide` | it is what the program that serves a sandbox does for the server that made it (ADR-0137); a caller sends list_sandboxes and open_sandbox to the server |
 | `Schema` | it answers the engine's compiled form to a Go program; get_schema answers the definition |
 | `SessionCaller` | it answers who a session belongs to, for the door that is given the session; a caller that wants to know who it is sends whoami |
 | `SetUpMySecondStep` | its secret never travels in a command: the server's page /auth/account shows it |

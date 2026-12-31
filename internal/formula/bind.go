@@ -1350,6 +1350,11 @@ func (b *binder) lookup(n *Call) (Type, error) {
 	if !ok {
 		return Type{}, b.errAt(srcName.P, "unknown source %s", srcName.Name)
 	}
+	if src.Reader && !b.opts.Live {
+		err := newError(b.src, srcName.P, "%s answers each reader differently, and only a live variable is worked out for its reader (ADR-0135)", src.Name)
+		err.Reader = true
+		return Type{}, err
+	}
 	if src.Class && b.opts.Mode == ModeAuto {
 		return Type{}, b.errAt(srcName.P, "%s is a class, and an auto formula may not read other documents: its stored value is a function of its own document; make the variable triggered, with \"mode\": \"triggered\" and its triggers under \"on\" (ADR-0046)", src.Name)
 	}
@@ -1427,7 +1432,8 @@ var listAggregates = map[string]bool{"FIRST": true, "LAST": true, "INDEX": true,
 // of that type. MEDIAN and COUNTUNIQUE are functions of rows alone: the
 // middle value of numbers is a number and of exact values exact at one
 // place more, which the mean of the two in the middle needs; the count
-// of the values that differ is a number.
+// of the values that differ is a number. MIN and MAX take days and
+// moments as well over rows, and give the earliest and the latest.
 func (b *binder) aggregate(n *Call, src *Source, q *QuerySlot, argOf map[string]int) error {
 	return b.aggregateOver(n, src, q, argOf, false)
 }
@@ -1483,9 +1489,19 @@ func (b *binder) aggregateOver(n *Call, src *Source, q *QuerySlot, argOf map[str
 		}
 		rt = Scalar(KindBool)
 	default:
+		if (n.Name == "MIN" || n.Name == "MAX") && vt.Kind.IsDateLike() {
+			// the earliest and the latest of the rows: a day of days, a
+			// moment of moments
+			rt = vt
+			break
+		}
 		spec := builtins[builtinByName[n.Name]]
 		if k := spec.args[0]; !k.accepts(vt) {
-			return b.errAt(n.Args[0].Pos(), "%s: argument 1 must be %s, got %s%s", n.Name, k, vt, k.hint(vt))
+			want := k.String()
+			if n.Name == "MIN" || n.Name == "MAX" {
+				want += ", a date or a datetime"
+			}
+			return b.errAt(n.Args[0].Pos(), "%s: argument 1 must be %s, got %s%s", n.Name, want, vt, k.hint(vt))
 		}
 		if rt, err = b.resultType(spec, n, []Type{vt}, []litInfo{{}}); err != nil {
 			return err

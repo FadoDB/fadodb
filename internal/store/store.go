@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"strconv"
@@ -145,6 +146,16 @@ type Options struct {
 	// becomes a sandbox, or stops being one, after it was made. ""
 	// makes a database that is no sandbox.
 	SandboxOf string
+	// Sandboxes is the host program's part of the sandboxes the database
+	// makes of itself while it is open (ADR-0137): where each stands, at
+	// which address, and the program that serves it. nil, the default,
+	// makes none, and make_sandbox is refused. It is given at every Open,
+	// as fadodb serve gives it from its settings.
+	Sandboxes SandboxKeeper
+	// Server is the host program's part of a sandbox that a server made
+	// (ADR-0137): how the sandbox asks its server what is newer there. nil,
+	// the default, has no server to ask, and from_server is refused.
+	Server ItsServer
 	// Outbox configures the worker that runs the actions commits queue
 	// (ADR-0044).
 	Outbox OutboxOptions
@@ -179,6 +190,30 @@ type Options struct {
 	// operator gives that secret in the environment. nil: no secret can
 	// be set by a command, and set_secret is refused.
 	SetSecret func(ctx context.Context, connection, name, value string) error
+	// Lent names the connections whose secrets, as Secrets gives them,
+	// the operator lends to the organisation that uses the database
+	// (ADR-0134, item 1). Such a connection has a second set, the
+	// organisation's own, which OwnSecret reads and SetOwnSecret writes;
+	// set_connection says which of the two its requests go with, and
+	// set_secret writes the own one. A lent connection needs both
+	// functions.
+	Lent         []string
+	OwnSecret    func(ctx context.Context, connection, name string) (string, error)
+	SetOwnSecret func(ctx context.Context, connection, name, value string) error
+	// RemoveOwnSecret takes an own secret away, for remove_secret
+	// (ADR-0147, item 8). nil: the command is refused.
+	RemoveOwnSecret func(ctx context.Context, connection, name string) error
+	// LimitNews is told when a month comes near the limit of a connection
+	// or reaches it (ADR-0147, item 6), so that the host program tells the
+	// administrators. It answers at once: a reply waits for it.
+	LimitNews func(LimitNews)
+	// Usage says, by connection, what to count in the replies to the
+	// requests that go over it (ADR-0134, item 6): every reply is then
+	// kept with who asked and what it used, for the command usage. It also
+	// says what a reply costs, and the first limit of a month (ADR-0138),
+	// or names the connection one is counted with, to share its limit
+	// (ADR-0141).
+	Usage map[string]UsageOf
 	// SendToSelf sends a message to the server's own public address, for
 	// test_inlet (ADR-0126, item 4): the path, such as /v1/in/bank.paid,
 	// the headers and the body. It answers the status and the body of the
@@ -193,6 +228,13 @@ type Options struct {
 	// InletKeepDays is how many days the messages of the inlets are kept
 	// (ADR-0126, item 3); 0 keeps DefaultInletKeepDays.
 	InletKeepDays int
+	// KeepLogs is how many months a log is kept, by the name of the log
+	// (KeptLogs; ADR-0146). A log that is not named is kept for good. On
+	// Postgres a log with a time is kept in monthly parts from then on.
+	KeepLogs map[string]int
+	// KeepLogsFailed is told, at most once an hour, why entries that are
+	// past their time are still there. They are tried again an hour later.
+	KeepLogsFailed func(error)
 	// HostAnswersFor says the host program keeps who may act for whom
 	// itself and answers for Principal.For (ADR-0053, item 8): the engine
 	// records the "for" it is told, as ADR-0050 built, and asks no
@@ -312,6 +354,9 @@ type Store struct {
 		// content administrator and why (ADR-0052, item 4), for the
 		// command's own event; nil for a command the rules let through.
 		override, reason any
+		// played is the entry that says who plays the principal, 0 for
+		// nobody: always, but in a sandbox (ADR-0137, item 23).
+		played int64
 	}
 	// stateArgs are the names of states boxed once for the statements of
 	// the write step: every commit writes its document's state, and an
@@ -327,10 +372,13 @@ type Store struct {
 	// writer's lock: the eventless commits, the custom events to append,
 	// the values of a set before they are assigned, the composites a reset
 	// emptied, and the variables and the composites that changed.
-	hops    []hop
-	emits   []emitted
-	queued  []queued // the actions for the outbox one command asked for
-	lists   []list   // the composites the creates with each of one command read
+	hops   []hop
+	emits  []emitted
+	queued []queued // the actions for the outbox one command asked for
+	lists  []list   // the composites the creates with each of one command read
+	// stood is the document as the command in progress found it, for the
+	// entry of its refusal (ADR-0136); nil before it is read.
+	stood   *docRow
 	setVals []formula.Value
 	emptied []*child
 	// listEmptied says the reset that just ran emptied a list.
@@ -348,6 +396,11 @@ type Store struct {
 	kids  map[*child][]childRow
 	ids   idGen
 	stmts engineStmts
+	// log is the log's writer: the entries that belong to no change
+	// (ADR-0139).
+	log logWriter
+	// keep is how long the logs are kept, those that were given a time.
+	keep logKeep
 	// seal is the writer's part of the seal of the log (ADR-0103).
 	seal    sealer
 	plans   map[*formula.QuerySlot]*lookupPlan
@@ -359,6 +412,9 @@ type Store struct {
 	classes    map[string]*class
 	// unnamedFn is the method value of unnamed, made once.
 	unnamedFn func(string) bool
+	// every is SystemDocuments, the documents of every class, as a
+	// question over a class takes it (ADR-0135).
+	every *class
 	// watch is, by the name a class is defined under, the classes whose automatic
 	// transitions look at its documents (ADR-0116, item 10); nil until it
 	// is asked, and again after a class is defined.
@@ -394,6 +450,29 @@ type Store struct {
 	// setSecretFn writes a secret of a connection (ADR-0126, item 2); nil
 	// when the host program gives no way to.
 	setSecretFn func(ctx context.Context, connection, name, value string) error
+	// lent are the connections the operator lends its secrets for, and
+	// ownSecretFn and setOwnSecretFn read and write the organisation's own
+	// secrets of them; uses is what is counted on a connection. Both are
+	// by the connection's name in small letters (ADR-0134).
+	lent           map[string]string
+	ownSecretFn    func(ctx context.Context, connection, name string) (string, error)
+	setOwnSecretFn func(ctx context.Context, connection, name, value string) error
+	uses           map[string]*usageOf
+	// removeOwnSecretFn takes an own secret away, and limitNewsFn is told
+	// when a limit is near or reached (ADR-0147); nil when the host
+	// program gives none. told holds what was told of since the start.
+	removeOwnSecretFn func(ctx context.Context, connection, name string) error
+	limitNewsFn       func(LimitNews)
+	told              sync.Map
+	// choices is whose secrets an administrator chose for a connection,
+	// by its name in small letters, as SetConnection last wrote it.
+	choices atomic.Pointer[map[string]*secretsChoice]
+	// monthLimits are the limits people set, by limitKey, month what this
+	// month used, and resting says that an action may wait at a limit
+	// (ADR-0138).
+	monthLimits atomic.Pointer[map[string]*monthLimit]
+	month       monthUsed
+	resting     atomic.Bool
 	// selfFn, testMailFn and mailDomains serve test_inlet (ADR-0126,
 	// items 4 and 5).
 	selfFn      func(ctx context.Context, path string, headers map[string]string, body []byte) (int, []byte, error)
@@ -500,11 +579,29 @@ type Store struct {
 	// it gives clients (ADR-0071).
 	sign signing
 	auth passing
+	// refusing counts the refusals and the sign-ins that are not written
+	// one by one (ADR-0136).
+	refusing refusing
 	// subs is what the check of "for" keeps (ADR-0053), and bringing says
 	// Open is defining a class of the engine's own, which may carry a
 	// name the engine keeps.
 	subs     substitutions
 	bringing bool
+	// asStored says a sandbox is being filled with what another database
+	// stores (ADR-0137): a definition was checked when it was defined
+	// there, and is taken here as a stored one is, whatever this program
+	// can carry out.
+	asStored bool
+	// takesStored says an import brings what a server holds into a sandbox
+	// of it: whether this process can carry a definition out is not asked
+	// then either. It is set under mu and cmu.
+	takesStored bool
+	// sandboxes is the host program's part of the sandboxes, nil when it
+	// makes none, and sandboxing makes and removes them one at a time.
+	sandboxes  SandboxKeeper
+	sandboxing sync.Mutex
+	// itsServer is, in a sandbox, how it asks the server it is of.
+	itsServer ItsServer
 	// testStep is called at the steps of an action when a test sets it.
 	testStep func(step string, row *outboxRow) *Error
 	// testMoved, when a test sets it, may refuse a document of a batch of
@@ -580,6 +677,14 @@ func Open(path string, o Options) (*Store, error) {
 		return nil, err
 	}
 	s.held = held
+	if s.sandboxOf != "" {
+		// A sandbox makes no sandbox (ADR-0137).
+		s.sandboxes = nil
+	}
+	if s.sandboxes != nil {
+		s.sandboxes.People(s.peopleChanged, s.sandboxPeople)
+		s.sandboxes.Serves(asServer{s})
+	}
 	s.links = documentLinks
 	s.within = documentsWithin
 	return s, nil
@@ -652,6 +757,17 @@ func open(path string, o Options) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
+	lent, le := readLent(o)
+	if le != nil {
+		return nil, le
+	}
+	if err := CheckKeepLogs(o.KeepLogs); err != nil {
+		return nil, err
+	}
+	uses, ue := readUsage(o.Usage)
+	if ue != nil {
+		return nil, ue
+	}
 	pushServices, pe := readPushServices(o.PushServices)
 	if pe != nil {
 		return nil, pe
@@ -712,13 +828,16 @@ func open(path string, o Options) (*Store, error) {
 		be:   be,
 		path: path, db: db, now: o.Now, vm: formula.NewVM(), qvm: formula.NewVM(),
 		schemas: model.NewSchemaSet(), schemaJSON: map[string][]byte{}, classes: map[string]*class{}, versions: map[string]map[int]*class{}, removed: map[string]*class{},
-		tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
+		sandboxes: o.Sandboxes, itsServer: o.Server, tables: map[string]*table{}, plans: map[*formula.QuerySlot]*lookupPlan{},
 		actions: map[string]*action{}, funcs: funcs, pushServices: pushServices, inFlight: map[flight]struct{}{}, writesBack: map[string]bool{},
-		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
+		outbound: o.Outbound, secretFn: o.Secrets, setSecretFn: o.SetSecret, lent: lent, ownSecretFn: o.OwnSecret, setOwnSecretFn: o.SetOwnSecret, removeOwnSecretFn: o.RemoveOwnSecret, limitNewsFn: o.LimitNews, uses: uses, selfFn: o.SendToSelf, testMailFn: o.SendTestMail, mailDomains: o.InletMailDomains, inlets: map[string]*inlet{}, inbound: o.Inbound, words: map[string]*wordsDef{}, apps: map[string]*app{},
 		stop: make(chan struct{}), done: make(chan struct{}),
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
 	}
 	s.unnamedFn = s.unnamed
+	s.every = newEvery(s.be)
+	s.startLog()
+	s.keep.months, s.keep.failed = maps.Clone(o.KeepLogs), o.KeepLogsFailed
 
 	s.subs.host = o.HostAnswersFor
 	s.people.on = o.Users
@@ -749,17 +868,12 @@ func open(path string, o Options) (*Store, error) {
 			return nil, err
 		}
 		// The writes of a commit travel together (ADR-0104, item 7).
-		if err := s.writer.Raw(func(dc any) error {
-			if g, ok := dc.(interface{ Gather(context.Context) error }); ok {
-				return g.Gather(ctx)
-			}
-			return nil
-		}); err != nil {
+		if err := gather(ctx, s.writer); err != nil {
 			s.writer.Close()
 			db.Close()
 			return nil, storageErr("prepare the writer", err)
 		}
-		// What the one writer is kept by, before the first write begins.
+		// What the writers are kept by, before the first write begins.
 		if _, err := s.writer.ExecContext(ctx, postgresWriter); err != nil {
 			s.writer.Close()
 			db.Close()
@@ -781,12 +895,17 @@ func open(path string, o Options) (*Store, error) {
 			t.close()
 		}
 		s.closePlans()
+		s.stopLog()
 		s.stmts.close()
 		s.writer.Close()
 		db.Close()
 		return nil, err
 	}
 	if err := s.init(ctx, sync, o.MaxText, o.MaxIndexedRows, o.MaxQuestion, o.BlobStore, o.MaxBlob, o.TimeZone, o.SandboxOf); err != nil {
+		return fail(err)
+	}
+	// The logs that were given a time, in monthly parts (ADR-0146).
+	if err := s.openParts(ctx); err != nil {
 		return fail(err)
 	}
 	if s.people.on {
@@ -846,6 +965,13 @@ func open(path string, o Options) (*Store, error) {
 	if err := s.load(ctx); err != nil {
 		return fail(err)
 	}
+	// Whose secrets the connections go with (ADR-0134).
+	if err := s.loadChoices(ctx); err != nil {
+		return fail(err)
+	}
+	if err := s.loadLimits(ctx); err != nil {
+		return fail(err)
+	}
 	// The indexes of the classes (ADR-0075, item 2): a database of an
 	// earlier schema gets them here, in the time its size asks for.
 	s.reask()
@@ -897,6 +1023,10 @@ func open(path string, o Options) (*Store, error) {
 	s.startCopy(ctx, o.Analytics, o.CopyEvery)
 	// The writer of the messages of the inlets.
 	s.startInletLog(o.InletKeepDays)
+	// What is counted of the refusals is written when its minute is over.
+	s.startRefusals()
+	// What the logs hold past their time goes.
+	s.startLogKeep()
 	return s, nil
 }
 
@@ -906,7 +1036,7 @@ func open(path string, o Options) (*Store, error) {
 // last and gives it back, which starts its quarter of a minute again.
 // The others go when nobody has used them for that long, so a quiet
 // database holds two connections on the server, this one and the
-// writer's.
+// writer's, and a third once the log's writer has had an entry.
 func (s *Store) keepReady() {
 	defer close(s.done)
 	t := time.NewTicker(readerIdle / 3)
@@ -1002,7 +1132,7 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 // engineTables are the statements that make the engine's own tables,
 // with their indexes and, on SQLite, their triggers.
 func engineTables() []string {
-	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...)
+	return append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append(append([]string(nil), engineDDL...), usersDDL...), groupsDDL...), signinDDL...), passkeysDDL...), signonDDL...), oauthDDL...), readsDDL...), commentsDDL...), tableChangesDDL...), imagesDDL...), tellDDL...), importedDDL...), connectionsDDL...), inletLogDDL...), usageDDL...), refusalsDDL...), triesDDL...), sandboxesDDL...), playedDDL...), letGoDDL...)
 }
 
 // layoutKey, in metadata, says which of the engine's own tables a
@@ -1015,7 +1145,7 @@ const layoutKey = "postgres_layout"
 // before.
 func postgresLayout() string {
 	h := sha256.New()
-	for _, list := range [][]string{postgresSetup, engineTables(), postgresEngineTriggers, postgresEngineIndexes} {
+	for _, list := range [][]string{postgresSetup, engineTables(), postgresEngineTriggers, postgresEngineIndexes, postgresGuardDDL()} {
 		for _, stmt := range list {
 			h.Write([]byte(stmt))
 			h.Write([]byte{0})
@@ -1025,9 +1155,10 @@ func postgresLayout() string {
 }
 
 // laidOut says whether the schema holds the engine's own tables as
-// this engine makes them. It asks without failing, in the transaction
-// that opens the database: a schema with no table of metadata yet is
-// simply not laid out.
+// this engine makes them, and the guard of the logs, which somebody may
+// have taken off by hand (ADR-0139). It asks without failing, in the
+// transaction that opens the database: a schema with no table of
+// metadata yet is simply not laid out.
 func (s *Store) laidOut(ctx context.Context, layout string) bool {
 	var there bool
 	if err := s.writer.QueryRowContext(ctx, "SELECT to_regclass('metadata') IS NOT NULL").Scan(&there); err != nil || !there {
@@ -1037,7 +1168,12 @@ func (s *Store) laidOut(ctx context.Context, layout string) bool {
 	if err := s.writer.QueryRowContext(ctx, "SELECT value FROM metadata WHERE key = ?", layoutKey).Scan(&have); err != nil {
 		return false
 	}
-	return have == layout
+	if have != layout {
+		return false
+	}
+	var guards int
+	err := s.writer.QueryRowContext(ctx, guardedSQL).Scan(&guards)
+	return err == nil && guards >= len(guardedLogs)
 }
 
 // init creates the engine's tables when the database is new and reads
@@ -1081,7 +1217,7 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 	}
 	if s.be.postgres {
 		if !laid {
-			for _, stmt := range append(append([]string(nil), postgresEngineTriggers...), postgresEngineIndexes...) {
+			for _, stmt := range append(append(append([]string(nil), postgresEngineTriggers...), postgresEngineIndexes...), postgresGuardDDL()...) {
 				if _, err := w.ExecContext(ctx, stmt); err != nil {
 					return rollback(storageErr("create the engine tables", err))
 				}
@@ -1153,6 +1289,13 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 			fmt.Sprintf("a database is brought to this schema from schema %d on, the one of v0.7.0; an earlier file is recreated", oldestUpgraded)))
 	case version < engineSchema:
 		if err := upgradeSchema(ctx, w, version); err != nil {
+			return rollback(err)
+		}
+	}
+	// The guard of the logs (ADR-0139, item 7). On Postgres it was made
+	// with the engine's tables.
+	if !s.be.postgres {
+		if err := guardLogs(ctx, w); err != nil {
 			return rollback(err)
 		}
 	}
@@ -1334,16 +1477,22 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	// move, which no action of the document holds back. A follow stands
 	// outside it too (ADR-0091, ADR-0093): it names no document, and the
 	// one of a schedule waits for a moment that may be a month off.
+	//
+	// A look reads dueLook rows. A call in flight is still pending, and
+	// stands before the calls that wait, so the look at the calls reads
+	// no fewer rows than there are workers: with fewer it would see only
+	// the calls in flight once that many were, and start no further one.
 	engine := "'" + strings.Join([]string{model.ActionCreate, model.ActionTransition, model.ActionRefresh, model.ActionTableInsert, model.ActionTableUpdate, model.ActionTableDelete, ActionTimer, ActionFollow, ActionCheck}, "', '") + "'"
 	for _, due := range []struct {
-		dst  **sql.Stmt
-		only string
-	}{{&s.stmts.dueOutbox, ""}, {&s.stmts.dueEngine, " AND o.action IN (" + engine + ")"}, {&s.stmts.dueCalls, " AND o.action NOT IN (" + engine + ")"}} {
+		dst   **sql.Stmt
+		only  string
+		limit int
+	}{{&s.stmts.dueOutbox, "", dueLook}, {&s.stmts.dueEngine, " AND o.action IN (" + engine + ")", dueLook}, {&s.stmts.dueCalls, " AND o.action NOT IN (" + engine + ")", max(dueLook, s.outbox.Workers)}} {
 		*due.dst, err = s.db.PrepareContext(ctx, "SELECT o.event_id, o.idx, o.class, o.doc_id, o.action, o.args, o.principal_id, o.principal_groups, o.depth FROM outbox o"+
 			" WHERE o.status = 'pending' AND o.due_at <= ?"+due.only+
 			" AND (o.action IN ('"+ActionTimer+"', '"+ActionFollow+"') OR NOT EXISTS (SELECT 1 FROM outbox p WHERE p.class = o.class AND p.doc_id = o.doc_id AND p.status = 'pending' AND p.action NOT IN ('"+ActionTimer+"', '"+ActionFollow+"')"+
 			" AND (p.event_id < o.event_id OR (p.event_id = o.event_id AND p.idx < o.idx))))"+
-			" ORDER BY o.due_at, o.event_id, o.idx LIMIT 64")
+			" ORDER BY o.due_at, o.event_id, o.idx LIMIT "+strconv.Itoa(due.limit))
 		if err != nil {
 			return storageErr("prepare", err)
 		}
@@ -1547,7 +1696,7 @@ func (s *Store) env() model.Env {
 	if set == nil {
 		set = formula.NewSourceSet()
 	}
-	return model.Env{Schemas: s.schemas, Sources: set, Engine: s.bringing, Classes: func(name string) (*model.Class, bool) {
+	return model.Env{Schemas: s.schemas, Sources: set, Engine: s.bringing || s.asStored, Lenient: s.asStored, Classes: func(name string) (*model.Class, bool) {
 		if c, ok := s.classes[strings.ToUpper(name)]; ok {
 			return c.cls, true
 		}
@@ -1812,6 +1961,9 @@ func (s *Store) Close() error {
 	// The messages of the inlets that wait are written, while the
 	// database is open.
 	s.stopInletLog()
+	// So is what is counted of the refusals.
+	s.stopRefusals()
+	s.stopLogKeep()
 	// The copy is brought up to the database a last time, while the
 	// database is open, and closed.
 	s.stopCopy()
@@ -1824,6 +1976,7 @@ func (s *Store) Close() error {
 	// The checkpointer may be waiting for the writer's turn: it gets it
 	// here, sees the store closed and ends.
 	s.mu.Unlock()
+	s.stopLog()
 	close(s.stop)
 	<-s.done
 	s.mu.Lock()
@@ -1917,7 +2070,18 @@ func (s *Store) class(name string) (*class, *Error) {
 	defer s.cmu.RUnlock()
 	c, ok := s.classes[strings.ToUpper(name)]
 	if !ok {
-		return nil, errf(CodeUnknownClass, "", "unknown class %q", name)
+		return nil, s.noSuchClass(name)
 	}
 	return c, nil
+}
+
+// noSuchClass is the refusal of a name that is no class, for a caller
+// that holds the lock of the definitions: SystemDocuments stands where a
+// class does in a question alone, so its refusal says so.
+func (s *Store) noSuchClass(name string) *Error {
+	if strings.EqualFold(name, model.SystemDocuments) && s.listsEveryHeld() {
+		return hintf(CodeUnknownClass, "", model.SystemDocuments+" is the list of the documents of every class, and no class (ADR-0135)",
+			"name the class of the document; query, count and a live variable read the list, and get_table answers its columns")
+	}
+	return errf(CodeUnknownClass, "", "unknown class %q", name)
 }

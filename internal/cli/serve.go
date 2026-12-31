@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -92,8 +93,24 @@ list the hosts they may call:
   {
     "outbound": {
       "hosts": ["hooks.acme.example"],
-      "connections": {"slack": ["slack.com"]},
-      "request_seconds": 60
+      "connections": {"slack": ["slack.com"],
+                      "claude": ["api.anthropic.com"]},
+      "request_seconds": 60,
+      "lent": ["claude"],
+      "usage": {
+        "claude": {
+          "what": "model",
+          "counts": {"tokens_in": "usage.input_tokens",
+                     "tokens_out": "usage.output_tokens"},
+          "total": ["tokens_in", "tokens_out"],
+          "cost": {
+            "name": "points", "per": 1000,
+            "rates": [{"what": "*", "each": {"tokens_in": 7,
+                                             "tokens_out": 11}}]
+          },
+          "limit": 500, "most": 900, "included": 300
+        }
+      }
     },
     "limits": {
       "request_bytes": 16777216,
@@ -106,6 +123,10 @@ list the hosts they may call:
       "messages": 16,
       "keep_days": 30,
       "mail_domains": ["in.acme.example"]
+    },
+    "logs": {
+      "keep_months": {"reads": 24, "refusals": 24,
+                      "sign_ins": 12, "usage": 36}
     },
     "url": "https://fado.acme.example",
     "proxies": ["127.0.0.1"],
@@ -137,6 +158,11 @@ list the hosts they may call:
         "from": "FadoDB at Acme <fado@acme.example>",
         "service": "mailersend"
       }
+    },
+    "sandboxes": {
+      "most": 3,
+      "folder": "/srv/fado/acme/sandboxes",
+      "url": "https://{name}-fado.acme.example"
     }
   }
 
@@ -149,12 +175,31 @@ file is not there, the secret token of the connection slack is read
 from the environment, as FADODB_SECRET_SLACK__TOKEN. A secret is read
 again for every request, so it is changed without a restart.
 
+The member lent names the connections you lend the server's secrets
+for. An administrator may then set the organisation's own secret, which
+is kept apart in DIR/.own, and say with set_connection which of the two
+the requests go with. It needs --secrets-dir. The member usage says
+what to count in the replies on a connection: the path to the name of
+what was used, and the path to each number. The database then keeps a
+row for every reply, and the command usage adds them up. A connection
+with {"with": "claude"} in its place is counted as claude is, at the
+same rates, and the two share one limit. Where you give rates, most is
+the highest limit an administrator may set for a month, and included
+how much of a month you give, which they are told and which stops
+nothing.
+
 The member analytics is for the program with the analytical engine,
 fadodb, which keeps a copy of the documents beside the database for
 the questions that read everything: the most memory the engine may
 take, 2GB when it is not given, and its threads, one for each core.
 The program without the engine, fadodb-core, refuses settings that
 have it.
+
+The member logs says how many months a log is kept: of what was read
+past a rule (reads), of what was refused (refusals), of the sign-ins
+(sign_ins) and of what requests used (usage). A month goes once all of
+it is older, and what went is written down. A log that is not named is
+kept for good, and so are the changes of the documents, always.
 
 The member timezone is the time zone of the database, by which the
 schedules of its classes go: "daily at 03:00" is three in the night
@@ -205,6 +250,19 @@ through a mail server of your own, encrypted, and with "user" it signs
 in with the secret password of mail. Send SMS, Send Slack, Send Teams
 and Send Google Chat are not set up on any server yet: their actions
 run, reach nobody and say so.
+
+With sandboxes in the settings the server makes sandboxes of its own
+database, "most" of them at most: a second database each, where a
+change is tried and reaches nobody. The first, named sandbox, is there
+from the start; a designer makes another with make_sandbox. Each has an
+address of its own, which "url" gives, {name} being the name of the
+sandbox: the names must reach this server, and its certificate cover
+them. A server reached from this machine alone needs no url: its
+sandboxes are at http://NAME.localhost and its port. Their files are in
+"folder", beside the database when it is not given: back them up with
+it. Each sandbox runs as a program of its own, which the server starts
+when somebody opens it and ends when nobody used it for 30 minutes. A
+sandbox sends nothing outside and takes no message.
 
 The server runs no Go function of yours: an action is the engine's own,
 one of the six that tell people, or a request the server sends.
@@ -325,7 +383,7 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// The database is opened with no Go function: the server runs none
 	// (item 6). It sends requests only when the settings list a host,
 	// and only to the hosts they list (items 2 and 4).
-	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, InletKeepDays: told.keepDays, InletMailDomains: told.mailDomains, TimeZone: told.timezone}
+	opened := fado.Options{Users: true, Alone: name, Inbound: told.inbound, InletKeepDays: told.keepDays, KeepLogs: told.keepLogs, InletMailDomains: told.mailDomains, TimeZone: told.timezone}
 	// Where a document opens for people (ADR-0111): the folder of pages
 	// says it, and the settings say the server's address.
 	links, linked, err := documentLinks(*pagesDir, told.url)
@@ -352,6 +410,21 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		// into the directory the server reads (ADR-0126, item 2).
 		opened.SetSecret = kept.set
 	}
+	if len(told.lent) > 0 {
+		// The organisation's own secrets of a lent connection are kept in
+		// the directory, beside the operator's (ADR-0134, item 1).
+		if *secretsDir == "" {
+			fmt.Fprintf(stderr, "%s: the settings %s lend the secrets of %s, and the organisation's own are kept in the directory of secrets: name one with --secrets-dir\n", name, *settingsFile, strings.Join(told.lent, ", "))
+			return 2
+		}
+		opened.Lent = told.lent
+	}
+	if *secretsDir != "" {
+		// Given with no lent connection too: what an administrator chose
+		// stays chosen when the operator lends no more (item 4).
+		opened.OwnSecret, opened.SetOwnSecret, opened.RemoveOwnSecret = kept.own, kept.setOwn, kept.removeOwn
+	}
+	opened.Usage = told.usage
 	// The server tells people what waits for them (ADR-0118): it carries
 	// out Send to the phone, through the push services alone, unless the
 	// settings turn it off. These are the server's own functions, the
@@ -411,6 +484,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	if sends.Push != nil || sends.Mail != nil {
 		tells = notify.New(sends)
 		opened.Actions = tells.Actions()
+		// The administrators are told when a month comes near the limit of
+		// a connection, and when it reaches it (ADR-0147, item 6).
+		opened.LimitNews = tells.Limit
 	}
 	// The analytical engine of the program (ADR-0089): a server built
 	// with it keeps a copy of its documents for the questions that read
@@ -441,6 +517,33 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// The user the read-only SQL endpoint reads as, for a database on
 	// Postgres (ADR-0104, item 33).
 	opened.SQLReader = *sqlReader
+	// The sandboxes the server makes of its database (ADR-0137): how many
+	// is the operator's, and each has an address of its own, which has a
+	// usual one only where people reach the server at this machine alone.
+	var boxes *sandboxKeeper
+	if told.sandboxes != nil {
+		if store.OnPostgres(path) {
+			fmt.Fprintf(stderr, "%s: the settings %s have sandboxes, and a server makes them of a database in a file, not of one on Postgres; make one with fadodb sandbox new, or leave the member out\n", name, *settingsFile)
+			return 2
+		}
+		if told.sandboxes.url == "" && !hereAlone(told.url, *listen) {
+			fmt.Fprintf(stderr, "%s: the settings %s have sandboxes, and people reach this server from other machines: give sandboxes.url, the address of each, such as \"https://{name}-acme.fado.example\"\n", name, *settingsFile)
+			return 2
+		}
+		stderr = &oneAtATime{w: stderr}
+		if boxes, err = newSandboxKeeper(path, told, *pagesDir, stderr); err != nil {
+			fmt.Fprintf(stderr, "%s: the settings %s: sandboxes: %v\n", name, *settingsFile, err)
+			return 1
+		}
+		opened.Sandboxes = boxes
+	}
+	if len(told.keepLogs) > 0 {
+		// Told from beside the requests, whose lines go to the same place.
+		stderr = &oneAtATime{w: stderr}
+		opened.KeepLogsFailed = func(err error) {
+			fmt.Fprintf(stderr, "%s: entries of the logs that are past their time are still there, and are tried again in an hour: %v\n", name, err)
+		}
+	}
 
 	db, err := fado.Open(path, opened)
 	if err != nil {
@@ -448,6 +551,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		return 1
 	}
 	defer db.Close()
+	if boxes != nil {
+		defer boxes.stop()
+	}
 	if tells != nil {
 		tells.Serve(db)
 	}
@@ -495,7 +601,8 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// The door for agents at the server itself, at /mcp (ADR-0064, item
 	// 1): a pass for it comes by OAuth, and a key works as at /v1/.
 	door, err := httpdoor.New(db, httpdoor.Options{Who: who, Limits: told.limits, Report: report, Inbound: told.inbound,
-		Agents: true, Version: version, Origin: pages.Origin, Page: conversationPage(*pagesDir), URL: told.url})
+		Agents: true, Version: version, Origin: pages.Origin, Page: conversationPage(*pagesDir), URL: told.url,
+		Sandboxes: boxes != nil && db.SandboxOf() == ""})
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
@@ -505,8 +612,23 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		fmt.Fprintf(stderr, "%s: %v\n", name, err)
 		return 1
 	}
+	scheme := "http"
+	if encrypted {
+		scheme = "https"
+	}
+	if db.SandboxOf() != "" {
+		// A sandbox makes none, whatever the settings say.
+		boxes = nil
+	}
+	if boxes != nil {
+		if err := boxes.serving(told.sandboxes.url, told.url, scheme, ln.Addr().String()); err != nil {
+			ln.Close()
+			fmt.Fprintf(stderr, "%s: the addresses of the sandboxes: %v\n", name, err)
+			return 1
+		}
+	}
 	srv := &http.Server{
-		Handler: &served{db: db, door: door, pages: pages, folder: folder, path: path, who: who, metrics: counted, report: report},
+		Handler: &served{db: db, door: door, pages: pages, folder: folder, path: path, who: who, metrics: counted, report: report, sandboxes: boxes},
 		// A caller that connects and says nothing is not waited for
 		// forever. A body and a reply have no limit of time here: a
 		// large file takes as long as its line allows.
@@ -514,10 +636,6 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		IdleTimeout:       2 * time.Minute,
 	}
 
-	scheme := "http"
-	if encrypted {
-		scheme = "https"
-	}
 	fmt.Fprintf(stderr, "%s: serving %s at %s://%s\n", name, store.Shown(path), scheme, ln.Addr())
 	if of := db.SandboxOf(); of != "" {
 		fmt.Fprintf(stderr, "%s: it is a sandbox of %s, and whoami says so to every caller\n", name, of)
@@ -577,11 +695,20 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 		}
 	}
 	fmt.Fprintf(stderr, "%s: %s\n", name, told.mayCall())
-	for _, line := range waiting(db.Actions(), kept) {
+	connections, err := db.Connections(ctx, onTheMachine)
+	if err != nil {
+		fmt.Fprintf(stderr, "%s: whose secrets the connections go with does not read: %v\n", name, err)
+	}
+	find := reader(connections, kept)
+	for _, line := range waiting(db.Actions(), find) {
 		fmt.Fprintf(stderr, "%s: %s\n", name, line)
 	}
-	for _, line := range taking(db.Inlets(), told.inbound, kept) {
+	for _, line := range taking(db.Inlets(), told.inbound, find) {
 		fmt.Fprintf(stderr, "%s: %s\n", name, line)
+	}
+	if boxes != nil {
+		fmt.Fprintf(stderr, "%s: it makes sandboxes of its database, at most %d, each at %s, in the folder %s\n", name, boxes.most, boxes.Address("NAME"), boxes.folder)
+		boxes.first(ctx, db)
 	}
 	if ready != nil {
 		ready(ln.Addr().String())
@@ -606,6 +733,9 @@ func runServe(ctx context.Context, args []string, stdout, stderr io.Writer, read
 	// end, and the database is closed (item 10).
 	fmt.Fprintf(stderr, "%s: stopping\n", name)
 	door.EndStreams()
+	if boxes != nil {
+		boxes.stop()
+	}
 	within, cancel := context.WithTimeout(context.Background(), stopWithin)
 	defer cancel()
 	if err := srv.Shutdown(within); err != nil {
@@ -645,6 +775,32 @@ func (s *settings) mayCall() string {
 	if s.requestTime > 0 {
 		said += "; a request waits at most " + strconv.FormatFloat(s.requestTime.Seconds(), 'f', -1, 64) + " seconds for its answer"
 	}
+	if len(s.lent) > 0 {
+		said += "; its secrets are lent for " + strings.Join(s.lent, ", ")
+	}
+	if len(s.usage) > 0 {
+		counted := make([]string, 0, len(s.usage))
+		for name := range s.usage {
+			counted = append(counted, name)
+		}
+		sort.Strings(counted)
+		said += "; what is used is counted over " + strings.Join(counted, ", ")
+		// That it costs something, and never what (ADR-0138, item 5).
+		var costed []string
+		for _, name := range counted {
+			if s.usage[name].Cost != nil {
+				costed = append(costed, name)
+			}
+		}
+		if len(costed) > 0 {
+			said += ", and what it costs over " + strings.Join(costed, ", ")
+		}
+		for _, name := range counted {
+			if with := s.usage[name].With; with != "" {
+				said += "; " + name + " is counted with " + with + ", and they share one limit"
+			}
+		}
+	}
 	return said
 }
 
@@ -653,7 +809,7 @@ func (s *settings) mayCall() string {
 // database has no inlet; which inlets it takes them at; and, a line
 // each, the inlets it cannot act on as it was started, so that the
 // operator learns it now and not from a sender that was turned away.
-func taking(inlets []fado.InletInfo, inbound bool, kept *secrets) []string {
+func taking(inlets []fado.InletInfo, inbound bool, find secretReader) []string {
 	if len(inlets) == 0 {
 		if inbound {
 			return []string{"it takes messages from outside, and the database has no inlet yet; an administrator defines one with define_inlet"}
@@ -674,7 +830,7 @@ func taking(inlets []fado.InletInfo, inbound bool, kept *secrets) []string {
 		case !in.Available:
 			lines = append(lines, "the inlet "+in.Name+" takes no message: "+in.Why)
 		default:
-			if _, err := kept.find(context.Background(), in.Connection, in.Proof.Secret); err != nil {
+			if _, err := find(context.Background(), in.Connection, in.Proof.Secret); err != nil {
 				lines = append(lines, "the inlet "+in.Name+" proves its messages with the secret "+in.Proof.Secret+" of the connection "+in.Connection+", and "+err.Error()+": no message is taken until the secret is there")
 			}
 		}
@@ -687,7 +843,7 @@ func taking(inlets []fado.InletInfo, inbound bool, kept *secrets) []string {
 // it now and not from an action that died: an action that is a Go
 // function (ADR-0059, item 6), one whose connection the settings do
 // not have, and one whose secret is in neither place.
-func waiting(actions []fado.ActionInfo, kept *secrets) []string {
+func waiting(actions []fado.ActionInfo, find secretReader) []string {
 	var functions, lines []string
 	for _, a := range actions {
 		switch {
@@ -704,7 +860,7 @@ func waiting(actions []fado.ActionInfo, kept *secrets) []string {
 			lines = append(lines, "the action "+a.Name+" sends a request, and the settings list no host: it does not run")
 		default:
 			for _, name := range a.Secrets {
-				if _, err := kept.find(context.Background(), a.Connection, name); err != nil {
+				if _, err := find(context.Background(), a.Connection, name); err != nil {
 					lines = append(lines, "the action "+a.Name+" reads the secret "+name+" of the connection "+a.Connection+", and "+err.Error()+": it does not run until the secret is there")
 				}
 			}
@@ -715,6 +871,25 @@ func waiting(actions []fado.ActionInfo, kept *secrets) []string {
 			". They do not run here; they run in a program of your own that opens the database with the functions"}, lines...)
 	}
 	return lines
+}
+
+// secretReader answers a secret of a connection, or why there is none.
+type secretReader = func(ctx context.Context, connection, name string) (string, error)
+
+// reader answers how the secrets of the connections are read: the own
+// ones of the organisation for a connection an administrator chose them
+// for, and the server's for every other (ADR-0134, item 3).
+func reader(connections []fado.ConnectionInfo, kept *secrets) secretReader {
+	own := map[string]bool{}
+	for _, c := range connections {
+		own[strings.ToLower(c.Name)] = c.Secrets == fado.SecretsOwn
+	}
+	return func(ctx context.Context, connection, name string) (string, error) {
+		if own[strings.ToLower(connection)] {
+			return kept.own(ctx, connection, name)
+		}
+		return kept.find(ctx, connection, name)
+	}
 }
 
 // thisMachineOnly reports whether an address to listen at can be
@@ -729,6 +904,17 @@ func thisMachineOnly(addr string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// hereAlone reports whether people reach a server from this machine
+// alone: by the address the settings give, and without one by where it
+// listens.
+func hereAlone(at, listen string) bool {
+	if at == "" {
+		return thisMachineOnly(listen)
+	}
+	u, err := url.Parse(at)
+	return err == nil && (u.Hostname() == "localhost" || thisMachineOnly(net.JoinHostPort(u.Hostname(), "0")))
 }
 
 // interrupted is a context that ends when the program is told to stop.
@@ -768,9 +954,15 @@ type served struct {
 	who     httpdoor.Who
 	metrics *metrics
 	report  func(httpdoor.Request)
+	// sandboxes are the sandboxes of the server, each at an address of
+	// its own; nil when it makes none.
+	sandboxes *sandboxKeeper
 }
 
 func (s *served) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if s.sandboxes != nil && s.sandboxes.serve(w, r) {
+		return
+	}
 	switch r.URL.Path {
 	case "/v1/health":
 		s.health(w, r)
@@ -846,6 +1038,16 @@ func (l *requestLog) write(r httpdoor.Request) {
 	}
 	b = append(b, `,"user":`...)
 	b = strconv.AppendQuote(b, r.User)
+	if r.Note.Sandbox != "" {
+		// It was carried out in a sandbox, whose own line of it follows or
+		// came before (ADR-0137, item 13).
+		b = append(b, `,"to_sandbox":`...)
+		b = strconv.AppendQuote(b, r.Note.Sandbox)
+		if r.Note.As != "" {
+			b = append(b, `,"played_as":`...)
+			b = strconv.AppendQuote(b, r.Note.As)
+		}
+	}
 	b = append(b, `,"status":`...)
 	b = strconv.AppendInt(b, int64(r.Status), 10)
 	if r.Code != "" {
@@ -862,6 +1064,16 @@ func (l *requestLog) write(r httpdoor.Request) {
 	}
 	if r.Ignored {
 		b = append(b, `,"ignored":true`...)
+	}
+	if r.Note.Refused > 0 {
+		// Of a batch, whose status is 200: how many of its documents
+		// were refused (ADR-0136).
+		b = append(b, `,"refused":`...)
+		b = strconv.AppendInt(b, int64(r.Note.Refused), 10)
+	}
+	if r.Note.Missing != nil {
+		b = append(b, `,"entry_missing":`...)
+		b = strconv.AppendQuote(b, r.Note.Missing.Error())
 	}
 	if r.Err != nil {
 		// What failed in the engine is said here and not to the caller.

@@ -97,6 +97,20 @@ type (
 	RemovalOf    = store.RemovalOf
 	RemovedClass = store.RemovedClass
 	RemovedTable = store.RemovedTable
+	// SandboxKeeper is the part a host program has in the sandboxes a
+	// server makes of its database, in Options.Sandboxes (ADR-0137):
+	// SandboxLook, SandboxEntry and SandboxMember are what the two tell
+	// each other, and SandboxCaller is who sends a command that is meant
+	// for a sandbox. SandboxInfo is a sandbox as Sandboxes lists it, and
+	// SandboxSide what the program that serves one does in it.
+	SandboxKeeper = store.SandboxKeeper
+	SandboxLook   = store.SandboxLook
+	SandboxEntry  = store.SandboxEntry
+	SandboxMember = store.SandboxMember
+	SandboxCaller = store.SandboxCaller
+	SandboxInfo   = store.SandboxInfo
+	SandboxList   = store.Sandboxes
+	SandboxSide   = store.SandboxSide
 	// RuleRun is one rule whose trigger a previewed command raised, and
 	// ActionRun one action of a rule that ran (ADR-0043).
 	RuleRun   = store.RuleRun
@@ -193,6 +207,9 @@ type (
 	// ActionInfo is one action a rule may name, as Actions lists it, with
 	// its parameters and what it returns, each an ActionParam.
 	ActionInfo = store.ActionInfo
+	// SecretSeen says whether a secret of a connection is there, never its
+	// value.
+	SecretSeen = store.SecretSeen
 	// FunctionCatalogue is the engine's list of the functions a formula
 	// can call, as Functions answers it (ADR-0074): each function a
 	// FunctionInfo with its arguments, each a FunctionParam, and each
@@ -207,8 +224,8 @@ type (
 	Defined    = store.Defined
 	Definition = store.Definition
 	// Imported says the import that made a version (ADR-0120): the
-	// package by its hash, and when and by whom the package says it was
-	// made. A Definition and a StoredDefinition hold it under Imported,
+	// package by its hash, or the sandbox or the server it came from
+	// (ADR-0137), and when and by whom it was made there. A Definition and a StoredDefinition hold it under Imported,
 	// nil for a version somebody defined.
 	Imported = store.Imported
 	// StoredDefinition is one version of a class, a schema, a table or an
@@ -758,7 +775,11 @@ func ErrorCode(err error) string { return command.Code(err) }
 // and views and stores it. The error is Diagnostics when the definition
 // is refused.
 func (db *DB) DefineClass(ctx context.Context, definition []byte, opts ...Option) (*Class, error) {
-	return db.s.DefineClass(ctx, definition, opts...)
+	out, err := db.s.DefineClass(ctx, definition, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "define_class", Change: true, Class: named(definition)})
+	}
+	return out, err
 }
 
 // ValidateClass reports what DefineClass would refuse, storing nothing.
@@ -774,7 +795,11 @@ func (db *DB) ValidateClass(definition []byte) Diagnostics { return db.s.Validat
 // finding starts with the position of its definition, /1/variables/total
 // for the second.
 func (db *DB) DefineClasses(ctx context.Context, definitions [][]byte, opts ...Option) ([]*Class, error) {
-	return db.s.DefineClasses(ctx, definitions, opts...)
+	out, err := db.s.DefineClasses(ctx, definitions, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "define_classes", Change: true, Name: named(definitions...)})
+	}
+	return out, err
 }
 
 // ValidateClasses reports what DefineClasses would refuse, storing
@@ -785,7 +810,11 @@ func (db *DB) ValidateClasses(definitions [][]byte) Diagnostics {
 
 // DefineSchema compiles a named schema in JSON and stores it.
 func (db *DB) DefineSchema(ctx context.Context, definition []byte, opts ...Option) (*Schema, error) {
-	return db.s.DefineSchema(ctx, definition, opts...)
+	out, err := db.s.DefineSchema(ctx, definition, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "define_schema", Change: true, Name: named(definition)})
+	}
+	return out, err
 }
 
 // DefineApp checks the definition of an app in JSON and stores it
@@ -794,7 +823,11 @@ func (db *DB) DefineSchema(ctx context.Context, definition []byte, opts ...Optio
 // the app it belongs to with "app" in its own definition (ADR-0079). The error is Diagnostics when the
 // definition is refused.
 func (db *DB) DefineApp(ctx context.Context, definition []byte, opts ...Option) (*App, error) {
-	return db.s.DefineApp(ctx, definition, opts...)
+	out, err := db.s.DefineApp(ctx, definition, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "define_app", Change: true, Name: named(definition)})
+	}
+	return out, err
 }
 
 // Apps lists the names of the apps in definition order.
@@ -834,7 +867,11 @@ func (db *DB) Definition(ctx context.Context, what, name string, version int) (*
 // item 10). what is DefinitionApp, DefinitionClass or DefinitionTable.
 // It answers nil to a caller who may not read the records.
 func (db *DB) DesignCounts(ctx context.Context, what, name string, opts ...Option) (map[string]int64, error) {
-	return db.s.DesignCounts(ctx, what, name, opts...)
+	out, err := db.s.DesignCounts(ctx, what, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "design_counts", Name: name})
+	}
+	return out, err
 }
 
 // What a definition is, as Definitions takes it.
@@ -861,20 +898,32 @@ const (
 // that works for a user the database keeps in administrators; anyone
 // else, and a call that names nobody, gets the versions without it.
 func (db *DB) Definitions(ctx context.Context, what, name string, opts ...Option) ([]Definition, error) {
-	return db.s.Definitions(ctx, what, name, opts...)
+	out, err := db.s.Definitions(ctx, what, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "definitions", Name: name})
+	}
+	return out, err
 }
 
 // DefineTable compiles an explicit table definition in JSON, creates the
 // table and its view and stores it; formulas read it through LOOKUP.
 func (db *DB) DefineTable(ctx context.Context, definition []byte, opts ...Option) (*Table, error) {
-	return db.s.DefineTable(ctx, definition, opts...)
+	out, err := db.s.DefineTable(ctx, definition, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "define_table", Change: true, Table: named(definition)})
+	}
+	return out, err
 }
 
 // ImportRows writes rows into a table, each a map of column to value,
 // replacing a row whose key exists; with Replace, the table is emptied
 // first. It returns the number of rows written.
 func (db *DB) ImportRows(ctx context.Context, table string, rows []Values, opts ...Option) (int, error) {
-	return db.s.ImportRows(ctx, table, rows, opts...)
+	out, err := db.s.ImportRows(ctx, table, rows, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "import_rows", Change: true, Table: table, Rows: rows})
+	}
+	return out, err
 }
 
 // DeleteRows removes the rows of a table that have the keys given, in one
@@ -883,7 +932,11 @@ func (db *DB) ImportRows(ctx context.Context, table string, rows []Values, opts 
 // table's write rule, as an import does, and answers how many rows it
 // removed.
 func (db *DB) DeleteRows(ctx context.Context, table string, keys []Values, opts ...Option) (int, error) {
-	return db.s.DeleteRows(ctx, table, keys, opts...)
+	out, err := db.s.DeleteRows(ctx, table, keys, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "delete_rows", Change: true, Table: table, Rows: keys})
+	}
+	return out, err
 }
 
 // RemoveTable takes a table away with its rows, its definition and its
@@ -892,7 +945,11 @@ func (db *DB) DeleteRows(ctx context.Context, table string, keys []Values, opts 
 // log of definitions, which records who removed it and when (ADR-0083),
 // and a table defined again under its name takes the next version.
 func (db *DB) RemoveTable(ctx context.Context, name string, opts ...Option) error {
-	return db.s.RemoveTable(ctx, name, opts...)
+	err := db.s.RemoveTable(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_table", Change: true, Table: name})
+	}
+	return err
 }
 
 // RemoveClass takes a class away with its documents (ADR-0133). It is for
@@ -902,27 +959,95 @@ func (db *DB) RemoveTable(ctx context.Context, name string, opts ...Option) erro
 // the events of the documents stay, and a class defined again under the
 // name takes the next version.
 func (db *DB) RemoveClass(ctx context.Context, name string, opts ...Option) (*Removal, error) {
-	return db.s.RemoveClass(ctx, name, opts...)
+	out, err := db.s.RemoveClass(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_class", Change: true, Class: name})
+	}
+	return out, err
 }
 
 // RemoveApp takes an app away with its classes, its tables, its design
 // records and its screens, in one commit or not at all (ADR-0133). It is
 // for a designer.
 func (db *DB) RemoveApp(ctx context.Context, name string, opts ...Option) (*Removal, error) {
-	return db.s.RemoveApp(ctx, name, opts...)
+	out, err := db.s.RemoveApp(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_app", Change: true, Name: name})
+	}
+	return out, err
 }
 
-// PreviewRemove answers what the removal of a class, an app or a table
-// would take away, and under Blocked the refusal it would get. It writes
+// PreviewRemove answers what the removal of a class, an app, a table or a
+// sandbox would take away, and under Blocked the refusal it would get. It writes
 // nothing.
 func (db *DB) PreviewRemove(ctx context.Context, of RemovalOf, opts ...Option) (*Removal, error) {
 	return db.s.PreviewRemove(ctx, of, opts...)
 }
 
+// MakeSandbox makes a sandbox of the database, with everything defined
+// at this moment (ADR-0137): a second database, which the program that
+// opened this one serves beside it, as Options.Sandboxes says. The
+// commits of this one wait while it is read. It is for a designer or an
+// administrator.
+func (db *DB) MakeSandbox(ctx context.Context, name string, opts ...Option) (*SandboxInfo, error) {
+	out, err := db.s.MakeSandbox(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "make_sandbox", Change: true, Name: name})
+	}
+	return out, err
+}
+
+// Sandboxes lists the sandboxes the server made of this database, and
+// how many it may have. It is for a designer or an administrator.
+func (db *DB) Sandboxes(ctx context.Context, opts ...Option) (*SandboxList, error) {
+	out, err := db.s.Sandboxes(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_sandboxes"})
+	}
+	return out, err
+}
+
+// OpenSandbox answers an address that opens a sandbox for the caller,
+// once and within a minute, without signing in again. It is for a person
+// who is a designer or an administrator, and never for an agent.
+func (db *DB) OpenSandbox(ctx context.Context, name string, opts ...Option) (*SandboxEntry, error) {
+	out, err := db.s.OpenSandbox(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "open_sandbox", Change: true, Name: name})
+	}
+	return out, err
+}
+
+// RemoveSandbox takes a sandbox away with everything in it, and answers
+// how many documents of each class went. It is for a database
+// administrator.
+func (db *DB) RemoveSandbox(ctx context.Context, name string, opts ...Option) (*Removal, error) {
+	out, err := db.s.RemoveSandbox(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_sandbox", Change: true, Name: name})
+	}
+	return out, err
+}
+
+// SandboxSide is what the program that serves a sandbox does in it for
+// the server that made it; false for a database that is no sandbox, or
+// that keeps no users.
+func (db *DB) SandboxSide() (*SandboxSide, bool) { return db.s.SandboxSide() }
+
+// EnterWithTicket gives the session of the person a ticket of
+// SandboxSide was made for, once.
+func (db *DB) EnterWithTicket(ctx context.Context, ticket, address string, lengths SessionLengths) (*Session, error) {
+	return db.s.EnterWithTicket(ctx, ticket, address, lengths)
+}
+
 // TableRows reads every row of a table in key order, for a principal the
 // table's read rule lets through (ADR-0051).
 func (db *DB) TableRows(ctx context.Context, table string, opts ...Option) ([]Values, error) {
-	return db.s.TableRows(ctx, table, opts...)
+	out, err := db.s.TableRows(ctx, table, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "table_rows", Table: table})
+	}
+	return out, err
 }
 
 // Tables lists the table names in definition order.
@@ -941,26 +1066,42 @@ func (db *DB) Class(name string) (*Class, bool) { return db.s.Class(name) }
 // Create makes a document with the values given, the defaults of the
 // inputs not given and every auto variable computed, as version 1.
 func (db *DB) Create(ctx context.Context, class string, values Values, opts ...Option) (*Document, error) {
-	return db.s.Create(ctx, class, values, opts...)
+	out, err := db.s.Create(ctx, class, values, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "create", Change: true, Class: class, Values: values})
+	}
+	return out, err
 }
 
 // CreateMany makes documents in one transaction, one commit each, all or
 // none: the bulk load path (ADR-0035). A batch takes no key and no id.
 func (db *DB) CreateMany(ctx context.Context, class string, docs []Values, opts ...Option) ([]*Document, error) {
-	return db.s.CreateMany(ctx, class, docs, opts...)
+	out, err := db.s.CreateMany(ctx, class, docs, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "create_many", Change: true, Class: class, Rows: docs})
+	}
+	return out, err
 }
 
 // Migrate brings every live document of a class that an older version
 // computed to the current version, as commits in batches (ADR-0039). It
 // returns how many documents it moved; terminal documents stay.
 func (db *DB) Migrate(ctx context.Context, class string, opts ...Option) (int, error) {
-	return db.s.Migrate(ctx, class, opts...)
+	out, err := db.s.Migrate(ctx, class, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "migrate", Change: true, Class: class})
+	}
+	return out, err
 }
 
 // Set assigns values to a document and recalculates what depends on
 // them, as a new version; a set that changes nothing commits nothing.
 func (db *DB) Set(ctx context.Context, class, id string, values Values, opts ...Option) (*Document, error) {
-	return db.s.Set(ctx, class, id, values, opts...)
+	out, err := db.s.Set(ctx, class, id, values, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "set", Change: true, Class: class, ID: id, Values: values})
+	}
+	return out, err
 }
 
 // Reset puts the named input variables of a document back to their
@@ -969,7 +1110,11 @@ func (db *DB) Set(ctx context.Context, class, id string, values Values, opts ...
 // against the write rights as a set is; a reset that changes nothing
 // commits nothing.
 func (db *DB) Reset(ctx context.Context, class, id string, variables []string, opts ...Option) (*Document, error) {
-	return db.s.Reset(ctx, class, id, variables, opts...)
+	out, err := db.s.Reset(ctx, class, id, variables, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "reset", Change: true, Class: class, ID: id, Variables: variables})
+	}
+	return out, err
 }
 
 // Refresh recomputes the named triggered variables of a document, as a
@@ -979,7 +1124,11 @@ func (db *DB) Reset(ctx context.Context, class, id string, variables []string, o
 // caller makes a document look at the clock: an invoice whose guard reads
 // TODAY() moves when it is refreshed on the day.
 func (db *DB) Refresh(ctx context.Context, class, id string, variables []string, opts ...Option) (*Document, error) {
-	return db.s.Refresh(ctx, class, id, variables, opts...)
+	out, err := db.s.Refresh(ctx, class, id, variables, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "refresh", Change: true, Class: class, ID: id, Variables: variables})
+	}
+	return out, err
 }
 
 // Drain runs every action of the outbox that is due, on the caller's
@@ -987,14 +1136,22 @@ func (db *DB) Refresh(ctx context.Context, class, id string, variables []string,
 // does this by itself unless Options.Outbox.Manual is set; a test and a
 // simulation set it and call Drain at the moment they choose.
 func (db *DB) Drain(ctx context.Context, opts ...Option) (int, error) {
-	return db.s.Drain(ctx, opts...)
+	out, err := db.s.Drain(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "drain", Change: true})
+	}
+	return out, err
 }
 
 // Outbox lists the actions commits queued, in the order they were
 // queued: what waits, what ran and what is dead, each with its key, its
 // arguments, its attempts and its last error (ADR-0044).
 func (db *DB) Outbox(ctx context.Context, f OutboxFilter, opts ...Option) ([]QueuedAction, error) {
-	return db.s.Outbox(ctx, f, opts...)
+	out, err := db.s.Outbox(ctx, f, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "outbox", Class: f.Class, ID: f.DocID})
+	}
+	return out, err
 }
 
 // OutboxCounts counts what of the outbox is still to do: the actions
@@ -1002,7 +1159,11 @@ func (db *DB) Outbox(ctx context.Context, f OutboxFilter, opts ...Option) ([]Que
 // and the dead ones. It is an administrator's, like Outbox, and is what
 // a server shows whoever watches it (ADR-0059, item 9).
 func (db *DB) OutboxCounts(ctx context.Context, opts ...Option) (OutboxCounts, error) {
-	return db.s.OutboxCounts(ctx, opts...)
+	out, err := db.s.OutboxCounts(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "outbox"})
+	}
+	return out, err
 }
 
 // Subscribe opens a stream of changes for the caller (ADR-0058): the
@@ -1022,7 +1183,11 @@ func (db *DB) OutboxCounts(ctx context.Context, opts ...Option) (OutboxCounts, e
 //	    ...
 //	}
 func (db *DB) Subscribe(ctx context.Context, f ChangeFilter, opts ...Option) (*Changes, error) {
-	return db.s.Subscribe(ctx, f, opts...)
+	out, err := db.s.Subscribe(ctx, f, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "subscribe"})
+	}
+	return out, err
 }
 
 // WaitForChanges answers the events of the log after a place that the
@@ -1039,13 +1204,21 @@ func (db *DB) Subscribe(ctx context.Context, f ChangeFilter, opts ...Option) (*C
 //	    fado.Wait{Seconds: 30}, fado.As(agent))
 //	// handle w.Events, then ask again with After: w.After
 func (db *DB) WaitForChanges(ctx context.Context, f ChangeFilter, w Wait, opts ...Option) (*Waited, error) {
-	return db.s.WaitForChanges(ctx, f, w, opts...)
+	out, err := db.s.WaitForChanges(ctx, f, w, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "wait_for_changes"})
+	}
+	return out, err
 }
 
 // RetryAction makes a dead action pending again; the outcome it then
 // reaches is a further event. A dead action is never retried by itself.
 func (db *DB) RetryAction(ctx context.Context, key string, opts ...Option) error {
-	return db.s.RetryAction(ctx, key, opts...)
+	err := db.s.RetryAction(ctx, key, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "retry_action", Change: true, Name: key})
+	}
+	return err
 }
 
 // DefineAction compiles an action definition in JSON and stores it
@@ -1061,7 +1234,11 @@ func (db *DB) RetryAction(ctx context.Context, key string, opts ...Option) error
 // next version and may not break a rule that calls the action. The error
 // is Diagnostics when the definition is refused.
 func (db *DB) DefineAction(ctx context.Context, definition []byte, opts ...Option) (*ActionInfo, error) {
-	return db.s.DefineAction(ctx, definition, opts...)
+	out, err := db.s.DefineAction(ctx, definition, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "define_action", Change: true, Name: named(definition)})
+	}
+	return out, err
 }
 
 // ValidateAction reports what DefineAction would refuse, storing nothing.
@@ -1116,7 +1293,11 @@ func (db *DB) TryAction(ctx context.Context, name string, args Values, opts ...O
 // redefinition is the next version. The error is Diagnostics when the
 // definition is refused.
 func (db *DB) DefineInlet(ctx context.Context, definition []byte, opts ...Option) (*InletInfo, error) {
-	return db.s.DefineInlet(ctx, definition, opts...)
+	out, err := db.s.DefineInlet(ctx, definition, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "define_inlet", Change: true, Name: named(definition)})
+	}
+	return out, err
 }
 
 // ValidateInlet reports what DefineInlet would refuse, storing nothing.
@@ -1134,7 +1315,11 @@ func (db *DB) Inlet(name string) (*InletInfo, bool) { return db.s.Inlet(name) }
 // name that is no inlet. Its versions stay, and defining it again opens
 // it as its next version. It is for a database administrator.
 func (db *DB) RemoveInlet(ctx context.Context, name string, opts ...Option) error {
-	return db.s.RemoveInlet(ctx, name, opts...)
+	err := db.s.RemoveInlet(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_inlet", Change: true, Name: name})
+	}
+	return err
 }
 
 // NoteInletMessage keeps what became of a message an inlet was sent: the
@@ -1145,21 +1330,80 @@ func (db *DB) NoteInletMessage(m InletMessage) { db.s.NoteInletMessage(m) }
 // InletMessages answers the messages the inlets were sent, newest first,
 // and the counts by day, for a database administrator (ADR-0126, item 3).
 func (db *DB) InletMessages(ctx context.Context, inlet string, since time.Time, status string, limit int, opts ...Option) (*InletMessages, error) {
-	return db.s.InletMessages(ctx, inlet, since, status, limit, opts...)
+	out, err := db.s.InletMessages(ctx, inlet, since, status, limit, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "inlet_messages", Name: inlet})
+	}
+	return out, err
 }
 
 // TestInlet sends a real message to an inlet through the real way, for
 // a database administrator (ADR-0126, items 4 and 5): signed with its
 // secret to the server's own address, or, given to, as an email.
 func (db *DB) TestInlet(ctx context.Context, inlet string, m *Message, to string, opts ...Option) (*InletTest, error) {
-	return db.s.TestInlet(ctx, inlet, m, to, opts...)
+	out, err := db.s.TestInlet(ctx, inlet, m, to, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "test_inlet", Change: true, Name: inlet})
+	}
+	return out, err
 }
 
 // SetSecret sets one secret of a connection an inlet or an action names,
 // through Options.SetSecret, for a database administrator (ADR-0126,
 // item 2). The database keeps who set it and when, never the value.
 func (db *DB) SetSecret(ctx context.Context, connection, name, value string, opts ...Option) error {
-	return db.s.SetSecret(ctx, connection, name, value, opts...)
+	err := db.s.SetSecret(ctx, connection, name, value, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "set_secret", Change: true, Name: connection + "/" + name})
+	}
+	return err
+}
+
+// RemoveSecret takes the organisation's own secret of a lent connection
+// away, through Options.RemoveOwnSecret, for a database administrator
+// (ADR-0147, item 8). It is refused while the requests go with it.
+func (db *DB) RemoveSecret(ctx context.Context, connection, name string, opts ...Option) error {
+	err := db.s.RemoveSecret(ctx, connection, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_secret", Change: true, Name: connection + "/" + name})
+	}
+	return err
+}
+
+// Connections lists the connections the definitions name: whether the
+// host program lends its secrets for one, whose secrets it goes with and
+// what is counted on it, for a database administrator (ADR-0134).
+func (db *DB) Connections(ctx context.Context, opts ...Option) ([]ConnectionInfo, error) {
+	out, err := db.s.Connections(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_connections"})
+	}
+	return out, err
+}
+
+// SetConnection says whose secrets the requests over a lent connection
+// go with, SecretsServer or SecretsOwn (ADR-0134, item 3), and how much a
+// month may use with each (ADR-0138, item 6), for a database
+// administrator. Connections that are counted together share one limit
+// (UsageOf.With, ADR-0141). It holds from the next request. Only a person sets a
+// limit; at it the actions wait, until it is raised or the next month
+// begins.
+func (db *DB) SetConnection(ctx context.Context, connection string, change ConnectionChange, opts ...Option) (*ConnectionInfo, error) {
+	out, err := db.s.SetConnection(ctx, connection, change, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "set_connection", Change: true, Name: connection})
+	}
+	return out, err
+}
+
+// Usage adds up what the requests over the connections of Options.Usage
+// used, for a database administrator (ADR-0134, item 8).
+func (db *DB) Usage(ctx context.Context, ask UsageAsk, opts ...Option) ([]UsageRow, error) {
+	out, err := db.s.Usage(ctx, ask, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "usage"})
+	}
+	return out, err
 }
 
 // DefineWords stores the words of a class, a table or a schema in
@@ -1170,7 +1414,11 @@ func (db *DB) SetSecret(ctx context.Context, connection, name, value string, opt
 // and touches no document; the same words again are a no-op, and other
 // words are their next version. It is for the system group designers.
 func (db *DB) DefineWords(ctx context.Context, definition []byte, opts ...Option) (*WordsInfo, error) {
-	return db.s.DefineWords(ctx, definition, opts...)
+	out, err := db.s.DefineWords(ctx, definition, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "define_words", Change: true})
+	}
+	return out, err
 }
 
 // ListWords lists the words of the database, each with its version, who
@@ -1195,7 +1443,11 @@ func (db *DB) GetBundle(ctx context.Context, of BundleOf) (*Bundle, error) {
 // log of definitions records who took them away and when (ADR-0083). It
 // is for the system group designers.
 func (db *DB) RemoveWords(ctx context.Context, of WordsOf, opts ...Option) error {
-	return db.s.RemoveWords(ctx, of, opts...)
+	err := db.s.RemoveWords(ctx, of, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_words", Change: true, Class: of.Class, Table: of.Table, Name: of.Schema})
+	}
+	return err
 }
 
 // TryInlet answers what an inlet would do with a message, and does
@@ -1231,7 +1483,11 @@ func (db *DB) Receive(ctx context.Context, inlet string, m *Message) (*Receipt, 
 // is refused with unknown_transition, wrong_state, guard_false,
 // too_many_transitions or terminal, before anything is written.
 func (db *DB) Transition(ctx context.Context, class, id, name string, values Values, opts ...Option) (*Document, error) {
-	return db.s.Transition(ctx, class, id, name, values, opts...)
+	out, err := db.s.Transition(ctx, class, id, name, values, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "transition", Change: true, Class: class, ID: id, Name: name, Values: values})
+	}
+	return out, err
 }
 
 // MaxMany is the most documents one TransitionMany or PreviewMany takes.
@@ -1248,7 +1504,9 @@ const MaxMany = store.MaxMany
 // or a failure of the database. With Key the batch sent again moves no
 // document twice.
 func (db *DB) TransitionMany(ctx context.Context, class, name string, ids []string, values Values, opts ...Option) ([]MoveOutcome, error) {
-	return db.s.TransitionMany(ctx, class, name, ids, values, opts...)
+	moves, err := db.s.TransitionMany(ctx, class, name, ids, values, opts...)
+	db.refusedMany(ctx, err, opts, store.Tried{Command: "transition_many", Change: true, Class: class, Name: name, Values: values}, ids, moves)
+	return moves, err
 }
 
 // PreviewMany runs the batch TransitionMany would run and writes
@@ -1263,7 +1521,11 @@ func (db *DB) PreviewMany(ctx context.Context, class, name string, ids []string,
 // transition is listed with the moment it fires, one without a name too
 // (ADR-0047). It writes nothing.
 func (db *DB) Transitions(ctx context.Context, class, id string, opts ...Option) ([]TransitionInfo, error) {
-	return db.s.Transitions(ctx, class, id, opts...)
+	out, err := db.s.Transitions(ctx, class, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "transitions", Class: class, ID: id})
+	}
+	return out, err
 }
 
 // Live works a live variable of a document out for its caller, now
@@ -1275,9 +1537,14 @@ func (db *DB) Transitions(ctx context.Context, class, id string, opts ...Option)
 // A live variable whose formula is a QUERY is a list of the documents of
 // another class: the answer then has Columns, Rows and More, each row a
 // document the caller may read with the columns the caller may read in
-// it. Live reads its first page; LivePage chooses the page.
+// it. Live reads its first page; LivePage chooses the page, and reads a
+// class that keeps no documents.
 func (db *DB) Live(ctx context.Context, class, id, variable string, opts ...Option) (*LiveValue, error) {
-	return db.s.Live(ctx, class, id, variable, opts...)
+	out, err := db.s.Live(ctx, class, id, variable, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "live", Class: class, ID: id, Variables: one(variable)})
+	}
+	return out, err
 }
 
 // LivePage is Live with the page of a list chosen (ADR-0076, item 7):
@@ -1291,8 +1558,17 @@ func (db *DB) Live(ctx context.Context, class, id, variable string, opts ...Opti
 // and More are of those rows. It may name what a Query of the listed
 // class lets the caller name, and nothing of the document the list is
 // read on.
+//
+// A class without states keeps no documents, so its live variables are
+// read on Values in place of ID (ADR-0135, item 7): what a caller would
+// give a document, with the defaults of what is left out. Nothing is
+// made of them.
 func (db *DB) LivePage(ctx context.Context, read LiveRead, opts ...Option) (*LiveValue, error) {
-	return db.s.LivePage(ctx, read, opts...)
+	out, err := db.s.LivePage(ctx, read, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "live", Class: read.Class, ID: read.ID, Values: read.Values, Variables: one(read.Variable)})
+	}
+	return out, err
 }
 
 // Due lists the documents of a class that a commit would move if it
@@ -1303,7 +1579,11 @@ func (db *DB) LivePage(ctx context.Context, read LiveRead, opts ...Option) (*Liv
 // nothing: Refresh with no variables is the touch that moves a due
 // document.
 func (db *DB) Due(ctx context.Context, class string, opts ...Option) ([]DueDocument, error) {
-	return db.s.Due(ctx, class, opts...)
+	out, err := db.s.Due(ctx, class, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "due", Class: class})
+	}
+	return out, err
 }
 
 // Waiting answers what waits for the caller, or for whoever the caller
@@ -1319,7 +1599,11 @@ func (db *DB) Due(ctx context.Context, class string, opts ...Option) ([]DueDocum
 //
 //	waiting, err := db.Waiting(ctx, fado.WaitingAsk{}, fado.As(ann))
 func (db *DB) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*Waiting, error) {
-	return db.s.Waiting(ctx, ask, opts...)
+	out, err := db.s.Waiting(ctx, ask, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "waiting", Class: ask.Class})
+	}
+	return out, err
 }
 
 // Delete removes a document's current row and appends the event; its
@@ -1328,33 +1612,57 @@ func (db *DB) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*Wai
 // refuses the delete with blocked, which names it (ADR-0133). DeleteAll
 // answers what went with it.
 func (db *DB) Delete(ctx context.Context, class, id string, opts ...Option) error {
-	return db.s.Delete(ctx, class, id, opts...)
+	err := db.s.Delete(ctx, class, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "delete", Change: true, Class: class, ID: id})
+	}
+	return err
 }
 
 // DeleteAll deletes a document as Delete does, and answers the documents
 // that went with it and those a pointer of which was emptied.
 func (db *DB) DeleteAll(ctx context.Context, class, id string, opts ...Option) (*Deleted, error) {
-	return db.s.DeleteAll(ctx, class, id, opts...)
+	out, err := db.s.DeleteAll(ctx, class, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "delete", Change: true, Class: class, ID: id})
+	}
+	return out, err
 }
 
 // Get reads the current version of a document.
 func (db *DB) Get(ctx context.Context, class, id string, opts ...Option) (*Document, error) {
-	return db.s.Get(ctx, class, id, opts...)
+	out, err := db.s.Get(ctx, class, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "get", Class: class, ID: id})
+	}
+	return out, err
 }
 
 // Version reads one committed version of a document.
 func (db *DB) Version(ctx context.Context, class, id string, version int64, opts ...Option) (*HistoryRow, error) {
-	return db.s.Version(ctx, class, id, version, opts...)
+	out, err := db.s.Version(ctx, class, id, version, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "version", Class: class, ID: id})
+	}
+	return out, err
 }
 
 // History reads every committed version of a document, oldest first.
 func (db *DB) History(ctx context.Context, class, id string, opts ...Option) ([]*HistoryRow, error) {
-	return db.s.History(ctx, class, id, opts...)
+	out, err := db.s.History(ctx, class, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "history", Class: class, ID: id})
+	}
+	return out, err
 }
 
 // Events reads the events that touched a document, oldest first.
 func (db *DB) Events(ctx context.Context, class, id string, opts ...Option) ([]*Event, error) {
-	return db.s.Events(ctx, class, id, opts...)
+	out, err := db.s.Events(ctx, class, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "events", Class: class, ID: id})
+	}
+	return out, err
 }
 
 // Comment writes a comment on a document (ADR-0098): words the engine
@@ -1362,14 +1670,22 @@ func (db *DB) Events(ctx context.Context, class, id string, opts ...Option) ([]*
 // document may comment on it, in any state. It makes no version of the
 // document; its event, commented, is written with it.
 func (db *DB) Comment(ctx context.Context, class, id, text string, opts ...Option) (*Comment, error) {
-	return db.s.Comment(ctx, class, id, text, opts...)
+	out, err := db.s.Comment(ctx, class, id, text, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "comment", Change: true, Class: class, ID: id})
+	}
+	return out, err
 }
 
 // CommentWith writes a comment that says more than its words
 // (ADR-0121): on words of a text variable, a suggestion of other words
 // for them, or a reply in a thread. Who may is who may comment.
 func (db *DB) CommentWith(ctx context.Context, class, id, text string, ask CommentAsk, opts ...Option) (*Comment, error) {
-	return db.s.CommentWith(ctx, class, id, text, ask, opts...)
+	out, err := db.s.CommentWith(ctx, class, id, text, ask, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "comment", Change: true, Class: class, ID: id, Variables: one(ask.Variable)})
+	}
+	return out, err
 }
 
 // Accept puts a suggestion's words in place of the words it is on, in
@@ -1378,37 +1694,61 @@ func (db *DB) CommentWith(ctx context.Context, class, id, text string, ask Comme
 // as for any set or transition. Words that no longer stand once are
 // refused with words_gone.
 func (db *DB) Accept(ctx context.Context, class, id, suggestion, transition string, opts ...Option) (*Document, error) {
-	return db.s.Accept(ctx, class, id, suggestion, transition, opts...)
+	out, err := db.s.Accept(ctx, class, id, suggestion, transition, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "accept", Change: true, Class: class, ID: id, Name: suggestion})
+	}
+	return out, err
 }
 
 // Resolve closes a thread of comments, with words or none (ADR-0121).
 // A later reply opens it again. Who may is who may comment.
 func (db *DB) Resolve(ctx context.Context, class, id, thread, text string, opts ...Option) (*Comment, error) {
-	return db.s.Resolve(ctx, class, id, thread, text, opts...)
+	out, err := db.s.Resolve(ctx, class, id, thread, text, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "resolve", Change: true, Class: class, ID: id, Name: thread})
+	}
+	return out, err
 }
 
 // Reject says no to a suggestion, with words or none (ADR-0121).
 // Whoever may comment on the document may reject; its author so takes
 // it back.
 func (db *DB) Reject(ctx context.Context, class, id, suggestion, text string, opts ...Option) (*Comment, error) {
-	return db.s.Reject(ctx, class, id, suggestion, text, opts...)
+	out, err := db.s.Reject(ctx, class, id, suggestion, text, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "reject", Change: true, Class: class, ID: id, Name: suggestion})
+	}
+	return out, err
 }
 
 // Comments reads the comments on a document, oldest first; none for a
 // document the caller may not see.
 func (db *DB) Comments(ctx context.Context, class, id string, opts ...Option) ([]*Comment, error) {
-	return db.s.Comments(ctx, class, id, opts...)
+	out, err := db.s.Comments(ctx, class, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "comments", Class: class, ID: id})
+	}
+	return out, err
 }
 
 // Query reads the documents of a class that match a filter, in its
 // order, at most its limit, with the fields it names.
 func (db *DB) Query(ctx context.Context, f Filter, opts ...Option) ([]*Document, error) {
-	return db.s.Query(ctx, f, opts...)
+	out, err := db.s.Query(ctx, f, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "query", Class: f.Class})
+	}
+	return out, err
 }
 
 // Count counts the documents a filter's where matches.
 func (db *DB) Count(ctx context.Context, f Filter, opts ...Option) (int64, error) {
-	return db.s.Count(ctx, f, opts...)
+	out, err := db.s.Count(ctx, f, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "count", Class: f.Class})
+	}
+	return out, err
 }
 
 // Flow answers the flow of a class for its caller (ADR-0063): its
@@ -1420,7 +1760,11 @@ func (db *DB) Count(ctx context.Context, f Filter, opts ...Option) (int64, error
 //
 //	flow, err := db.Flow(ctx, "Invoice", fado.FlowPeriod{Since: firstOfNovember}, fado.As(ann))
 func (db *DB) Flow(ctx context.Context, class string, period FlowPeriod, opts ...Option) (*Flow, error) {
-	return db.s.Flow(ctx, class, period, opts...)
+	out, err := db.s.Flow(ctx, class, period, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "flow", Class: class})
+	}
+	return out, err
 }
 
 // Throughput answers how many documents of a class were made and how
@@ -1432,7 +1776,11 @@ func (db *DB) Flow(ctx context.Context, class string, period FlowPeriod, opts ..
 //
 //	weeks, err := db.Throughput(ctx, "Invoice", fado.ThroughputAsk{By: fado.ThroughputWeek}, fado.As(ann))
 func (db *DB) Throughput(ctx context.Context, class string, ask ThroughputAsk, opts ...Option) (*Throughput, error) {
-	return db.s.Throughput(ctx, class, ask, opts...)
+	out, err := db.s.Throughput(ctx, class, ask, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "throughput", Class: class})
+	}
+	return out, err
 }
 
 // Paths answers the paths the documents of a class took through its
@@ -1444,7 +1792,11 @@ func (db *DB) Throughput(ctx context.Context, class string, ask ThroughputAsk, o
 //
 //	paths, err := db.Paths(ctx, "Invoice", fado.PathsAsk{Limit: 10}, fado.As(ann))
 func (db *DB) Paths(ctx context.Context, class string, ask PathsAsk, opts ...Option) (*Paths, error) {
-	return db.s.Paths(ctx, class, ask, opts...)
+	out, err := db.s.Paths(ctx, class, ask, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "paths", Class: class})
+	}
+	return out, err
 }
 
 // Lineage answers where a value of a document comes from (ADR-0099):
@@ -1456,7 +1808,11 @@ func (db *DB) Paths(ctx context.Context, class string, ask PathsAsk, opts ...Opt
 //
 //	l, err := db.Lineage(ctx, "Customer", "Acme", "invoiced", fado.LineageAsk{}, fado.As(dan))
 func (db *DB) Lineage(ctx context.Context, class, id, variable string, ask LineageAsk, opts ...Option) (*Lineage, error) {
-	return db.s.Lineage(ctx, class, id, variable, ask, opts...)
+	out, err := db.s.Lineage(ctx, class, id, variable, ask, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "lineage", Class: class, ID: id, Variables: one(variable)})
+	}
+	return out, err
 }
 
 // GuardLineage answers what the guard of a move saw (ADR-0116, item 7):
@@ -1468,7 +1824,11 @@ func (db *DB) Lineage(ctx context.Context, class, id, variable string, ask Linea
 //
 //	l, err := db.GuardLineage(ctx, "Expense", "EX-104", fado.LineageAsk{Version: 3}, fado.As(dan))
 func (db *DB) GuardLineage(ctx context.Context, class, id string, ask LineageAsk, opts ...Option) (*Lineage, error) {
-	return db.s.GuardLineage(ctx, class, id, ask, opts...)
+	out, err := db.s.GuardLineage(ctx, class, id, ask, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "lineage", Class: class, ID: id})
+	}
+	return out, err
 }
 
 // RowHistory answers the history of the row of a table that has the key
@@ -1479,7 +1839,11 @@ func (db *DB) GuardLineage(ctx context.Context, class, id string, ask LineageAsk
 //
 //	h, err := db.RowHistory(ctx, "Rates", fado.Values{"currency": "EUR"}, fado.RowHistoryAsk{}, fado.As(dan))
 func (db *DB) RowHistory(ctx context.Context, table string, key Values, ask RowHistoryAsk, opts ...Option) (*RowHistory, error) {
-	return db.s.RowHistory(ctx, table, key, ask, opts...)
+	out, err := db.s.RowHistory(ctx, table, key, ask, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "row_history", Table: table, Values: key})
+	}
+	return out, err
 }
 
 // FlowDocuments answers the documents behind one number of a flow
@@ -1490,7 +1854,11 @@ func (db *DB) RowHistory(ctx context.Context, table string, key Values, ask RowH
 //
 //	moved, err := db.FlowDocuments(ctx, "Invoice", fado.FlowPeriod{}, fado.DocumentsAsk{Transition: "approve"}, fado.As(ann))
 func (db *DB) FlowDocuments(ctx context.Context, class string, period FlowPeriod, ask DocumentsAsk, opts ...Option) (*Documents, error) {
-	return db.s.FlowDocuments(ctx, class, period, ask, opts...)
+	out, err := db.s.FlowDocuments(ctx, class, period, ask, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "flow", Class: class})
+	}
+	return out, err
 }
 
 // ThroughputDocuments answers the documents made, or finished, in one
@@ -1498,7 +1866,11 @@ func (db *DB) FlowDocuments(ctx context.Context, class string, period FlowPeriod
 //
 //	done, err := db.ThroughputDocuments(ctx, "Invoice", fado.ThroughputAsk{}, fado.DocumentsAsk{Finished: "2026-11-02"}, fado.As(ann))
 func (db *DB) ThroughputDocuments(ctx context.Context, class string, ask ThroughputAsk, documents DocumentsAsk, opts ...Option) (*Documents, error) {
-	return db.s.ThroughputDocuments(ctx, class, ask, documents, opts...)
+	out, err := db.s.ThroughputDocuments(ctx, class, ask, documents, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "throughput", Class: class})
+	}
+	return out, err
 }
 
 // PathsDocuments answers the documents that took one path (ADR-0099),
@@ -1506,19 +1878,31 @@ func (db *DB) ThroughputDocuments(ctx context.Context, class string, ask Through
 //
 //	went, err := db.PathsDocuments(ctx, "Invoice", fado.PathsAsk{}, fado.DocumentsAsk{Path: []string{"draft", "review", "approved"}}, fado.As(ann))
 func (db *DB) PathsDocuments(ctx context.Context, class string, ask PathsAsk, documents DocumentsAsk, opts ...Option) (*Documents, error) {
-	return db.s.PathsDocuments(ctx, class, ask, documents, opts...)
+	out, err := db.s.PathsDocuments(ctx, class, ask, documents, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "paths", Class: class})
+	}
+	return out, err
 }
 
 // SQL runs one read-only SELECT over the views with positional
 // parameters; at most 10,000 rows come back.
 func (db *DB) SQL(ctx context.Context, statement string, args []any, opts ...Option) (*Rows, error) {
-	return db.s.SQL(ctx, statement, args, opts...)
+	out, err := db.s.SQL(ctx, statement, args, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "sql"})
+	}
+	return out, err
 }
 
 // PutBlob stores the bytes of a file and returns the File fact to commit
 // in an object<File> variable or a rows<File> element (ADR-0033).
 func (db *DB) PutBlob(ctx context.Context, name, mediaType string, r io.Reader, opts ...Option) (Values, error) {
-	return db.s.PutBlob(ctx, name, mediaType, r, opts...)
+	out, err := db.s.PutBlob(ctx, name, mediaType, r, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "blobs", Change: true})
+	}
+	return out, err
 }
 
 // ImageOf answers what the server measured of the picture with the hash
@@ -1532,12 +1916,20 @@ func (db *DB) ImageOf(ctx context.Context, hash, name string) (*ImageInfo, error
 // OpenFile opens a file a document holds, by the document and the hash,
 // at the current version or the one AtVersion names.
 func (db *DB) OpenFile(ctx context.Context, class, id, hash string, opts ...Option) (io.ReadCloser, *FileInfo, error) {
-	return db.s.OpenFile(ctx, class, id, hash, opts...)
+	out, more, err := db.s.OpenFile(ctx, class, id, hash, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "file", Class: class, ID: id})
+	}
+	return out, more, err
 }
 
 // OpenBlob opens a blob by hash alone, for a content administrator.
 func (db *DB) OpenBlob(ctx context.Context, hash string, opts ...Option) (io.ReadCloser, int64, error) {
-	return db.s.OpenBlob(ctx, hash, opts...)
+	out, more, err := db.s.OpenBlob(ctx, hash, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "blob", Name: hash})
+	}
+	return out, more, err
 }
 
 // CheckBlobs checks the files of the database both ways: it recomputes
@@ -1545,7 +1937,11 @@ func (db *DB) OpenBlob(ctx context.Context, hash string, opts ...Option) (io.Rea
 // do not match, and it names every file a document holds, in any
 // version, whose bytes the store does not have, with its document.
 func (db *DB) CheckBlobs(ctx context.Context, opts ...Option) (*BlobCheck, error) {
-	return db.s.CheckBlobs(ctx, opts...)
+	out, err := db.s.CheckBlobs(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "check_blobs"})
+	}
+	return out, err
 }
 
 // CheckLog checks the seal of the log (ADR-0103): it works the seal of
@@ -1555,7 +1951,11 @@ func (db *DB) CheckBlobs(ctx context.Context, opts ...Option) (*BlobCheck, error
 // wrote, and the documents whose current row is not their last version.
 // It reads one snapshot and stops no commit. A database administrator's.
 func (db *DB) CheckLog(ctx context.Context, opts ...Option) (*LogCheck, error) {
-	return db.s.CheckLog(ctx, opts...)
+	out, err := db.s.CheckLog(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "check_log"})
+	}
+	return out, err
 }
 
 // Ping reads from the database, to say that it answers. A server asks
@@ -1575,12 +1975,47 @@ var ErrNoGrant = store.ErrNoGrant
 // nothing (ADR-0065, item 3).
 var ErrNotProven = store.ErrNotProven
 
-// InletMessage is what became of one message an inlet was sent, and
-// InletMessages the answer of inlet_messages (ADR-0126, item 3).
 // DefaultInletKeepDays is how many days the messages of the inlets are
 // kept when Options.InletKeepDays is 0.
 const DefaultInletKeepDays = store.DefaultInletKeepDays
 
+// MaxKeepMonths is the most months Options.KeepLogs may give a log.
+const MaxKeepMonths = store.MaxKeepMonths
+
+// KeptLogs are the names of the logs Options.KeepLogs may name.
+func KeptLogs() []string { return store.KeptLogs() }
+
+// Whose secrets the requests over a connection go with (ADR-0134).
+const (
+	SecretsServer = store.SecretsServer
+	SecretsOwn    = store.SecretsOwn
+)
+
+// AnyUse is the name of the rates for what has none of its own, in
+// UsageRate.What.
+const AnyUse = store.AnyUse
+
+// ConnectionInfo is one connection as Connections lists it, and
+// ConnectionLimit how much a month may use over it; ConnectionChange is
+// what SetConnection changes. UsageOf says what to count in the replies
+// on a connection, UsageCost and UsageRate what they cost, UsageAsk is a
+// question about what was used, and UsageRow one row of its answer
+// (ADR-0134, ADR-0138). UsageOf.With counts a connection together with
+// another, and the two share one limit (ADR-0141).
+type (
+	ConnectionInfo   = store.ConnectionInfo
+	ConnectionLimit  = store.ConnectionLimit
+	ConnectionChange = store.ConnectionChange
+	UsageOf          = store.UsageOf
+	LimitNews        = store.LimitNews
+	UsageCost        = store.UsageCost
+	UsageRate        = store.UsageRate
+	UsageAsk         = store.UsageAsk
+	UsageRow         = store.UsageRow
+)
+
+// InletMessage is what became of one message an inlet was sent, and
+// InletMessages the answer of inlet_messages (ADR-0126, item 3).
 type (
 	InletMessage  = store.InletMessage
 	InletMessages = store.InletMessages
@@ -1598,7 +2033,11 @@ type (
 // CreateUser makes a user: a person, an agent or a service the database
 // knows by its id. It is a database administrator's.
 func (db *DB) CreateUser(ctx context.Context, u User, opts ...Option) (*User, error) {
-	return db.s.CreateUser(ctx, u, opts...)
+	out, err := db.s.CreateUser(ctx, u, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "create_user", Change: true, User: u.ID, Groups: asked(u.Groups), System: asked(u.System)})
+	}
+	return out, err
 }
 
 // SetUser changes a user: the members of the edit that are set. It is a
@@ -1606,45 +2045,73 @@ func (db *DB) CreateUser(ctx context.Context, u User, opts ...Option) (*User, er
 // change that would leave the database without an administrator who is
 // not disabled is refused.
 func (db *DB) SetUser(ctx context.Context, id string, edit UserEdit, opts ...Option) (*User, error) {
-	return db.s.SetUser(ctx, id, edit, opts...)
+	out, err := db.s.SetUser(ctx, id, edit, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "set_user", Change: true, User: id, Groups: edit.Groups, System: edit.System})
+	}
+	return out, err
 }
 
 // GetUser reads one user. Every user of the database may ask.
 func (db *DB) GetUser(ctx context.Context, id string, opts ...Option) (*User, error) {
-	return db.s.GetUser(ctx, id, opts...)
+	out, err := db.s.GetUser(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "get_user", User: id})
+	}
+	return out, err
 }
 
 // Users lists the users in the order of their ids, the disabled ones
 // among them. Every user of the database may ask.
 func (db *DB) Users(ctx context.Context, f UserFilter, opts ...Option) ([]*User, error) {
-	return db.s.Users(ctx, f, opts...)
+	out, err := db.s.Users(ctx, f, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_users", Group: f.Group})
+	}
+	return out, err
 }
 
 // AddPhone keeps a phone of the caller, so that Send to the phone
 // reaches it (ADR-0118, item 8): what the phone's browser gave the
 // people's page when the person allowed messages. It is a person's own.
 func (db *DB) AddPhone(ctx context.Context, sub PhoneSubscription, label string, opts ...Option) (*Phone, error) {
-	return db.s.AddPhone(ctx, sub, label, opts...)
+	out, err := db.s.AddPhone(ctx, sub, label, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "add_phone", Change: true})
+	}
+	return out, err
 }
 
 // Phones lists the phones of a user, oldest first. A database
 // administrator may ask of any user, and a user of itself; "" is the
 // caller.
 func (db *DB) Phones(ctx context.Context, user string, opts ...Option) ([]*Phone, error) {
-	return db.s.Phones(ctx, user, opts...)
+	out, err := db.s.Phones(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_phones", User: user})
+	}
+	return out, err
 }
 
 // RemovePhone forgets a phone by its id. A person removes their own, and
 // a database administrator anybody's.
 func (db *DB) RemovePhone(ctx context.Context, id string, opts ...Option) error {
-	return db.s.RemovePhone(ctx, id, opts...)
+	err := db.s.RemovePhone(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_phone", Change: true, Name: id})
+	}
+	return err
 }
 
 // SetChannels says which channels the caller turned off for themselves
 // (ADR-0118, item 9), the whole list each time. One way to reach the
 // person always stays.
 func (db *DB) SetChannels(ctx context.Context, quiet []string, opts ...Option) (*User, error) {
-	return db.s.SetChannels(ctx, quiet, opts...)
+	out, err := db.s.SetChannels(ctx, quiet, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "set_channels", Change: true})
+	}
+	return out, err
 }
 
 // PushKey answers the public half of the key the pushes are signed
@@ -1652,7 +2119,11 @@ func (db *DB) SetChannels(ctx context.Context, quiet []string, opts ...Option) (
 // Every user may ask; a program that sends nothing to phones answers
 // not_supported.
 func (db *DB) PushKey(ctx context.Context, opts ...Option) (string, error) {
-	return db.s.PushKey(ctx, opts...)
+	out, err := db.s.PushKey(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "push_key"})
+	}
+	return out, err
 }
 
 // The seven calls below are for the program that carries out the six
@@ -1699,39 +2170,63 @@ func (db *DB) PushSigningKey(ctx context.Context) ([]byte, error) { return db.s.
 // for. A group a user is put in gets a record by itself; this makes one
 // before. It is a database administrator's.
 func (db *DB) CreateGroup(ctx context.Context, g Group, opts ...Option) (*Group, error) {
-	return db.s.CreateGroup(ctx, g, opts...)
+	out, err := db.s.CreateGroup(ctx, g, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "create_group", Change: true, Group: g.Name})
+	}
+	return out, err
 }
 
 // SetGroup changes a group's label and what it is for: the members of the
 // edit that are set. Its name never changes. It is a database
 // administrator's.
 func (db *DB) SetGroup(ctx context.Context, name string, edit GroupEdit, opts ...Option) (*Group, error) {
-	return db.s.SetGroup(ctx, name, edit, opts...)
+	out, err := db.s.SetGroup(ctx, name, edit, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "set_group", Change: true, Group: name})
+	}
+	return out, err
 }
 
 // GetGroup reads one group, with how many users are in it. Every user of
 // the database may ask.
 func (db *DB) GetGroup(ctx context.Context, name string, opts ...Option) (*Group, error) {
-	return db.s.GetGroup(ctx, name, opts...)
+	out, err := db.s.GetGroup(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "get_group", Group: name})
+	}
+	return out, err
 }
 
 // Groups lists the groups in the order of their names, each with how
 // many users are in it; not the system groups, which are the engine's.
 // Every user of the database may ask.
 func (db *DB) Groups(ctx context.Context, opts ...Option) ([]*Group, error) {
-	return db.s.Groups(ctx, opts...)
+	out, err := db.s.Groups(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_groups"})
+	}
+	return out, err
 }
 
 // RemoveGroup takes a group away; it is refused while somebody is in it.
 // It is a database administrator's.
 func (db *DB) RemoveGroup(ctx context.Context, name string, opts ...Option) error {
-	return db.s.RemoveGroup(ctx, name, opts...)
+	err := db.s.RemoveGroup(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_group", Change: true, Group: name})
+	}
+	return err
 }
 
 // GroupChanges lists every change to a group, oldest first, a removed
 // group's too. It is a database administrator's.
 func (db *DB) GroupChanges(ctx context.Context, name string, opts ...Option) ([]GroupChange, error) {
-	return db.s.GroupChanges(ctx, name, opts...)
+	out, err := db.s.GroupChanges(ctx, name, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "group_changes", Group: name})
+	}
+	return out, err
 }
 
 // Reads lists the log of reads, oldest first (ADR-0067): every document,
@@ -1739,14 +2234,22 @@ func (db *DB) GroupChanges(ctx context.Context, name string, opts ...Option) ([]
 // and the reason, and every SQL statement an analyst ran. It is for
 // database administrators.
 func (db *DB) Reads(ctx context.Context, f ReadsFilter, opts ...Option) ([]Read, error) {
-	return db.s.Reads(ctx, f, opts...)
+	out, err := db.s.Reads(ctx, f, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "reads", Class: f.Class, ID: f.ID, Table: f.Table})
+	}
+	return out, err
 }
 
 // UserChanges lists every change to a user and to its keys, oldest
 // first. A database administrator may ask of any user, and a user of
 // itself.
 func (db *DB) UserChanges(ctx context.Context, id string, opts ...Option) ([]UserChange, error) {
-	return db.s.UserChanges(ctx, id, opts...)
+	out, err := db.s.UserChanges(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "user_changes", User: id})
+	}
+	return out, err
 }
 
 // CreateKey makes a key for a user and answers it with its secret, this
@@ -1754,21 +2257,33 @@ func (db *DB) UserChanges(ctx context.Context, id string, opts ...Option) ([]Use
 // expires, when given, is the last day the key holds, as YYYY-MM-DD in
 // UTC. It is a database administrator's.
 func (db *DB) CreateKey(ctx context.Context, user, label, expires string, opts ...Option) (*UserKey, error) {
-	return db.s.CreateKey(ctx, user, label, expires, opts...)
+	out, err := db.s.CreateKey(ctx, user, label, expires, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "create_key", Change: true, User: user})
+	}
+	return out, err
 }
 
 // Keys lists the keys of a user, never a secret; user left empty is the
 // caller. A database administrator may ask of any user, and a user of
 // itself.
 func (db *DB) Keys(ctx context.Context, user string, opts ...Option) ([]*UserKey, error) {
-	return db.s.Keys(ctx, user, opts...)
+	out, err := db.s.Keys(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_keys", User: user})
+	}
+	return out, err
 }
 
 // RevokeKey ends a key, by its id: the next command sent with it is
 // refused. A database administrator may revoke any key, and a user its
 // own.
 func (db *DB) RevokeKey(ctx context.Context, key string, opts ...Option) error {
-	return db.s.RevokeKey(ctx, key, opts...)
+	err := db.s.RevokeKey(ctx, key, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "revoke_key", Change: true, Name: key})
+	}
+	return err
 }
 
 // BeginSignIn takes the password of a person and answers what comes
@@ -1812,13 +2327,21 @@ func (db *DB) SignOut(ctx context.Context, token string) error { return db.s.Sig
 
 // ChangePassword changes the caller's own password, given the one it has.
 func (db *DB) ChangePassword(ctx context.Context, old, password, address string, opts ...Option) error {
-	return db.s.ChangePassword(ctx, old, password, address, opts...)
+	err := db.s.ChangePassword(ctx, old, password, address, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "change_password", Change: true})
+	}
+	return err
 }
 
 // CreatePasswordLink makes a link that lets a person set their password,
 // good once and for a day. It is a database administrator's.
 func (db *DB) CreatePasswordLink(ctx context.Context, user string, opts ...Option) (*PasswordLink, error) {
-	return db.s.CreatePasswordLink(ctx, user, opts...)
+	out, err := db.s.CreatePasswordLink(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "create_password_link", Change: true, User: user})
+	}
+	return out, err
 }
 
 // PasswordLinkUser answers whose a link to set a password is, while it
@@ -1837,18 +2360,30 @@ func (db *DB) UsePasswordLink(ctx context.Context, token, password, address stri
 // days, with which they add their first passkey, and answers its secret,
 // this once. It is a database administrator's.
 func (db *DB) CreateInvitation(ctx context.Context, user string, opts ...Option) (*Invitation, error) {
-	return db.s.CreateInvitation(ctx, user, opts...)
+	out, err := db.s.CreateInvitation(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "create_invitation", Change: true, User: user})
+	}
+	return out, err
 }
 
 // Invitations lists the invitations that still hold, of one person or
 // of everybody. It is a database administrator's.
 func (db *DB) Invitations(ctx context.Context, user string, opts ...Option) ([]*Invitation, error) {
-	return db.s.Invitations(ctx, user, opts...)
+	out, err := db.s.Invitations(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_invitations", User: user})
+	}
+	return out, err
 }
 
 // WithdrawInvitation ends the invitation of a person that still holds.
 func (db *DB) WithdrawInvitation(ctx context.Context, user string, opts ...Option) error {
-	return db.s.WithdrawInvitation(ctx, user, opts...)
+	err := db.s.WithdrawInvitation(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "withdraw_invitation", Change: true, User: user})
+	}
+	return err
 }
 
 // Invited answers whom an invitation is for and who made it, while it
@@ -1882,12 +2417,20 @@ func (db *DB) SignInWithPasskey(ctx context.Context, answer []byte, origin, addr
 // AddPasskeyQuestion is the question the account page gives the browser,
 // to make another passkey of the caller's.
 func (db *DB) AddPasskeyQuestion(ctx context.Context, origin string, opts ...Option) (string, error) {
-	return db.s.AddPasskeyQuestion(ctx, origin, opts...)
+	out, err := db.s.AddPasskeyQuestion(ctx, origin, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "add_passkey"})
+	}
+	return out, err
 }
 
 // AddPasskey takes the passkey the caller made on the device it named.
 func (db *DB) AddPasskey(ctx context.Context, answer []byte, device, origin string, opts ...Option) (*Passkey, error) {
-	return db.s.AddPasskey(ctx, answer, device, origin, opts...)
+	out, err := db.s.AddPasskey(ctx, answer, device, origin, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "add_passkey", Change: true, Name: device})
+	}
+	return out, err
 }
 
 // InvitationPhoneCode makes the code the page of an invitation shows:
@@ -1899,7 +2442,11 @@ func (db *DB) InvitationPhoneCode(ctx context.Context, token string) (*PhoneCode
 // AccountPhoneCode makes the code the account page shows: its link adds
 // a passkey of the caller's on a phone.
 func (db *DB) AccountPhoneCode(ctx context.Context, opts ...Option) (*PhoneCode, error) {
-	return db.s.AccountPhoneCode(ctx, opts...)
+	out, err := db.s.AccountPhoneCode(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "phone_code"})
+	}
+	return out, err
 }
 
 // PhoneLink answers whom the link of a code is for, while it holds.
@@ -1956,51 +2503,87 @@ func (db *DB) EnterByPhone(ctx context.Context, computer, address string, length
 
 // Passkeys lists the passkeys of a user, never a key.
 func (db *DB) Passkeys(ctx context.Context, user string, opts ...Option) ([]*Passkey, error) {
-	return db.s.Passkeys(ctx, user, opts...)
+	out, err := db.s.Passkeys(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_passkeys", User: user})
+	}
+	return out, err
 }
 
 // RemovePasskey removes a passkey by its id; the sessions it began end.
 func (db *DB) RemovePasskey(ctx context.Context, id string, opts ...Option) error {
-	return db.s.RemovePasskey(ctx, id, opts...)
+	err := db.s.RemovePasskey(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_passkey", Change: true, Name: id})
+	}
+	return err
 }
 
 // SetUpMySecondStep gives the caller a secret for a second step of its
 // own, which ConfirmMySecondStep confirms with its first code.
 func (db *DB) SetUpMySecondStep(ctx context.Context, opts ...Option) (*SecondStep, error) {
-	return db.s.SetUpMySecondStep(ctx, opts...)
+	out, err := db.s.SetUpMySecondStep(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "set_up_second_step", Change: true})
+	}
+	return out, err
 }
 
 // ConfirmMySecondStep keeps the caller's second step and answers the
 // codes for when the phone is lost, this once.
 func (db *DB) ConfirmMySecondStep(ctx context.Context, code, address string, opts ...Option) ([]string, error) {
-	return db.s.ConfirmMySecondStep(ctx, code, address, opts...)
+	out, err := db.s.ConfirmMySecondStep(ctx, code, address, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "confirm_second_step", Change: true})
+	}
+	return out, err
 }
 
 // HasSecondStep reports whether a user has a second step, and whether
 // its system groups require one.
 func (db *DB) HasSecondStep(ctx context.Context, user string, opts ...Option) (has, required bool, err error) {
-	return db.s.HasSecondStep(ctx, user, opts...)
+	has, required, err = db.s.HasSecondStep(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "has_second_step", User: user})
+	}
+	return has, required, err
 }
 
 // ClearSecondStep takes away the second step of a user.
 func (db *DB) ClearSecondStep(ctx context.Context, user string, opts ...Option) error {
-	return db.s.ClearSecondStep(ctx, user, opts...)
+	err := db.s.ClearSecondStep(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "clear_second_step", Change: true, User: user})
+	}
+	return err
 }
 
 // Sessions lists the sessions of a user that still hold.
 func (db *DB) Sessions(ctx context.Context, user string, opts ...Option) ([]*Session, error) {
-	return db.s.Sessions(ctx, user, opts...)
+	out, err := db.s.Sessions(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_sessions", User: user})
+	}
+	return out, err
 }
 
 // EndSession ends a session by its id.
 func (db *DB) EndSession(ctx context.Context, id string, opts ...Option) error {
-	return db.s.EndSession(ctx, id, opts...)
+	err := db.s.EndSession(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "end_session", Change: true, Name: id})
+	}
+	return err
 }
 
 // SignIns lists the log of sign-ins, refused ones among them. It is a
 // database administrator's.
 func (db *DB) SignIns(ctx context.Context, f SignInFilter, opts ...Option) ([]SignInEntry, error) {
-	return db.s.SignIns(ctx, f, opts...)
+	out, err := db.s.SignIns(ctx, f, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "sign_ins", User: f.User})
+	}
+	return out, err
 }
 
 // AddClient adds a client the server gives passes to: a face or an app
@@ -2008,19 +2591,31 @@ func (db *DB) SignIns(ctx context.Context, f SignInFilter, opts ...Option) ([]Si
 // (ADR-0071, item 6). A client known by the document it publishes, as
 // Claude is, is never added. It is a database administrator's.
 func (db *DB) AddClient(ctx context.Context, c Client, opts ...Option) (*Client, error) {
-	return db.s.AddClient(ctx, c, opts...)
+	out, err := db.s.AddClient(ctx, c, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "add_client", Change: true, Name: c.ID})
+	}
+	return out, err
 }
 
 // Clients lists the clients an administrator added, the removed ones
 // among them. It is a database administrator's.
 func (db *DB) Clients(ctx context.Context, opts ...Option) ([]*Client, error) {
-	return db.s.Clients(ctx, opts...)
+	out, err := db.s.Clients(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_clients"})
+	}
+	return out, err
 }
 
 // RemoveClient removes a client an administrator added: every grant of
 // it ends. It is a database administrator's.
 func (db *DB) RemoveClient(ctx context.Context, id string, opts ...Option) error {
-	return db.s.RemoveClient(ctx, id, opts...)
+	err := db.s.RemoveClient(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "remove_client", Change: true, Name: id})
+	}
+	return err
 }
 
 // KnownClient answers a client an administrator added and did not
@@ -2038,18 +2633,30 @@ func (db *DB) AskConsent(ctx context.Context, a Asked) (string, error) {
 // Consent answers a client's request that waits for the person, for the
 // page that asks them.
 func (db *DB) Consent(ctx context.Context, id string, opts ...Option) (*Asked, error) {
-	return db.s.Consent(ctx, id, opts...)
+	out, err := db.s.Consent(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "consent"})
+	}
+	return out, err
 }
 
 // Allow gives the client of a request the person allowed its code, good
 // once and for five minutes.
 func (db *DB) Allow(ctx context.Context, id string, opts ...Option) (string, *Asked, error) {
-	return db.s.Allow(ctx, id, opts...)
+	out, more, err := db.s.Allow(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "allow", Change: true})
+	}
+	return out, more, err
 }
 
 // Deny answers a request the person did not allow.
 func (db *DB) Deny(ctx context.Context, id string, opts ...Option) (*Asked, error) {
-	return db.s.Deny(ctx, id, opts...)
+	out, err := db.s.Deny(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "deny", Change: true})
+	}
+	return out, err
 }
 
 // Exchange gives a client its passes for its code, proven with PKCE.
@@ -2079,12 +2686,20 @@ func (db *DB) PassCaller(ctx context.Context, token, address string) (Principal,
 
 // Grants lists the clients a person allowed that still hold.
 func (db *DB) Grants(ctx context.Context, user string, opts ...Option) ([]*Grant, error) {
-	return db.s.Grants(ctx, user, opts...)
+	out, err := db.s.Grants(ctx, user, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "list_grants", User: user})
+	}
+	return out, err
 }
 
 // EndGrant ends a grant by its id.
 func (db *DB) EndGrant(ctx context.Context, id string, opts ...Option) error {
-	return db.s.EndGrant(ctx, id, opts...)
+	err := db.s.EndGrant(ctx, id, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "end_grant", Change: true, Name: id})
+	}
+	return err
 }
 
 // StepCode is the code an authenticator app shows for the secret of a
@@ -2100,6 +2715,14 @@ type (
 	ImportThing    = store.ImportThing
 	ImportGroup    = store.ImportGroup
 	ImportReplaced = store.ImportReplaced
+	// ImportFrom says from where an import takes in place of a package: a
+	// sandbox of the server, or a sandbox's own server (ADR-0137, step 3).
+	// ImportedRows counts the rows a line of it brings.
+	ImportFrom   = store.ImportFrom
+	ImportedRows = store.ImportedRows
+	// ItsServer is how a sandbox asks the server it is of, for
+	// Options.Server.
+	ItsServer = store.ItsServer
 )
 
 // What an import does with a thing of a package (ADR-0108, item 10).
@@ -2110,6 +2733,10 @@ const (
 	ImportCopy      = store.ImportCopy
 	ImportThere     = store.ImportThere
 	ImportRefused   = store.ImportRefused
+	// Of an import from a sandbox or a server: rows of a table that is
+	// here already, and what is gone there and stays here.
+	ImportChanged = store.ImportChanged
+	ImportRemoved = store.ImportRemoved
 )
 
 // The kinds of thing an import with data names beside the definitions
@@ -2126,7 +2753,11 @@ const (
 // action definitions their rules name and the groups their formulas
 // name. It is a designer's.
 func (db *DB) ExportApp(ctx context.Context, w io.Writer, app string, opts ...Option) error {
-	return db.s.ExportApp(ctx, w, app, opts...)
+	err := db.s.ExportApp(ctx, w, app, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "export_app", Name: app})
+	}
+	return err
 }
 
 // PreviewImport answers what an import of a package would do, thing by
@@ -2139,13 +2770,41 @@ func (db *DB) PreviewImport(ctx context.Context, pkg []byte, opts ...Option) (*I
 // says, or nothing when anything is refused, and then the error says the
 // first refusal. It is a designer's.
 func (db *DB) ImportApp(ctx context.Context, pkg []byte, opts ...Option) (*ImportPreview, error) {
-	return db.s.ImportApp(ctx, pkg, opts...)
+	out, err := db.s.ImportApp(ctx, pkg, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "import_app", Change: true})
+	}
+	return out, err
+}
+
+// PreviewImportFrom answers what an import from a sandbox of the server,
+// or in a sandbox from its server, would change here, line by line, and
+// writes nothing (ADR-0137, step 3). It is a designer's.
+func (db *DB) PreviewImportFrom(ctx context.Context, from ImportFrom, opts ...Option) (*ImportPreview, error) {
+	return db.s.PreviewImportFrom(ctx, from, opts...)
+}
+
+// ImportFrom takes what was changed in a sandbox of the server, or in a
+// sandbox what is newer on its server, in one commit: the lines the
+// caller names in from.Take, or every one that is not refused and was not
+// changed on both sides. A line named that is refused refuses the import.
+// It is a designer's, and gives nobody a right they do not have.
+func (db *DB) ImportFrom(ctx context.Context, from ImportFrom, opts ...Option) (*ImportPreview, error) {
+	out, err := db.s.ImportFrom(ctx, from, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "import_app", Change: true, Name: from.Sandbox})
+	}
+	return out, err
 }
 
 // Whoami answers who the database takes the caller for, and whom the
 // caller acts for when the call names somebody.
 func (db *DB) Whoami(ctx context.Context, opts ...Option) (*User, string, error) {
-	return db.s.Whoami(ctx, opts...)
+	out, more, err := db.s.Whoami(ctx, opts...)
+	if err != nil {
+		db.refused(ctx, err, opts, store.Tried{Command: "whoami"})
+	}
+	return out, more, err
 }
 
 // Authenticate answers who a key belongs to: the principal a command

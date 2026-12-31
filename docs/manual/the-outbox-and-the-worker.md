@@ -269,6 +269,7 @@ row is the record of what was asked, with its arguments.
 | `rule` | where the action stands in the class, such as `/rules/0/do/1` |
 | `action` | the action: `create`, `table.insert`, `mail.send`, `timer` for a transition with a time, or `follow` for the values that follow a table or a schedule |
 | `args` | the arguments, as the commit worked them out |
+| `app` | the app the step says the action is for, which what it uses is counted for ([For which app](../actions.md#for-which-app)); absent when it says none |
 | `principal_id`, `principal_kind`, `principal_for` | whom the action runs as: the caller of the commit that queued it |
 | `depth` | how far the action is from a caller: 0 when a caller's commit queued it, one more for each action in between |
 | `status` | `pending`, `done` or `dead` |
@@ -321,6 +322,10 @@ row is the record of what was asked, with its arguments.
 - **A chain has an end.** What an action does may queue actions in
   turn. The engine follows such a chain sixteen deep, and writes the
   next one dead with `too_deep`.
+- **At the limit of its connection an action waits.** It stays
+  `pending` with the code `limit_reached`, no attempt is used, and it
+  goes on when the limit is raised or the next month begins
+  ([A limit for the month](serving-a-database.md#a-limit-for-the-month)).
 - **The commit that queued the action stands**, whatever becomes of
   the action.
 

@@ -56,6 +56,11 @@ type Answered struct {
 	// Tool names the tool a call was for, and is empty for every other
 	// message, so that a server counts a call with its command.
 	Tool string
+	// Withheld names the command a call was for that the door offers as
+	// no tool (Withheld), with the object it was called with: the server
+	// has its database keep the refusal (ADR-0136).
+	Withheld string
+	Object   []byte
 }
 
 // underway is a call of a tool that came over HTTP, with what stops it.
@@ -213,7 +218,14 @@ func headerText(v string) string {
 // ends, and when a notice of the same caller names its id.
 func (d *Door) callOver(ctx context.Context, send Send, id json.RawMessage, modern bool, p *params, caller string) Answered {
 	if !d.tools[p.Name] {
-		return refused(http.StatusOK, id, codeInvalidParams, d.unknownTool(p.Name), nil)
+		answered := refused(http.StatusOK, id, codeInvalidParams, d.unknownTool(p.Name), nil)
+		if Withheld(p.Name) != "" {
+			answered.Withheld = p.Name
+			if object, f := arguments(p); f == nil {
+				answered.Object = object
+			}
+		}
+		return answered
 	}
 	object, f := arguments(p)
 	if f != nil {

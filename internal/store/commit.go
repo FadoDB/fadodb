@@ -308,8 +308,21 @@ func (s *Store) PreviewDelete(ctx context.Context, class, id string, opts ...Opt
 	return pv, nil
 }
 
-// commit runs a command in a transaction on the writer.
+// commit runs a command in a transaction on the writer. What the answer
+// shows past a rule, with no event to keep it, is written down before
+// the answer leaves (ADR-0067, item 6), once the writer is free for the
+// next command.
 func (s *Store) commit(ctx context.Context, cmd command) (*result, error) {
+	res, err := s.commitTurn(ctx, cmd)
+	if err == nil && res.read != nil && (cmd.preview || res.noop) {
+		if err := s.logRead(ctx, cmd.o, res.read); err != nil {
+			return nil, err
+		}
+	}
+	return res, err
+}
+
+func (s *Store) commitTurn(ctx context.Context, cmd command) (*result, error) {
 	s.mu.Lock()
 	defer s.endCommit()
 	if s.closed {
@@ -329,19 +342,26 @@ func (s *Store) commit(ctx context.Context, cmd command) (*result, error) {
 		return nil, storageErr("begin", err)
 	}
 	res, err := s.run(ctx, cmd, now)
+	stood := s.stood
 	if err == nil && cmd.then != nil && (!cmd.preview || cmd.op == opDelete) && !res.noop {
 		err = cmd.then(ctx, res, now)
 	}
 	if err != nil || cmd.preview || res.noop {
+		switch {
+		case cmd.preview:
+			// What a preview says would be refused is no refusal, and
+			// leaves no entry (ADR-0136).
+			takePlace(err)
+			if res != nil {
+				for _, e := range res.errs {
+					e.at = nil
+				}
+			}
+		case err != nil && !cmd.internal && !cmd.engine:
+			refusedOn(err, cmd.c, stood)
+		}
 		if rerr := s.rollbackWriter(); rerr != nil && err == nil {
 			return nil, storageErr("rollback", rerr)
-		}
-		// What the answer shows past a rule, with no event to keep it, is
-		// written down before the answer leaves (ADR-0067, item 6).
-		if err == nil && res.read != nil {
-			if err := s.logReadHeld(ctx, cmd.o, res.read); err != nil {
-				return nil, err
-			}
 		}
 		return res, err
 	}
@@ -364,6 +384,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 		clock = cmd.o.at.Unix()
 	}
 	res := &result{now: clock}
+	s.stood = nil
 	if e := checkPrincipal(cmd.o.principal); e != nil {
 		return nil, e
 	}
@@ -484,6 +505,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 			}
 			beforeClass = old
 		}
+		s.stood = before
 		// A caller who may not see the document is told it does not exist,
 		// before anything else is said of it (ADR-0049, item 3).
 		if e := s.checkRead(c, beforeClass, before, &cmd, evalCtx); e != nil {
@@ -1205,7 +1227,7 @@ func (s *Store) run(ctx context.Context, cmd command, now time.Time) (*result, e
 	// What the answer of a commit shows past a rule that its event does
 	// not name is written down with the commit (ADR-0067, item 6).
 	if res.read != nil && !cmd.takenBack {
-		if err := s.insertRead(ctx, s.writer, cmd.o, res.read); err != nil {
+		if err := s.readInChange(ctx, cmd.o, res.read); err != nil {
 			return nil, err
 		}
 	}
@@ -1284,6 +1306,7 @@ func (s *Store) endCommit() {
 	// The lists of the commit are let go with it: the next commit starts
 	// with none, and no row of this one is held on to.
 	clear(s.kids)
+	s.stood = nil
 	s.mu.Unlock()
 }
 
@@ -1584,6 +1607,11 @@ func (s *Store) writeEventArgs(ctx context.Context, eventID, class, docID any, e
 	if _, err := s.stmts.insertEventDoc.ExecContext(ctx, args...); err != nil {
 		return storageErr("write the event's documents", err)
 	}
+	if s.acting.played != 0 {
+		if _, err := s.writer.ExecContext(ctx, insertPlayedEvent, eventID, s.acting.played); err != nil {
+			return storageErr("write who played", err)
+		}
+	}
 	return nil
 }
 
@@ -1602,7 +1630,7 @@ func staleVersion(c *class, row *docRow, saw int64) *Error {
 // an action, says so first.
 func (s *Store) actAs(p Principal) {
 	s.acting.override, s.acting.reason = nil, nil
-	s.acting.kind = word(p.Kind)
+	s.acting.kind, s.acting.played = word(p.Kind), int64(p.played)
 	if p.For != s.acting.forID || s.acting.acts == nil && p.For != "" {
 		s.acting.forID, s.acting.acts = p.For, nullText(p.For)
 	}

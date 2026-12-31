@@ -11,7 +11,8 @@ chapter's story and every table of it on each push.
 
 The decision is [ADR-0067](../adr/0067-the-log-of-reads.md). Changes
 past a rule are older: the event of the commit keeps the rule and the
-reason, as [Who may](notions/who-may.md) shows.
+reason, as [Who may](notions/who-may.md) shows. What stands in this log
+beside the ten others is read with [`log`](every-log-at-once.md).
 
 ## The case
 
@@ -121,10 +122,15 @@ file reads everything in it.
 
 The entry is written before the answer leaves. If it cannot be written,
 the call fails with `storage` and shows nothing. A read that is
-recorded therefore waits for the database's one writer, as a small
-change does. A read nobody records takes the path it always took.
+recorded therefore waits for a save, as a small change does. Entries
+that come at the same moment are saved together. In a file that save
+takes turns with the changes of documents; on Postgres the two do not
+wait for each other. A read nobody records takes the path it always
+took.
 
-Nothing deletes an entry.
+No command deletes an entry. Whoever runs the server may give the log
+[a time](every-log-at-once.md#how-long-a-log-is-kept), and its entries go
+month by month when that is over.
 
 ## Reading the log
 
@@ -186,7 +192,6 @@ in their groups, which is often all they need. An agent in the group
   their own documents.
 - A list that says how many documents it left out for want of a
   reason.
-- Trimming the log after some years.
 - What an analyst reads with a program of their own over the file of
   the database, such as DuckDB
   ([Reading a database with DuckDB](reading-with-duckdb.md)). The

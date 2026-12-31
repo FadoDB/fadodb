@@ -34,6 +34,7 @@ const answersBooks = `{
     "middle":       {"mode": "live", "formula": "LOOKUP(Invoice, MEDIAN(net), net > THIS.limit)"},
     "customers":    {"mode": "live", "formula": "LOOKUP(Invoice, COUNTUNIQUE(customer), TRUE)"},
     "largest":      {"mode": "live", "formula": "LOOKUP(Invoice, MAX(net), due >= DATE(2026, 1, 1))"},
+    "latest":       {"mode": "live", "formula": "LOOKUP(Invoice, MAX(due), net > THIS.limit)"},
     "first_over":   {"mode": "live", "formula": "LOOKUP(Invoice, number, net > THIS.limit)"},
     "of_customer":  {"mode": "live", "formula": "LOOKUP(Invoice, SUM(net), customer = THIS.customer)"},
     "in_review":    {"mode": "live", "formula": "LOOKUP(Invoice, COUNT(id), state = \"review\")"},
@@ -52,7 +53,7 @@ const answersBooks = `{
 var keyed = map[string]bool{"of_customer": true, "in_review": true}
 
 // figures are the questions of answersBooks that are one value.
-var figures = []string{"total", "urgent", "over", "mean", "middle", "customers", "largest", "first_over", "of_customer", "in_review", "urgent_total", "urgent_count", "urgent_names"}
+var figures = []string{"total", "urgent", "over", "mean", "middle", "customers", "largest", "latest", "first_over", "of_customer", "in_review", "urgent_total", "urgent_count", "urgent_names"}
 
 func TestAnswers_FromTheCopyAreTheStores(t *testing.T) {
 	ctx := context.Background()

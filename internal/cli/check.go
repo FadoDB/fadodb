@@ -124,6 +124,17 @@ func printLog(stdout io.Writer, c *store.LogCheck) {
 			fmt.Fprintf(stdout, ", sealed from %s on, %d before that are not", moment(c.SealedFrom), c.Events-c.Sealed)
 		}
 	}
+	// The refusals have seals of their own (ADR-0136).
+	switch c.Refusals {
+	case 0:
+	case 1:
+		fmt.Fprint(stdout, ", 1 refusal")
+	default:
+		fmt.Fprintf(stdout, ", %d refusals", c.Refusals)
+	}
+	if c.RefusalsLetGo > 0 {
+		fmt.Fprintf(stdout, " after refusal %d, up to which they were let go", c.RefusalsLetGo)
+	}
 	switch len(c.Faults) {
 	case 0:
 		fmt.Fprintln(stdout, ", every seal matches")
@@ -134,6 +145,10 @@ func printLog(stdout io.Writer, c *store.LogCheck) {
 		fmt.Fprintf(stdout, ", %d places do not match their seals:\n", len(c.Faults))
 	}
 	for _, f := range c.Faults {
+		if f.Refusal > 0 {
+			fmt.Fprintf(stdout, "  the refusal %d, %s by the clock %s: %s\n", f.Refusal, f.Kind, moment(f.At), f.Message)
+			continue
+		}
 		fmt.Fprintf(stdout, "  %s %s, version %d", f.Class, f.ID, f.Version)
 		if f.Event != "" && f.At != 0 {
 			what := f.Kind

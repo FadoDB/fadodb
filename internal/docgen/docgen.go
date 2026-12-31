@@ -111,7 +111,7 @@ type source struct {
 
 var sources = []source{
 	{"store/errors.go", "Code", "Refusals of a call",
-		"What a call is answered with when the engine does not carry it out: a create, a set, a transition, a read. Nothing is written when a command is refused."},
+		"What a call is answered with when the engine does not carry it out: a create, a set, a transition, a read. A refused command changes nothing, and leaves an entry in [the log of refusals](the-log-of-refusals.md)."},
 	{"model/diagnostic.go", "Code", "Findings in a definition",
 		"What the engine reports when it checks a class, a table, a schema or an action before defining it. Every finding of a definition is reported at once, each with its place in the definition."},
 	{"command/object.go", "Code", "Refusals of a command",
@@ -239,8 +239,9 @@ func Commands(root string) (string, error) {
 	b.WriteString("[The refusals](refusals.md) lists every code. A definition that is\nrefused answers `bad_definition`, with every finding beside the error\nunder `diagnostics`.\n\n")
 
 	b.WriteString("## What holds for every command\n\n")
-	b.WriteString("- **Who calls is never in the command.** The caller comes with the door\n  the command is sent through: in a Go program, the principal given to\n  `Exec`. The one thing a command says about its caller is `for`, whom\n  the caller acts for, and the engine lets that through only while a\n  substitution says so.\n")
+	b.WriteString("- **Who calls is never in the command.** The caller comes with the door\n  the command is sent through: in a Go program, the principal given to\n  `Exec`. The one thing a command says about its caller is `for`, whom\n  the caller acts for, and the engine lets that through only while a\n  substitution says so. In a sandbox a command can also say whom it is\n  played as.\n")
 	b.WriteString("- **A member the command does not take is refused**, with `bad_json`\n  and the place of the member. So is a member given twice, a member of\n  the wrong JSON type, and a command that lacks a member it needs. A\n  member given as `null` is read as left out.\n")
+	b.WriteString("- **On a server that makes sandboxes, a command can say where it is\n  carried out**: in the sandbox of the name it gives under `sandbox`, by\n  what the caller may do there\n  ([Working there from the server](serving-a-database.md#working-there-from-the-server),\n  ADR-0137). With `as` beside it the command is done there as a test\n  person ([Playing a test person](serving-a-database.md#playing-a-test-person)).\n  Every command takes the two but `subscribe`, and the lists below leave\n  them out. Any other database refuses `sandbox` with `not_supported`.\n")
 	b.WriteString("- **An answer names what it holds**: a document under `document`, a\n  list under its plural, a count under its name. A list that is empty is\n  `[]`.\n")
 	b.WriteString("- **A document carries its `link`**, after its `title`, when the server\n  says where a document opens: the address a person opens it at\n  ([Where a document opens](serving-a-database.md#where-a-document-opens),\n  ADR-0111). Without, there is none.\n")
 	b.WriteString("- **A definition is read back as it was given.** `get_class`,\n  `get_schema`, `get_table` and `get_action` answer the JSON a designer\n  wrote under `definition`, with its `name`, its `version` and who\n  `defined` it beside it, so that the definition can be changed and sent\n  again as it is.\n\n")

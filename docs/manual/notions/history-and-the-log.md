@@ -59,7 +59,10 @@ document as it is now.
 
 Four things happened, so there are four events. The call that was
 sent twice is there once, and Anna's refused note not at all: **a
-refusal writes nothing**.
+refusal changes nothing and is no event**. It is kept in a log of its
+own, [the log of refusals](../the-log-of-refusals.md): that Anna tried
+to book, when, and why she could not. An administrator reads both, and
+the other logs of the database, [as one list](../every-log-at-once.md).
 
 ## What an event carries
 
@@ -72,6 +75,7 @@ refusal writes nothing**.
 | `name` | the transition that was taken, the action that ran, or the name of an event of your own |
 | `from_state`, `to_state` | for a move, the state left and the state entered; for a create, the first state |
 | `actor_id`, `actor_kind`, `actor_for` | who did it, whether that was a person, an agent or a service, and for whom they acted |
+| `played_by` | in a sandbox, who [played](../serving-a-database.md#playing-a-test-person) the actor, a test person |
 | `before_version`, `after_version` | the version of the document before the event and after it |
 | `seen_version` | the version the sender of the command said it had read, when it named one; see [Act only on the version you read](../guides/act-on-what-you-read.md) |
 | `ts` | when, in seconds since 1970, UTC |

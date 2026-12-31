@@ -41,6 +41,10 @@ type class struct {
 	// its rules hold for a content administrator too, and a commit of it
 	// is told to the check of "for".
 	brought bool
+	// every says it is no class but SystemDocuments, the documents of
+	// every class, as a question over a class takes it (ADR-0135): cls is
+	// then the shape of a row, and nothing else here is set but be.
+	every bool
 	// design says the class is the engine's class of design records
 	// (ADR-0114): one a designer made under the name before this engine
 	// is not.
@@ -1111,12 +1115,15 @@ func (s *Store) compileClassesIn(ctx context.Context, datas [][]byte, set bool, 
 // redefinition may not do against the documents is in
 // redefinitionDiagnostics. A class with no history at all is dropped
 // and made again.
+//
+// It is for a designer. A free class is also for whoever its app lets
+// through, and its next version for its maker (ADR-0142).
 func (s *Store) DefineClass(ctx context.Context, data []byte, opts ...Option) (*model.Class, error) {
-	o, e := s.worker(ctx, workDesign, opts)
+	o, e := s.asked(ctx, opts, "")
 	if e != nil {
 		return nil, e
 	}
-	out, err := s.defineClasses(ctx, [][]byte{data}, false, o.principal)
+	out, err := s.defineClassesAs(ctx, [][]byte{data}, false, o.principal)
 	if err != nil {
 		return nil, err
 	}
@@ -1132,11 +1139,31 @@ func (s *Store) DefineClass(ctx context.Context, data []byte, opts ...Option) (*
 // Diagnostics when a definition is refused, and the path of each finding
 // starts with the position of its definition in the call.
 func (s *Store) DefineClasses(ctx context.Context, datas [][]byte, opts ...Option) ([]*model.Class, error) {
-	o, e := s.worker(ctx, workDesign, opts)
+	o, e := s.asked(ctx, opts, "")
 	if e != nil {
 		return nil, e
 	}
-	return s.defineClasses(ctx, datas, true, o.principal)
+	return s.defineClassesAs(ctx, datas, true, o.principal)
+}
+
+// defineClassesAs defines classes for a caller: a designer defines any,
+// and a caller who is none only free classes, their own or new ones in
+// an app that lets them (ADR-0142). The check and the definition are
+// under one lock, so that no class changes between them.
+func (s *Store) defineClassesAs(ctx context.Context, datas [][]byte, set bool, by Principal) ([]*model.Class, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return nil, errf(CodeClosed, "", "the store is closed")
+	}
+	s.cmu.Lock()
+	defer s.cmu.Unlock()
+	if !by.in(GroupDesigners) {
+		if err := s.freeDefiner(ctx, datas, set, by); err != nil {
+			return nil, err
+		}
+	}
+	return s.defineClassesLocked(ctx, datas, set, by)
 }
 
 func (s *Store) defineClasses(ctx context.Context, datas [][]byte, set bool, by Principal) ([]*model.Class, error) {
@@ -1462,6 +1489,14 @@ func (s *Store) DefineSchema(ctx context.Context, data []byte, opts ...Option) (
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	return s.defineSchemaIn(ctx, data, o.principal, nil)
+}
+
+// defineSchemaIn stores a schema, or its next version, for by, writing
+// into the import's one transaction when tx is given: the schema is then
+// the store's once the transaction is committed. The caller holds mu and
+// cmu.
+func (s *Store) defineSchemaIn(ctx context.Context, data []byte, by Principal, tx *inOne) (*model.Schema, error) {
 	// A bundle built before this definition is built again (ADR-0070).
 	s.defined++
 	compact, err := compactJSON(data)
@@ -1477,17 +1512,18 @@ func (s *Store) DefineSchema(ctx context.Context, data []byte, opts ...Option) (
 		if bytes.Equal(s.schemaJSON[key], compact) {
 			return old, nil
 		}
-		for _, name := range s.order {
-			for _, used := range s.classes[strings.ToUpper(name)].cls.Schemas {
-				if strings.ToUpper(used.Name) == key {
-					return nil, model.Diagnostics{{Code: model.CodeNotSupported, Path: "/name", Pos: -1,
-						Message: "the class " + name + " uses the schema " + old.Name + "; redefining a schema in use is not supported yet",
-						Hint:    "define the new shape under another name"}}
-				}
-			}
+		if diags := s.schemaInUse(old); len(diags) > 0 {
+			return nil, diags
 		}
 	}
-	sch, diags := s.schemas.Define(def)
+	set := s.schemas
+	if tx != nil {
+		if tx.schemas == nil {
+			tx.schemas = s.schemas.Clone()
+		}
+		set = tx.schemas
+	}
+	sch, diags := set.Define(def)
 	if len(diags) > 0 {
 		return nil, diags
 	}
@@ -1497,11 +1533,33 @@ func (s *Store) DefineSchema(ctx context.Context, data []byte, opts ...Option) (
 		sch.Name, sch.Version, string(compact), now, now); err != nil {
 		return nil, storageErr("store the schema", err)
 	}
-	if _, err := recordDefinition(ctx, s.writer, DefinitionSchema, sch.Name, sch.Version, o.principal, now); err != nil {
+	if _, err := recordDefinition(ctx, s.writer, DefinitionSchema, sch.Name, sch.Version, by, now); err != nil {
 		return nil, err
 	}
-	s.schemaJSON[key] = compact
+	if tx == nil {
+		s.schemaJSON[key] = compact
+		return sch, nil
+	}
+	tx.wrote(DefinitionSchema, sch.Name, sch.Version)
+	tx.after = append(tx.after, func(context.Context) error {
+		s.schemas, s.schemaJSON[key] = set, compact
+		return nil
+	})
 	return sch, nil
+}
+
+// schemaInUse refuses another version of a schema that a class uses.
+func (s *Store) schemaInUse(old *model.Schema) model.Diagnostics {
+	for _, name := range s.order {
+		for _, used := range s.classes[strings.ToUpper(name)].cls.Schemas {
+			if strings.EqualFold(used.Name, old.Name) {
+				return model.Diagnostics{{Code: model.CodeNotSupported, Path: "/name", Pos: -1,
+					Message: "the class " + name + " uses the schema " + old.Name + "; redefining a schema in use is not supported yet",
+					Hint:    "define the new shape under another name"}}
+			}
+		}
+	}
+	return nil
 }
 
 func compactJSON(data []byte) ([]byte, error) {

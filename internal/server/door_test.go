@@ -494,6 +494,108 @@ func TestMoreCommandsThanTheDoorRuns(t *testing.T) {
 	}
 }
 
+// Forty reads that come at once, as a page that opens sends them, work
+// eight at a time: the connections the store keeps ready are enough for
+// them, and none is opened for one read. A write waits for no turn.
+func TestReadsThatComeAtOnceTakeTurns(t *testing.T) {
+	var mu sync.Mutex
+	working, most := 0, 0
+	d := door(t, engine(func(_ context.Context, _ store.Principal, name string, _ []byte) ([]byte, error) {
+		if name != "get" {
+			return []byte(`{}`), nil
+		}
+		mu.Lock()
+		working++
+		most = max(most, working)
+		mu.Unlock()
+		time.Sleep(2 * time.Millisecond)
+		mu.Lock()
+		working--
+		mu.Unlock()
+		return []byte(`{}`), nil
+	}), Options{})
+	d.await = time.Minute
+
+	var all sync.WaitGroup
+	for range 40 {
+		all.Add(1)
+		go func() {
+			defer all.Done()
+			if w := post(d, "/v1/get", `{}`); w.Code != http.StatusOK {
+				t.Errorf("a read among many: %d %s", w.Code, w.Body)
+			}
+		}()
+	}
+	all.Wait()
+	if most > readTurns {
+		t.Errorf("%d reads worked at once, and %d take turns", most, readTurns)
+	}
+	if len(d.turns) != 0 {
+		t.Errorf("%d turns are held after every read ended", len(d.turns))
+	}
+
+	for range readTurns {
+		d.turns <- struct{}{}
+	}
+	if w := post(d, "/v1/set", `{}`); w.Code != http.StatusOK {
+		t.Errorf("a write while every turn is taken: %d %s", w.Code, w.Body)
+	}
+}
+
+// A read meant for a sandbox of the server is read there (ADR-0137): it
+// waits for no turn of the server's own reads and takes none from them.
+func TestAReadMeantForASandboxTakesNoTurn(t *testing.T) {
+	var d *Door
+	held := -1
+	d = door(t, engine(func(context.Context, store.Principal, string, []byte) ([]byte, error) {
+		held = len(d.turns)
+		return []byte(`{}`), nil
+	}), Options{})
+	for object, want := range map[string]int{`{"class": "Expense"}`: 1, `{"class": "Expense", "sandbox": "sandbox"}`: 0} {
+		if w := post(d, "/v1/get", object); w.Code != http.StatusOK || held != want {
+			t.Errorf("%s: %d with %d turns held, want %d", object, w.Code, held, want)
+		}
+	}
+}
+
+// Reads that take long hold back no other for longer than its short
+// wait: one that comes behind them begins without a turn, and is
+// answered while they still work.
+func TestAReadIsNotLeftBehindSlowOnes(t *testing.T) {
+	entered := make(chan struct{}, readTurns)
+	release := make(chan struct{})
+	d := door(t, engine(func(_ context.Context, _ store.Principal, name string, _ []byte) ([]byte, error) {
+		if name == "query" {
+			entered <- struct{}{}
+			<-release
+		}
+		return []byte(`{}`), nil
+	}), Options{})
+	d.await = 20 * time.Millisecond
+
+	var slow sync.WaitGroup
+	for range readTurns {
+		slow.Add(1)
+		go func() {
+			defer slow.Done()
+			if w := post(d, "/v1/query", `{}`); w.Code != http.StatusOK {
+				t.Errorf("a slow read: %d %s", w.Code, w.Body)
+			}
+		}()
+	}
+	for range readTurns {
+		<-entered
+	}
+	if w := post(d, "/v1/get", `{}`); w.Code != http.StatusOK {
+		t.Errorf("a read behind slow ones: %d %s", w.Code, w.Body)
+	}
+	close(release)
+	slow.Wait()
+	if len(d.turns) != 0 {
+		t.Errorf("%d turns are held after every read ended", len(d.turns))
+	}
+}
+
 // A failure that is no refusal is answered without its words, which go
 // to whoever runs the server.
 func TestAFailureKeepsItsWordsFromTheCaller(t *testing.T) {

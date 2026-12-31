@@ -44,7 +44,11 @@ type LiveColumn struct {
 // A row of a list over a table (item 9) is no document: its ID is
 // empty, and it is written with its columns alone.
 type LiveRow struct {
-	ID     string
+	ID string
+	// Class is the class of the document, in a list over the documents
+	// of every class (ADR-0135), where the id alone names none; empty
+	// otherwise.
+	Class  string
 	Values Values
 	// columns are the columns in the order of the list, for the wire.
 	columns []string
@@ -58,6 +62,12 @@ func (r LiveRow) MarshalJSON() ([]byte, error) {
 	if r.ID != "" {
 		out = append(out, `"id":`...)
 		if out, err = appendPlain(out, r.ID); err != nil {
+			return nil, err
+		}
+	}
+	if r.Class != "" {
+		out = append(out, `,"class":`...)
+		if out, err = appendPlain(out, r.Class); err != nil {
 			return nil, err
 		}
 	}
@@ -116,9 +126,13 @@ func appendPlain(out []byte, v any) ([]byte, error) {
 // is a list, the page of it to read (ADR-0076, item 7): the formula
 // says which documents, and the reader which of them, in what order.
 type LiveRead struct {
-	Class    string `json:"class"`
-	ID       string `json:"id"`
+	Class string `json:"class"`
+	// ID is the document the variable is read on. A class without states
+	// keeps none: it is then empty, and Values are what such a document
+	// would be given (ADR-0135, item 7).
+	ID       string `json:"id,omitempty"`
 	Variable string `json:"variable"`
+	Values   Values `json:"values,omitempty"`
 	// Where is a condition of the reader's own on a list (ADR-0105), a
 	// formula over the rows as the where of a filter is: the list then
 	// has the rows that meet its own condition and this one. Empty is
@@ -183,6 +197,9 @@ func (s *Store) LivePage(ctx context.Context, r LiveRead, opts ...Option) (*Live
 		return nil, hintf(CodeNotAllowed, cv.v.Name, cv.v.Name+" is no live variable: its value is kept with the document",
 			`read the document with get; a live variable says "mode": "live" in its class`)
 	}
+	if e := livePlace(c, r); e != nil {
+		return nil, e
+	}
 	q := cv.v.Query
 	var src *class
 	// tbl is the table a list reads, when its source is one (ADR-0076,
@@ -198,18 +215,26 @@ func (s *Store) LivePage(ctx context.Context, r LiveRead, opts ...Option) (*Live
 		if lists, e = s.figureLists(ctx, c, cv, opts); e != nil {
 			return nil, e
 		}
-	} else if src, e = s.class(q.Source); e != nil {
+	} else if src, e = s.source(q.Source); e != nil {
 		// No class of that name: the source is a table.
 		var te *Error
 		if tbl, te = s.table(q.Source); te != nil {
 			return nil, e
 		}
-	} else if _, e = s.asked(ctx, opts, src.cls.Name); e != nil {
+	} else if _, e = s.askedOf(ctx, opts, src); e != nil {
 		// Whoever acts for somebody needs the substitution for the class
 		// whose documents they read, too (ADR-0053).
 		return nil, e
 	}
-	val, on, held, err := s.liveOn(ctx, c, cv, id, o, lists)
+	var val any
+	var on *query.On
+	var held *liveHeld
+	var err error
+	if c.cls.States == nil {
+		val, on, err = s.liveGiven(ctx, c, cv, r.Values, o, lists, opts)
+	} else {
+		val, on, held, err = s.liveOn(ctx, c, cv, id, o, lists)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -238,17 +263,30 @@ func (s *Store) LivePage(ctx context.Context, r LiveRead, opts ...Option) (*Live
 // not worked out here: held is then what its figures and its formula
 // need of the document, taken while the row is the writer's to read.
 func (s *Store) liveOn(ctx context.Context, c *class, cv *cvar, id string, o options, lists []*cvar) (any, *query.On, *liveHeld, error) {
+	val, on, held, r, err := s.liveTurn(ctx, c, cv, id, o, lists)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if err := s.logRead(ctx, o, r); err != nil {
+		return nil, nil, nil, err
+	}
+	return val, on, held, nil
+}
+
+// liveTurn is the writer's part of liveOn. The entry is what it showed
+// past a rule.
+func (s *Store) liveTurn(ctx context.Context, c *class, cv *cvar, id string, o options, lists []*cvar) (any, *query.On, *liveHeld, *readLog, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, nil, nil, errf(CodeClosed, "", "the store is closed")
+		return nil, nil, nil, nil, errf(CodeClosed, "", "the store is closed")
 	}
 	row, err := c.scanW(c.w.selectCurrent.QueryRowContext(ctx, id), false)
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, nil, nil, noDocument(c, id)
+			return nil, nil, nil, nil, noDocument(c, id)
 		}
-		return nil, nil, nil, storageErr("read the document", err)
+		return nil, nil, nil, nil, storageErr("read the document", err)
 	}
 	ctxOf := contextOf(o.principal, s.clock(o))
 	evalCtx := &ctxOf
@@ -271,24 +309,21 @@ func (s *Store) liveOn(ctx context.Context, c *class, cv *cvar, id string, o opt
 	}
 	if ok, _ := s.wev.may(c, ruleRead, row, evalCtx); !ok && !(c.brought && o.principal.content()) {
 		if !o.principal.content() {
-			return nil, nil, nil, noDocument(c, id)
+			return nil, nil, nil, nil, noDocument(c, id)
 		}
 		if e := past("the document "+id+" of "+c.cls.Name, "/access/read"); e != nil {
-			return nil, nil, nil, e
+			return nil, nil, nil, nil, e
 		}
 	}
-	if err := s.mayReadLive(c, cv, row, evalCtx, o, id, past); err != nil {
-		return nil, nil, nil, err
+	if err := s.mayReadLive(&s.wev, c, cv, row, evalCtx, o, id, past); err != nil {
+		return nil, nil, nil, nil, err
 	}
 	if q := cv.v.Query; q != nil {
 		on, err := listOn(c, q, row)
 		if err != nil {
-			return nil, nil, nil, err
+			return nil, nil, nil, nil, err
 		}
-		if err := s.logReadHeld(ctx, o, r); err != nil {
-			return nil, nil, nil, err
-		}
-		return nil, on, nil, nil
+		return nil, on, nil, r, nil
 	}
 	if len(lists) > 0 || cv.v.Formula != nil && len(cv.v.Formula.Queries) > 0 {
 		// A figure over a list is the list's to its reader: whoever may
@@ -297,12 +332,12 @@ func (s *Store) liveOn(ctx context.Context, c *class, cv *cvar, id string, o opt
 		// (ADR-0076, item 5), beside the writer as the figures are.
 		held := &liveHeld{row: row, ctx: ctxOf, on: make(map[string]*query.On, len(lists))}
 		for _, lv := range lists {
-			if err := s.mayReadLive(c, lv, row, evalCtx, o, id, past); err != nil {
-				return nil, nil, nil, err
+			if err := s.mayReadLive(&s.wev, c, lv, row, evalCtx, o, id, past); err != nil {
+				return nil, nil, nil, nil, err
 			}
 			on, err := listOn(c, lv.v.Query, row)
 			if err != nil {
-				return nil, nil, nil, err
+				return nil, nil, nil, nil, err
 			}
 			held.on[strings.ToUpper(lv.v.Name)] = on
 		}
@@ -310,28 +345,22 @@ func (s *Store) liveOn(ctx context.Context, c *class, cv *cvar, id string, o opt
 		// read: it is told to the row here, for a formula that asks.
 		if cv.v.Formula.ReadsStates && !row.told {
 			if err := s.wev.tell(c, row); err != nil {
-				return nil, nil, nil, evalErr(cv.v.Name, err)
+				return nil, nil, nil, nil, evalErr(cv.v.Name, err)
 			}
 		}
-		if err := s.logReadHeld(ctx, o, r); err != nil {
-			return nil, nil, nil, err
-		}
-		return nil, nil, held, nil
+		return nil, nil, held, r, nil
 	}
 	val, err := s.wev.run(c, cv.v.Formula, row, evalCtx)
 	if err != nil {
-		return nil, nil, nil, evalErr(cv.v.Name, err)
+		return nil, nil, nil, nil, evalErr(cv.v.Name, err)
 	}
-	if err := s.logReadHeld(ctx, o, r); err != nil {
-		return nil, nil, nil, err
-	}
-	return valueOut(val), nil, nil, nil
+	return valueOut(val), nil, nil, r, nil
 }
 
 // mayReadLive holds a live variable to its read right in the document's
 // state (ADR-0041). past is what a content administrator who passes the
 // rules is written down with.
-func (s *Store) mayReadLive(c *class, v *cvar, row *docRow, evalCtx *formula.Context, o options, id string, past func(what, path string) *Error) error {
+func (s *Store) mayReadLive(ev *evaluator, c *class, v *cvar, row *docRow, evalCtx *formula.Context, o options, id string, past func(what, path string) *Error) error {
 	if c.rights == nil {
 		return nil
 	}
@@ -339,7 +368,7 @@ func (s *Store) mayReadLive(c *class, v *cvar, row *docRow, evalCtx *formula.Con
 	if rule == nil {
 		return nil
 	}
-	if held, rerr := s.wev.allowed(c, rule, row, evalCtx); !held {
+	if held, rerr := ev.allowed(c, rule, row, evalCtx); !held {
 		if !o.principal.content() || c.brought {
 			msg := fmt.Sprintf("%s may not read %s", who(o.principal), v.v.Name)
 			if row.state != "" {
@@ -350,7 +379,7 @@ func (s *Store) mayReadLive(c *class, v *cvar, row *docRow, evalCtx *formula.Con
 			}
 			return hintf(CodeForbidden, v.v.Name, msg, "the read right of "+v.v.Name+", from the cell "+rule.Cell()+": "+ruleText(rule))
 		}
-		if e := past(v.v.Name+" of the document "+id+" of "+c.cls.Name, rightRead(row.state, v.v.Name)); e != nil {
+		if e := past(livesOn(v.v, id, c.cls.Name), rightRead(row.state, v.v.Name)); e != nil {
 			return e
 		}
 	}
@@ -371,7 +400,12 @@ func listOn(c *class, q *model.Query, row *docRow) (*query.On, error) {
 			held[strings.ToUpper(name)] = row.vals[hv.leaf]
 		}
 	}
-	return &query.On{Cond: q.Cond, Src: q.Src, Scope: scope, Ref: c.cls.Name + ":" + row.id,
+	// Values no document holds have no pointer to it (ADR-0135, item 8).
+	ref := ""
+	if row.id != "" {
+		ref = c.cls.Name + ":" + row.id
+	}
+	return &query.On{Cond: q.Cond, Src: q.Src, Scope: scope, Ref: ref,
 		Value: func(name string) (formula.Value, bool) {
 			v, ok := held[strings.ToUpper(name)]
 			return v, ok
@@ -434,7 +468,7 @@ func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on 
 	}
 	var docs []*Document
 	var more bool
-	if s.feeder != nil {
+	if s.feeder != nil && !src.every {
 		docs, more, err = s.pageWithCopy(ctx, src, o, plan, f, on, "live", true)
 	} else {
 		docs, more, err = s.answer(ctx, src, o, plan, "live", true)
@@ -445,10 +479,19 @@ func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on 
 	out.More, out.Rows = more, make([]LiveRow, len(docs))
 	for i, d := range docs {
 		row := LiveRow{ID: d.ID, Values: make(Values, len(cols)), columns: cols}
+		if src.every {
+			row.Class = d.Class
+		}
 		for _, name := range cols {
 			switch name {
 			case "id":
 				// Every row says it (ADR-0076, item 8).
+			case model.DocumentsClassColumn:
+				// And in a list over every class, its class (ADR-0135);
+				// elsewhere it is a variable as any other.
+				if val, ok := d.Values[name]; ok && !src.every {
+					row.Values[name] = val
+				}
 			case "title":
 				row.Values[name] = d.Title
 			case "state":
@@ -463,6 +506,12 @@ func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on 
 				row.Values[name] = d.UpdatedAt
 			case "state_entered_at":
 				row.Values[name] = d.StateEnteredAt
+			case "created_by":
+				row.Values[name] = blankText(d.CreatedBy)
+			case "updated_by":
+				row.Values[name] = blankText(d.UpdatedBy)
+			case "state_entered_by":
+				row.Values[name] = blankText(d.StateEnteredBy)
 			default:
 				if val, ok := d.Values[name]; ok {
 					row.Values[name] = val
@@ -472,4 +521,12 @@ func (s *Store) liveList(ctx context.Context, src *class, v *model.Variable, on 
 		out.Rows[i] = row
 	}
 	return out, nil
+}
+
+// blankText is a text in the wire shape of a value: a blank one is nil.
+func blankText(text string) any {
+	if text == "" {
+		return nil
+	}
+	return text
 }

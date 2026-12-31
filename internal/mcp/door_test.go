@@ -224,10 +224,10 @@ func TestEveryCommandIsATool(t *testing.T) {
 			t.Errorf("%s: marks %+v, want %+v", c.Name, tl.Annotations, want)
 		}
 	}
-	// Every command but the five withheld, and the guide, which is no
+	// Every command but the six withheld, and the guide, which is no
 	// command.
-	if len(tools) != len(command.Commands())-5+1 || tools[ToolGuide].Name != ToolGuide {
-		t.Errorf("%d tools for %d commands, five of them withheld, and the guide", len(tools), len(command.Commands()))
+	if len(tools) != len(command.Commands())-6+1 || tools[ToolGuide].Name != ToolGuide {
+		t.Errorf("%d tools for %d commands, six of them withheld, and the guide", len(tools), len(command.Commands()))
 	}
 	// The names the door knows by heart are commands still.
 	for _, known := range []string{"subscribe", "create_key", "try_action", "drain", "whoami", "list_classes", "preview", "sql"} {
@@ -240,7 +240,7 @@ func TestEveryCommandIsATool(t *testing.T) {
 			t.Errorf("the title of %s is %q, want %q", cmd, got, want)
 		}
 	}
-	if got, want := tools["count"].Description, "Counts the documents of a class that match a filter. It answers count: how many documents match."; got != want {
+	if got, want := tools["count"].Description, "Counts the documents of a class that match a filter, or of every class at once. It answers count: how many documents match."; got != want {
 		t.Errorf("count says %q, want %q", got, want)
 	}
 	if got := tools["revoke_key"].Description; !strings.HasSuffix(got, " It answers {}.") {
@@ -285,7 +285,7 @@ func TestTheModernForm(t *testing.T) {
 	if list["resultType"] != "complete" || list["cacheScope"] != "private" || list["ttlMs"] != float64(3_600_000) || list["nextCursor"] != nil {
 		t.Errorf("the list of the tools carries %v", keysOf(list))
 	}
-	if n := len(list["tools"].([]any)); n != len(command.Commands())-5+1 {
+	if n := len(list["tools"].([]any)); n != len(command.Commands())-6+1 {
 		t.Errorf("%d tools listed", n)
 	}
 
@@ -855,4 +855,53 @@ func jsonEqual(t *testing.T, got []byte, want any) bool {
 		t.Fatal(err)
 	}
 	return string(got) == string(w)
+}
+
+// At a server that makes sandboxes every command takes the name of one,
+// and the sign says what one is (ADR-0137, item 14); at any other the
+// tools say nothing of it, since each word of theirs is read by every
+// agent.
+func TestTheToolsWithASandbox(t *testing.T) {
+	takes := func(d *Door) (with, without []string) {
+		t.Helper()
+		var listed []tool
+		if err := json.Unmarshal(d.listed, &listed); err != nil {
+			t.Fatal(err)
+		}
+		for _, tl := range listed {
+			if _, has := tl.InputSchema["properties"].(map[string]any)["sandbox"]; has {
+				with = append(with, tl.Name)
+			} else {
+				without = append(without, tl.Name)
+			}
+		}
+		return with, without
+	}
+	page := func() ([]byte, error) { return []byte("<p>a page</p>"), nil }
+	plain := door(t, acme(), Options{Page: page})
+	if with, _ := takes(plain); len(with) != 1 || with[0] != "preview_remove" || strings.Contains(plain.says, "sandbox") {
+		t.Errorf("a server without sandboxes: %v take one, and the sign says\n%s", with, plain.says)
+	}
+
+	db := acme()
+	d := door(t, db, Options{Page: page, Sandboxes: true})
+	if _, without := takes(d); strings.Join(without, " ") != "guide show_document show_flow" {
+		t.Errorf("the tools that take no sandbox: %v", without)
+	}
+	for _, want := range []string{"A command that says sandbox, the name of one, is carried out there", "list_sandboxes lists them", "Build and try there first", "a command that says as, their id, beside sandbox is done as them"} {
+		if !strings.Contains(d.says, want) {
+			t.Errorf("the sign does not say %q:\n%s", want, d.says)
+		}
+	}
+	if d := door(t, acme(), Options{Sandboxes: true, Only: []string{"get"}}); strings.Contains(d.says, "list_sandboxes") || strings.Contains(d.says, "create_user") {
+		t.Errorf("the sign names a tool the door does not offer:\n%s", d.says)
+	}
+
+	// The page of show_document would send its buttons' commands to the
+	// server: a document of a sandbox is not shown on it.
+	a := talk(t, d, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"show_document","arguments":{"class":"Invoice","id":"1","sandbox":"sandbox"},`+modern+`}}`)
+	r := a.result(t, "1")
+	if text := mustJSON(r["content"]); r["isError"] != true || !strings.Contains(text, "bad_json") || !strings.Contains(text, "get reads a document of a sandbox") {
+		t.Errorf("a document of a sandbox shown: %v", r)
+	}
 }

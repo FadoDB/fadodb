@@ -124,7 +124,7 @@ either.
   move.** The value is worked out after the values the command sets
   and before the guard. When the guard holds, the version the move
   makes keeps it.
-- **A refused move writes nothing**, and says what was brought. In
+- **A refused move changes nothing**, and says what was brought. In
   step 8 the purchase stays at version 3 with the limit of version 2.
 - **The listing of transitions brings it too.** After step 7 `approve`
   is listed as closed with `guard_false`, though the purchase still

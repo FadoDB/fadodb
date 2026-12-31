@@ -334,7 +334,12 @@ func (s *Store) underVersion(ctx context.Context, c *class, row *docRow, history
 	if row.classVersion == c.cls.Version || row.classVersion == 0 {
 		return c, row, nil
 	}
-	old := s.classAt(c.cls.Name, row.classVersion)
+	return s.readUnder(ctx, c, s.classAt(c.cls.Name, row.classVersion), row, history)
+}
+
+// readUnder reads a row again under old, the version of its class that
+// computed it, which is nil when the store does not have it.
+func (s *Store) readUnder(ctx context.Context, c, old *class, row *docRow, history bool) (*class, *docRow, error) {
 	if old == nil {
 		return nil, nil, errf(CodeStorage, "", "the document %s was computed by version %d of %s, which the store does not have", row.id, row.classVersion, c.cls.Name)
 	}
@@ -430,6 +435,7 @@ func (s *Store) History(ctx context.Context, class, id string, opts ...Option) (
 	if seen, err := s.lookID(ctx, c, id, o, r); err != nil {
 		return nil, err
 	} else if !seen {
+		s.keepUnseen(ctx, "history", c, id, o)
 		return []*HistoryRow{}, nil
 	}
 	rows, err := c.r.listHistory.QueryContext(ctx, id)
@@ -491,6 +497,7 @@ func (s *Store) Events(ctx context.Context, class, id string, opts ...Option) ([
 	if seen, err := s.lookID(ctx, c, id, o, r); err != nil {
 		return nil, err
 	} else if !seen {
+		s.keepUnseen(ctx, "events", c, id, o)
 		return nil, nil
 	}
 	rows, err := s.stmts.listEvents.QueryContext(ctx, c.cls.Name, id)
@@ -521,6 +528,9 @@ func (s *Store) Events(ctx context.Context, class, id string, opts ...Option) ([
 	}
 	if err := rows.Err(); err != nil {
 		return nil, storageErr("read the events", err)
+	}
+	if err := s.notePlayed(ctx, out); err != nil {
+		return nil, err
 	}
 	if err := s.logRead(ctx, o, r); err != nil {
 		return nil, err

@@ -310,8 +310,13 @@ func TestWaiting_TheLinesOfEachClass(t *testing.T) {
 	if first.Class != "Expense" || first.Title != "train" || first.State != "submitted" || first.Since != waitDay.Add(4*time.Hour).Unix() {
 		t.Errorf("the first document of Ann: %+v", first)
 	}
-	// Its transitions are what Transitions answers her for it.
+	// Its version and who made it are the document's own, so that a page
+	// moves it on with no question more; its transitions are what
+	// Transitions answers her for it.
 	for _, d := range w.Documents {
+		if doc, err := s.Get(ctx, d.Class, d.ID, As(waitAnn)); err != nil || d.Version != doc.Version || d.CreatedBy != doc.CreatedBy || d.CreatedBy == "" {
+			t.Errorf("%s at version %d by %q; the document: %+v, %v", d.ID, d.Version, d.CreatedBy, doc, err)
+		}
 		listed, err := s.Transitions(ctx, d.Class, d.ID, As(waitAnn))
 		if err != nil || !reflect.DeepEqual(d.Transitions, listed) {
 			t.Errorf("the transitions of %s: %+v, and Transitions answers %+v, %v", d.ID, d.Transitions, listed, err)

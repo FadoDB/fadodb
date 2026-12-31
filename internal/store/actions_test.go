@@ -868,6 +868,40 @@ func TestActions_Workers(t *testing.T) {
 	}
 }
 
+// The number of calls at once follows Workers however large it is: the
+// calls in flight are still pending, and the worker's look at the outbox
+// reads them first, so it has to read past them to start a further one.
+func TestActions_ManyWorkers(t *testing.T) {
+	const workers = 80
+	gate := make(chan struct{})
+	held := make(chan struct{}, workers)
+	fn := func(ctx context.Context, _ *ActionCall) (Values, error) {
+		held <- struct{}{}
+		select {
+		case <-gate:
+		case <-ctx.Done():
+		}
+		return nil, nil
+	}
+	s, err := Open(filepath.Join(t.TempDir(), "many.fado"), Options{Outbox: OutboxOptions{Workers: workers}, Actions: map[string]ActionFunc{"books.post": fn, "audit.ping": fn}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	defineShop(t, s)
+	for i := 0; i < workers; i++ {
+		place(t, s, Values{"item": fmt.Sprint("order ", i)})
+	}
+	for i := 0; i < workers; i++ {
+		select {
+		case <-held:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%d calls in flight, want %d", i, workers)
+		}
+	}
+	close(gate)
+}
+
 func TestActions_DrainRunsOneAtATime(t *testing.T) {
 	var mu sync.Mutex
 	inFlight, peak := 0, 0

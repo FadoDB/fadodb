@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -273,17 +274,50 @@ func (r *runner) session(ctx context.Context, a *attendant) error {
 			}
 		}
 	}
+	// Work about a document (ADR-0143): what waits for the caller in a
+	// state with an instruction is given a piece of work, now and as the
+	// runner hears of it.
+	about, makes := a.aboutWork()
+	made := newMade()
+	if makes {
+		if err := r.look(ctx, a, about, "", made); err != nil {
+			return err
+		}
+	}
 	for {
 		events, next, err := r.changes(ctx, a, after, r.o.WaitSeconds)
 		if err != nil {
 			return err
 		}
+		var entered []string
 		for _, e := range events {
+			own := false
 			for _, w := range a.works {
-				if w.Class != e.Class || w.State != e.ToState {
+				if w.Class != e.Class {
+					continue
+				}
+				own = true
+				if w.State != e.ToState {
 					continue
 				}
 				if err := r.work(ctx, a, w, who, tools, e.DocID); err != nil {
+					return err
+				}
+			}
+			if makes && !own && e.ToState != "" && !slices.Contains(entered, e.Class) {
+				entered = append(entered, e.Class)
+			}
+		}
+		if makes {
+			// A document entered a state of another class: that class is
+			// looked at. When nothing was heard for a whole wait, every
+			// class is, which also finds a state that was given its
+			// instruction meanwhile.
+			if len(events) == 0 {
+				entered = []string{""}
+			}
+			for _, class := range entered {
+				if err := r.look(ctx, a, about, class, made); err != nil {
 					return err
 				}
 			}
@@ -315,6 +349,12 @@ func (r *runner) changes(ctx context.Context, a *attendant, after string, second
 		}
 	}
 	args := map[string]any{"classes": classes, "kinds": []string{"transition"}, "to_states": states, "seconds": seconds}
+	if _, makes := a.aboutWork(); makes {
+		// Work about a document may be asked for by any class, in a
+		// state the runner learns of from waiting: it hears of every
+		// document made and every state entered.
+		args = map[string]any{"kinds": []string{"created", "transition"}, "seconds": seconds}
+	}
 	if after != "" {
 		args["after"] = after
 	}
@@ -455,6 +495,18 @@ func (r *runner) work(ctx context.Context, a *attendant, w Work, who whoIs, tool
 	if r.stopped(StepRan, w.Class, id) {
 		return nil
 	}
+	// A piece of work about a document ends when the document has left
+	// the state it was made for (ADR-0143, item 11): the results are
+	// written with a row that says where it is, and the model is not
+	// asked again.
+	gone, where, err := r.left(ctx, a, w, doc, turns)
+	if err != nil {
+		return err
+	}
+	if gone {
+		results = append(results, result{Error: refusal(codeLeft, where)})
+		return r.write(ctx, a, w, id, w.Rest, claimed, turns, results)
+	}
 	return r.write(ctx, a, w, id, w.On, claimed, turns, results)
 }
 
@@ -465,6 +517,10 @@ func (r *runner) run(ctx context.Context, a *attendant, w Work, who whoIs, tools
 	halted := false
 	for place, b := range blocks {
 		tool, known := tools[b.Command]
+		sandbox := ""
+		if tool.inSandbox {
+			sandbox = sandboxOf(b.Args)
+		}
 		switch {
 		case halted:
 			results = append(results, result{Command: b.Command, Error: refusal(codeNotRun, "a command before it was refused, so this one was not run")})
@@ -477,8 +533,12 @@ func (r *runner) run(ctx context.Context, a *attendant, w Work, who whoIs, tools
 			results = append(results, result{Command: b.Command, Error: refusal(codeNotOffered, "the door offers this caller no command "+b.Command+" for this work")})
 			halted = true
 			continue
-		case !tool.reads && w.Writes != WritesAnywhere && !who.sandbox():
-			results = append(results, result{Command: b.Command, Error: refusal(codeNotASandbox, "not run: "+b.Command+" writes, and this server is not a sandbox. By itself the agent writes only in a sandbox; here the person does it, or an operator allows it in the runner's settings")})
+		case !tool.reads && w.Writes != WritesAnywhere && !who.sandbox() && sandbox == "":
+			says := "not run: " + b.Command + " writes, and this server is not a sandbox. By itself the agent writes only in a sandbox; here the person does it, or an operator allows it in the runner's settings"
+			if tool.inSandbox {
+				says += `. This server makes sandboxes: name one in args, as "sandbox": "sandbox", and the command is carried out there`
+			}
+			results = append(results, result{Command: b.Command, Error: refusal(codeNotASandbox, says)})
 			halted = true
 			continue
 		}
@@ -507,7 +567,7 @@ func (r *runner) run(ctx context.Context, a *attendant, w Work, who whoIs, tools
 			code, _ = refusalOf(`{"error":` + string(one.Error) + `}`)
 			halted = true
 		}
-		r.log.line(entry{For: a.person, Document: doc.Class + "/" + doc.ID, Step: "command", Command: b.Command, OK: one.OK, Code: code, Ms: r.since(began)})
+		r.log.line(entry{For: a.person, Document: doc.Class + "/" + doc.ID, Step: "command", Command: b.Command, Sandbox: sandbox, OK: one.OK, Code: code, Ms: r.since(began)})
 		results = append(results, one)
 	}
 	return results

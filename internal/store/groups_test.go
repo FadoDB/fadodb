@@ -27,6 +27,7 @@ func TestGroupsOfAnOlderDatabase(t *testing.T) {
 	}
 	// What a database of the release before holds: users with groups, and
 	// no record of a group.
+	takeGuardOff(t, s.writer)
 	for _, stmt := range []string{"DELETE FROM fado_groups", "DELETE FROM fado_group_changes"} {
 		if _, err := s.writer.ExecContext(ctx, stmt); err != nil {
 			t.Fatal(err)

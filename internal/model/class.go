@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"github.com/FadoDB/fadodb/internal/formula"
 )
@@ -29,6 +30,10 @@ type Class struct {
 	// App is the app the class belongs to, as the class names it
 	// (ADR-0077); empty for a class that belongs to none.
 	App string
+	// Free says the class is a free class (ADR-0142): its maker and the
+	// designers define it, and it reads other documents and tables for
+	// its reader alone.
+	Free bool
 	// Title is the compiled title formula, nil when TITLE is ID.
 	Title *formula.Program
 	// Variables in declaration order.
@@ -66,6 +71,10 @@ type Class struct {
 	// Deleting is the class's word on deleting its documents (ADR-0133),
 	// one of the four below.
 	Deleting string
+	// DesignOf is the variable that names the app a document of the class
+	// belongs to the design of (ADR-0137), nil for a class whose
+	// documents are no part of what is defined.
+	DesignOf *Variable
 	// Sections are the outline of the class (ADR-0069), in the written
 	// order; nil when it declares none.
 	Sections      []*Section
@@ -444,6 +453,11 @@ type States struct {
 	// InPerson is the word of each state that says one on steps taken in
 	// person (ADR-0124), by its name; nil when none does.
 	InPerson map[string]bool
+	// Agent is what the class asks an agent to do in each state an agent
+	// works (ADR-0143), by the state's name; nil when it has no such
+	// state. The engine keeps it and answers it, and asks it of no
+	// command.
+	Agent map[string]AgentDef
 }
 
 // Has reports whether the state is one of the class's.
@@ -568,6 +582,12 @@ type RightRule struct {
 // Cell words the cell a rule is written in, as a refusal names it:
 // review / amounts.
 func (r *RightRule) Cell() string { return r.State + " / " + r.Name }
+
+// Path is the place in the class of a rule of a cell, read or write:
+// /rights/review/amounts/write.
+func (r *RightRule) Path(right string) string {
+	return "/rights/" + r.State + "/" + r.Name + "/" + right
+}
 
 // Nobody reports whether the rule is the word FALSE: nobody. It is how a
 // class says that a value which follows its table stands in a state
@@ -790,6 +810,9 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 	// The outline, over the variables; the rights name its sections.
 	compileSections(c, cls, def)
 
+	// Whose design the documents of the class are part of (ADR-0137).
+	cls.DesignOf = compileDesignOf(c, cls, def.DesignOf)
+
 	// States first, since triggers, transitions and rules refer to them.
 	cls.States = compileStates(c, def.States)
 
@@ -879,6 +902,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 	compileAccess(c, cls, def.Access, scope)
 	compileRights(c, cls, def, scope)
 	compileWords(c, cls, def)
+	compileFree(c, cls, def)
 
 	if c.failed() {
 		return nil, c.list
@@ -1725,7 +1749,39 @@ func compileStates(c *collector, def *StatesDef) *States {
 		}
 		s.InPerson = def.InPerson
 	}
+	if len(def.Agent) > 0 {
+		names := make([]string, 0, len(def.Agent))
+		for st := range def.Agent {
+			names = append(names, st)
+		}
+		slices.Sort(names)
+		for _, st := range names {
+			path := "/states/agent/" + st
+			if !s.Has(st) {
+				c.addf(CodeUnknownState, path, "unknown state %s", quote(st))
+				continue
+			}
+			words := def.Agent[st].Instruction
+			if strings.TrimSpace(words) == "" {
+				c.hint(CodeBadValue, path+"/instruction", "state "+st+" is an agent's, and nothing says what the agent is asked to do there",
+					`write "instruction": in words, what the agent does with a document in this state and which transition it takes when it is done`)
+			} else if n := utf8.RuneCountInString(words); n > maxWords {
+				c.addf(CodeBadValue, path+"/instruction", "the instruction has %d code points, and the limit is %d (ADR-0021)", n, maxWords)
+			}
+		}
+		s.Agent = def.Agent
+	}
 	return s
+}
+
+// AgentState answers what the class asks an agent to do in the state
+// (ADR-0143), and whether the state is one an agent works.
+func (c *Class) AgentState(state string) (AgentDef, bool) {
+	if c.States == nil {
+		return AgentDef{}, false
+	}
+	def, ok := c.States.Agent[state]
+	return def, ok
 }
 
 // InPersonState says whether a change of a document in the state is

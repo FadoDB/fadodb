@@ -135,7 +135,15 @@ func (d *Door) readPage(modern bool, uri string) (map[string]any, *failure) {
 // the server's address, when it was given one, for the page's link to
 // the server's own page of the document (ADR-0109, items 4 and 6). A
 // refusal of get is the answer, as for get.
+//
+// A document of a sandbox is not shown: the buttons of the page send their
+// commands to the server.
 func (d *Door) show(ctx context.Context, send Send, object []byte) map[string]any {
+	var asked map[string]json.RawMessage
+	if json.Unmarshal(object, &asked) == nil && len(asked[command.InSandbox]) > 0 {
+		return called(string(Refusal(command.CodeBadJSON, "/"+command.InSandbox, ToolShowDocument+" shows documents of the server alone, and takes no "+command.InSandbox,
+			"get reads a document of a sandbox")), true)
+	}
 	answer, refused, err := send(ctx, "get", object)
 	if err != nil {
 		return called(noAnswer(ToolShowDocument, err), true)

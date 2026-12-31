@@ -64,6 +64,7 @@ A table is written once, as one JSON document, like a class.
 | `indexes` | further sets of columns to keep an index on, for lookups that do not begin with the first column of the key |
 | `access` | who may read the rows and who may write them; see [Who may](#who-may) |
 | `history` | whether the table keeps the history of its rows: `true`, which is also what is taken when the word is left out, or `false`; see [The history of the rows](#the-history-of-the-rows) |
+| `sandbox_rows` | `true`: the rows go into [a sandbox of the server](serving-a-database.md#the-sandboxes-of-a-server), as a list of cost centres should, and those changed there come back by [an import](serving-a-database.md#bringing-it-to-the-server). Leave it out for a table that names people or money of theirs: it then arrives there empty |
 | `binding` | where the rows are kept: `sqlite`, the database file itself, which is also what is taken when the word is left out. No other place is built. A program with the analytical engine keeps a copy of the rows by itself, with nothing written here; see [A large table](#a-large-table) |
 | `version` | may be left out: the engine counts the versions itself |
 
@@ -358,15 +359,18 @@ from every row that matches. With the three rows Tess imported:
 | `LOOKUP(Rates, SUM(rate), currency = THIS.currency)` | the sum of the column | 8.5200 | 0.0000 |
 | `LOOKUP(Rates, MIN(rate), currency = THIS.currency)` | the smallest | 4.2500 | blank |
 | `LOOKUP(Rates, MAX(rate), currency = THIS.currency)` | the largest | 4.2700 | blank |
+| `LOOKUP(Rates, MIN(day), currency = THIS.currency)` | the earliest day | 2026-11-12 | blank |
+| `LOOKUP(Rates, MAX(day), currency = THIS.currency)` | the latest day | 2026-11-13 | blank |
 | `LOOKUP(Rates, AVERAGE(rate), currency = THIS.currency)` | the mean | 4.26000000 | blank |
 | `LOOKUP(Rates, MEDIAN(rate), currency = THIS.currency)` | the middle value | 4.26000 | blank |
 | `LOOKUP(Rates, COUNTUNIQUE(rate), currency = THIS.currency)` | how many different values | 2 | 0 |
 
 - `COUNT` counts the rows that have a value in the column. Count a key
   column to count the rows.
-- `SUM`, `MIN`, `MAX`, `AVERAGE` and `MEDIAN` take numbers and
-  amounts. Over a day or a text they are refused when the class is
-  defined.
+- `SUM`, `AVERAGE` and `MEDIAN` take numbers and amounts. `MIN` and
+  `MAX` take days and moments as well, and give the earliest and the
+  latest: a day of days, a moment of moments. Over anything else, such
+  as a text, they are refused when the class is defined.
 - The mean of exact numbers is exact, with four places more than the
   column, as `AVERAGE` of single values has. The middle value has one
   place more: of an even number of rows it is the mean of the two in
@@ -376,6 +380,32 @@ from every row that matches. With the three rows Tess imported:
 - One lookup may not stand inside another. Two may stand side by side
   in one formula. To feed one into another, give the first a variable
   of its own.
+
+### The newest row before a day
+
+A rate is often the one of the last working day before a day, and a
+weekend has no row. Two variables find it. The first is the newest day
+the table has before the day asked for, the second the rate of that
+day:
+
+<!-- the newest rate before a day -->
+| Variable | Formula |
+|---|---|
+| `rate_day` | `LOOKUP(Rates, MAX(day), currency = THIS.currency AND day < THIS.spent_on)` |
+| `rate` | `LOOKUP(Rates, rate, currency = THIS.currency AND day = THIS.rate_day)` |
+
+With the three rows Tess imported, for EUR:
+
+<!-- what the newest rate before a day is -->
+| `spent_on` | `rate_day` | `rate` |
+|---|---|---|
+| 2026-11-16 | 2026-11-13 | 4.2700 |
+| 2026-11-13 | 2026-11-12 | 4.2500 |
+| 2026-11-12 | blank | blank |
+
+With `day <= THIS.spent_on` the day itself counts too. Before the first
+row of the table both are blank: guard the next transition with
+`NOT ISBLANK(rate)`.
 
 ### When a lookup is worked out
 
@@ -806,9 +836,8 @@ import.
 - A new key for a table that holds rows, or that a class reads.
 - Renaming a column that holds values: a column removed and another
   added do not carry its values.
-- The last row in the order of the key, and `MIN` and `MAX` of days.
-  So "the newest rate on or before a day" has no short form today: a
-  table of rates needs a row for every day that is asked for.
+- The last row in the order of the key. The newest day of a table takes
+  two variables ([The newest row before a day](#the-newest-row-before-a-day)).
 - A column that holds an object or a list.
 - Rows kept outside the database file. The binding `duckdb` is not
   to be built: a program with the analytical engine keeps a copy of

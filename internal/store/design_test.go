@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/FadoDB/fadodb/internal/model"
 )
@@ -582,11 +583,49 @@ func TestAnAppTakesItsDesignAlong(t *testing.T) {
 	if got.State != model.DesignConfirmed || got.Values["text"] != "Travel approvers, never the traveller" || got.Version != 2 {
 		t.Errorf("the decision now: %s v%d %v", got.State, got.Version, got.Values["text"])
 	}
+	// It was changed, and not made again.
+	evs, _ = acme.Events(ctx, model.DesignRecordClass, decision, olgaDesigns)
+	if len(evs) != 2 || evs[1].Kind != EventSet || !strings.Contains(evs[1].Reason, "imported from the package") || !strings.Contains(evs[1].Reason, "; created by olga at ") {
+		t.Errorf("the decision's events after the third import: %+v", evs)
+	}
 	got, _ = acme.Get(ctx, model.DesignRecordClass, own, olgaDesigns)
 	if got.State != model.DesignToReview || !reflect.DeepEqual(texts(got.Values["changes"]), []string{"class:TravelRequest/variables/days: version 2"}) {
 		t.Errorf("acme's own record: %s %v", got.State, got.Values["changes"])
 	}
 	logIsClean(t, acme, "acme")
+}
+
+// TestAPackageOverARecordOfAnOlderVersion: a record stands under the
+// version of its class that computed it, and an import that asks for one
+// holds the lock of the classes already. A version the store lacks is
+// said, and is not waited for.
+func TestAPackageOverARecordOfAnOlderVersion(t *testing.T) {
+	ctx := context.Background()
+	sandbox, acme := openAcme(t, "acme-sandbox"), openAcme(t, "acme")
+	d, err := sandbox.Create(ctx, model.DesignRecordClass, Values{"app": "Expenses", "kind": "note", "heading": "Who pays", "about": []any{"app:Expenses"}}, olgaDesigns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := exported(t, sandbox, "Expenses")
+	if _, err := acme.ImportApp(ctx, raw, olgaDesigns); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := acme.db.ExecContext(ctx, `UPDATE `+quote(acme.classes[designKey].table)+` SET "class_version" = 99 WHERE "id" = ?`, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := acme.PreviewImport(ctx, raw, olgaDesigns)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil || !strings.Contains(err.Error(), "computed by version 99") {
+			t.Errorf("the preview: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the preview waits for a lock its own caller holds")
+	}
 }
 
 // TestAPackageWithABadRecordIsRefused: a link outside the forms refuses

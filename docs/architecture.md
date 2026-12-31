@@ -561,7 +561,8 @@ snapshot as `before_version` and the entry snapshot as `after_version`, so
 nothing is stored twice. The event log is the source of truth for what
 happened and why; the history table is the source of truth for what the
 document looked like. Both are append-only and never rewritten; deletions
-append a `deleted` event and remove the current row.
+append a `deleted` event and remove the current row. In the logs the
+database itself holds to that: see [the logs](#transactional-store-sqlite).
 
 Every event carries a seal (ADR-0103): a SHA-256 of the seal of the
 event before it and of what the event wrote, its history row, the
@@ -572,6 +573,13 @@ a savepoint, takes its seals back. `CheckLog` works every seal out again
 from the file, so a change made to the file behind the engine's back is
 found. The latest seal signed with a key outside the file, which stops
 the holder of the file too, is planned.
+
+A refused command is no event (ADR-0136). It leaves one row in
+`fado_refusals`, written in a small transaction of its own before the
+refusal is answered: who tried what, for whom, on which document as it
+stood, with which values, the code and the place of the rule. The rows
+have a chain of seals of their own. The same refusal again within a
+minute is counted in memory and written once.
 
 What users see are views, never the physical names:
 
@@ -1122,6 +1130,43 @@ or the embedder's store; `PutBlob` returns the `File` fact a commit sets,
 a commit that names a blob the store does not hold is refused, and
 `OpenFile` serves a blob through the document that holds it.
 
+The logs are tables of the same database (ADR-0139). An entry of a
+change, such as an event, is written in the transaction of the change.
+Five logs hold entries that belong to no change: reads past a rule and
+SQL statements, refusals, refused sign-ins, what requests used, and the
+messages of the inlets. The log's writer saves those
+(`internal/store/logwriter.go`): whoever comes first saves, and takes
+along every entry that waits by then, up to 1,000; those who come during
+a save wait for the next. Nobody is answered before the entry is saved.
+On SQLite the log's writer takes its turn with the documents, since a
+file has one writer.
+
+The database refuses to change an entry of a log or to remove it, with
+"the log is only added to" (`internal/store/logguard.go`). Triggers on
+the tables of the logs do that, on Postgres for `TRUNCATE` too. They are
+made when a database is opened, and put back when somebody took them
+off. The engine still writes the seal of an event again, writes the line
+of a version again, lets messages go after their days, and lets the old
+entries go of a log that has a time. The guard stops a mistake. An event or a refusal that somebody who holds the
+database changes behind it, the seal shows.
+
+The command `log` reads every log as one, the newest entry first
+(`internal/store/onelog.go`). It keeps nothing of its own: one statement
+takes the newest entries of each log, and they are put in order. An
+entry says who did what, to what, when and how it ended, and no value.
+A test holds the logs it reads to the tables the guard looks after.
+
+A log is kept for good, unless the operator gives it a time in months
+(ADR-0146; `internal/store/logkeep.go`). Reads, refusals,
+sign-ins and what requests used take one. Once an hour the store lets the
+months go that are over, and writes a line for each into `fado_let_go`,
+which stays: how many entries went, the number of the last one and its
+seal, with which the check of the refusals begins. On Postgres a log with
+a time is a table in parts, one for each month
+(`internal/store/logparts.go`), and a month goes as a table does. On
+SQLite the entries are removed 250 with a save, with rests between, so
+that the documents have the file.
+
 ### Analytical engine: DuckDB
 
 The design had DuckDB hold native explicit tables, attach external
@@ -1177,7 +1222,9 @@ Postgres driver. The
 writes of a commit travel to Postgres together with its `COMMIT`, in
 one trip, a batch reads its documents in one question, and a database
 that is made is not made again when it is opened (items 46, 49 and
-50). The read-only SQL endpoint has no authorizer there: it connects as a second
+50). The log's writer has a connection of its own there, made for the
+first entry, and a lock of its own, so that documents and logs do not
+wait for each other (ADR-0139). The read-only SQL endpoint has no authorizer there: it connects as a second
 user of Postgres, made by the operator, that may read the views and
 nothing else, and Postgres refuses the rest (ADR-0104, items 33 to 40).
 
@@ -1363,6 +1410,31 @@ a command sent to `/v1/` does.
   to the hosts its settings list, and no action written as a Go
   function; its settings are the operator's, and no secret is among
   them (ADR-0059).
+- **A server makes sandboxes of its own database** when its settings say
+  how many it may have (ADR-0137): a second database each, made from
+  everything defined at one moment, with the documents of the classes
+  that say `design_of` and the rows of the tables that say
+  `sandbox_rows`. Each is served by a program of its own, which the
+  server starts at the first request for it, tells who may enter over
+  its standard input, and ends when nobody used it for 30 minutes. The
+  server passes a request on by the name of the host it was sent to. The
+  store decides who may make, open and remove one
+  (`internal/store/sandboxes.go`); the program that serves keeps their
+  files and programs (`internal/cli/sandboxes.go`). A command that names
+  a sandbox in its member `sandbox` is handed on by the command layer
+  (`internal/command/insandbox.go`) with who sent it, and the sandbox
+  answers it by the groups that person has there: so an agent stays
+  connected to the server and works in the sandbox. With `as` beside it
+  the command is played as a person made in the sandbox: the store looks
+  at whether they may be, writes who plays them, and gives back the
+  caller the command then runs as (`internal/store/played.go`). What was
+  changed in a sandbox comes to the server by `import_app`, and what is
+  newer on the server goes into the sandbox by the same command there
+  (`internal/store/sandboximport.go`): each side says what it holds
+  (`sandboxheld.go`), the sandbox remembers what both last held the same,
+  and the lines the caller takes are written in one transaction. The two
+  programs ask each other over the pipe the server started the sandbox
+  with. Emptying a sandbox and test addresses are planned.
 - The class bundle, `get_bundle`, and its form for a browser's cache,
   `GET /v1/bundle` (ADR-0070); the engine keeps no layouts (ADR-0069).
 
@@ -1550,7 +1622,7 @@ about 4.1 s.
 | Indexed filter over 1,000,000 documents | < 10 ms |
 | Which state follows which, with the spread of the stays, over 10,000,000 moves, `fadodb` from its copy | < 2 s |
 | Browser VM recalculation of 200 formulas | < 1 ms |
-| The core program, `fadodb-core` | ≤ 20 MB (ADR-0072) |
+| The core program, `fadodb-core` | ≤ 25 MB (ADR-0140) |
 | Open an existing database | < 50 ms |
 | Encode a 50-variable document to JSON | < 5 µs |
 

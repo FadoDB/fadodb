@@ -58,6 +58,12 @@ type ActionCall struct {
 	// Event is the event that fired the rule; nil in a trial, which
 	// belongs to no document.
 	Event *DeliveredEvent `json:"event,omitempty"`
+	// by is who the call is made for: the principal of the row, or the
+	// caller of a trial (ADR-0134, item 7), and app the app the rule says
+	// it is run for, "" for none (ADR-0147). Who carries it out is told
+	// neither.
+	by  Principal
+	app string
 }
 
 // DeliveredEvent is an event as an action receives it (ADR-0026,
@@ -400,6 +406,10 @@ func (s *Store) compileAction(data []byte) (*model.ActionSpec, model.Diagnostics
 		// it (ADR-0044, item 7).
 		diags = append(diags, s.brokenRules(nil, nil, spec)...)
 	}
+	if s.asStored || s.takesStored {
+		// What this process can carry out is asked when it runs.
+		return spec, diags, version
+	}
 	add := func(code, path, message, hint string) {
 		diags = append(diags, model.Diagnostic{Code: code, Path: path, Pos: -1, Message: message, Hint: hint})
 	}
@@ -518,12 +528,22 @@ func (s *Store) defineActionIn(ctx context.Context, data []byte, by Principal, t
 	if derr != nil {
 		return rollback(derr)
 	}
+	if s.resting.Load() {
+		// It may go over another connection now, which is not at its limit
+		// (ADR-0138, item 10).
+		if err := s.lookAgain(ctx, w, spec.Name); err != nil {
+			return rollback(err)
+		}
+	}
 	tx.wrote(DefinitionAction, spec.Name, version)
 	a := &action{spec: spec, json: compact, defined: defined}
 	if tx != nil {
 		tx.actions[strings.ToUpper(spec.Name)] = spec
 		tx.after = append(tx.after, func(context.Context) error {
 			s.registerAction(a)
+			if s.resting.Load() {
+				s.wakeWorker()
+			}
 			return nil
 		})
 		return s.info(a), nil
@@ -532,6 +552,9 @@ func (s *Store) defineActionIn(ctx context.Context, data []byte, by Principal, t
 		return nil, storageErr("commit", err)
 	}
 	s.registerAction(a)
+	if s.resting.Load() {
+		s.wakeWorker()
+	}
 	return s.info(a), nil
 }
 
@@ -662,6 +685,7 @@ func (s *Store) rowArgs(spec *model.ActionSpec, raw []byte) (Values, *Error) {
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return nil, errf(CodeBadValue, "", "the arguments of the action do not read: %v", err)
 	}
+	delete(stored, appArg)
 	given := make(map[string]any, len(stored))
 	for name, value := range stored {
 		// A json argument is the JSON as it stands; any other is a scalar
@@ -792,7 +816,8 @@ func (s *Store) PreviewAction(ctx context.Context, name string, args Values, opt
 // fit, or an action this process cannot run. The request of a declared
 // action is sent for real, to its receiver.
 func (s *Store) TryAction(ctx context.Context, name string, args Values, opts ...Option) (*ActionOutcome, error) {
-	if _, e := s.worker(ctx, workOperate, opts); e != nil {
+	o, e := s.worker(ctx, workOperate, opts)
+	if e != nil {
 		return nil, e
 	}
 	a, vals, e := s.trial(name, args)
@@ -814,7 +839,7 @@ func (s *Store) TryAction(ctx context.Context, name string, args Values, opts ..
 			return nil, notRegistered(a.spec.Name)
 		}
 	}
-	did := s.act(ctx, a, &ActionCall{Key: "try:" + s.ids.next(s.now()), Attempt: 1, Action: a.spec.Name, Args: vals})
+	did := s.act(ctx, a, &ActionCall{Key: "try:" + s.ids.next(s.now()), Attempt: 1, Action: a.spec.Name, Args: vals, by: o.principal})
 	out := &ActionOutcome{Action: a.spec.Name}
 	if did.failed() {
 		out.Code, out.Message, out.Retry = did.failure.Code, did.failure.Message, did.retry
@@ -966,9 +991,12 @@ func (s *Store) runCall(ctx context.Context, row *outboxRow) (bool, error) {
 	// The mark, the event of the outcome and, when the action has ended,
 	// its result written back to the document: one transaction.
 	var ended string
-	if failure == nil {
+	switch {
+	case failure == nil:
 		ended, err = s.finish(ctx, row, ActionDone, attempts+1, nil, c.day, now)
-	} else {
+	case did.rests:
+		err = s.rest(ctx, row, failure, now)
+	default:
 		ended, err = s.failed(ctx, row, attempts, failure, did.retry, did.after, c.day, now)
 	}
 	queuedMore := false
@@ -1023,7 +1051,7 @@ func (s *Store) call(ctx context.Context, row *outboxRow, c *calling) outcome {
 		failure := asError(err)
 		return outcome{failure: failure, retry: noAnswer(failure)}
 	}
-	return s.act(ctx, a, &ActionCall{Key: row.key(), Attempt: c.attempts + 1, Action: a.spec.Name, Args: args, Event: ev})
+	return s.act(ctx, a, &ActionCall{Key: row.key(), Attempt: c.attempts + 1, Action: a.spec.Name, Args: args, Event: ev, by: row.principal, app: appOf(row.args)})
 }
 
 // delivered builds the event a row's action receives (ADR-0026,

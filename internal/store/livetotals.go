@@ -160,7 +160,14 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 	inStore := func(ctx context.Context) ([][]any, error) {
 		d := s.be.dialectUnder(s.limits)
 		table := quote(src.cls.Name)
-		if plan.Where != "" {
+		if src.every {
+			var rules []any
+			var err error
+			if table, rules, err = s.everyRows(ctx, o, everyAsk{where: plan.Where, led: plan.Led}); err != nil {
+				return nil, err
+			}
+			given = append(given[:len(given):len(given)], rules...)
+		} else if plan.Where != "" {
 			table = "(SELECT * FROM " + table + " WHERE " + plan.Where + ")"
 		}
 		text, err := formula.TotalsSQL(lay.groups, lay.slots, order, d, table, formula.NewParams(d))
@@ -203,7 +210,7 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 	var lines [][]any
 	have := false
 	switch {
-	case s.feeder == nil:
+	case s.feeder == nil, src.every:
 	case !plan.Narrowed, copyStoreFirst == 0:
 		lines, have = s.totalsFromCopy(ctx, src, lay, order, &read, r.Where, plan, o, width)
 	default:
@@ -272,7 +279,11 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 	// A content administrator who passes the rules is written down with
 	// how many of the documents only the override let them count
 	// (ADR-0067, item 3), as for a figure.
-	if o.records(src) {
+	if src.every {
+		if err := s.logEvery(ctx, o, "live", plan); err != nil {
+			return nil, err
+		}
+	} else if o.records(src) {
 		err := s.logCounted(ctx, src, o, plan.Where, given, func(p query.Principal) (string, []any, error) {
 			plan, err := rows(p)
 			var qe *query.Error

@@ -14,9 +14,8 @@ Context Protocol, `fadodb mcp`, which offers each command as a tool. A skill tel
 commits, to carry an idempotency key, to read a rejection's code and
 location rather than guess; the API is what it then calls.
 
-**Status on 2026-11-28: all five skills are written, with the marks of
-what Phases 8 and 9 built and of the seal of the log, Phase 10's
-first step.** Each tells the
+**Status on 2026-12-31: all five skills are written, with the marks of
+what Phases 8 to 11 built, released with v0.11.0.** Each tells the
 agent what to read in the manual under `../docs/`, shows one piece of
 work with the engine's own answers, and lists what goes wrong most
 often. The engine defines the class each skill shows in a test on
@@ -33,7 +32,7 @@ so the right one loads for the task at hand.
 
 | Hat | Skill | What it does | Today |
 |---|---|---|---|
-| Designer | [`fadodb-design/`](fadodb-design/SKILL.md) | learns how the organisation works and builds what it needs, as a business process consultant and a software engineer at once, in steps 0 to 8: the organisation, listen, look, draft and ask on the draft, the plan confirmed, build and prove the three gains, the sandbox, hand over, watch and improve | written; its core is short, and its parts and shapes are read when a step needs them; every agent gets it from the server with the tool `guide` (on main, not yet in a release) |
+| Designer | [`fadodb-design/`](fadodb-design/SKILL.md) | learns how the organisation works and builds what it needs, as a business process consultant and a software engineer at once, in steps 0 to 8: the organisation, listen, look, draft and ask on the draft, the plan confirmed, build and prove the three gains, the sandbox, hand over, watch and improve | written; its core is short, and its parts and shapes are read when a step needs them; every agent gets it from the server with the tool `guide` (released with v0.11.0) |
 | Operator | [`fadodb-operate/`](fadodb-operate/SKILL.md) | creates, sets and transitions documents on behalf of a person or a system, as a principal, with a key and a preview | Go API; the commands through its `Exec`; over HTTP with a key, from `fadodb serve` or from a host program that mounts the door, `fado/httpdoor`; from a shell with `fadodb exec`; as tools of the Model Context Protocol with `fadodb mcp` |
 | Simulator | [`fadodb-simulate/`](fadodb-simulate/SKILL.md) | replays a scenario in a scratch database and keeps the class that worked | scratch files and `At` work; replay is by hand |
 | Analyst | [`fadodb-mine/`](fadodb-mine/SKILL.md) | mines the event log and the views, with the engine's commands and in SQL, and feeds the finding back into the class | filter, read-only SQL and `flow` shipped; `events` as a command and in Go; the spread of the stays in `flow`, `throughput`, `paths`, the documents behind each of their numbers, `lineage`, `row_history`, and reading the file of a database with DuckDB from a program of one's own, shipped with Phase 8 |

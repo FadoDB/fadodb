@@ -159,9 +159,26 @@ A request is refused before any tool runs when:
 Every request is a line of [the server's log](serving-a-database.md#what-it-writes),
 with `"door":"mcp"` and the command of the tool it called.
 
+**In a sandbox of the server.** On a server that makes
+[sandboxes](serving-a-database.md#the-sandboxes-of-a-server) every tool
+but `show_document` and `show_flow` takes `sandbox`, the name of the one
+to carry the command out in, and the sign says to build and try there
+first. The agent Dan connected needs no second connection: it says
+`"sandbox": "sandbox"`, and the class it defines, the test people it
+makes and the expenses it files are in the sandbox and not on the
+server. With `as` beside it the agent does the command as one of those
+test people ([Playing a test person](serving-a-database.md#playing-a-test-person)).
+What it built goes to the server with `import_app` and `from_sandbox`,
+line by line as `preview_import` shows it ([Bringing it to the
+server](serving-a-database.md#bringing-it-to-the-server)).
+An agent with a key of its own is in no sandbox
+([Working there from the server](serving-a-database.md#working-there-from-the-server)).
+Released with v0.11.0. The door `fadodb mcp` starts on the
+agent's own machine does not show the two members yet.
+
 ## A document shown in the conversation
 
-**Status on 2026-12-01.** On main for Phase 11, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 the door's part of
 [ADR-0109](../adr/0109-a-document-shown-in-the-conversation.md), which
 is proposed. The page itself is Studio's.
@@ -273,7 +290,7 @@ it to Ann when she asks for a link
 
 ## A flow shown in the conversation
 
-**Status on 2026-12-07.** On main for Phase 11, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 the door's part of
 [ADR-0119](../adr/0119-a-flow-shown-in-the-conversation.md), which is
 proposed. The chart itself is the page's, Studio's. Until a server's
@@ -616,10 +633,10 @@ before one that removes:
 <!-- the marks -->
 | The command | Tools | `readOnlyHint` | `destructiveHint` | `openWorldHint` |
 |---|---|---|---|---|
-| reads, and the guide | 70 | true | false | false |
-| writes | 43 | false | false | false |
+| reads, and the guide | 75 | true | false | false |
+| writes | 45 | false | false | false |
 | writes, and reaches outside now: `test_inlet`, `try_action`, `drain` | 3 | false | false | true |
-| removes: `delete`, `remove_class`, `remove_app` | 3 | false | true | false |
+| removes: `delete`, `remove_class`, `remove_app`, `remove_sandbox`, `remove_secret` | 5 | false | true | false |
 
 An action is a request to a host outside the database, so the two
 commands that run one now are marked as reaching out, and so is
@@ -817,7 +834,7 @@ not see them:
   cannot move an invoice.
 - `--tools get,query,transitions,transition` offers these tools and no
   other. A short list also costs an agent less to read: the whole list
-  is about 110,000 characters.
+  is about 131,000 characters.
 
 An agent that calls a tool the door does not offer is told why:
 
@@ -1026,6 +1043,14 @@ program reads it with its own tools.
 | `create_password_link` | its answer holds the secret of a link that sets a password, which would stay in the conversation of an agent; a link is made at a terminal and given to the person |
 | `create_invitation` | its answer holds the secret of an invitation, which lets a person in and would stay in the conversation of an agent; an invitation is made at a terminal and given to the person |
 | `set_secret` | it takes the secret of a connection, which would stay in the conversation of an agent; a person sets it in Studio or at a terminal, and an agent reads whether it is there in list_inlets and list_actions (ADR-0126) |
+| `open_sandbox` | its answer is an address that signs a person in, which would stay in the conversation of an agent; the person opens the sandbox on the server's own page |
+
+An agent that calls one of them all the same at `/mcp` is told that
+there is no such tool. The call is kept in
+[the log of refusals](the-log-of-refusals.md) with the code
+`not_allowed`, and never the secret it carried. `fadodb mcp`, on the
+agent's own machine, answers by itself, and the database does not hear
+of it.
 
 The bytes of a file are in no tool's arguments or answer: they go
 through a folder ([files from a folder](#files-from-a-folder)).

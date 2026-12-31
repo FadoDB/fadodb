@@ -140,7 +140,7 @@ func (s *Store) TestInlet(ctx context.Context, name string, m *Message, to strin
 	if s.selfFn == nil {
 		return nil, hintf(CodeNotSupported, "", "this server does not know its own public address", "the settings' url gives it")
 	}
-	secret, err := s.secretFn(ctx, in.spec.Connection, in.spec.Proof.Secret)
+	secret, err := s.secret(ctx, in.spec.Connection, in.spec.Proof.Secret)
 	if err != nil || secret == "" {
 		e := errf(CodeSecretUnavailable, "", "the secret %s of %s is not there", in.spec.Proof.Secret, in.spec.Connection)
 		e.Path = "/inlet"

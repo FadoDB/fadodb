@@ -9,7 +9,7 @@
             }
           }
         },
-        "description": "The command was not carried out. The body holds the refusal under `error`, with its code; a caller reads the code, and the status is worked out from it:\n\n| Status | Codes |\n|---|---|\n| 400 | `bad_json` |\n| 401 | `sign_in_refused`, `unauthenticated` |\n| 403 | `forbidden`, `reason_required` |\n| 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |\n| 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `conflict`, `words_gone` |\n| 413 | `blob_too_large`, `too_large` |\n| 429 | `too_many_attempts` |\n| 499 | `caller_left` |\n| 500 | `storage`, `internal` |\n| 503 | `closed`, `busy` |\n| 504 | `timeout` |\n| 422 | every other refusal |\n"
+        "description": "The command was not carried out. The body holds the refusal under `error`, with its code; a caller reads the code, and the status is worked out from it:\n\n| Status | Codes |\n|---|---|\n| 400 | `bad_json` |\n| 401 | `sign_in_refused`, `unauthenticated` |\n| 403 | `forbidden`, `reason_required` |\n| 404 | `unknown_class`, `unknown_document`, `unknown_table`, `unknown_schema`, `unknown_app`, `unknown_blob`, `unknown_action`, `unknown_row`, `unknown_user`, `unknown_group`, `unknown_sandbox`, `unknown_inlet`, `unknown_key`, `unknown_session`, `unknown_client`, `unknown_grant`, `unknown_invitation`, `unknown_passkey`, `unknown_comment`, `unknown_command` |\n| 409 | `key_reused`, `duplicate`, `terminal`, `stale_version`, `wrong_state`, `guard_false`, `conflict`, `words_gone` |\n| 413 | `blob_too_large`, `too_large` |\n| 429 | `too_many_attempts` |\n| 499 | `caller_left` |\n| 500 | `storage`, `internal` |\n| 503 | `closed`, `busy` |\n| 504 | `timeout` |\n| 422 | every other refusal |\n"
       }
     },
     "schemas": {
@@ -111,6 +111,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -129,6 +133,10 @@
                   },
                   "key": {
                     "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "suggestion": {
@@ -200,6 +208,10 @@
                     "description": "/v1, the commands, as the person; or /mcp, the door for agents, as the person's agent",
                     "type": "string"
                   },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -218,6 +230,10 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -273,12 +289,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "label": {
                     "description": "which phone it is, such as \"Ann's iPhone\"",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "subscription": {
@@ -503,8 +527,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -563,8 +595,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -584,7 +624,13 @@
                       "description": "how many events the log holds"
                     },
                     "faults": {
-                      "description": "the places where the log does not match, in the order of the log, each {\"what\", \"event\", \"kind\", \"name\", \"at\", \"class\", \"id\", \"version\", \"message\"}; what is changed, unsealed, carried, stray or current"
+                      "description": "the places where the log does not match, in the order of the log, each {\"what\", \"event\", \"refusal\", \"kind\", \"name\", \"at\", \"class\", \"id\", \"version\", \"message\"}, with event the event or refusal the seq of the refusal; what is changed, unsealed, carried, stray or current"
+                    },
+                    "refusals": {
+                      "description": "how many entries the log of refusals holds, which has seals of its own"
+                    },
+                    "refusals_let_go": {
+                      "description": "the seq of the last refusal that was let go when the time of the log was over; 0 when none was"
                     },
                     "sealed": {
                       "description": "how many of them carry a seal"
@@ -597,6 +643,8 @@
                     "events",
                     "sealed",
                     "sealed_from",
+                    "refusals",
+                    "refusals_let_go",
                     "faults"
                   ],
                   "type": "object"
@@ -627,8 +675,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -676,6 +732,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -702,6 +762,10 @@
                   },
                   "reply_to": {
                     "description": "makes the comment a reply in the thread of that first comment; a reply opens a resolved thread again",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "text": {
@@ -772,6 +836,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -793,6 +861,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -847,6 +919,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -855,7 +931,7 @@
                     ]
                   },
                   "class": {
-                    "description": "the name of the class",
+                    "description": "the name of the class, or SystemDocuments for the documents of every class at once (get_table answers its columns)",
                     "type": "string"
                   },
                   "for": {
@@ -866,8 +942,12 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "where": {
-                    "description": "a formula over the variables of the class; every document when left out",
+                    "description": "a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out",
                     "type": "string"
                   }
                 },
@@ -903,7 +983,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Counts the documents of a class that match a filter.",
+        "summary": "Counts the documents of a class that match a filter, or of every class at once.",
         "tags": [
           "Documents"
         ],
@@ -921,6 +1001,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -943,6 +1027,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "values": {
@@ -1000,6 +1088,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "description": {
                     "description": "what the group is for, for the person or the agent who puts somebody in it",
                     "type": "string"
@@ -1014,6 +1106,10 @@
                   },
                   "name": {
                     "description": "the name of the group, which a rule names with INGROUP; it never changes",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1067,8 +1163,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -1126,6 +1230,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "expires": {
                     "description": "the last day the key holds, as YYYY-MM-DD in UTC; left out, the key holds until it is revoked",
                     "type": "string"
@@ -1136,6 +1244,10 @@
                   },
                   "label": {
                     "description": "where the key is used, such as laptop or nightly import",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -1193,6 +1305,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -1214,6 +1330,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1268,8 +1388,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -1327,6 +1455,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "email": {
                     "description": "a person's company e-mail, by which a first sign-in with the company's sign-on finds them",
                     "type": "string"
@@ -1365,6 +1497,10 @@
                   "outside": {
                     "description": "true for a user that talks to people outside the company, such as an agent customers call: its refusals keep their code and are said in the class's words, without the line, and it reads classes without their lines; such a user holds no system group",
                     "type": "boolean"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "slack": {
                     "description": "the person's id in the company's Slack; left out, they are found there by their e-mail",
@@ -1433,12 +1569,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1492,12 +1636,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1551,12 +1703,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1592,7 +1752,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Defines a class, or the next version of one.",
+        "summary": "Defines a class, or the next version of one. For a designer; a free class is also for whoever its app lets through, and its next version for its maker.",
         "tags": [
           "Definitions"
         ],
@@ -1610,6 +1770,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definitions": {
                     "description": "the definitions, as JSON",
                     "items": {
@@ -1619,6 +1783,10 @@
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1672,12 +1840,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1731,12 +1907,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1790,12 +1974,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1849,12 +2041,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -1908,12 +2108,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "name": {
                     "description": "its name; for words, what they translate, its name and the language: class/Invoice/pl",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "what": {
@@ -1938,7 +2146,7 @@
                 "schema": {
                   "properties": {
                     "versions": {
-                      "description": "the versions, oldest first; a version an import made says its package under imported, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed"
+                      "description": "the versions, oldest first; a version an import made says under imported its package, or the sandbox or the server it came from, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed"
                     }
                   },
                   "required": [
@@ -1972,6 +2180,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -1994,6 +2206,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -2056,6 +2272,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -2069,6 +2289,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "table": {
@@ -2127,8 +2351,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -2179,6 +2411,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -2196,6 +2432,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -2249,12 +2489,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "grant": {
                     "description": "the id of the grant, as list_grants shows it",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -2301,8 +2549,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "session": {
@@ -2353,6 +2609,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -2374,6 +2634,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -2513,6 +2777,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "the name of the class",
                     "type": "string"
@@ -2527,6 +2795,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "since": {
@@ -2602,6 +2874,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -2623,6 +2899,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -2677,8 +2957,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "name": {
                     "description": "the name of the action",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -2736,8 +3024,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "name": {
                     "description": "the name of the app",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -2791,12 +3087,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "the name of the class",
                     "type": "string"
                   },
                   "language": {
                     "description": "the person's language, a tag of BCP 47 in any case: pl, pt-BR; the class's own words when left out",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "tag": {
@@ -2898,8 +3202,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "name": {
                     "description": "the name of the class",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -2923,7 +3235,7 @@
                 "schema": {
                   "properties": {
                     "class": {
-                      "description": "the definition as it was given, with its name, its version and who defined it, the notes of the class, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them"
+                      "description": "the definition as it was given, with its name, its version and who defined it, the notes of the class, for a free class under maker who made it, under pointed_at_by the ref variables of the classes defined now that point at it, and under design how many design records are about it or a part of it, proposed, confirmed and to_review, to a caller who may read them"
                     }
                   },
                   "required": [
@@ -2957,12 +3269,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "name": {
                     "description": "the name of the group",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -3016,8 +3336,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "name": {
                     "description": "the name of the inlet",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -3075,8 +3403,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "name": {
                     "description": "the name of the schema",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -3130,8 +3466,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "name": {
                     "description": "the name of the table",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -3185,12 +3529,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "id": {
                     "description": "the id of the user",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -3244,12 +3596,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "the class they translate",
                     "type": "string"
                   },
                   "language": {
                     "description": "the language, a tag of BCP 47: pl, pt-BR",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "schema": {
@@ -3315,12 +3675,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "name": {
                     "description": "the name of the group",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -3407,6 +3775,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -3428,6 +3800,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -3482,6 +3858,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "data": {
                     "description": "true brings the documents, the rows and the files of a package exported with data too: each document keeps its id, its values and its state, with one event, imported; for an administrator who is a designer",
                     "type": "boolean"
@@ -3490,14 +3870,34 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "from_sandbox": {
+                    "description": "the name of a sandbox of this server, in place of a package: what was changed there comes here",
+                    "type": "string"
+                  },
+                  "from_server": {
+                    "description": "true in a sandbox, in place of a package: what is newer on its server comes into the sandbox",
+                    "type": "boolean"
+                  },
                   "package": {
-                    "description": "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
+                    "description": "the facts of an app's package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
                     "type": "object"
+                  },
+                  "reason": {
+                    "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "take": {
+                    "description": "of an import from a sandbox or a server, the lines that go, each as preview_import answers it under take; when left out, every line that is not refused and was not changed on both sides",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
-                "required": [
-                  "package"
-                ],
                 "type": "object"
               }
             }
@@ -3527,7 +3927,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Imports an app's package in one commit: every thing as preview_import says, or nothing when anything is refused or the storage fails (ADR-0108).",
+        "summary": "Imports an app's package (ADR-0108), what was changed in a sandbox of the server, or, in a sandbox, what is newer on its server (ADR-0137), in one commit: every thing as preview_import says, or nothing when anything it takes is refused or the storage fails. Give one of package, from_sandbox and from_server.",
         "tags": [
           "Definitions"
         ],
@@ -3545,6 +3945,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -3563,6 +3967,10 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "table": {
                     "description": "the name of the table",
@@ -3701,6 +4109,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -3712,6 +4124,10 @@
                   "limit": {
                     "description": "the most messages to answer: 50 when left out, at most 1,000",
                     "type": "integer"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "since": {
                     "description": "the first moment of the period; the start of the days kept when left out",
@@ -3776,6 +4192,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -3809,6 +4229,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "variable": {
@@ -3870,7 +4294,16 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -3917,7 +4350,16 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -3968,6 +4410,18 @@
                   "app": {
                     "description": "the name of an app, for the classes that belong to it; every class when left out",
                     "type": "string"
+                  },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "free": {
+                    "description": "true for the free classes, which people make in an app without being designers; false for the designers'; both when left out",
+                    "type": "boolean"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -3999,7 +4453,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Lists the classes: all of them, or those of one app.",
+        "summary": "Lists the classes: all of them, those of one app, the free classes or the designers'.",
         "tags": [
           "Definitions"
         ],
@@ -4017,8 +4471,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -4059,6 +4521,66 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/list_connections": {
+      "post": {
+        "description": "It reads. In Go it is the call `Connections`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "list_connections",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "connections": {
+                      "description": "the connections by name: name, lent, secrets (server or own), chosen, secrets_there for the secrets it goes with, own_there for the organisation's own, with, the connection this one is counted with, whose limits are then those of both together, counts, the names of the numbers usage adds up, cost, the name it has for what a reply cost, limits by whose secrets, server or own, each with its amount, of, the numbers it adds up, used, reached and set, resting, how many actions wait, most, the highest limit anybody may set for the server's secrets, and included, how much of a month the operator gives, at which nothing stops"
+                    }
+                  },
+                  "required": [
+                    "connections"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the connections the inlets and the actions name: whether the server lends its secrets for one, whose secrets its requests go with, the server's or the organisation's own, who chose them and when, whether each secret is there, what is counted in its replies, and the limits of a month: how much, how much is used, who set it, and how many actions wait because it is reached. Never a secret, and never a rate. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "Connections",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/list_functions": {
       "post": {
         "description": "It reads. In Go it is the call `Functions`.",
@@ -4068,7 +4590,16 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -4120,8 +4651,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4176,8 +4715,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -4227,7 +4774,16 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -4275,8 +4831,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4331,8 +4895,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4387,8 +4959,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4443,8 +5023,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4489,6 +5077,70 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/list_sandboxes": {
+      "post": {
+        "description": "It reads. In Go it is the call `Sandboxes`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "list_sandboxes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "most": {
+                      "description": "how many sandboxes the server may have, which its operator sets; 0 when it makes none"
+                    },
+                    "sandboxes": {
+                      "description": "for each, its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them"
+                    }
+                  },
+                  "required": [
+                    "most",
+                    "sandboxes"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the sandboxes the server made of its database, the oldest first, and how many it may have. For a designer or an administrator.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "Sandboxes",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/list_schemas": {
       "post": {
         "description": "It reads. In Go it is the call `Schemas`.",
@@ -4498,7 +5150,16 @@
             "application/json": {
               "schema": {
                 "additionalProperties": false,
-                "properties": {},
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
                 "type": "object"
               }
             }
@@ -4546,8 +5207,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {
@@ -4605,6 +5274,14 @@
                   "app": {
                     "description": "the name of an app, for the tables that belong to it; every table when left out",
                     "type": "string"
+                  },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -4654,6 +5331,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -4664,6 +5345,10 @@
                   },
                   "kind": {
                     "description": "only the users of this kind",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -4714,12 +5399,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "only the words of this class",
                     "type": "string"
                   },
                   "language": {
                     "description": "only the words in this language",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "schema": {
@@ -4778,6 +5471,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -4801,7 +5498,7 @@
                     "type": "string"
                   },
                   "id": {
-                    "description": "the id of the document",
+                    "description": "the id of the document; left out for a class without states, which keeps none",
                     "type": "string"
                   },
                   "limit": {
@@ -4823,6 +5520,14 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "values": {
+                    "description": "for a class without states: the values the variable is worked out on, by variable; those left out have their defaults, and nothing is kept",
+                    "type": "object"
+                  },
                   "variable": {
                     "description": "the live variable: one that says \"mode\": \"live\" in its class",
                     "type": "string"
@@ -4834,7 +5539,6 @@
                 },
                 "required": [
                   "class",
-                  "id",
                   "variable"
                 ],
                 "type": "object"
@@ -4856,7 +5560,7 @@
                       "description": "for a list: true when rows follow the last one answered"
                     },
                     "rows": {
-                      "description": "for a list: the documents the caller may read, each with its id and the columns the caller may read in it"
+                      "description": "for a list: the documents the caller may read, each with its id, in a list over every class its class, and the columns the caller may read in it"
                     },
                     "value": {
                       "description": "for one value: what the variable is for this caller at this moment"
@@ -4878,12 +5582,188 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Works a live variable of a document out for the caller, now: one value, or the list a QUERY gives. Nothing is kept.",
+        "summary": "Works a live variable out for the caller, now, on a document or, for a class without states, on values given: one value, or the list a QUERY gives. Nothing is kept.",
         "tags": [
           "Documents"
         ],
         "x-fado-call": "Live",
         "x-fado-mark": "reads"
+      }
+    },
+    "/v1/log": {
+      "post": {
+        "description": "It reads. In Go it is the call `Log`.",
+        "operationId": "log",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "description": "the next of the answer before, to read on from; the other members as they were",
+                    "type": "string"
+                  },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "by": {
+                    "description": "only what this user did",
+                    "type": "string"
+                  },
+                  "class": {
+                    "description": "only what concerns this class: its documents and its definition",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "only what concerns this document; needs class",
+                    "type": "string"
+                  },
+                  "limit": {
+                    "description": "the most entries to answer: 100 when left out, at most 1,000",
+                    "type": "integer"
+                  },
+                  "logs": {
+                    "description": "only these logs, of connection_changes, definitions, events, group_changes, inlet_messages, let_go, played, reads, refusals, sign_ins, table_changes, usage, user_changes; all of them when left out",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "since": {
+                    "description": "the first moment of the period",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "table": {
+                    "description": "only what concerns this table: its rows and its definition",
+                    "type": "string"
+                  },
+                  "until": {
+                    "description": "the moment the period ends before",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "entries": {
+                      "description": "the entries, the newest first: log, the log it is in, and seq, its number there; at, the moment, to the second; by, who did it, of what kind and for whom; what, the transition, the action or the command that does such a thing, spelled the same whether it was done or refused; on, what it was done to, a document as Class/id and anything else as its kind and its name, such as user/jan; version, of a definition; outcome, one of done, refused, failed and ignored, with the code of a refusal or a failure; times on an entry that counts: how often it came again"
+                    },
+                    "next": {
+                      "description": "where to go on from, given back as after; left out when there is nothing more"
+                    }
+                  },
+                  "required": [
+                    "entries",
+                    "next"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Reads every log of the database as one, the newest entry first: who did what, to what, when and how it ended. The commits of documents, the definitions, the changes of tables, users, groups and connections, the reads past a rule, the refusals, the sign-ins, what requests used, the messages of the inlets, what was played in a sandbox and what was let go of a log whose time was over are all in it, and never a value: the command of each log has the rest. It is a database administrator's, who sees which step was taken on a document they may not read, by whom and when.",
+        "tags": [
+          "Tables, actions and the queue"
+        ],
+        "x-fado-call": "Log",
+        "x-fado-mark": "reads"
+      }
+    },
+    "/v1/make_sandbox": {
+      "post": {
+        "description": "It writes. In Go it is the call `MakeSandbox`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "make_sandbox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "what is tried in it, such as second-approval: small letters, digits and hyphens, at most 30",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "sandbox": {
+                      "description": "its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them"
+                    }
+                  },
+                  "required": [
+                    "sandbox"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Makes a sandbox of the database: a second one, on the same server at an address of its own, where a change is tried and reaches nobody. Everything defined at this moment is in it, with the documents of the classes that say design_of, such as screens, the design records, and the rows of the tables that say sandbox_rows; no other document or row, and no key or secret. Refused with not_allowed at the number the server may have. For a designer or an administrator.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "MakeSandbox",
+        "x-fado-mark": "writes"
       }
     },
     "/v1/metrics": {
@@ -4921,12 +5801,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "the name of the class",
                     "type": "string"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -4970,6 +5858,77 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/open_sandbox": {
+      "post": {
+        "description": "It writes. In Go it is the call `OpenSandbox`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "open_sandbox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "the name of the sandbox",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "ends": {
+                      "description": "until when it opens, in seconds since the epoch"
+                    },
+                    "url": {
+                      "description": "the address, for the caller's own browser"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "ends"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Answers an address that opens a sandbox in the caller's browser without signing in again, once and within a minute. For a person who is a designer or an administrator; an agent is refused.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "OpenSandbox",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/outbox": {
       "post": {
         "description": "It reads. In Go it is the call `Outbox`.",
@@ -4980,6 +5939,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "only the actions of documents of this class",
                     "type": "string"
@@ -4995,6 +5958,10 @@
                   "limit": {
                     "description": "the most actions to answer",
                     "type": "integer"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "status": {
                     "description": "pending, done or dead; every status when left out",
@@ -5048,6 +6015,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "the name of the class",
                     "type": "string"
@@ -5066,6 +6037,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "since": {
@@ -5137,6 +6112,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -5158,6 +6137,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "transition": {
@@ -5231,8 +6214,16 @@
                     "description": "its arguments, by parameter",
                     "type": "object"
                   },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -5286,6 +6277,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -5307,6 +6302,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -5365,6 +6364,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -5386,6 +6389,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "transition": {
@@ -5447,6 +6454,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "data": {
                     "description": "true brings the documents, the rows and the files of a package exported with data too; for an administrator who is a designer",
                     "type": "boolean"
@@ -5455,14 +6466,34 @@
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
+                  "from_sandbox": {
+                    "description": "the name of a sandbox of this server, in place of a package: what was changed there comes here",
+                    "type": "string"
+                  },
+                  "from_server": {
+                    "description": "true in a sandbox, in place of a package: what is newer on its server comes into the sandbox",
+                    "type": "boolean"
+                  },
                   "package": {
-                    "description": "the facts of the package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
+                    "description": "the facts of an app's package, as POST /v1/blobs answered them when its bytes were put; its hash is what counts",
                     "type": "object"
+                  },
+                  "reason": {
+                    "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "take": {
+                    "description": "of an import from a sandbox or a server, the lines that go, each as preview_import answers it under take; when left out, every line that is not refused and was not changed on both sides",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
                   }
                 },
-                "required": [
-                  "package"
-                ],
                 "type": "object"
               }
             }
@@ -5476,7 +6507,7 @@
                 "schema": {
                   "properties": {
                     "import": {
-                      "description": "what the import would do: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is"
+                      "description": "what the import would do. Of a package: the app; each table, action and class of the package, new, unchanged, a new version with the version it replaces, a numbered copy with its name, or refused with the findings; each class or table of another app the package needs, there or refused; with data, the documents of each class, the rows of each table and the files, with how many, the documents refused when the class holds one of their ids; each group it names, new or there; and refused, true when anything is. From a sandbox or a server: from, its name, and under things a line for each definition, group, page and table with rows that was changed there since the two last held the same: its kind, name, title and app; its status, new, version, changed for rows of a table that is here, refused with the findings, or removed for what is gone there and stays here; under brings the version there, by whom and when, and under replaces the one here; both, true when it was changed on both sides; for rows how many the table has there and here, and how many are new, changed, changed on both sides and removed; taken, true when the import takes the line; and take, the text that names it. refused is true when a line the caller named in take is refused"
                     }
                   },
                   "required": [
@@ -5492,7 +6523,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Answers what an import of an app's package would do, thing by thing, and writes nothing (ADR-0108).",
+        "summary": "Answers what an import would do, thing by thing, and writes nothing: of an app's package (ADR-0108), of what was changed in a sandbox of the server, or, in a sandbox, of what is newer on its server (ADR-0137). Give one of package, from_sandbox and from_server.",
         "tags": [
           "Definitions"
         ],
@@ -5510,6 +6541,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -5534,6 +6569,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "transition": {
@@ -5612,12 +6651,20 @@
                     "description": "the name of an app",
                     "type": "string"
                   },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "the name of a class",
                     "type": "string"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "the name of a sandbox; beside a class, an app or a table, a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "table": {
@@ -5654,7 +6701,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Answers what the removal of a class, an app or a table would take away and what holds it, and writes nothing. Name one of the three.",
+        "summary": "Answers what the removal of a class, an app, a table or a sandbox would take away and what holds it, and writes nothing. Name one of the four.",
         "tags": [
           "Definitions"
         ],
@@ -5672,8 +6719,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -5724,6 +6779,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -5732,7 +6791,7 @@
                     ]
                   },
                   "class": {
-                    "description": "the name of the class",
+                    "description": "the name of the class, or SystemDocuments for the documents of every class at once (get_table answers its columns)",
                     "type": "string"
                   },
                   "fields": {
@@ -5765,8 +6824,12 @@
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
                     "type": "string"
                   },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
                   "where": {
-                    "description": "a formula over the variables of the class; every document when left out",
+                    "description": "a formula over the variables of the class, or over the columns of SystemDocuments; every document when left out",
                     "type": "string"
                   }
                 },
@@ -5802,7 +6865,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Reads the documents of a class that match a filter.",
+        "summary": "Reads the documents of a class that match a filter, or of every class at once.",
         "tags": [
           "Documents"
         ],
@@ -5823,6 +6886,10 @@
                   "after": {
                     "description": "the seq of the last entry already read, to read on from",
                     "type": "integer"
+                  },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
                   },
                   "by": {
                     "description": "only what this caller read",
@@ -5847,6 +6914,10 @@
                   "limit": {
                     "description": "the most entries to answer: 1,000 when left out, at most 10,000",
                     "type": "integer"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "since": {
                     "description": "the first moment of the period",
@@ -5914,6 +6985,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -5936,6 +7011,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "variables": {
@@ -5991,6 +7070,115 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/refusals": {
+      "post": {
+        "description": "It reads. In Go it is the call `Refusals`.",
+        "operationId": "refusals",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "after": {
+                    "description": "the seq of the last entry already read, to read on from",
+                    "type": "integer"
+                  },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "by": {
+                    "description": "only what this caller was refused",
+                    "type": "string"
+                  },
+                  "class": {
+                    "description": "only what was tried on this class; with id, on one document",
+                    "type": "string"
+                  },
+                  "codes": {
+                    "description": "only refusals with one of these codes, such as guard_false and forbidden",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "command": {
+                    "description": "only refusals of this command, such as transition or set",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "id": {
+                    "description": "only what was tried on this document; needs class",
+                    "type": "string"
+                  },
+                  "limit": {
+                    "description": "the most entries to answer: 1,000 when left out, at most 10,000",
+                    "type": "integer"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "since": {
+                    "description": "the first moment of the period",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  },
+                  "table": {
+                    "description": "only what was tried on this table",
+                    "type": "string"
+                  },
+                  "until": {
+                    "description": "the moment the period ends before",
+                    "type": [
+                      "string",
+                      "integer"
+                    ]
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "refusals": {
+                      "description": "the entries, oldest first: seq, at, by, of what kind and for whom; the command, and under name the transition or what else it named; the class, the id, the version and the state of the document as it stood, or the table, the user or the group; the code, the variable, the path of the rule and class_version, the version of the class that has it; hidden true for a document the caller was told does not exist; values, brought (what was brought for the guard) and rows with row_count, as they were tried, variables for the names of those the reader may not read, left_out for those too long to keep; times on an entry that counts: how often the refusal of the entry of came again within a minute, or with no of how many more had the code past 60 entries in a minute"
+                    }
+                  },
+                  "required": [
+                    "refusals"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Lists the log of refusals: every command the database refused, who sent it, on which document, with which values and by which rule. Whoever may read a document asks for the refused changes of it by its class and id, and whoever may read a table for those of its rows; the whole log is a database administrator's, with the names of the variables and not their values.",
+        "tags": [
+          "Tables, actions and the queue"
+        ],
+        "x-fado-call": "Refusals",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/reject": {
       "post": {
         "description": "It writes. In Go it is the call `Reject`.",
@@ -6001,6 +7189,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -6019,6 +7211,10 @@
                   },
                   "key": {
                     "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "suggestion": {
@@ -6086,12 +7282,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "name": {
                     "description": "the name of the app",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6145,12 +7349,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "name": {
                     "description": "the name of the class",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6186,7 +7398,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer; send preview_remove first.",
+        "summary": "Takes a class away with its documents, its words and its screens, in one commit; the histories and the events of the documents stay. Refused with blocked, naming each under blockers, while something outside it depends on it, or while its own word deleting keeps a document of it. Nobody's delete line is asked. For a designer, and for the maker of a free class; send preview_remove first.",
         "tags": [
           "Definitions"
         ],
@@ -6204,12 +7416,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "client": {
                     "description": "the id of the client",
                     "type": "string"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6256,12 +7476,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "name": {
                     "description": "the name of the group",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6308,12 +7536,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "name": {
                     "description": "the name of the inlet",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6360,12 +7596,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "passkey": {
                     "description": "the id of the passkey, as list_passkeys shows it",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6412,12 +7656,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "phone": {
                     "description": "the id of the phone, as list_phones shows it",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6454,6 +7706,138 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/remove_sandbox": {
+      "post": {
+        "description": "It destroys. In Go it is the call `RemoveSandbox`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "remove_sandbox",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "name": {
+                    "description": "the name of the sandbox",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "removal": {
+                      "description": "what went: the classes, each with how many documents, when the sandbox could still say"
+                    }
+                  },
+                  "required": [
+                    "removal"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Takes a sandbox away with everything in it: its documents, and what was changed there and not brought to the server. The one named sandbox, which every server has, is never removed. It is a database administrator's; send preview_remove first.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "RemoveSandbox",
+        "x-fado-mark": "destroys"
+      }
+    },
+    "/v1/remove_secret": {
+      "post": {
+        "description": "It destroys. In Go it is the call `RemoveSecret`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "remove_secret",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "connection": {
+                    "description": "the connection, as a definition names it",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "secret": {
+                    "description": "the name of the secret",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection",
+                  "secret"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {},
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Takes the organisation's own secret of a connection away, on a connection the server lends its secrets for; the database keeps who did it and when. It is refused while the requests go with the organisation's own secrets: set_connection chooses the server's first. The server's own secrets are the operator's, and this takes none of them. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "RemoveSecret",
+        "x-fado-mark": "destroys"
+      }
+    },
     "/v1/remove_table": {
       "post": {
         "description": "It writes. In Go it is the call `RemoveTable`.",
@@ -6464,12 +7848,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "name": {
                     "description": "the name of the table",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6516,6 +7908,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "the class they translate",
                     "type": "string"
@@ -6526,6 +7922,10 @@
                   },
                   "language": {
                     "description": "the language",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "schema": {
@@ -6580,6 +7980,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -6602,6 +8006,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "variables": {
@@ -6667,6 +8075,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -6685,6 +8097,10 @@
                   },
                   "key": {
                     "description": "the idempotency key: the same command sent again with the same key makes no second commit and is answered as the first was",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "text": {
@@ -6756,8 +8172,16 @@
                     "description": "the key of the queued action, as outbox lists it",
                     "type": "string"
                   },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6804,12 +8228,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "key": {
                     "description": "the id of the key, as list_keys shows it, and not the key itself",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -6856,6 +8288,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -6881,6 +8317,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "table": {
@@ -6939,6 +8379,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -6961,6 +8405,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "values": {
@@ -7023,6 +8471,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -7033,6 +8485,10 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -7075,6 +8531,81 @@
         "x-fado-mark": "writes"
       }
     },
+    "/v1/set_connection": {
+      "post": {
+        "description": "It writes. In Go it is the call `SetConnection`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "set_connection",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "connection": {
+                    "description": "the connection, as a definition names it",
+                    "type": "string"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "limits": {
+                    "description": "the limits of a month, by whose secrets the requests go with, as {\"server\": 500, \"own\": 2000000}: for the server's in the cost when the settings say what a reply costs, else in the counts added up; null takes a limit away, and one left out stays",
+                    "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "secrets": {
+                    "description": "own or server; as it is when left out",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "connection"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "connection": {
+                      "description": "the connection as list_connections lists it"
+                    }
+                  },
+                  "required": [
+                    "connection"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Says whose secrets the requests over a connection go with, for a connection the server lends its secrets for: the server's, or the organisation's own, which set_secret sets. The own ones are refused while one is not set; a request never turns from one to the other by itself. It also sets how much a calendar month may use over a connection whose replies are counted: at the limit nothing more is sent, and the actions wait until it is raised or the next month begins. Connections the server counts together share one limit, whichever of them it is set over. Only a person sets a limit, and an agent is refused. Both hold from the next request, and the database keeps who set them and when. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "SetConnection",
+        "x-fado-mark": "writes"
+      }
+    },
     "/v1/set_group": {
       "post": {
         "description": "It writes. In Go it is the call `SetGroup`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -7085,6 +8616,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "description": {
                     "description": "what the group is for, in place of what it says",
                     "type": "string"
@@ -7099,6 +8634,10 @@
                   },
                   "name": {
                     "description": "the name of the group",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -7152,12 +8691,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "connection": {
                     "description": "the connection, as a definition names it",
                     "type": "string"
                   },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "secret": {
@@ -7196,7 +8743,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. It is a database administrator's, and no tool of an agent.",
+        "summary": "Sets one secret of a connection an inlet or an action names, where the server reads it, in place of the old one; the database keeps who set it and when, never the value, and no answer holds it. A secret the server's environment gives is the operator's and is refused. On a connection the server lends its secrets for, it is the organisation's own, kept beside the server's, and set_connection chooses between them. It is a database administrator's, and no tool of an agent.",
         "tags": [
           "Definitions"
         ],
@@ -7214,6 +8761,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "disabled": {
                     "description": "true stops every key of the user at the next command; false lets them through again",
                     "type": "boolean"
@@ -7252,6 +8803,10 @@
                   "outside": {
                     "description": "true for a user that talks to people outside the company, false for one that does not; such a user holds no system group",
                     "type": "boolean"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "slack": {
                     "description": "the person's id in the company's Slack, in place of the one they have; empty takes it away",
@@ -7323,6 +8878,10 @@
                     "description": "the seq of the last entry already read, to read on from",
                     "type": "integer"
                   },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -7330,6 +8889,10 @@
                   "limit": {
                     "description": "the most entries to answer, at most 1,000",
                     "type": "integer"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "since": {
                     "description": "the first moment of the period",
@@ -7356,7 +8919,7 @@
                 "schema": {
                   "properties": {
                     "sign_ins": {
-                      "description": "the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through"
+                      "description": "the sign-ins: their seq, when, the user named, the way, the address they came from and whether they were let through; tries on an entry for a wait after too many failures: how often somebody tried meanwhile"
                     }
                   },
                   "required": [
@@ -7402,12 +8965,20 @@
                     },
                     "type": "array"
                   },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "statement": {
@@ -7539,6 +9110,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -7552,6 +9127,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "table": {
@@ -7609,6 +9188,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
@@ -7620,6 +9203,10 @@
                   "message": {
                     "description": "the message: headers and params, each an object of texts; body, the body as JSON or as one text; and form, true when the body holds the fields of a form; {\"test\": true} when left out",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   },
                   "to": {
                     "description": "an email address the inlet takes mail at: the test is sent as an email",
@@ -7676,6 +9263,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "by": {
                     "description": "the length of a period: day, week or month, by the clock of the database's time zone; day when left out",
                     "type": "string"
@@ -7694,6 +9285,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "since": {
@@ -7765,6 +9360,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -7787,6 +9386,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "transition": {
@@ -7854,6 +9457,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "business_date": {
                     "description": "the business day of the commit, as \"2026-11-13\"; the server's day when left out",
                     "type": "string"
@@ -7879,6 +9486,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "transition": {
@@ -7953,6 +9564,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -7974,6 +9589,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -8036,8 +9655,16 @@
                     "description": "its arguments, by parameter",
                     "type": "object"
                   },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -8091,6 +9718,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "a definition that is not stored, in place of a name",
                     "type": "object"
@@ -8106,6 +9737,10 @@
                   "message": {
                     "description": "the message: headers and params, each an object of texts; body, the body as JSON or as one text; and form, true when the body holds the fields of a form",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -8145,6 +9780,81 @@
         "x-fado-mark": "reads"
       }
     },
+    "/v1/usage": {
+      "post": {
+        "description": "It reads. In Go it is the call `Usage`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "operationId": "usage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
+                  "by": {
+                    "description": "what the rows are added up by, any of day, what, user, app, class, document, action, connection and secrets; one row for everything when left out",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "for": {
+                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
+                  },
+                  "since": {
+                    "description": "the first day of the period, as 2026-12-01, in the database's time zone; the first day kept when left out",
+                    "type": "string"
+                  },
+                  "until": {
+                    "description": "the day the period ends before, as 2027-01-01; today is in it when left out",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "usage": {
+                      "description": "the rows, in the order of by: by, the value of each name asked for; calls, how many replies there were; and counts, the sum of each number by its name"
+                    }
+                  },
+                  "required": [
+                    "usage"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The command ran."
+          },
+          "default": {
+            "$ref": "#/components/responses/Refused"
+          }
+        },
+        "summary": "Adds up what the requests over the counted connections used, such as the tokens of a model: how many replies came and the sum of each number, by day, by what was used, by person, app, class, document, action or connection, or by whose secrets they went with. Every reply is counted, whichever action asked. The server's settings say what is counted. It is a database administrator's.",
+        "tags": [
+          "Definitions"
+        ],
+        "x-fado-call": "Usage",
+        "x-fado-mark": "reads"
+      }
+    },
     "/v1/user_changes": {
       "post": {
         "description": "It reads. In Go it is the call `UserChanges`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
@@ -8155,12 +9865,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
                     "type": "string"
                   },
                   "id": {
                     "description": "the id of the user",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -8180,7 +9898,7 @@
                 "schema": {
                   "properties": {
                     "changes": {
-                      "description": "the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it"
+                      "description": "the changes, oldest first: what was done, by whom, of what kind, for whom and when, with the user or the key as the change left it, or the client the person did not allow to act for them"
                     }
                   },
                   "required": [
@@ -8214,9 +9932,17 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8269,9 +9995,17 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8324,12 +10058,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definitions": {
                     "description": "the definitions, as JSON",
                     "items": {
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8382,9 +10124,17 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "definition": {
                     "description": "the definition, as JSON",
                     "type": "object"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -8437,6 +10187,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "at": {
                     "description": "the moment the command reads at: \"2026-11-13\", \"2026-11-13 09:30:00\" in UTC, or seconds since the epoch; now when left out",
                     "type": [
@@ -8458,6 +10212,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "version": {
@@ -8521,6 +10279,10 @@
                     "description": "where to begin: the after of the last answer, start for the first event of the log, or the id of an event; now when left out",
                     "type": "string"
                   },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "classes": {
                     "description": "the classes to hear of; every class when left out",
                     "items": {
@@ -8545,6 +10307,10 @@
                   },
                   "reason": {
                     "description": "why a content administrator acts or reads past a rule; a change keeps it on its event, a read in the log of reads",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "seconds": {
@@ -8618,6 +10384,10 @@
                     "description": "an app, to answer for its classes alone",
                     "type": "string"
                   },
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "class": {
                     "description": "one class to answer for; every class that has states when left out, but those of the engine's own app, System",
                     "type": "string"
@@ -8633,6 +10403,10 @@
                   "offset": {
                     "description": "how many documents to skip",
                     "type": "integer"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
+                    "type": "string"
                   }
                 },
                 "type": "object"
@@ -8648,7 +10422,7 @@
                 "schema": {
                   "properties": {
                     "waiting": {
-                      "description": "for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count; documents, the page asked for, the longest waiting first, each with its class, id, title and state, since, the moment it entered that state, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one"
+                      "description": "for, whose the answer is: the caller, or whoever the caller acts for; count, how many documents wait, and at_least, true when the engine stopped counting before the end; classes, each class in which something waits, with its app and its count, and under agent what the class asks an agent to do in the states in which a document of the page waits, by the name of the state, each with its instruction; documents, the page asked for, the longest waiting first, each with its class, id, title, state and version, since, the moment it entered that state, created_by, who made it, change, whether they may change a value of it now, and transitions, those whose rule lets them, each as transitions answers it, with enabled, whether its guard holds as the document stands; and more, true when documents follow the last one"
                     }
                   },
                   "required": [
@@ -8682,8 +10456,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   }
                 },
@@ -8750,8 +10532,16 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "as": {
+                    "description": "with sandbox: a test person made there, to do it as",
+                    "type": "string"
+                  },
                   "for": {
                     "description": "the id of whoever the caller acts for; let through only while a substitution says so",
+                    "type": "string"
+                  },
+                  "sandbox": {
+                    "description": "a sandbox of the server to carry it out in",
                     "type": "string"
                   },
                   "user": {

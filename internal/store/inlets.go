@@ -132,15 +132,23 @@ func (s *Store) secretsSeen(connection string, names []string) []SecretSeen {
 		return nil
 	}
 	out := make([]SecretSeen, 0, len(names))
+	var find secretFunc
+	if connection != "" {
+		_, find = s.secretsOf(connection)
+	}
 	for _, name := range names {
-		there := false
-		if s.secretFn != nil && connection != "" {
-			value, err := s.secretFn(context.Background(), connection, name)
-			there = err == nil && value != ""
-		}
-		out = append(out, SecretSeen{Name: name, There: there})
+		out = append(out, SecretSeen{Name: name, There: isThere(find, connection, name)})
 	}
 	return out
+}
+
+// isThere says whether a function that gives secrets gives this one now.
+func isThere(find secretFunc, connection, name string) bool {
+	if find == nil {
+		return false
+	}
+	value, err := find(context.Background(), connection, name)
+	return err == nil && value != ""
 }
 
 // inletSecrets fills SecretsThere of an inlet the list shows.
@@ -277,7 +285,7 @@ func (s *Store) Inlet(name string) (*InletInfo, bool) {
 func (s *Store) ValidateInlet(data []byte) model.Diagnostics {
 	s.cmu.RLock()
 	defer s.cmu.RUnlock()
-	_, diags, _ := s.compileInlet(data)
+	_, diags, _ := s.compileInlet(data, s.env())
 	return diags
 }
 
@@ -285,8 +293,8 @@ func (s *Store) ValidateInlet(data []byte) model.Diagnostics {
 // and checks it against the stored one of the same name, the user it
 // names and what this process was opened with. It returns the version
 // the definition would get. The caller holds cmu.
-func (s *Store) compileInlet(data []byte) (*model.InletSpec, model.Diagnostics, int) {
-	spec, diags := model.DefineInlet(data, s.env())
+func (s *Store) compileInlet(data []byte, env model.Env) (*model.InletSpec, model.Diagnostics, int) {
+	spec, diags := model.DefineInlet(data, env)
 	if spec == nil {
 		return nil, diags, 0
 	}
@@ -303,6 +311,9 @@ func (s *Store) compileInlet(data []byte) (*model.InletSpec, model.Diagnostics, 
 			add(model.CodeBadValue, "/version", "the stored inlet is at version "+itoa(old.spec.Version)+"; a redefinition is version "+itoa(version),
 				"omit version, or write "+itoa(version))
 		}
+	}
+	if s.asStored || s.takesStored {
+		return spec, diags, version
 	}
 	// Whether this process takes messages from outside is its host
 	// program's decision, as whether it sends requests is (ADR-0065,
@@ -348,6 +359,13 @@ func (s *Store) DefineInlet(ctx context.Context, data []byte, opts ...Option) (*
 	}
 	s.cmu.Lock()
 	defer s.cmu.Unlock()
+	return s.defineInletIn(ctx, data, o.principal, nil)
+}
+
+// defineInletIn stores an inlet, or its next version, for by, writing into
+// the import's one transaction when tx is given: the inlet is then the
+// store's once the transaction is committed. The caller holds mu and cmu.
+func (s *Store) defineInletIn(ctx context.Context, data []byte, by Principal, tx *inOne) (*InletInfo, error) {
 	compact, err := compactJSON(data)
 	if err != nil {
 		return nil, model.Diagnostics{{Code: model.CodeBadJSON, Pos: -1, Message: err.Error()}}
@@ -355,18 +373,22 @@ func (s *Store) DefineInlet(ctx context.Context, data []byte, opts ...Option) (*
 	if old := s.inlets[upperName(data)]; old != nil && !old.removed && bytes.Equal(old.json, compact) {
 		return s.inletInfo(old), nil
 	}
-	spec, diags, version := s.compileInlet(data)
+	spec, diags, version := s.compileInlet(data, s.envIn(tx))
 	if len(diags) > 0 {
 		return nil, diags
 	}
 	spec.Version = version
 	now := s.now().Unix()
 	w := s.writer
-	if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
-		return nil, storageErr("begin", err)
+	if tx == nil {
+		if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
+			return nil, storageErr("begin", err)
+		}
 	}
 	rollback := func(err error) (*InletInfo, error) {
-		_ = s.rollbackWriter()
+		if tx == nil {
+			_ = s.rollbackWriter()
+		}
 		return nil, err
 	}
 	if _, err := w.ExecContext(ctx, "INSERT INTO inlets (name, version, json, removed, created_at, updated_at) VALUES (?, ?, ?, 0, ?, ?)"+
@@ -377,14 +399,22 @@ func (s *Store) DefineInlet(ctx context.Context, data []byte, opts ...Option) (*
 	if _, err := w.ExecContext(ctx, "INSERT INTO inlet_versions (inlet, version, json, created_at) VALUES (?, ?, ?, ?)", spec.Name, version, string(compact), now); err != nil {
 		return rollback(storageErr("store the inlet version", err))
 	}
-	defined, derr := recordDefinition(ctx, w, DefinitionInlet, spec.Name, version, o.principal, now)
+	defined, derr := recordDefinition(ctx, w, DefinitionInlet, spec.Name, version, by, now)
 	if derr != nil {
 		return rollback(derr)
+	}
+	in := &inlet{spec: spec, json: compact, defined: defined}
+	if tx != nil {
+		tx.wrote(DefinitionInlet, spec.Name, version)
+		tx.after = append(tx.after, func(context.Context) error {
+			s.registerInlet(in)
+			return nil
+		})
+		return s.inletInfo(in), nil
 	}
 	if err := s.endTransaction(ctx); err != nil {
 		return nil, storageErr("commit", err)
 	}
-	in := &inlet{spec: spec, json: compact, defined: defined}
 	s.registerInlet(in)
 	return s.inletInfo(in), nil
 }
@@ -746,7 +776,7 @@ func (s *Store) Receive(ctx context.Context, name string, m *Message) (*Receipt,
 	if s.secretFn == nil {
 		return receipt, hintf(CodeSecretUnavailable, "", "this process supplies no secrets, and the proof of "+spec.Name+" is made with one", "the host program gives Open a function for them, Options.Secrets")
 	}
-	secret, err := s.secretFn(ctx, spec.Connection, spec.Proof.Secret)
+	secret, err := s.secret(ctx, spec.Connection, spec.Proof.Secret)
 	if err != nil || secret == "" {
 		why := "it is empty"
 		if err != nil {
@@ -787,6 +817,9 @@ func (s *Store) Receive(ctx context.Context, name string, m *Message) (*Receipt,
 		doc, err = s.Transition(ctx, spec.Class, made.id, spec.Transition, made.values, opts...)
 	}
 	if err != nil {
+		// A refusal of what a proven message asked for is kept as that of
+		// any caller (ADR-0136), by the user the inlet acts as.
+		_ = s.KeepRefusal(ctx, p, Tried{Command: spec.Command, Change: true, Name: spec.Transition, Class: spec.Class, ID: made.id, Values: made.values}, err)
 		return receipt, err
 	}
 	receipt.Document = doc

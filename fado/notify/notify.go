@@ -27,6 +27,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -522,4 +523,78 @@ func (n *Notifier) PublicKey(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return s.public, nil
+}
+
+// limitRounds is how often the news of a limit is sent to those a channel
+// did not take it for, and limitWait how long is waited before each.
+const limitRounds = 5
+
+var limitWait = time.Minute
+
+// Limit tells the administrators that a month has used most of what the
+// limit of a connection gives, or all of it: the function to give
+// fado.Open under Options.LimitNews (ADR-0147, item 6). Each person is
+// told once, on the first channel they keep on and can be reached on. It
+// answers at once and sends in the background.
+func (n *Notifier) Limit(news fado.LimitNews) {
+	go n.limit(context.Background(), news)
+}
+
+func (n *Notifier) limit(ctx context.Context, news fado.LimitNews) {
+	db := n.db.Load()
+	if db == nil {
+		return
+	}
+	m := limitMessage(news)
+	waiting := db.MembersOf(fado.GroupAdministrators)
+	for round := 0; round < limitRounds && len(waiting) > 0; round++ {
+		if round > 0 {
+			time.Sleep(limitWait)
+		}
+		var later []string
+		for _, id := range waiting {
+			reach, err := db.ReachOf(ctx, id)
+			if err != nil {
+				later = append(later, id)
+				continue
+			}
+			if reach == nil || reach.User.Disabled || reach.User.Kind != fado.ActorPerson {
+				continue
+			}
+			for _, c := range order {
+				if !n.sends(c) || quiet(reach.User, c) || !n.chans[c].has(reach) {
+					continue
+				}
+				_, err := n.chans[c].send(ctx, db, reach, m)
+				if err == nil {
+					break
+				}
+				if errors.Is(err, errLater) {
+					later = append(later, id)
+					break
+				}
+				// Refused here: the next channel they keep on may take it.
+			}
+		}
+		waiting = later
+	}
+}
+
+// limitMessage says the news in words. It gives the part of the limit
+// that is used and no figure of it: a message is read on a locked phone.
+func limitMessage(news fado.LimitNews) message {
+	names, verb, them := strings.Join(news.Connections, ", "), " has", "it"
+	if last := len(news.Connections) - 1; last > 0 {
+		names, verb = strings.Join(news.Connections[:last], ", ")+" and "+news.Connections[last], " have"
+		them = "them"
+	}
+	m := message{tag: "limit:" + strings.Join(news.Connections, ",")}
+	if news.Reached {
+		m.title = names + verb + " reached the limit of this month"
+		m.text = "Nothing more is sent over " + them + " until an administrator raises the limit or the next month begins. What was asked waits."
+		return m
+	}
+	m.title = names + verb + " used " + strconv.Itoa(int(news.Used*100)) + "% of the limit of this month"
+	m.text = "At the limit nothing more is sent over " + them + " until an administrator raises the limit or the next month begins."
+	return m
 }

@@ -10,9 +10,12 @@ Website: [fadodb.org](https://fadodb.org). The manual starts at
 [how it works](docs/manual/how-it-works.md) and
 [your first application](docs/manual/first-application.md).
 
-> **Status:** v0.10.0 (30 November 2026) is the last release: Phases 0
-> to 10, with a database kept in a file or on Postgres. Phase 11, the AI
-> layer, is in progress on `main`. What works today is in the
+> **Status:** v0.11.0 (31 December 2026) is the last release: Phases 0
+> to 11, with a database kept in a file or on Postgres, and the AI
+> layer: a rule asks a model, an agent runs a process through the door
+> with every rule held, and a document is shown in the conversation.
+> Phase 12, the hardening for 1.0, is in progress on `main`. What works
+> today is in the
 > [manual](docs/README.md), chapter by chapter. What each phase built is
 > in [ROADMAP.md](ROADMAP.md), and the measurements are in
 > [docs/perf/](docs/perf/). Two things are open: one budget of Phase 5
@@ -92,8 +95,7 @@ same rules of the class, and the log says who did what.
 - **A model a class asks in a rule** has its commands run by
   `fadodb agent`, beside the server, so that the work goes on with
   nobody at its side
-  ([the agent runner](docs/manual/the-agent-runner.md); on main, not
-  yet in a release).
+  ([the agent runner](docs/manual/the-agent-runner.md); released with v0.11.0).
 - **A program in another language**: Python, in the same process or
   over HTTP, and any language through the library of C
   ([clients/py](clients/py/README.md), [cabi/](cabi/README.md),
@@ -238,7 +240,7 @@ setting is the same in both, and so is every answer.
 | Reading a document, a commit, a list or a count an index narrows | the same | the same |
 | A database on Postgres, by its address | yes | no: files only |
 | Needs from the system | its C and C++ libraries | nothing |
-| Size | 99 MB | 18 MB |
+| Size | 99 MB | 21 MB |
 
 Up to what size `fadodb-core` is enough, measured through the engine,
 on disk, on invoices that were each made, filed and paid:
@@ -333,8 +335,8 @@ in [docs/perf/](docs/perf/).
 
 - **Fast by construction.** Every feature has a performance budget, and CI
   fails on benchmark regressions.
-- **Small.** Pure Go core on the standard library plus `modernc.org/sqlite`.
-  No cgo in the core. DuckDB analytics and Postgres are separate modules.
+- **Small.** Pure Go core on the standard library plus `modernc.org/sqlite`
+  and one package of `golang.org/x/image`. No cgo in the core. DuckDB analytics and Postgres are separate modules.
 - **Deterministic.** Same class, same values, same user: same result on the
   server, in SQL, and in the browser.
 - **Records, not cells.** A redefinition of a class never changes a stored

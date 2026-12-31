@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -182,7 +183,7 @@ func TestACommandIsTheCallOfTheGoAPI(t *testing.T) {
 	// The refusal is the Go API's, word for word.
 	_, goErr := s.Transition(ctx, "Invoice", "FV/2026/11/0042", "approve", nil, store.As(bob))
 	e := refused(t, s, bob, "transition", `{"class": "Invoice", "id": "FV/2026/11/0042", "transition": "approve"}`)
-	if !reflect.DeepEqual(e, goErr) || e.Code != store.CodeForbidden || e.Path != "/access/transition/approve" {
+	if e.Error() != goErr.Error() || e.Code != store.CodeForbidden || e.Path != "/access/transition/approve" {
 		t.Fatalf("the command was refused with %+v, the call with %+v", e, goErr)
 	}
 
@@ -591,6 +592,11 @@ func TestTablesActionsAndTheQueue(t *testing.T) {
 	sealed := run(t, s, olga, "check_log", `{}`)
 	if events, _ := sealed["events"].(float64); events < 2 || sealed["sealed"] != sealed["events"] || sealed["sealed_from"] == float64(0) || string(mustJSON(sealed["faults"])) != "[]" {
 		t.Fatalf("check_log answered %v", sealed)
+	}
+	// The refusals have seals of their own (ADR-0136), and none of them was
+	// let go.
+	if refusals, _ := sealed["refusals"].(float64); refusals < 1 || sealed["refusals_let_go"] != float64(0) {
+		t.Fatalf("check_log answered %v of the refusals", sealed)
 	}
 	if e := refused(t, s, ann, "check_log", `{}`); e.Code != store.CodeForbidden {
 		t.Fatalf("the log checked by somebody who is no administrator: %v", e)
@@ -1328,9 +1334,146 @@ func TestTheCommandsOfUsersAndKeys(t *testing.T) {
 			marked++
 		}
 	}
-	if marked != 38 {
-		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118 and the three of ADR-0126", marked)
+	if marked != 46 {
+		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118, the three of ADR-0126, the three of ADR-0134, the four of ADR-0137 and the one of ADR-0147", marked)
 	}
+}
+
+// Whose secrets a connection goes with, and what its requests used
+// (ADR-0134), command by command: Olga, an administrator, sets the
+// organisation's own key beside the operator's, chooses it, and reads
+// what was used.
+func TestTheCommandsOfTheConnections(t *testing.T) {
+	kept := map[string]string{}
+	var went []string
+	o := store.Options{Users: true, Now: func() time.Time { return clock }, Lent: []string{"model"},
+		Usage:   map[string]store.UsageOf{"model": {What: "model", Counts: map[string]string{"tokens": "usage.tokens"}}},
+		Secrets: func(context.Context, string, string) (string, error) { return "the-operators", nil },
+		OwnSecret: func(_ context.Context, connection, name string) (string, error) {
+			if v := kept[connection+"/"+name]; v != "" {
+				return v, nil
+			}
+			return "", errors.New("not set")
+		},
+		SetOwnSecret: func(_ context.Context, connection, name, value string) error {
+			kept[connection+"/"+name] = value
+			return nil
+		},
+		RemoveOwnSecret: func(_ context.Context, connection, name string) error {
+			delete(kept, connection+"/"+name)
+			return nil
+		},
+		Outbound: answering(func(req *store.OutboundRequest) *store.OutboundReply {
+			went = append(went, req.Headers[0].Value)
+			return &store.OutboundReply{Status: 200, Body: []byte(`{"model": "large", "usage": {"tokens": 12}}`)}
+		})}
+	o.Outbox.Manual = true
+	s, err := store.Open(filepath.Join(t.TempDir(), "acme.fado"), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	run(t, s, dan, "define_action", `{"definition": {"name": "model.ask", "connection": {"name": "model", "secrets": ["key"]},
+ "request": {"url": "\"https://model.example/ask\"", "headers": {"X-Key": "SECRET(\"key\")"}}}}`)
+	try := func() {
+		t.Helper()
+		if got := run(t, s, olga, "try_action", `{"action": "model.ask"}`)["outcome"].(map[string]any); got["ok"] != true {
+			t.Fatalf("try_action answers %v", got)
+		}
+	}
+	try()
+	for _, name := range []string{"list_connections", "usage"} {
+		if e := refused(t, s, dan, name, `{}`); e.Code != store.CodeForbidden || e.Path != "/system/administrators" {
+			t.Errorf("%s by a designer: %+v", name, e)
+		}
+	}
+	if e := refused(t, s, dan, "set_connection", `{"connection": "model", "secrets": "own"}`); e.Code != store.CodeForbidden {
+		t.Errorf("set_connection by a designer: %+v", e)
+	}
+	if e := refused(t, s, olga, "set_connection", `{"connection": "model"}`); e.Code != store.CodeRequired || e.Path != "/secrets" {
+		t.Errorf("set_connection that says nothing: %+v", e)
+	}
+	if e := refused(t, s, olga, "set_connection", `{"connection": "model", "secrets": "own"}`); e.Code != store.CodeSecretUnavailable || e.Path != "/secrets" {
+		t.Errorf("set_connection before the secret is set: %+v", e)
+	}
+	run(t, s, olga, "set_secret", `{"connection": "model", "secret": "key", "value": "our-own"}`)
+	const chosen = `{"chosen":{"at":%d,"by":"olga","kind":"person"},"counts":["tokens"],"lent":true,"name":"model","own_there":[{"name":"key","there":true}],"secrets":"own","secrets_there":[{"name":"key","there":true}]}`
+	want := fmt.Sprintf(chosen, clock.Unix())
+	if got := string(mustJSON(run(t, s, olga, "set_connection", `{"connection": "model", "secrets": "own"}`))); got != `{"connection":`+want+`}` {
+		t.Errorf("set_connection answers\n%s\nwant\n%s", got, want)
+	}
+	if got := string(mustJSON(run(t, s, olga, "list_connections", `{}`))); got != `{"connections":[`+want+`]}` {
+		t.Errorf("list_connections answers\n%s\nwant\n%s", got, want)
+	}
+	try()
+	if fmt.Sprint(went) != "[the-operators our-own]" {
+		t.Errorf("the requests went with %v", went)
+	}
+	if got, want := string(mustJSON(run(t, s, olga, "usage", `{"since": "2026-11-01", "until": "2027-01-01", "by": ["secrets", "user", "what"]}`))),
+		`{"usage":[{"by":{"secrets":"own","user":"olga","what":"large"},"calls":1,"counts":{"tokens":12}},{"by":{"secrets":"server","user":"olga","what":"large"},"calls":1,"counts":{"tokens":12}}]}`; got != want {
+		t.Errorf("usage answers\n%s\nwant\n%s", got, want)
+	}
+	if got := string(mustJSON(run(t, s, olga, "usage", `{}`))); got != `{"usage":[{"calls":2,"counts":{"tokens":24}}]}` {
+		t.Errorf("usage of everything answers %s", got)
+	}
+	if got := string(mustJSON(run(t, s, olga, "usage", `{"since": "2030-01-01", "by": ["day"]}`))); got != `{"usage":[]}` {
+		t.Errorf("usage of a period with none answers %s", got)
+	}
+	// How much a month may use (ADR-0138, item 6): she sets it, reaches
+	// it, and takes it away.
+	for object, want := range map[string]string{
+		`{"connection": "model", "limits": {"own": "24"}}`:    store.CodeBadValue + " /limits/own",
+		`{"connection": "model", "limits": {"own": [24]}}`:    store.CodeBadValue + " /limits/own",
+		`{"connection": "model", "limits": 24}`:               CodeBadJSON + " /limits",
+		`{"connection": "model", "limits": {}}`:               store.CodeRequired + " /secrets",
+		`{"connection": "model", "limits": {"hers": 24}}`:     store.CodeNotInValues + " /limits/hers",
+		`{"connection": "model", "limits": {"server": -0.5}}`: store.CodeOutOfRange + " /limits/server",
+	} {
+		if e := refused(t, s, olga, "set_connection", object); e.Code+" "+e.Path != want {
+			t.Errorf("set_connection %s: %+v, want %s", object, e, want)
+		}
+	}
+	set := fmt.Sprintf(`"set":{"at":%d,"by":"olga","kind":"person"}`, clock.Unix())
+	limited := strings.Replace(want, `,"name":"model"`, `,"limits":{"own":{"amount":12.5,"of":["tokens"],"reached":false,`+set+`,"used":12}},"name":"model"`, 1)
+	if got := string(mustJSON(run(t, s, olga, "set_connection", `{"connection": "model", "limits": {"own": 12.5, "server": null}}`))); got != `{"connection":`+limited+`}` {
+		t.Errorf("set_connection with a limit answers\n%s\nwant\n%s", got, limited)
+	}
+	try()
+	if got := run(t, s, olga, "try_action", `{"action": "model.ask"}`)["outcome"].(map[string]any); got["ok"] != false || got["code"] != store.CodeLimitReached || len(went) != 3 {
+		t.Errorf("a trial at the limit answers %v, after %d requests", got, len(went))
+	}
+	if got := string(mustJSON(run(t, s, olga, "list_connections", `{}`))); !strings.Contains(got, `"reached":true`) || !strings.Contains(got, `"used":24`) {
+		t.Errorf("list_connections at the limit answers %s", got)
+	}
+	run(t, s, olga, "set_connection", `{"connection": "model", "secrets": "own", "limits": {"own": null}}`)
+	try()
+	// Her own secret is taken away once nothing goes with it (ADR-0147,
+	// items 8 and 9).
+	const away = `{"connection": "model", "secret": "key"}`
+	if e := refused(t, s, dan, "remove_secret", away); e.Code != store.CodeForbidden {
+		t.Errorf("remove_secret by a designer: %+v", e)
+	}
+	if e := refused(t, s, olga, "remove_secret", away); e.Code != store.CodeConflict || len(kept) != 1 {
+		t.Errorf("remove_secret while requests go with it: %+v, %d kept", e, len(kept))
+	}
+	run(t, s, olga, "set_connection", `{"connection": "model", "secrets": "server"}`)
+	if got := run(t, s, olga, "remove_secret", away); len(got) != 0 || len(kept) != 0 {
+		t.Errorf("remove_secret answers %v, %d kept", got, len(kept))
+	}
+	if e := refused(t, s, olga, "usage", `{"by": ["moon"]}`); e.Code != store.CodeNotInValues || e.Path != "/by/0" {
+		t.Errorf("usage by the moon: %+v", e)
+	}
+	if e := refused(t, s, olga, "usage", `{"by": "day"}`); e.Code != CodeBadJSON {
+		t.Errorf("usage by a text: %+v", e)
+	}
+}
+
+// answering is a network that answers every request.
+type answering func(*store.OutboundRequest) *store.OutboundReply
+
+func (a answering) Check(string, string) error { return nil }
+func (a answering) Send(_ context.Context, req *store.OutboundRequest) (*store.OutboundReply, error) {
+	return a(req), nil
 }
 
 // The inlets of a database (ADR-0065), command by command: Dan writes
@@ -2218,4 +2361,4 @@ func TestTheCommandDefinitionsKnowsItsCaller(t *testing.T) {
 
 // systemTables are the tables every database has (ADR-0092), listed after
 // its own.
-var systemTables = []any{"SystemApps", "SystemClasses", "SystemUsers", "SystemGroups"}
+var systemTables = []any{"SystemApps", "SystemClasses", "SystemUsers", "SystemGroups", "SystemDocuments"}

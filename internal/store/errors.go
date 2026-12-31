@@ -38,6 +38,12 @@ type Error struct {
 	Blockers *[]Blocker `json:"blockers,omitempty"`
 	Unseen   int        `json:"unseen,omitempty"`
 	More     int        `json:"more,omitempty"`
+
+	// at is what the log of refusals keeps of the place, beside what the
+	// caller is told (ADR-0136). It is taken off when the entry is made,
+	// so that a refusal a caller holds is nil here and still compares with
+	// another by ==.
+	at *refusedAt
 }
 
 func (e *Error) Error() string {
@@ -147,7 +153,9 @@ const (
 	// its sender read, with the member version (in Go, Saw), and the
 	// document is at another one (ADR-0078, item 2). Nothing was written;
 	// the message names the version the document is at. Read the
-	// document again and decide on what it holds now.
+	// document again and decide on what it holds now. For an import from a
+	// sandbox or a server: a line named in take changed on one of the two
+	// sides since the list was read; read the list again (ADR-0137).
 	CodeStaleVersion = "stale_version"
 	// CodeStateless: Create or CreateMany on a class without states, a
 	// stateless application that stores no documents (ADR-0040).
@@ -208,7 +216,8 @@ const (
 	CodeUnknownConnection = "unknown_connection"
 	// CodeConflict: what is asked would override what the operator of the
 	// server keeps elsewhere: set_secret of a secret the environment gives
-	// (ADR-0126, item 2).
+	// (ADR-0126, item 2); or take away what is in use: remove_secret while
+	// requests go with it (ADR-0147, item 9).
 	CodeConflict = "conflict"
 	// CodeHostNotAllowed: the outbound rules of this process do not let a
 	// request go to that host, over that scheme or port, or to the address
@@ -217,6 +226,11 @@ const (
 	// CodeSecretUnavailable: the host program did not supply a secret a
 	// request reads. No answer: the request is tried again.
 	CodeSecretUnavailable = "secret_unavailable"
+	// CodeLimitReached: the month has used what the limit of a request's
+	// connection gives (ADR-0138), or one it shares with others
+	// (ADR-0141). Nothing was sent; the action waits until a person
+	// raises the limit or the next month begins.
+	CodeLimitReached = "limit_reached"
 	// CodeNoReply: a request got no reply: the receiver was not reached, or
 	// did not answer in time. Tried again.
 	CodeNoReply = "no_reply"
@@ -242,6 +256,8 @@ const (
 	// CodeUnknownGroup: the database has no group of that name
 	// (ADR-0086).
 	CodeUnknownGroup = "unknown_group"
+	// CodeUnknownSandbox: the server has no sandbox of that name (ADR-0137).
+	CodeUnknownSandbox = "unknown_sandbox"
 	// CodeUnknownInlet: the database has no inlet of that name, or the
 	// program that holds it takes no messages from outside (ADR-0065).
 	CodeUnknownInlet = "unknown_inlet"

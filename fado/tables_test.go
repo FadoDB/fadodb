@@ -496,7 +496,6 @@ func TestTables(t *testing.T) {
 		"names a column that is not there":     `LOOKUP(Rates, nope, currency = THIS.c)`,
 		"reads the document without THIS.":     `LOOKUP(Rates, rate, currency = c)`,
 		"puts one lookup inside another":       `LOOKUP(Rates, rate, day = LOOKUP(Rates, day, currency = THIS.c))`,
-		"takes the largest of the days":        `LOOKUP(Rates, MAX(day), currency = THIS.c)`,
 		"takes the smallest of the sources":    `LOOKUP(Rates, MIN(source), currency = THIS.c)`,
 		"adds up the days":                     `LOOKUP(Rates, SUM(day), currency = THIS.c)`,
 		"has a condition that is no condition": `LOOKUP(Rates, rate, rate)`,
@@ -744,6 +743,28 @@ func TestTables(t *testing.T) {
 		}
 		if got := value(row[0], fado.Values{"currency": "GBP"}); got != row[3] {
 			t.Errorf("%s for a currency with no row is %s, and the chapter says %s", row[0], got, row[3])
+		}
+	}
+	// The newest rate before a day, by its two variables.
+	formulas := rows(marked(t, page, "the newest rate before a day"))
+	if len(formulas) != 2 {
+		t.Fatalf("the newest rate before a day takes %d variables", len(formulas))
+	}
+	newest := `"currency":{"type":"text"},"spent_on":{"type":"date"}`
+	for _, v := range formulas {
+		quoted, _ := json.Marshal(v[1])
+		newest += fmt.Sprintf(`,%q:{"formula":%s}`, v[0], quoted)
+	}
+	if _, err := db2.DefineClass(ctx, []byte(scratch("Newest", newest, oneState)), setup); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows(marked(t, page, "what the newest rate before a day is")) {
+		doc, err := db2.Create(ctx, "Newest", fado.Values{"currency": "EUR", "spent_on": row[0]}, ann)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if day, rate := shown(doc.Values["rate_day"]), shown(doc.Values["rate"]); day != row[1] || rate != row[2] {
+			t.Errorf("spent on %s: the newest day is %s and its rate %s; the chapter says %s and %s", row[0], day, rate, row[1], row[2])
 		}
 	}
 	lookup := "LOOKUP(Rates, rate, currency = THIS.currency AND day = THIS.spent_on)"
@@ -1477,8 +1498,8 @@ func TestTables_WhoRemovedATable(t *testing.T) {
 // systemTables are the tables every database has (ADR-0092), listed after
 // its own, as Tables and list_tables answer them.
 var (
-	systemTables     = []string{"SystemApps", "SystemClasses", "SystemUsers", "SystemGroups"}
-	systemTablesJSON = `"SystemApps","SystemClasses","SystemUsers","SystemGroups"`
+	systemTables     = []string{"SystemApps", "SystemClasses", "SystemUsers", "SystemGroups", "SystemDocuments"}
+	systemTablesJSON = `"SystemApps","SystemClasses","SystemUsers","SystemGroups","SystemDocuments"`
 )
 
 // TestTables_TheHistoryOfARow plays "The history of the rows": Tess

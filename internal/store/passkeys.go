@@ -522,9 +522,8 @@ func newPasskey(user, name, with string, m *webauthn.Made) (*Passkey, error) {
 // the request came from. An invitation that does not hold and a passkey
 // that does not are refused in the same words.
 func (s *Store) UseInvitation(ctx context.Context, token string, answer []byte, device, origin, address string, lengths SessionLengths) (*Session, error) {
-	g := s.signingIn()
-	if wait := g.waitFor(s.now().Unix(), "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(s.now().Unix(), "", WayPasskey, address, "a:"+address); err != nil {
+		return nil, err
 	}
 	id, u, ok := s.invitation(ctx, token)
 	if !ok {
@@ -568,8 +567,9 @@ func (s *Store) useInvitation(ctx context.Context, id string, u *User, answer []
 	})
 }
 
-// beginSession writes a session begun with a passkey, the way given,
-// with what else the sign-in writes, and records the sign-in.
+// beginSession writes a session begun the way given, with a passkey or
+// with none, and with what else the sign-in writes, and records the
+// sign-in.
 func (s *Store) beginSession(ctx context.Context, user, passkey, way, address string, lengths SessionLengths, also func(w execer, now int64) error) (*Session, error) {
 	g := s.signingIn()
 	lengths = fitLengths(lengths)
@@ -588,8 +588,10 @@ func (s *Store) beginSession(ctx context.Context, user, passkey, way, address st
 			held.ID, held.User, held.hash[:], held.Way, held.Address, now, now, held.Ends, held.Idle); err != nil {
 			return storageErr("store the session", err)
 		}
-		if _, err := w.ExecContext(ctx, "INSERT INTO fado_session_passkeys (session, passkey) VALUES (?, ?)", held.ID, passkey); err != nil {
-			return storageErr("store the session's passkey", err)
+		if passkey != "" {
+			if _, err := w.ExecContext(ctx, "INSERT INTO fado_session_passkeys (session, passkey) VALUES (?, ?)", held.ID, passkey); err != nil {
+				return storageErr("store the session's passkey", err)
+			}
 		}
 		return s.logSignIn(ctx, w, now, user, way, address, true)
 	}, func() {})
@@ -632,8 +634,8 @@ func (s *Store) SignInWithPasskey(ctx context.Context, answer []byte, origin, ad
 	}
 	g := s.signingIn()
 	now := s.now().Unix()
-	if wait := g.waitFor(now, "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(now, "", WayPasskey, address, "a:"+address); err != nil {
+		return nil, err
 	}
 	use, err := s.checkUse(ctx, answer, origin, askSignIn, "", address, now)
 	if err != nil {
@@ -681,8 +683,8 @@ func (s *Store) SignInWithInvitation(ctx context.Context, token string, answer [
 	if !s.people.on {
 		return nil, notKept()
 	}
-	if wait := s.signingIn().waitFor(s.now().Unix(), "a:"+address); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(s.now().Unix(), "", WayPasskey, address, "a:"+address); err != nil {
+		return nil, err
 	}
 	id, u, ok := s.invitation(ctx, token)
 	if !ok {
@@ -759,8 +761,8 @@ func (s *Store) checkUse(ctx context.Context, answer []byte, origin string, ask 
 	if err != nil {
 		return nil, storageErr("read the passkey", err)
 	}
-	if wait := g.waitFor(now, "u:"+user); wait > 0 {
-		return nil, tooMany(wait)
+	if err := s.mayTry(now, user, WayPasskey, address, "u:"+user); err != nil {
+		return nil, err
 	}
 	if _, e := s.person(user); e != nil || !bytes.Equal(a.UserHandle, handle) {
 		return nil, s.refuseSignIn(ctx, user, WayPasskey, address)

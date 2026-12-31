@@ -6,8 +6,313 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The outbox worker runs as many calls at once as `Outbox.Workers`
+  says. It ran at most 64, whatever the option said: a call in flight
+  is still pending, the worker's look at the outbox read 64 rows, and
+  once 64 calls were in flight it read only those and started no
+  further one. The look now reads as many rows as there are workers.
+  The default is 4, so only a program that set `Workers` above 64 met
+  it.
+- The Python client no longer takes a failure over HTTP for the answer
+  of a command. When what answered with a status that is no success
+  was a JSON object without an `error`, such as the 503 of a gateway
+  that did not reach the server, `exec` returned that object as the
+  command's answer. It now raises `fadodb.NoAnswer`, which names the
+  status, as it does for a failure whose body is no JSON. A refusal of
+  the server is raised as `fadodb.Refused` with its status, as before.
+- The README, the contributing guide, the manual and `CLAUDE.md` name
+  both modules the core requires. They said the core is the standard
+  library plus `modernc.org/sqlite`, or "one dependency"; `go.mod` also
+  requires `golang.org/x/image`, of which the engine imports the
+  package `webp` alone, as `docs/dependencies.md` says since
+  2026-12-05.
+
+## [0.11.0] - 2026-12-31
+
+Phase 11, the AI layer, started on 2026-12-01, and its last step was
+merged on 2026-12-31. A rule asks a model through an action, with the
+company's key kept on the server, and keeps the answer in the
+document. An agent that comes in through the door is given the guide,
+asks what waits, works in a sandbox, and has every rule held against
+it as against a person; what it is refused is kept. A document and
+the flow of a class are shown in the conversation. An app goes from
+one database to another, with or without its documents, and keeps its
+design. From this release the module is `github.com/FadoDB/fadodb`
+and the image is at `ghcr.io/fadodb/fadodb`. The commit campaign is
+measured beside v0.10.0 in
+[docs/perf/v0.11.0.md](docs/perf/v0.11.0.md). The release carries the
+browser VM as `fadodb-vm` 4.1.1, as v0.10.0 did.
+
 ### Added
 
+- Which app a use is for, the most a limit may be, and the news of a
+  limit (ADR-0147).
+  - A rule's step that calls an action over a connection may name an
+    app, `"app": "about_app"`. What the action uses is counted for it in
+    `usage`, in place of the app of the class.
+  - The operator says in the settings the highest limit anybody may set,
+    `outbound.usage.NAME.most`, and how much of a month is included,
+    `outbound.usage.NAME.included`. `list_connections` answers both.
+    Nothing stops at what is included.
+  - Each administrator is told on their phone, in a chat or by mail
+    when four fifths of a limit are used, and once more when it is
+    reached. The log keeps both.
+  - `remove_secret` takes the organisation's own secret of a connection
+    away, once no request goes with it.
+  - In Go: `UsageOf.Most` and `Included`, `Options.LimitNews` and
+    `RemoveOwnSecret`, `DB.RemoveSecret`, and `notify.Notifier.Limit`.
+- A state an agent works (ADR-0143, accepted). A class says what an
+  agent is asked to do in a state, in words, with one word under its
+  states: `"agent": {"coding": {"instruction": "..."}}`.
+  - The word names nobody. Who works the state is said by the lines of
+    the class, as for a person, and the engine does nothing with the
+    word but keep it and answer it: no command is refused, let through,
+    run or moved because of it. A name that is no state is refused with
+    `unknown_state`, and a blank instruction with `bad_value`.
+  - `waiting` gives each class of its answer, under `agent`, what the
+    class asks an agent to do in the states in which a document of the
+    page waits. An agent learns in one answer what waits for it and
+    what to do with it.
+  - `fadodb agent` makes its own work for such a state. One entry of
+    its settings says `"about"`, the pointer variable of the class of
+    the work, with `"for": "nobody"`; for each document that waits for
+    the runner in a state with an instruction it makes one document of
+    that class, with the instruction as its first turn, one for each
+    stay of a document in a state. The agent releases the document by
+    a `transition` it asks for. The work ends when the document has
+    left the state, with a row of the code `left_the_state`, and the
+    model is not asked again.
+  - A guide,
+    [Give a state to an agent](docs/manual/guides/a-state-an-agent-works.md),
+    and a section of the chapter on the agent runner,
+    [Work about a document](docs/manual/the-agent-runner.md#work-about-a-document),
+    play it. Not built: several agents on one document at the same
+    time.
+- Free classes (ADR-0142, accepted): a class a person makes in an app
+  without being a designer, or an agent makes for them.
+  - An app says who may, in `classes.define`: a list of groups, or a
+    condition over the caller and the clock. A class says `"free":
+    true` and names its app.
+  - A free class reads other documents and tables in a live variable
+    only, so each reader is answered what they may read. A lookup or a
+    list anywhere else, `rules`, a pointer that holds what it names and
+    `design_of` are refused when it is defined, each with its place.
+  - Whoever the app's line lets through defines one with
+    `define_class`. Its maker is whoever defined its first version, or
+    the person an agent acted for. The maker and the designers define
+    its next version, migrate it, define its words and remove it. A
+    designer makes it a designer's class by its next version without
+    `free`.
+  - `get_class` answers `maker`, and `list_classes` takes `free`. In Go
+    it is `StoredDefinition.Maker` and `ClassesThat`.
+  - A package of an app carries the line and the free classes, and
+    names the groups of the line. On the other database the maker is
+    whoever imported it.
+  - The manual has a chapter, `docs/manual/free-classes.md`, which a
+    test plays.
+
+- A class that is read and keeps nothing (ADR-0135, items 7 to 9). The
+  command `live` takes `values` in place of `id` for a class without
+  states: what a person picks on a page, a month or how many days back.
+  The defaults of those left out and the computed variables are worked
+  out, the live variable on that, and nothing is written. The read rule
+  of the class and the read right of the variable are asked over the
+  values. The read runs beside the writer and waits for no commit. In Go
+  it is `LiveRead.Values`.
+- The documents of every class in one list (ADR-0135, accepted; its
+  first part).
+  - `SystemDocuments` is a source for `QUERY` and `LOOKUP` in a live
+    variable, and a class for the commands `query` and `count`. Its
+    columns are what every document has, and `class`, `app` and
+    `finished`. Each reader gets the documents the read rule of each
+    class lets them read.
+  - A page that shows what somebody started, or how much is not finished
+    in each app, asks once and not once for each class. The newest 50 of
+    150,000 documents in 100 classes take about 6 ms.
+  - `list_tables` names it after the system tables, and `get_table`
+    answers its columns. The name is reserved; a database that has a
+    class or a table of that name keeps it, and goes without the list.
+  - A list over one class may show and compare `created_by`,
+    `updated_by` and `state_entered_by`.
+- `waiting` says of each document its `version` and `created_by`, who
+  made it (ADR-0123), so that a page shows the list and its buttons with
+  one request.
+- `MIN` and `MAX` over rows take days and moments, and give the earliest
+  and the latest: `LOOKUP(Rates, MAX(day), currency = THIS.currency AND
+  day < THIS.spent_on)` is the newest day the table has before the day
+  asked for, and blank when it has none (ADR-0081). They do so in a
+  `LOOKUP` over a table or a class, over a list of the document, and as a
+  total of a group in a `QUERY`. `MIN` and `MAX` of the values of one
+  document take numbers alone, as before.
+- A server makes sandboxes of its own database (ADR-0137, accepted; the
+  first three of its five steps). A sandbox is a second database at an address
+  of its own, where a change is tried and reaches nobody.
+  - The operator says how many: `"sandboxes": {"most": 3}` in the
+    settings of `fadodb serve`, with `url`, the form of their addresses,
+    and `folder`. Without it a server makes none, as before. The first,
+    named `sandbox`, the server makes itself.
+  - `make_sandbox` and `list_sandboxes` are for designers and
+    administrators, `remove_sandbox` for an administrator, and
+    `preview_remove` takes a `sandbox`. `open_sandbox` answers a person
+    an address that opens one in their browser, once, with no second
+    sign-in, at the page of the sandbox it names under `next`; it is no
+    tool of an agent.
+  - Everything defined goes in, of an app or of none, with the groups by
+    name and the design records. A class says with `design_of` that its
+    documents are part of the design of an app, as screens are, and they
+    go in too. A table says with `sandbox_rows` that its rows do. No
+    other document or row, and no user, key or secret.
+  - Each sandbox runs as a program of its own, is ended when nobody used
+    it for 30 minutes and wakes at the next request. It sends nothing
+    outside and takes no message.
+  - A command sent to the server says with `"sandbox": "second-approval"`
+    that it is carried out there: every one but `subscribe`, for a
+    designer, an administrator and the agent such a person connected. The
+    sandbox decides what they may do and keeps it in its own log. So an
+    agent stays connected where it is and works in a sandbox: the door
+    for agents shows the member in its tools, and `fadodb agent` runs a
+    command that writes when it names a sandbox. The server's log says
+    `to_sandbox`.
+  - In a sandbox a command can be played as a test person: `"as":
+    "test-ann"` beside `sandbox` does it as a person made in that
+    sandbox, with their groups, so that a class where nobody approves
+    what they filed can be tried by one designer or their agent. Nobody
+    who is a user of the server is played, and nobody outside a sandbox.
+    Who played whom is a log of its own, `played`, and an event says
+    `played_by`.
+  - What was built in a sandbox comes to the server: `preview_import` and
+    `import_app` take `from_sandbox`, the name of one, in place of
+    `package`. A line for each thing changed there since the two last held
+    the same says what it brings, what it replaces, whether it was changed
+    on both sides, and why it is refused; `take` names the lines that go.
+    They go in one commit, with the pages and the rows, and give nobody a
+    right they do not have. What both sides changed goes only when it is
+    named, and an import removes nothing. In a sandbox the same two
+    commands take `"from_server": true` and bring what is newer on the
+    server. A version says under `imported` which `sandbox` or `server` it
+    came from.
+  - A database on Postgres makes none; `fadodb sandbox new` is as it was.
+  - In Go: `Options.Sandboxes`, a `SandboxKeeper` of the host program's,
+    `Options.Server`, an `ItsServer` of the program that serves a sandbox,
+    `DB.MakeSandbox`, `DB.Sandboxes`, `DB.OpenSandbox`,
+    `DB.RemoveSandbox`, `DB.PreviewImportFrom`, `DB.ImportFrom`,
+    `DB.SandboxSide` and `DB.EnterWithTicket`. The new code is
+    `unknown_sandbox`.
+- One command reads every log (ADR-0139, accepted, items 11 and 12):
+  `log` answers the entries of all thirteen logs in one list, the newest
+  first. Each says who did what, to what, when and how it ended, and
+  never a value. It is for a database administrator, who sees of a
+  document they may not read which step was taken, by whom and when.
+  - `logs`, `by`, `class` and `id`, `table`, `since` and `until` narrow
+    it. An answer has 100 entries, or up to 1,000 with `limit`, and
+    `next`, which `after` takes to read on.
+  - Who set a secret, and when, is answered for the first time.
+  - The commands of the logs answer what they did. The manual has a
+    chapter, "Every log at once". In Go it is `DB.Log`.
+- A log can be given a time (ADR-0146, accepted). Whoever runs the server
+  says in its settings for how many months it keeps the reads, the
+  refusals, the sign-ins and what requests used, each on its own:
+  `"logs": {"keep_months": {"refusals": 24}}`, from 1 to 120. A log that
+  is given none is kept for good, as every log was until now, and nothing
+  changes for it.
+  - A log goes by whole months, once all of a month is older than the
+    time. The month of the newest entry always stays.
+  - What went is written down for good in a log of its own, `let_go`,
+    which the command `log` reads: which log, how many entries, and when.
+    `check_log` and `fadodb check` begin with the first refusal that
+    stays, and say up to which one they were let go.
+  - On Postgres such a log is kept in a part for each month, and a month
+    goes as a table does: the disk is free at once. The table that is
+    there becomes the first part, and nothing is copied. An engine before
+    this one can't write into a log in parts.
+  - On SQLite the entries are removed 250 at a time, with rests, so that
+    the documents have the file. The file does not get smaller.
+  - In Go: `Options.KeepLogs`, `Options.KeepLogsFailed`, `KeptLogs` and
+    `MaxKeepMonths`. The manual has it in "Every log at once", "Serving a
+    database" and "A database on Postgres".
+- A command that takes a moment takes it as `2026-11-13T09:30:00Z` too,
+  the form in which `log` answers one.
+- The database refuses to change an entry of a log or to remove it
+  (ADR-0139, accepted, item 7): `UPDATE events SET actor_id = 'olga'`,
+  sent with a database tool, is answered with "the log is only added to".
+  It holds for all thirteen logs, on SQLite and on Postgres, there for
+  `TRUNCATE` too. A database gets it when it is opened, and gets it back
+  when somebody took it off; its entries are not touched, and an engine
+  before this one opens it as it did. A program that removed old entries
+  of a log by hand is now refused. The engine itself still writes the
+  seal of an event and the line of a version again, lets the messages of
+  the inlets go after their days, and lets the old entries go of a log
+  that has a time. It stops a mistake; an event or a
+  refusal that somebody who holds the database changes on purpose,
+  `check_log` names.
+- A refusal is kept (ADR-0136, accepted). Every command the database
+  refuses leaves an entry: who sent it and for whom, the document as it
+  stood, the values that were tried, the code and the place of the rule.
+  - The command `refusals` answers the entries: of a document to whoever
+    may read it, of a table to whoever may read that, and all of them to
+    a database administrator, with the names of the variables in place
+    of the values. In Go, `DB.Refusals`.
+  - It holds for every way in: HTTP, the door for agents, an inlet, a
+    call of the Go package, and each document of a batch. A preview, a
+    command that could not be read and a failure of the server leave
+    none.
+  - A key that was revoked, a pass whose leave was ended and a tool the
+    door for agents does not offer leave an entry too.
+  - The same refusal again within a minute is counted, not written each
+    time, and so is what one caller is refused past 60 entries a minute.
+    Every refused document of a batch has its own entry all the same,
+    however many they are. The entries carry seals, which `check_log` and `fadodb check`
+    go over. A secret, a password, a key or the bytes of a file are
+    never in one.
+  - `sign_ins` keeps an agent's sign-in with a wrong key, with the way
+    `key`, and under `tries` what was tried during a wait.
+    `user_changes` keeps a person's No to a client, `client_denied`.
+  - The line a server writes for a request says how many documents of a
+    batch were refused, `refused`, and gives a tool that is not offered
+    its name and the code `not_allowed`.
+  - A host program that serves the commands itself calls `ExecNoted`,
+    `KeepWithheld`, `KeepGone` and `KeepWrongKey`.
+- One limit for several connections (ADR-0141, accepted). In the
+  settings, `"outbound": {"usage": {"chat": {"with": "model"}}}` counts
+  the connection `chat` with `model`, at the same rates. The two share
+  one limit a month for each set of secrets: an administrator sets it
+  over either, at the limit nothing goes over any of them, and all go on
+  when it is raised. `list_connections` gives the shared limit with each
+  and says `with`. Of limits set before, the lowest holds until a person
+  sets one for all. In Go it is `UsageOf.With`.
+- What a use costs, and the limit it stops at (ADR-0138, accepted).
+  - The operator gives rates in the settings, `outbound.usage.NAME.cost`,
+    by what was used, by the size of a request and from a day on. Each
+    reply that came for the server's secrets keeps its cost beside its
+    counts, and `usage` adds it up. The engine comes with no rate, and
+    no command answers one.
+  - `set_connection` takes `limits`: how much a calendar month may use
+    over a connection, for the server's secrets and for the
+    organisation's own. Only a person sets one. The operator may give
+    the first, `outbound.usage.NAME.limit`.
+  - At the limit nothing is sent. The actions wait in the outbox with
+    the code `limit_reached`, use up no attempt, and go on by themselves
+    when the limit is raised, the other secrets are chosen or the next
+    month begins. `list_connections` tells how much is used and how many
+    wait.
+  - In Go: `UsageOf` has `Total`, `Cost` and `Limit`, and
+    `DB.SetConnection` takes a `ConnectionChange`.
+- Whose secret a request goes with, and what it used (ADR-0134,
+  accepted).
+  - The operator of a server names the connections it lends its secrets
+    for, `outbound.lent`. The organisation's own secret is then kept
+    beside the operator's, never in its place. `set_connection` says
+    which of the two is used from the next request, and a request never
+    turns from one to the other by itself. `list_connections` lists the
+    connections, for an administrator.
+  - The settings say what to count in the replies on a connection,
+    `outbound.usage`, such as the tokens of a model. Every reply is
+    counted, whichever action asked, with who asked and in which app.
+    The command `usage` adds the counts up, for an administrator.
+  - In Go: `Options.Lent`, `OwnSecret`, `SetOwnSecret` and `Usage`, and
+    `DB.Connections`, `DB.SetConnection` and `DB.Usage`.
 - Deleting and removing (ADR-0133, accepted). What others depend on is
   not deleted, and the refusal, `blocked`, names what holds it.
   - A class says in one word, `deleting`, whether its documents may be
@@ -596,6 +901,8 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- The core program, `fadodb-core`, may be 25 MB, where it was 20
+  (ADR-0140, accepted).
 - **A finished document can be deleted** where its class does not say
   `"deleting": "unfinished"` or `"never"`; it was refused with
   `terminal` before. **A document another one names is no longer
@@ -651,7 +958,7 @@ All notable changes to FadoDB are recorded here. The format follows
   it: `github.com/FadoDB/fadodb` in place of
   `github.com/MojoHand70/fadodb`, and so `github.com/FadoDB/fadodb/analytics`
   and `github.com/FadoDB/fadodb/cabi`. A program that imports the engine
-  changes its imports when it takes the next release; v0.10.0 and the
+  changes its imports when it takes this release; v0.10.0 and the
   releases before it keep the old path, which GitHub still sends on to
   the new place. A release publishes its images at
   `ghcr.io/fadodb/fadodb`; those of v0.10.0 and before stay at
@@ -678,6 +985,40 @@ All notable changes to FadoDB are recorded here. The format follows
   new.
 
 ### Fixed
+
+- An import of a package no longer stops every write when the database
+  holds one of its design records as an older version of the engine wrote
+  it. The import waited for a lock it held itself, until the program was
+  started again. Making a sandbox could wait the same way when a class
+  was defined at that moment.
+- A design record that a package changes is no longer counted as made
+  again by the flow, the throughput and the stays of its class. Its event
+  is the one of a change, or of the transition into its state.
+- `check_log` answers `refusals`, how many entries the log of refusals
+  holds, as the reference said it does. Sent over the wire it left the
+  member out; `fadodb check` and `DB.CheckLog` had it.
+- Log entries no longer hold up documents on Postgres (ADR-0139,
+  accepted, items 4 to 6). A read past a rule, an SQL statement, a
+  refusal, a refused sign-in, the use of a request and the messages of an
+  inlet each took a turn of the documents' writer and waited for the
+  disk. Those that wait at the same moment are now saved together, on a
+  connection of their own. With 1,000 refusals a second beside them, a
+  document's steps went from 22 a second to about 380. A file has one
+  writer, so there only the saving together helps, and only in a database
+  made with `Synchronous: "FULL"`. Nobody is answered before the entry is
+  saved, as before. A quiet database on Postgres that has kept such an
+  entry holds three connections, where it held two.
+
+- Reads that come to a server all at once no longer slow each other.
+  The store keeps eight connections ready for reading and opened one
+  more for each read beyond them, which costs far more than the read
+  and more the more classes a database has: forty reads of a page that
+  opens took 0.8 to 0.9 seconds on a database of forty classes, and
+  0.6 seconds when they came again at once. Reads sent to a server now
+  take turns, eight at a time, and the same forty take 0.1 seconds, and
+  0.01 when they come again. A read waits for its turn for a tenth of a
+  second at the most and then begins beside the others, so slow reads
+  hold back no quick one, and none is refused for it.
 
 - A write whose caller leaves is made whole or taken back whole, and
   the store goes on writing. A caller that closed its request while a
@@ -4308,7 +4649,8 @@ Project scaffold. Nothing to run beyond `fadodb version`.
 - Contributing guide, code of conduct, security policy, issue and pull request
   templates, roadmap.
 
-[Unreleased]: https://github.com/FadoDB/fadodb/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/FadoDB/fadodb/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.11.0
 [0.10.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.10.0
 [0.9.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.9.0
 [0.8.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.8.0

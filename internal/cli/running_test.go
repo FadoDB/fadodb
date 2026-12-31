@@ -103,18 +103,36 @@ func TestTheChapterOnRunning(t *testing.T) {
 	}
 	ends["finds every file as it was put and every seal matching"] = code
 
-	// Adam makes himself the one who filed R-1, with an SQLite tool, and
-	// then puts it back.
-	behind := func(stmt string) {
+	// Adam makes himself the one who filed R-1, with an SQLite tool. The
+	// database refuses it with the words the chapter gives (ADR-0139,
+	// item 7), so he takes the trigger the chapter names off first. Then
+	// he puts the event back; the trigger is there again, since the check
+	// opened the database.
+	tool := func(stmt string) error {
 		t.Helper()
 		raw, err := sql.Open("sqlite", "books.fado")
 		if err != nil {
 			t.Fatal(err)
 		}
 		defer raw.Close()
-		if _, err := raw.Exec(stmt); err != nil {
-			t.Fatal(err)
+		_, err = raw.Exec(stmt)
+		return err
+	}
+	behind := func(stmt string) {
+		t.Helper()
+		const off = "DROP TRIGGER fado_log_events_changed"
+		if !strings.Contains(chapter, "`"+off+"`") {
+			t.Errorf("the chapter does not show %s", off)
 		}
+		for _, text := range []string{off, stmt} {
+			if err := tool(text); err != nil {
+				t.Fatalf("%s: %v", text, err)
+			}
+		}
+	}
+	refused := tool("UPDATE events SET actor_id = 'adam' WHERE doc_id = 'R-1'")
+	if says := strings.TrimSpace(fenced("the log refuses")); refused == nil || !strings.Contains(refused.Error(), says) {
+		t.Errorf("the database answers a change of its log with %v; the chapter says %q", refused, says)
 	}
 	behind("UPDATE events SET actor_id = 'adam' WHERE doc_id = 'R-1'")
 	code, out, said = check("books.fado")

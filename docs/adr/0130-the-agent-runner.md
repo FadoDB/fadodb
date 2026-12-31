@@ -1,7 +1,11 @@
 # ADR-0130: The agent runner
 
 - Status: Accepted (the owner, 2026-12-21: "accept ADR-0130"). Built
-  the same day, on his "build ADR-0130" (see "Built").
+  the same day, on his "build ADR-0130" (see "Built"). Amended by
+  ADR-0137 (an agent works in a sandbox of its server, item 9 here; its
+  step 2, built on 2026-12-30) and by ADR-0143 (an entry of the settings
+  takes `about`, and the runner makes its own piece of work for a
+  document that waits in a state with an instruction).
 - Date: 2026-12-21
 
 ## Context

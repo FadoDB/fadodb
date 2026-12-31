@@ -19,12 +19,12 @@ What is not here yet is listed at the end.
 A release publishes the image at `ghcr.io/fadodb/fadodb`, for
 `linux/amd64` and `linux/arm64`, under its version and under no other
 name: there is no `latest`, so that a server never changes its engine
-by itself. The first was v0.6.0, and the last is v0.10.0:
+by itself. The first was v0.6.0, and the last is v0.11.0:
 
 <!-- pulling it -->
 ```sh
-docker pull ghcr.io/fadodb/fadodb:0.10.0
-docker tag ghcr.io/fadodb/fadodb:0.10.0 fadodb
+docker pull ghcr.io/fadodb/fadodb:0.11.0
+docker tag ghcr.io/fadodb/fadodb:0.11.0 fadodb
 ```
 
 The second command gives the image the short name `fadodb`, which the
@@ -64,7 +64,7 @@ docker build -t fadodb .
   (below). So the image has no server it starts when it is told
   nothing.
 - **It is about 123 MB**: the tool is 99 of them, and the rest the
-  libraries of its base. The small image is about 19 MB.
+  libraries of its base. The small image is about 21 MB.
 
 ## From nothing to a server
 
@@ -401,7 +401,7 @@ line says `fadodb` before a command. It keeps no copy of the
 documents, so its server does not say the line about one, and it
 answers the questions that read a whole class by the store:
 [up to what size that is enough](serving-a-database.md#a-server-with-the-analytical-engine).
-It is about 19 MB.
+It is about 21 MB.
 
 ## Not here yet
 
