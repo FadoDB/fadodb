@@ -275,7 +275,7 @@ document by itself.
 | Word | Meaning |
 |---|---|
 | `list` | every state, by name |
-| `initial` | the state a new document starts in |
+| `initial` | the state the making `create` makes a new document in. A class that writes its own makings may leave it out; see [Makings and moves that stay](#makings-and-moves-that-stay) |
 | `final` | the states in which a document is finished |
 | `labels` | what a person reads in place of each state's name, by the name |
 | `descriptions` | what a document waits for in each state, by the name, for people and for agents |
@@ -300,8 +300,8 @@ A transition is a move from one state to another.
 | Word | Meaning |
 |---|---|
 | `name` | the name of the move, which every transition has; a caller takes the transition by this name |
-| `from` | the state it leaves, or a list of states |
-| `to` | the state it enters |
+| `from` | the state it leaves, or a list of states. It may hold `start`, the place a document is before it is made: taking the transition then makes the document |
+| `to` | the state it enters. Left out, the transition stays in its state |
 | `guard` | a formula over the document that must be TRUE for the move |
 | `after` | the move is made by time: so long after the document entered the state, as `"30d"`, `"12h"`, `"90m"` or `"45s"` |
 | `at` | the move is made by time: at a date or a moment the document holds, as `"ADDDAYS(spent_on, 60)"` |
@@ -409,6 +409,135 @@ states, as `draft_to_filed`, and marked automatic, since the engine
 took it by itself; the answer to the definition has a note, `named`,
 for each, and the stored definition keeps the names. Write another
 name in its place, if it says better what the move does.
+
+## Makings and moves that stay
+
+A document is made by a transition and saved by a transition, each
+with a name, like every other change of it.
+
+Every class with an `initial` state has two such moves without writing
+them:
+
+| Move | Is | Asks |
+|---|---|---|
+| `create` | the command `create`: it makes the document in the `initial` state | `access.create` |
+| `save` | the command `set`: it stores values, and the document stays in its state | `access.update` |
+
+A class writes more of each, or its own in their place. A request is
+kept as a draft or filed at once, and saved only while it is a draft:
+
+```json
+{
+  "name": "Request",
+  "title": "what",
+  "variables": {
+    "what":   {"type": "text", "required": true},
+    "amount": {"type": "money", "scale": 2}
+  },
+  "states": {"list": ["draft", "filed", "answered"], "final": ["answered"]},
+  "transitions": [
+    {"name": "keep_draft", "label": "Keep as a draft", "from": "start", "to": "draft"},
+    {"name": "file", "label": "File", "from": ["start", "draft"], "to": "filed", "guard": "NOT ISBLANK(amount)"},
+    {"name": "save", "label": "Save", "from": "draft"},
+    {"name": "answer", "from": "filed", "to": "answered"}
+  ],
+  "access": {
+    "read":   "INGROUP(\"everyone\")",
+    "update": "FALSE",
+    "delete": "FALSE",
+    "transition": {"keep_draft": "INGROUP(\"everyone\")", "file": "INGROUP(\"everyone\")",
+                   "save": "CREATEDBY() = USER()", "answer": "INGROUP(\"finance\")"}
+  },
+  "rights": {
+    "*":     {"*": {"write": "FALSE"}},
+    "start": {"what": {"write": ["everyone"]}, "amount": {"write": ["everyone"]}},
+    "draft": {"what": {"write": ["everyone"]}, "amount": {"write": ["everyone"]}}
+  }
+}
+```
+
+**A making** is a transition whose `from` holds `start`:
+
+```json
+{"name": "keep_draft", "label": "Keep as a draft", "from": "start", "to": "draft"},
+```
+
+`start` is the place a document is before it is made, the circle a
+flow chart begins from. It is no state: no document is ever in it, and
+`STATE()` never answers it. The command `create` names the making it
+takes, with `transition`:
+
+```
+{"class": "Request", "transition": "file", "values": {"what": "A chair", "amount": "900.00 PLN"}}
+```
+
+| A making | Is said by |
+|---|---|
+| makes the document in the state of its `to` | the transition |
+| may be one of several, into different states | the class |
+| may leave a state too, under the same name, as `file` leaves `draft` | its `from` |
+| is open to whoever its line lets through | `access.transition`; with no line of its own, `access.create` |
+| takes the values its row of the rights lets through | the row `start` of `rights`; with no such row, the row of the state the document is made in |
+| has its condition | its `guard`, over the document as it would be |
+
+What happens when it is taken, in one commit: the values given and
+the defaults, the rights of `start`, the required values, every
+formula, who may take it, and its guard; then the document is made.
+After that the actions of the making itself run (a rule
+`on: transition` that names it), then those of every making
+(`on: create`), then those of the state it enters, and the automatic
+transitions are asked. A refusal at any of them stores nothing.
+
+A `create` that names no making takes `create`. This class has none,
+since it names no `initial` state, so such a create is refused with
+`required`, and the hint names `keep_draft` and `file`. A name that is
+no making of the class is refused with `unknown_transition`. A class
+that names `initial` and writes makings has `create` beside its own.
+To give `create` another caption, write it:
+`{"name": "create", "label": "Add", "from": "start", "to": "draft"}`.
+
+**A move that stays** is a transition with no `to`:
+
+```json
+{"name": "save", "label": "Save", "from": "draft"},
+```
+
+It is taken with the command `transition`, by its name, with the
+values typed. The document gets a new version and stays in its state:
+the actions on leaving and on entering the state do not run, the time
+in the state goes on counting, and a timer of the state is not started
+again. Its own actions run (`on: transition`), then those of the
+values that changed, and then the automatic transitions are asked. Its
+line under `access.transition` says who may take it, and the rights of
+the state which values it may carry.
+
+A move that stays named `save` is the class's own save. The command
+`set` takes it when it gives values, so a request is saved by `set` in
+`draft`, by whoever made it, and in no other state. With
+`"update": "FALSE"` the class closes the save it would have without
+writing one, and then only the moves it writes store anything.
+
+Neither a making nor a move that stays carries `automatic`, `after` or
+`at`: a caller takes each by its name. A document is still made by
+itself or on the clock, by another document. The words stand on a
+transition of the document that exists, and an action there makes the
+new one by a making it names, as the person whose move set it off:
+
+```
+{"action": "create", "class": "Request", "transition": "file", "values": {"what": "subject", "amount": "budget"}}
+```
+
+A transition that leaves `start` and has no `to` is not built: it is
+refused with `not_supported`. In a class that has a state named
+`start` the word is that state, as before; the class is told so in a
+note, and writes no making of its own until the state has another
+name.
+
+The history says the move: the event `created` carries the name of the
+making, and the event `set` the name of the move that stayed. The two
+a class has without writing them leave the name out, as they always
+did. See [Make a document in two ways, and name its
+save](guides/make-and-save-by-name.md) for a class taken through both.
 
 ## What a class says to people
 
@@ -883,7 +1012,7 @@ The table has three levels: a state, then a variable, then `write` or
 
 | Level | Written as | `*` means |
 |---|---|---|
-| the state | the name of a state | every state |
+| the state | the name of a state, or `start` for what may be given when a document is made | every state |
 | the variable | the name of a variable, or of a [section](#sections) | every variable |
 | the right | `write`, who may set it, or, for a [triggered variable](triggered-variables.md), who may bring its value again with `refresh`; `read`, who may see it | |
 
@@ -933,6 +1062,13 @@ To give each state its own editors, write one line per state:
 
 A variable the caller may not `read` is left out of the document they
 get, as if it were not there.
+
+The row `start` says which values may be given when a document is
+made, by whichever making. A class with no such row is asked the row
+of the state the document is made in, and then a value that may be
+typed at the making may also be carried by every transition that
+leaves that state. See [Makings and moves that
+stay](#makings-and-moves-that-stay).
 
 ## Checking a class
 

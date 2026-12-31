@@ -49,6 +49,7 @@ the engine on each push.
 | [Make a field read-only after approval](manual/guides/read-only-after-approval.md) | **written** |
 | [Four eyes: the one who filed it may not approve it](manual/guides/four-eyes.md) | **written** |
 | [A reminder every seven days, and a deadline](manual/guides/reminders-and-deadlines.md) | **written** |
+| [Make a document in two ways, and name its save](manual/guides/make-and-save-by-name.md) | **written**; record 0131, on main, not yet in a release |
 | [Let somebody act for a person](manual/guides/acting-for-somebody.md) | **written** |
 | [Keep a step for the person](manual/guides/keep-a-step-for-the-person.md) | **written** |
 | [Give a state to an agent](manual/guides/a-state-an-agent-works.md) | **written**; released with v0.11.0 |

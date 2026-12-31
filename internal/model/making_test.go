@@ -123,6 +123,21 @@ func TestMakingAndStaying_TheRecordsClass(t *testing.T) {
 		if n.Code == CodeReservedName {
 			t.Errorf("a class with no state named start is told nothing of one: %+v", n)
 		}
+		// Every making has a line of its own, so nobody is asked the
+		// create rule the class leaves out.
+		if n.Code == CodeRuleLeftOut && n.Path == "/access/create" {
+			t.Errorf("the class is told it leaves out a rule nothing asks: %+v", n)
+		}
+	}
+	// A making without a line asks the create rule, and the class is
+	// told when it leaves that out.
+	unlined := mustDefine(t, strings.Replace(whitelistCheck, `"keep_draft": "INGROUP(\"finance\")", `, ``, 1))
+	told := false
+	for _, n := range unlined.Notes {
+		told = told || n.Code == CodeRuleLeftOut && n.Path == "/access/create"
+	}
+	if !told {
+		t.Errorf("a class with a making that asks the create rule it leaves out is not told: %+v", unlined.Notes)
 	}
 }
 

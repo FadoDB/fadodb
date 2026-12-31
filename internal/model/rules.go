@@ -2038,8 +2038,9 @@ func article(noun string) string {
 // checkMaking holds a create that an action or an inlet sends to a
 // making the class has (ADR-0131, item 12): the one it names, or the
 // making create when it names none. It is asked when the action's class
-// or the inlet is defined, of the class as it is then; a class that is
-// defined again without the making refuses the create when it runs.
+// or the inlet is defined, of the class as it is then, and again of the
+// class as it would be when that class is defined again: a redefinition
+// may not break a rule of another class (ADR-0044).
 func checkMaking(c *collector, path string, target *Class, name string) {
 	if target == nil || target.States == nil {
 		return

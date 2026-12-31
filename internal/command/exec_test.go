@@ -896,8 +896,15 @@ func TestTheFlowIsACommand(t *testing.T) {
 		t.Errorf("flow answered %v", got)
 	}
 	states, transitions := at(t, got, "flow.states").([]any), at(t, got, "flow.transitions").([]any)
-	if len(states) != 3 || len(transitions) != 2 {
+	// The two the class writes, and after them the two every class has
+	// (ADR-0131): create, which made both invoices, and save in each of
+	// the two states that are not final.
+	if len(states) != 3 || len(transitions) != 5 {
 		t.Fatalf("flow answered %d states and %d transitions", len(states), len(transitions))
+	}
+	if create, save := transitions[2].(map[string]any), transitions[3].(map[string]any); create["name"] != "create" || create["from"] != "start" || create["to"] != "draft" || create["moves"] != float64(2) ||
+		save["name"] != "save" || save["from"] != "draft" || save["to"] != nil || save["moves"] != float64(0) {
+		t.Errorf("flow answered the making %v and the save %v", create, save)
 	}
 	draft, approve := states[0].(map[string]any), transitions[0].(map[string]any)
 	if draft["name"] != "draft" || draft["initial"] != true || draft["documents"] != float64(1) || draft["stays"] != float64(1) ||

@@ -924,7 +924,7 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 		return nil, c.list
 	}
 	cls.Reads, cls.Tables = c.reads, c.tables
-	cls.Notes = append(append(leftOut(def), c.wide...), noDescription(def)...)
+	cls.Notes = append(append(leftOutOf(cls, def), c.wide...), noDescription(def)...)
 	cls.Keys = c.keys
 	return cls, nil
 }
@@ -2473,6 +2473,32 @@ func leftOut(def *Definition) Diagnostics {
 			Hint:    "add access." + r.name + ", a condition such as INGROUP(\"everyone\") for every caller that has an id"})
 	}
 	return notes
+}
+
+// leftOutOf is leftOut for a compiled class: a class whose every making
+// has a line of its own asks its create rule of nobody (ADR-0131, item
+// 4), and is not told that it leaves the rule out.
+func leftOutOf(cls *Class, def *Definition) Diagnostics {
+	notes := leftOut(def)
+	if cls.States == nil || cls.DefaultCreate() {
+		return notes
+	}
+	for _, t := range cls.Transitions {
+		if _, lined := cls.accessLine(t.Name); t.Making && !lined {
+			return notes
+		}
+	}
+	return slices.DeleteFunc(notes, func(d Diagnostic) bool { return d.Path == "/access/create" })
+}
+
+// accessLine answers the line of a transition under access.transition,
+// as it is written, and whether the class writes one.
+func (c *Class) accessLine(name string) (string, bool) {
+	if c.Def == nil || c.Def.Access == nil {
+		return "", false
+	}
+	src, ok := c.Def.Access.Transition[name]
+	return src, ok
 }
 
 // Defined says who defined a version of a class, a schema, a table or an

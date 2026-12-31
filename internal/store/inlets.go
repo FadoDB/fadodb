@@ -810,6 +810,11 @@ func (s *Store) Receive(ctx context.Context, name string, m *Message) (*Receipt,
 		if made.id != "" {
 			opts = append(opts, WithID(made.id))
 		}
+		// The making the inlet names; create when it names none
+		// (ADR-0131, item 12).
+		if spec.Transition != "" {
+			opts = append(opts, Making(spec.Transition))
+		}
 		doc, err = s.Create(ctx, spec.Class, made.values, opts...)
 	case model.InletSet:
 		doc, err = s.Set(ctx, spec.Class, made.id, made.values, opts...)
@@ -875,7 +880,8 @@ func (s *Store) TryInlet(ctx context.Context, name string, definition []byte, m 
 	if made.id != "" {
 		out.Object["id"] = made.id
 	}
-	if spec.Command == model.InletTransition {
+	if spec.Transition != "" {
+		// The transition a move takes, or the making a create names.
 		out.Object["transition"] = spec.Transition
 	}
 	if len(made.values) > 0 {

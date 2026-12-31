@@ -133,6 +133,22 @@ On Tuesday afternoon Ann asks for the flow of the class. The command is
         "from": "review",
         "to": "cancelled",
         "moves": 0
+      },
+      {
+        "name": "create",
+        "from": "start",
+        "to": "draft",
+        "moves": 4
+      },
+      {
+        "name": "save",
+        "from": "draft",
+        "moves": 0
+      },
+      {
+        "name": "save",
+        "from": "review",
+        "moves": 0
       }
     ]
   }
@@ -151,7 +167,7 @@ On Tuesday afternoon Ann asks for the flow of the class. The command is
 | `average_seconds`, `longest_seconds` | a state | how long those stays lasted |
 | `spread` | a state | how those stays spread, when the command asks for it; see [How the stays spread](#how-the-stays-spread) |
 | `middle_seconds`, `slow_tenth_seconds` | the spread of a state | the middle stay: half of the stays lasted no longer. The slow tenth: nine stays in ten lasted no longer |
-| `moves` | a transition | how many times a document moved along it in the period |
+| `moves` | a transition | how many times a document moved along it in the period; for a transition that leaves `start`, how many documents it made; always 0 for one with no `to`, which moves no document |
 | `initial`, `final` | a state | the state a document begins in; a state it does not leave |
 | `automatic` | a transition | the engine takes it by itself when its guard holds: one marked automatic, or one without a name in a class stored before every transition had one |
 | `timed` | a transition | it fires by time, with `after` or `at` |
@@ -159,6 +175,14 @@ On Tuesday afternoon Ann asks for the flow of the class. The command is
 
 A transition that leaves several states is listed once for each, as
 `cancel` is above.
+
+The last three are the two moves this class has without writing them.
+`create` leaves `start`, the place a document is before it is made:
+it made all four invoices. `save` is the command `set`, listed for
+every state that is not final; it has no `to`, since the document
+stays where it is. A class that writes its own makings and its own
+moves that stay has them listed among its transitions the same way
+(see [The class](../class.md#makings-and-moves-that-stay)).
 
 So Ann reads where invoices wait:
 

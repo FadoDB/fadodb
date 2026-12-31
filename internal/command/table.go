@@ -238,7 +238,8 @@ const (
 	theValues     = "the values to assign, by variable"
 	theDocument   = "the document after the command"
 	theDefinition = "the definition, as JSON"
-	thePreview    = "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run"
+	thePreview    = "what the command would do: the document as it would be, the errors, the states visited, the transitions then open and the rules that would run; of a create also makings, the makings of the class, each with the state it makes the document in and whether the caller may take it with these values"
+	theMaking     = "the name of the making to take: a transition of the class whose from holds start; the making create when left out"
 	theStored     = "the definition as it was given, with its name, its version and who defined it"
 	theSandbox    = "its name, default for the one every server has, its url, when it was made and by whom, for whom they acted, its size in bytes, asleep when nothing runs it at the moment, and empty_tables, the tables that hold rows on the server and came without them"
 	theRemoval    = "what goes: the classes, each with how many documents, the tables, each with how many rows, how many design records, the documents of other classes that go with it and those a pointer of which is emptied"
@@ -248,17 +249,19 @@ const (
 
 var commands = []*Command{
 	// Documents.
-	{Group: Documents, Name: "create", Mark: Writes, Call: "Create", Does: "Makes a document.",
+	{Group: Documents, Name: "create", Mark: Writes, Call: "Create", Does: "Makes a document, by a making of its class.",
 		Fields: []Field{req("class", Text, theClass), opt("values", Object, theValues),
-			opt("id", Text, "the id of the new document; generated when left out")},
+			opt("id", Text, "the id of the new document; generated when left out"),
+			opt("transition", Text, theMaking)},
 		Answer: answer("document", "the new document"), takes: asCommitter, run: runCreate},
 	{Group: Documents, Name: "create_many", Mark: Writes, Call: "CreateMany", Does: "Makes several documents of one class in one transaction, all or none.",
-		Fields: []Field{req("class", Text, theClass), req("documents", Objects, `the documents, each {"values": {…}}`)},
+		Fields: []Field{req("class", Text, theClass), req("documents", Objects, `the documents, each {"values": {…}}`),
+			opt("transition", Text, theMaking+"; one for all the documents")},
 		Answer: answer("documents", "the new documents, in the order given"), takes: asBatch, run: runCreateMany},
 	{Group: Documents, Name: "get", Mark: Reads, Call: "Get", Does: "Reads a document.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID)},
 		Answer: answer("document", "the document"), takes: asReader, run: runGet},
-	{Group: Documents, Name: "set", Mark: Writes, Call: "Set", Does: "Assigns values to a document and recalculates what depends on them.",
+	{Group: Documents, Name: "set", Mark: Writes, Call: "Set", Does: "Assigns values to a document and recalculates what depends on them. In a class that writes a transition save with no to, giving values takes that transition.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), opt("values", Object, theValues)},
 		Answer: answer("document", theDocument), takes: asChanger, run: runSet},
 	{Group: Documents, Name: "reset", Mark: Writes, Call: "Reset", Does: "Puts input variables of a document back to their defaults.",
@@ -267,7 +270,7 @@ var commands = []*Command{
 	{Group: Documents, Name: "refresh", Mark: Writes, Call: "Refresh", Does: "Recomputes triggered variables of a document, and lets it move if a guard on time now holds.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), opt("variables", Texts, "the variables to recompute; every one that lists refresh when left out")},
 		Answer: answer("document", theDocument), takes: asChanger, run: runRefresh},
-	{Group: Documents, Name: "transition", Mark: Writes, Call: "Transition", Does: "Moves a document along a named transition of its class.",
+	{Group: Documents, Name: "transition", Mark: Writes, Call: "Transition", Does: "Moves a document along a named transition of its class; one that has no to stores the values and leaves the document in its state.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID), req("transition", Text, "the name of the transition"),
 			opt("values", Object, "values to assign in the same commit, by variable")},
 		Answer: answer("document", theDocument), takes: asChanger, run: runTransition},
@@ -365,7 +368,7 @@ var commands = []*Command{
 		takes: takesReason | takesFor, run: runWaitForChanges},
 	{Group: Documents, Name: "preview", Mark: Reads, Call: "Preview", Does: "Runs a create, a set or a transition without writing anything.",
 		Fields: []Field{req("class", Text, theClass), opt("id", Text, "the id of the document; left out, the preview is of a create"),
-			opt("values", Object, theValues), opt("transition", Text, "the name of a transition to take")},
+			opt("values", Object, theValues), opt("transition", Text, "the name of a transition to take; with no id, the making the create takes")},
 		Answer: answer("preview", thePreview), takes: asPreviewer | takesVersion, run: runPreview},
 	{Group: Documents, Name: "preview_delete", Mark: Reads, Call: "PreviewDelete", Does: "Answers what a delete of a document would do, without deleting it: under goes the documents that would go with it, under emptied those a pointer of which would be emptied, and under errors what refuses it, blocked with its blockers among them.",
 		Fields: []Field{req("class", Text, theClass), req("id", Text, theID)},
@@ -523,7 +526,7 @@ var commands = []*Command{
 		Answer: answer("versions", "the versions, oldest first; a version an import made says under imported its package, or the sandbox or the server it came from, as get_app, get_table, get_class and get_action do for the version they read; for a caller who may see it, the one a table or words had when they were removed says who removed them and when, under removed"), run: runDefinitions},
 	{Group: Definitions, Name: "preview_draft", Mark: Reads, Call: "PreviewDraft", Does: "Tries a class definition that is not stored on a create, or on a document of the stored class of the same name, writing nothing.",
 		Fields: []Field{req("definition", JSON, "the draft, as JSON"), opt("id", Text, "the id of a document of the stored class; left out, the preview is of a create"),
-			opt("values", Object, theValues), opt("transition", Text, "the name of a transition to take")},
+			opt("values", Object, theValues), opt("transition", Text, "the name of a transition to take; with no id, the making the create takes")},
 		Answer: answer("preview", thePreview), takes: asPreviewer, run: runPreviewDraft},
 	{Group: Definitions, Name: "migrate", Mark: Writes, Call: "Migrate", Does: "Brings every live document of a class that an earlier version computed to the current version.",
 		Fields: []Field{req("class", Text, theClass)},

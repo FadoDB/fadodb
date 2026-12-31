@@ -320,10 +320,12 @@ const (
 // 8), 0 when it never comes; once that is past, the next commit that
 // touches the document fires it, if its guard holds. A timed transition
 // without a name is listed for that moment alone: nobody takes it, so it
-// is not enabled and has no code.
+// is not enabled and has no code. A transition that stays in its state
+// (ADR-0131, item 8) is listed with no To, as it is written; the making
+// of a preview's Makings says in To the state it makes the document in.
 type TransitionInfo struct {
 	Name    string `json:"name"`
-	To      string `json:"to"`
+	To      string `json:"to,omitempty"`
 	Enabled bool   `json:"enabled"`
 	Code    string `json:"code,omitempty"`
 	Message string `json:"message,omitempty"`
@@ -355,8 +357,14 @@ type Preview struct {
 	Errors      []*Error         `json:"errors,omitempty"`
 	Path        []string         `json:"path,omitempty"`
 	Transitions []TransitionInfo `json:"transitions,omitempty"`
-	Rules       []RuleRun        `json:"rules,omitempty"`
-	Now         int64            `json:"now"`
+	// Makings are, for the preview of a class with no document, the
+	// makings of the class in its order, create first where the class
+	// has it (ADR-0131, item 15): each with the state it makes the
+	// document in, whether the caller may take it and whether its guard
+	// holds for the values given. A face draws its buttons from it.
+	Makings []TransitionInfo `json:"makings,omitempty"`
+	Rules   []RuleRun        `json:"rules,omitempty"`
+	Now     int64            `json:"now"`
 	// Override lists the places of the rules the command gets past by
 	// the content administrator's group alone (ADR-0052, item 4). Such a
 	// command needs a reason; without one the preview also reports
@@ -431,13 +439,12 @@ type options struct {
 	// reason is why a content administrator acts past a rule (ADR-0052,
 	// item 4): the event of the commit keeps it.
 	reason string
-	// sawEach is, for a batch of moves, the version of each document its
-	// sender read, in the order of the ids, 0 for one it names none of
-	// (ADR-0078, item 2). It is nil for every other call. It is a
-	// pointer, and stands where the flag replace stood, which moved
+	// more is what few calls give, nil for every other call: the
+	// versions a batch of moves names, and the making a create takes. It
+	// is a pointer, and stands where the flag replace stood, which moved
 	// beside the two other flags: the options are made for every call,
-	// and are no larger for it.
-	sawEach *[]int64
+	// and are no larger for what a few of them give.
+	more *moreOptions
 }
 
 // As runs the call as the principal.
@@ -468,6 +475,12 @@ func BusinessDate(day time.Time) Option {
 // WithID gives a new document the caller's id instead of a generated one.
 func WithID(id string) Option { return func(o *options) { o.id = id } }
 
+// Making names the making a create takes (ADR-0131, item 3): a
+// transition of the class whose from holds start. Without it a create
+// takes the making create. A batch of creates takes it for every
+// document.
+func Making(name string) Option { return func(o *options) { o.rare().making = name } }
+
 // Replace makes an import empty the table first, so that the rows given
 // are all the rows.
 func Replace() Option { return func(o *options) { o.replace = true } }
@@ -496,7 +509,9 @@ func Saw(version int64) Option { return func(o *options) { o.version = version }
 // a document whose version it does not name. A document at another
 // version is refused with stale_version among the outcomes, and the
 // others move (ADR-0048).
-func SawEach(versions []int64) Option { return func(o *options) { o.sawEach = &versions } }
+func SawEach(versions []int64) Option {
+	return func(o *options) { o.rare().sawEach, o.rare().saw = versions, true }
+}
 
 // AtVersion makes OpenFile read the document at a committed version
 // instead of the current one.
@@ -508,6 +523,34 @@ func AtVersion(version int64) Option { return func(o *options) { o.version = ver
 // it as Now. A zero t is the database's clock. A command that writes
 // refuses it with not_allowed; the business date is untouched.
 func At(t time.Time) Option { return func(o *options) { o.at = t } }
+
+// moreOptions is what few calls give beside the options every call has.
+type moreOptions struct {
+	// sawEach is, for a batch of moves, the version of each document its
+	// sender read, in the order of the ids, 0 for one it names none of
+	// (ADR-0078, item 2); saw says the batch gave them.
+	sawEach []int64
+	saw     bool
+	// making names the making a create takes (ADR-0131, item 3), empty
+	// for the making create.
+	making string
+}
+
+// rare answers what few calls give, made at the first of them.
+func (o *options) rare() *moreOptions {
+	if o.more == nil {
+		o.more = &moreOptions{}
+	}
+	return o.more
+}
+
+// making answers the making a create named, "" when it named none.
+func (o *options) making() string {
+	if o.more == nil {
+		return ""
+	}
+	return o.more.making
+}
 
 func apply(opts []Option) options {
 	var o options

@@ -271,9 +271,15 @@ func (s *Store) guard(c *class, t *model.Transition, row *docRow, evalCtx *formu
 	if held {
 		return nil
 	}
-	msg := fmt.Sprintf("the guard of %s is not TRUE for the document in %s", t.Name, evalCtx.State)
+	where := "the document in " + evalCtx.State
+	if t.Making && row.version == 1 {
+		// A making is asked over the document as it would be (ADR-0131,
+		// item 4): nothing is in that state yet.
+		where = "the document it would make in " + evalCtx.State
+	}
+	msg := fmt.Sprintf("the guard of %s is not TRUE for %s", t.Name, where)
 	if err != nil {
-		msg = fmt.Sprintf("the guard of %s failed for the document in %s: %s", t.Name, evalCtx.State, guardFailure(err))
+		msg = fmt.Sprintf("the guard of %s failed for %s: %s", t.Name, where, guardFailure(err))
 	}
 	e := hintf(CodeGuardFalse, "", msg, "the guard: "+t.GuardSrc)
 	if p.Outside {
@@ -343,6 +349,149 @@ func namedTransition(c *class, name string) (*model.Transition, *Error) {
 		return nil, hintf(CodeUnknownTransition, "", fmt.Sprintf("%s has no transition %q", cls.Name, name), "the transitions are: "+strings.Join(asked, ", "))
 	}
 	return t, nil
+}
+
+// resolveMaking finds the making a create takes (ADR-0131, items 3 and
+// 5): the one of the name given, and the making create when none is
+// given. It answers nil for the making create of a class that names an
+// initial state and does not write the making itself: the create of
+// every class before a class could write its own. A class that has no
+// making create refuses a create that names none with required, and its
+// makings in the hint; a name that is no making of the class is refused
+// with unknown_transition. unmade says a preview named no making of a
+// class that has no create: it is of the class before any making, and
+// nothing is refused.
+func resolveMaking(c *class, name string, preview bool) (t *model.Transition, unmade bool, e *Error) {
+	cls := c.cls
+	if name == "" || strings.EqualFold(name, model.MoveCreate) {
+		if t = cls.Making(model.MoveCreate); t != nil || cls.States.Initial != "" {
+			return t, false, nil
+		}
+		if name == "" {
+			if preview {
+				return nil, true, nil
+			}
+			return nil, false, &Error{Code: CodeRequired, Path: "/transition", Message: cls.Name + " has no making " + model.MoveCreate + ": a create of it names the making it takes",
+				Hint: `give "transition"; the makings of ` + cls.Name + ": " + strings.Join(cls.Makings(), ", ")}
+		}
+	} else if t = cls.Making(name); t != nil {
+		return t, false, nil
+	}
+	hint := cls.Name + " has no making of its own"
+	if makings := cls.Makings(); len(makings) > 0 {
+		hint = "the makings of " + cls.Name + ": " + strings.Join(makings, ", ")
+	}
+	return nil, false, hintf(CodeUnknownTransition, "", fmt.Sprintf("%s has no making %q", cls.Name, name), hint)
+}
+
+// listMakings is the listing of the makings of a class for a preview of
+// a create (ADR-0131, item 15): create first, where the class has it
+// without writing it, then the makings it writes, in its order. Each is
+// asked over the document as that making would make it: row is the
+// previewed document, and for a making into another state its formulas
+// are worked out again with STATE() that state. Who may take it is the
+// line of the making, and the create rule for one that has none; then
+// its guard, with what the guard needs brought first, over a copy that
+// is thrown away.
+func (s *Store) listMakings(c *class, row *docRow, dirty []bool, cmd *command, evalCtx *formula.Context) []TransitionInfo {
+	cls, p := c.cls, cmd.o.principal
+	out := make([]TransitionInfo, 0, len(cls.Transitions)+1)
+	offer := func(t *model.Transition, name, to string) {
+		info := TransitionInfo{Name: name, To: to}
+		over := row
+		if row.state != to {
+			over = row.clone()
+			over.state = to
+			evalCtx.State = to
+			var errs []*Error
+			if err := s.recalc(c, over, dirty, true, evalCtx, true, &errs); err != nil {
+				info.Code, info.Message = err.Code, err.Message
+				out = append(out, info)
+				return
+			}
+		}
+		evalCtx.State = to
+		if p.For != "" && inPersonKept(c, t, opCreate, "") {
+			e := inPersonRefusal(c, t, opCreate, "", p)
+			info.Code, info.Message, info.InPerson = CodeForbidden, e.Message, true
+			out = append(out, info)
+			return
+		}
+		rule, path := (*formula.Program)(nil), "/access/"+ruleCreate.String()
+		if t != nil {
+			if rule = transitionRule(c, t); rule != nil {
+				path = "/access/transition/" + t.Name
+			}
+		}
+		var ok bool
+		var err error
+		if rule == nil {
+			ok, err = s.wev.may(c, ruleCreate, over, evalCtx)
+		} else if val, e := s.wev.run(c, rule, over, evalCtx); e != nil {
+			err = e
+		} else {
+			ok = val.Truth()
+		}
+		if !ok {
+			if c.brought || !p.content() {
+				info.Code = CodeForbidden
+				if err != nil {
+					info.Message = "the rule failed: " + guardFailure(err)
+				}
+				if p.Outside {
+					info.Message = plainMaking(c, t)
+				}
+				out = append(out, info)
+				return
+			}
+			info.Override = path
+		}
+		if t == nil {
+			info.Enabled = true
+			out = append(out, info)
+			return
+		}
+		if brought := c.before[t]; len(brought) > 0 {
+			if over == row {
+				over = row.clone()
+			}
+			var errs []*Error
+			for _, cv := range brought {
+				if failed := s.bringBefore(c, cv, t, over, evalCtx, evalCtx.Now, true, &errs); failed != nil {
+					info.Code, info.Message = failed.Code, failed.Message
+					out = append(out, info)
+					return
+				}
+			}
+		}
+		held, err := s.holds(c, t, over, evalCtx)
+		switch {
+		case held:
+			info.Enabled = true
+		case err != nil:
+			info.Code, info.Message = CodeGuardFalse, "the guard failed: "+guardFailure(err)
+		default:
+			info.Code = CodeGuardFalse
+		}
+		if !held && p.Outside {
+			info.Message = plainGuard(c, t)
+		}
+		out = append(out, info)
+	}
+	if cls.DefaultCreate() {
+		offer(nil, model.MoveCreate, cls.States.Initial)
+	}
+	for _, t := range cls.Transitions {
+		if t.Making && t.Name != "" && t.To != "" {
+			offer(t, t.Name, t.To)
+		}
+	}
+	if s.wev.shownRow != nil {
+		clear(s.wev.shown)
+		s.wev.shownRow = nil
+	}
+	evalCtx.State = row.state
+	return out
 }
 
 // resolveTransition finds the named transition a command means and
