@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -469,6 +470,189 @@ func TestACommandOfTheServerInItsSandbox(t *testing.T) {
 	}
 	if strings.Contains(lines, serverScheme) || strings.Contains(lines, "Łódź") {
 		t.Errorf("the log holds what it must not:\n%s", lines)
+	}
+}
+
+// Dan builds in a sandbox and brings it to the server, with a page, its
+// picture and the limits (ADR-0137, items 16 to 19): what goes between the
+// two programs, over the way one of them started the other. What is newer
+// on the server comes into the sandbox the same way, and both at once end
+// too, however much each says.
+func TestWhatWasBuiltInASandboxComesHome(t *testing.T) {
+	path, olga, dan := acmeToServe(t)
+	addr, said, _ := serving(t, path, "--listen", "127.0.0.1:0", "--settings", settingsFile(t, `{"sandboxes": {"most": 2}}`))
+	theSandboxes(t, addr, dan, 1)
+	folder := filepath.Join(strings.TrimSuffix(path, ".fado")+"-sandboxes", "second-approval")
+	do := func(key, command, object string) string {
+		t.Helper()
+		status, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/"+command, key, object)
+		if status != 200 {
+			t.Fatalf("%s: %d %s", command, status, body)
+		}
+		return body
+	}
+	holds := func(what, body string, parts ...string) {
+		t.Helper()
+		for _, part := range parts {
+			if !strings.Contains(body, part) {
+				t.Errorf("%s: %.2000s\nwithout %s", what, body, part)
+			}
+		}
+	}
+	do(dan, "define_class", `{"definition": {"name": "Screen", "title": "heading", "design_of": "app", "variables": {"app": {"type": "text"}, "heading": {"type": "text"}, "picture": {"type": "object", "schema": "File"}},
+ "states": {"initial": "draft", "list": ["draft"]}, "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}`)
+	do(dan, "define_table", `{"definition": {"name": "Limits", "app": "Expenses", "sandbox_rows": true, "columns": {"team": "text", "most": "int"}, "key": ["team"], "access": {"read": "TRUE", "write": "TRUE"}}}`)
+	do(dan, "make_sandbox", `{"name": "second-approval"}`)
+
+	// In the sandbox: more than the way between the two holds at once.
+	const there = `, "sandbox": "second-approval"}`
+	limits := func(from, to, most int) string {
+		var rows []string
+		for i := from; i < to; i++ {
+			rows = append(rows, fmt.Sprintf(`{"team": "team %d", "most": %d}`, i, most))
+		}
+		return `{"table": "Limits", "rows": [` + strings.Join(rows, ",") + `]`
+	}
+	do(dan, "import_rows", limits(0, 1500, 5000)+there)
+	do(dan, "define_class", `{"definition": {"name": "Approval", "app": "Expenses", "variables": {"by": {"type": "text"}, "most": {"type": "int", "formula": "LOOKUP(Limits, most, team = THIS.by)"}}, "states": {"initial": "asked", "list": ["asked"]}, "access": {"read": "TRUE", "create": "TRUE"}}`+there)
+	picture := make([]byte, 700_000)
+	_, _ = rand.Read(picture)
+	var entry fado.SandboxEntry
+	if err := json.Unmarshal([]byte(do(dan, "open_sandbox", `{"name": "second-approval"}`)), &entry); err != nil {
+		t.Fatal(err)
+	}
+	base, in, _ := strings.Cut(entry.URL, "/auth/")
+	b := inSandbox(t, addr, base)
+	if status, page := b.get("/auth/" + in); status != 200 {
+		t.Fatalf("the way in: %d %s", status, page)
+	}
+	req, _ := http.NewRequest("POST", b.base+"/v1/blobs?name=approve.png", bytes.NewReader(picture))
+	req.Header.Set("Content-Type", "image/png")
+	req.Header.Set("Origin", b.origin)
+	reply, err := b.client.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	facts, _ := readAll(reply)
+	reply.Body.Close()
+	var put struct {
+		File json.RawMessage `json:"file"`
+	}
+	var file struct{ Hash string }
+	if err := json.Unmarshal([]byte(facts), &put); err != nil || reply.StatusCode != 200 || json.Unmarshal(put.File, &file) != nil {
+		t.Fatalf("the picture put in the sandbox: %d %s", reply.StatusCode, facts)
+	}
+	text, hash := string(put.File), file.Hash
+	do(dan, "create", `{"class": "Screen", "id": "approve", "values": {"app": "Expenses", "heading": "Approve", "picture": `+text+`}`+there)
+
+	const from = `{"from_sandbox": "second-approval"}`
+	holds("the list", do(dan, "preview_import", from), `"from":"second-approval"`, `"kind":"class","name":"Approval","status":"new"`, `"kind":"document","name":"Screen:approve","status":"new"`, `"rows":{"new":1500}`, `"refused":false`)
+	// The sandbox sleeps in between: the import wakes it.
+	holds("the import", do(dan, "import_app", from), `"kind":"class","name":"Approval","status":"new"`, `"taken":true`)
+	holds("an approval on the server", do(dan, "create", `{"class": "Approval", "values": {"by": "team 7"}}`), `"most":"5000"`)
+	status, came := ask(t, http.DefaultClient, "GET", "http://"+addr+"/v1/file?class=Screen&id=approve&hash="+hash, dan, "")
+	if status != 200 || came != strings.TrimSpace(string(picture)) {
+		t.Errorf("the picture on the server: %d, %d bytes of %d", status, len(came), len(picture))
+	}
+	holds("the list after it", do(dan, "preview_import", from), `"things":[]`)
+	holds("the versions of Approval", do(dan, "definitions", `{"what": "class", "name": "Approval"}`), `"imported":{"sandbox":"second-approval","made":{"at":`)
+
+	// Olga changes the server, and the sandbox says so and takes it.
+	do(olga, "define_app", `{"definition": {"name": "Expenses", "label": "Expenses of Acme"}}`)
+	do(olga, "import_rows", limits(1000, 2500, 6000)+`}`)
+	do(olga, "create", `{"class": "Screen", "id": "totals", "values": {"app": "Expenses", "heading": "Totals", "picture": `+text+`}}`)
+	const newer = `{"from_server": true` + there
+	holds("what is newer on the server", do(dan, "preview_import", newer), `"from":"acme"`, `"kind":"app","name":"Expenses","status":"version"`, `"name":"Screen:totals"`, `"rows":{"new":1000,"changed":500}`)
+	status, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/preview_import", dan, `{"from_server": true}`)
+	if status != 422 && status != 400 || !strings.Contains(body, `"code":"not_supported"`) {
+		t.Errorf("what is newer on the server's server: %d %s", status, body)
+	}
+
+	// Many at once, both ways, while the people of the server change.
+	before := time.Now()
+	var all sync.WaitGroup
+	for i := range 6 {
+		for _, object := range []string{from, newer} {
+			all.Go(func() {
+				if status, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/preview_import", dan, object); status != 200 {
+					t.Errorf("one of many, %s: %d %.500s", object, status, body)
+				}
+			})
+		}
+		all.Go(func() {
+			if status, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/create_user", olga, fmt.Sprintf(`{"id": "new-%d", "kind": "person"}`, i)); status != 200 {
+				t.Errorf("a new person: %d %s", status, body)
+			}
+			if status, body := ask(t, http.DefaultClient, "POST", "http://"+addr+"/v1/open_sandbox", dan, `{"name": "second-approval"}`); status != 200 {
+				t.Errorf("a way in meanwhile: %d %s", status, body)
+			}
+		})
+	}
+	all.Wait()
+	// A connection opened for a burst and never used holds up the end of
+	// the server for five seconds.
+	http.DefaultClient.CloseIdleConnections()
+	t.Logf("twelve lists of some 3,000 rows, both ways, took %s", time.Since(before).Round(time.Millisecond))
+	do(dan, "import_app", newer)
+	holds("the app in the sandbox", do(dan, "get_app", `{"name": "Expenses"`+there), "Expenses of Acme", `"server":"acme"`)
+	holds("a page that came down", do(dan, "get", `{"class": "Screen", "id": "totals"`+there), hash)
+	holds("nothing more is newer", do(dan, "preview_import", newer), `"things":[]`)
+	holds("and nothing goes back", do(dan, "preview_import", from), `"things":[]`)
+	// Nothing is left on the way.
+	if left, _ := os.ReadDir(filepath.Join(folder, "passing")); len(left) > 0 {
+		t.Errorf("left between the two: %v", left)
+	}
+	if lines := said.String(); strings.Contains(lines, "panic") || strings.Contains(lines, "did not start") {
+		t.Errorf("the log:\n%s", lines)
+	}
+}
+
+// Whoever asked for a file and gave up leaves nothing on the way, on
+// either side, and a server that says nothing more ends the wait.
+func TestAFileNobodyWaitsFor(t *testing.T) {
+	files := passingOf(t.TempDir())
+	name, err := files.put("down", 1, func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("a picture")), nil })
+	if err != nil || name != "down-1" {
+		t.Fatal(name, err)
+	}
+	var asked bytes.Buffer
+	above := &serverAbove{to: &oneAnswer{to: json.NewEncoder(&asked)}, files: files, waits: map[int64]chan sandboxAsk{}, gone: make(chan struct{})}
+	gone, cancel := context.WithCancel(t.Context())
+	cancel()
+	if r, err := above.File(gone, "00ff"); r != nil || fado.ErrorCode(err) != "storage" {
+		t.Errorf("a file asked for by somebody who left: %v, %v", r, err)
+	}
+	if asked.String() != `{"wants":{"id":1,"do":"file","hash":"00ff"}}`+"\n" {
+		t.Errorf("the server was asked %s", asked.String())
+	}
+	above.given(sandboxAsk{ID: 1, Do: sandboxGiven, File: name})
+	if left, _ := os.ReadDir(string(files)); len(left) > 0 {
+		t.Errorf("the sandbox left %v", left)
+	}
+	close(above.gone)
+	if _, err := above.Held(t.Context()); fado.ErrorCode(err) != "storage" || !strings.Contains(err.Error(), "it is stopping") {
+		t.Errorf("a server that says nothing more: %v", err)
+	}
+
+	if name, err = files.put("up", 7, func() (io.ReadCloser, error) { return io.NopCloser(strings.NewReader("a picture")), nil }); err != nil {
+		t.Fatal(err)
+	}
+	r := &sandboxRun{waits: map[int64]chan sandboxAnswer{}, files: files, gone: make(chan struct{}), cmd: exec.Command("true")}
+	r.listen(strings.NewReader(`{"id":7,"file":"`+name+`"}`+"\n"), make(chan sandboxAnswer, 1))
+	if left, _ := os.ReadDir(string(files)); len(left) > 0 {
+		t.Errorf("the server left %v", left)
+	}
+	// A name is one of the folder, whatever it says.
+	outside := filepath.Join(filepath.Dir(string(files)), "acme.fado")
+	if err := os.WriteFile(outside, []byte("the database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := files.take("../acme.fado"); err == nil {
+		r.Close()
+		t.Error("a file outside the folder was taken")
+	}
+	if _, err := os.Stat(outside); err != nil {
+		t.Error(err)
 	}
 }
 
