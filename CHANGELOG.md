@@ -15,6 +15,13 @@ All notable changes to FadoDB are recorded here. The format follows
   further one. The look now reads as many rows as there are workers.
   The default is 4, so only a program that set `Workers` above 64 met
   it.
+- The Python client no longer takes a failure over HTTP for the answer
+  of a command. When what answered with a status that is no success
+  was a JSON object without an `error`, such as the 503 of a gateway
+  that did not reach the server, `exec` returned that object as the
+  command's answer. It now raises `fadodb.NoAnswer`, which names the
+  status, as it does for a failure whose body is no JSON. A refusal of
+  the server is raised as `fadodb.Refused` with its status, as before.
 
 ## [0.11.0] - 2026-12-31
 

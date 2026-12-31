@@ -174,14 +174,23 @@ def _caller_text(caller):
 
 
 def _answered(status, text):
+    # Over HTTP an answer comes with a status, and a status that is no
+    # success is never the answer of the command. In the same process
+    # there is no status.
+    failed = status is not None and not 200 <= status < 300
+    said = "what answered with the status " + str(status) if failed else "what answered"
     try:
         answer = json.loads(text)
     except ValueError:
-        raise NoAnswer("what answered is no JSON: " + text[:200]) from None
+        raise NoAnswer(said + " is no JSON: " + text[:200]) from None
     if not isinstance(answer, dict):
-        raise NoAnswer("what answered is no JSON object: " + text[:200])
+        raise NoAnswer(said + " is no JSON object: " + text[:200])
     if "error" in answer:
         raise Refused(answer, status)
+    if failed:
+        # A server's refusal says its error. This is the word of what
+        # stands before the server, a gateway or a proxy.
+        raise NoAnswer(said + " is not a FadoDB server: " + text[:200])
     return answer
 
 
