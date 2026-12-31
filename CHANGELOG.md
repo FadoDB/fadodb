@@ -6,6 +6,22 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-31
+
+Phase 11, the AI layer, started on 2026-12-01, and its last step was
+merged on 2026-12-31. A rule asks a model through an action, with the
+company's key kept on the server, and keeps the answer in the
+document. An agent that comes in through the door is given the guide,
+asks what waits, works in a sandbox, and has every rule held against
+it as against a person; what it is refused is kept. A document and
+the flow of a class are shown in the conversation. An app goes from
+one database to another, with or without its documents, and keeps its
+design. From this release the module is `github.com/FadoDB/fadodb`
+and the image is at `ghcr.io/fadodb/fadodb`. The commit campaign is
+measured beside v0.10.0 in
+[docs/perf/v0.11.0.md](docs/perf/v0.11.0.md). The release carries the
+browser VM as `fadodb-vm` 4.1.1, as v0.10.0 did.
+
 ### Added
 
 - Which app a use is for, the most a limit may be, and the news of a
@@ -919,7 +935,7 @@ All notable changes to FadoDB are recorded here. The format follows
   it: `github.com/FadoDB/fadodb` in place of
   `github.com/MojoHand70/fadodb`, and so `github.com/FadoDB/fadodb/analytics`
   and `github.com/FadoDB/fadodb/cabi`. A program that imports the engine
-  changes its imports when it takes the next release; v0.10.0 and the
+  changes its imports when it takes this release; v0.10.0 and the
   releases before it keep the old path, which GitHub still sends on to
   the new place. A release publishes its images at
   `ghcr.io/fadodb/fadodb`; those of v0.10.0 and before stay at
@@ -4610,7 +4626,8 @@ Project scaffold. Nothing to run beyond `fadodb version`.
 - Contributing guide, code of conduct, security policy, issue and pull request
   templates, roadmap.
 
-[Unreleased]: https://github.com/FadoDB/fadodb/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/FadoDB/fadodb/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.11.0
 [0.10.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.10.0
 [0.9.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.9.0
 [0.8.0]: https://github.com/FadoDB/fadodb/releases/tag/v0.8.0

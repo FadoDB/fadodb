@@ -173,12 +173,12 @@ line by line as `preview_import` shows it ([Bringing it to the
 server](serving-a-database.md#bringing-it-to-the-server)).
 An agent with a key of its own is in no sandbox
 ([Working there from the server](serving-a-database.md#working-there-from-the-server)).
-On main, not yet in a release. The door `fadodb mcp` starts on the
+Released with v0.11.0. The door `fadodb mcp` starts on the
 agent's own machine does not show the two members yet.
 
 ## A document shown in the conversation
 
-**Status on 2026-12-01.** On main for Phase 11, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 the door's part of
 [ADR-0109](../adr/0109-a-document-shown-in-the-conversation.md), which
 is proposed. The page itself is Studio's.
@@ -290,7 +290,7 @@ it to Ann when she asks for a link
 
 ## A flow shown in the conversation
 
-**Status on 2026-12-07.** On main for Phase 11, not yet in a release:
+**Status on 2026-12-31.** Released with v0.11.0:
 the door's part of
 [ADR-0119](../adr/0119-a-flow-shown-in-the-conversation.md), which is
 proposed. The chart itself is the page's, Studio's. Until a server's

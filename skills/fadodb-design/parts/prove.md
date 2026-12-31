@@ -28,7 +28,7 @@ approves, you play whole in a sandbox of the server: make each as a test
 person there with `create_user`, with the groups their steps ask for,
 and take each step as them, with `as` beside `sandbox`:
 `{"class": "Expense", "id": "E-1", "transition": "approve", "sandbox": "sandbox", "as": "test-ann"}`
-(ADR-0137, item 23, on main, not yet in a release). Give them ids nobody
+(ADR-0137, item 23, released with v0.11.0). Give them ids nobody
 has on the server, such as `test-ann`: a user of the server is never
 played. Play what must be refused too. The log says that you played
 them. In a sandbox made at the machine an administrator makes the users
@@ -50,7 +50,7 @@ could not.
 A sandbox is a second database with every app and group of the
 production one and none of its documents; `whoami` there answers
 `"sandbox": {"of": ...}`. A server whose operator allows it makes its
-own (ADR-0137, on main, not yet in a release): `list_sandboxes` answers
+own (ADR-0137, released with v0.11.0): `list_sandboxes` answers
 which there are and how many it may have, the one named `sandbox` is
 there from the start, and `make_sandbox` with a `name` makes another.
 You work in it from where you are: say its name in every command,

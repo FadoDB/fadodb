@@ -5,7 +5,7 @@ sentence holds for all four: **what others depend on is not deleted,
 and a refusal names what holds it**
 ([ADR-0133](../adr/0133-what-others-depend-on-is-not-deleted.md)).
 
-**Status on 2026-12-22.** On main, not yet in a release.
+**Status on 2026-12-31.** Released with v0.11.0.
 
 Jan files the expense EX-104. Its receipt is the document D-1. The
 journal entry JE-9 books the expense. D-7 is an invoice from the vendor

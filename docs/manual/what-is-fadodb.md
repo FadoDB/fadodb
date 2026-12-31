@@ -109,7 +109,7 @@ class; the evidence is the log.
 
 FadoDB is before version 1.0. This is what works on main, through the
 Go package `fado`, the server and the library of C. The last release
-is v0.10.0, Phase 10's:
+is v0.11.0, Phase 11's:
 
 | Works on main | Comes later |
 |---|---|
@@ -125,6 +125,7 @@ is v0.10.0, Phase 10's:
 | the engine called from other languages than Go, through the library of C, and Python ([in a program of another language](other-languages.md)) (Phase 9) | |
 | the seal of the log: `fadodb check` finds a change made to the file behind the engine's back, and the database refuses to change or remove an entry of a log ([checking](running-it.md#checking)) (Phase 10) | the latest seal signed with a key outside the file |
 | a database on Postgres in place of a file: `fadodb` makes, serves and checks one by its address, and the library of C with the analytical engine opens one ([a database on Postgres](a-database-on-postgres.md)) (Phase 10) | files kept in a directory, for a database on Postgres |
+| the AI layer: a rule asks a model, sends it a file or a link, and keeps the answer ([asking a model](../actions.md#asking-a-model)); an agent is given the guide at the door, asks what waits for a person, works in a sandbox, and what it is refused is kept; a document and a flow are shown in the conversation ([the door for agents](the-door-for-agents.md)); an app is exported and imported, and keeps its design ([apps](apps.md)) (Phase 11) | the door proven on Copilot; promotion to production in one step |
 
 The [roadmap](../../ROADMAP.md) has the phases, the
 [changelog](../../CHANGELOG.md) what each release changed, and

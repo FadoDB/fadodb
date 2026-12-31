@@ -29,6 +29,10 @@ Published per tagged release, with the budgets from
   two databases, SQLite in the program and Postgres 19 beside it, with
   commits waited for on disk and not; the budgets on each; batches,
   the opening and a range before and after their mends; the sizes.
+- [v0.11.0](v0.11.0.md): the AI layer, Phase 11: the commit campaign on
+  SQLite beside v0.10.0 the same hour, three benchmarks in memory and
+  the sizes of the two programs. The phase adds nothing to the path of
+  a commit; what it added, and every row on Postgres, was not measured.
 
 The end-to-end suite is the `bench` package: scenarios written against
 database/sql so that the same one runs on every storage engine. Each
