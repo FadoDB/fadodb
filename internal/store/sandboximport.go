@@ -190,6 +190,9 @@ func (s *Store) importsFrom(ctx context.Context, from ImportFrom, opts []Option,
 	if from.Server {
 		if s.itsServer == nil {
 			e := hintf(CodeNotSupported, "", "this is no sandbox of a server, and has none to import from", "from_server is sent in a sandbox a server made; an app comes from a file as package")
+			if s.sandboxOf != "" {
+				e = hintf(CodeNotSupported, "", "this sandbox of "+s.sandboxOf+" is not served by its server now, and cannot ask it anything", "open it at its address on the server; an app comes from a file as package")
+			}
 			e.Path = "/from_server"
 			return o, nil, e
 		}

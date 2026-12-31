@@ -59,7 +59,7 @@ type hereKeeper struct {
 	fails   error
 	// server is the server the sandboxes are of, and deaf says they do not
 	// hear what it took.
-	server *Store
+	server ItsServer
 	deaf   bool
 	// also is what else a sandbox is opened with.
 	also func(*Options)
@@ -216,7 +216,7 @@ func readWhole(r io.ReadCloser, err error) (io.ReadCloser, error) {
 // itsServer is how a sandbox of these tests asks its server.
 type itsServer struct {
 	t *testing.T
-	s *Store
+	s ItsServer
 }
 
 func (i itsServer) Held(ctx context.Context) (*SandboxHeld, error) {
@@ -228,7 +228,7 @@ func (i itsServer) Held(ctx context.Context) (*SandboxHeld, error) {
 }
 
 func (i itsServer) File(ctx context.Context, hash string) (io.ReadCloser, error) {
-	return readWhole(i.s.HeldFile(ctx, hash))
+	return readWhole(i.s.File(ctx, hash))
 }
 
 func (k *hereKeeper) Remove(_ context.Context, name string) error {
@@ -238,6 +238,8 @@ func (k *hereKeeper) Remove(_ context.Context, name string) error {
 func (k *hereKeeper) People(changed func() int64, people func() []SandboxMember) {
 	k.changed, k.people = changed, people
 }
+
+func (k *hereKeeper) Serves(server ItsServer) { k.server = server }
 
 // serverOfAcme is Acme's server with something of every kind defined.
 func serverOfAcme(t *testing.T, most int) (*Store, *hereKeeper) {
@@ -252,7 +254,6 @@ func serverOfAcme(t *testing.T, most int) (*Store, *hereKeeper) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	k.server = s
 	for _, u := range []User{
 		{ID: "olga", Kind: ActorPerson, Name: "Olga", System: []string{GroupAdministrators, GroupDesigners}},
 		{ID: "dan", Kind: ActorPerson, Name: "Dan", System: []string{GroupDesigners}, Groups: []string{"finance"}},

@@ -670,6 +670,7 @@ func Open(path string, o Options) (*Store, error) {
 	}
 	if s.sandboxes != nil {
 		s.sandboxes.People(s.peopleChanged, s.sandboxPeople)
+		s.sandboxes.Serves(asServer{s})
 	}
 	s.links = documentLinks
 	s.within = documentsWithin

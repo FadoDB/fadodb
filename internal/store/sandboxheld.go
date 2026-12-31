@@ -291,6 +291,14 @@ func (s *Store) HeldFile(ctx context.Context, hash string) (io.ReadCloser, error
 	return r, nil
 }
 
+// asServer is a database as its sandboxes ask it.
+type asServer struct{ s *Store }
+
+func (a asServer) Held(ctx context.Context) (*SandboxHeld, error) { return a.s.Held(ctx) }
+func (a asServer) File(ctx context.Context, hash string) (io.ReadCloser, error) {
+	return a.s.HeldFile(ctx, hash)
+}
+
 // origins reads what the sandbox remembers.
 func (s *Store) origins(ctx context.Context) ([]SandboxOrigin, error) {
 	rows, err := s.db.QueryContext(ctx, "SELECT what, name, there, here, mark FROM fado_sandbox_things")
@@ -319,6 +327,13 @@ func remember(ctx context.Context, w execer, origins []SandboxOrigin) error {
 		}
 	}
 	return nil
+}
+
+// Held is what the sandbox holds, for an import of its server, and File
+// opens a file it holds.
+func (b *SandboxSide) Held(ctx context.Context) (*SandboxHeld, error) { return b.s.Held(ctx) }
+func (b *SandboxSide) File(ctx context.Context, hash string) (io.ReadCloser, error) {
+	return b.s.HeldFile(ctx, hash)
 }
 
 // Took tells the sandbox what its server took from it: both hold the same

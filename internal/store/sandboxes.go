@@ -60,6 +60,9 @@ type SandboxKeeper interface {
 	// sandboxes, as they are at the moment it asks, and a number that is
 	// another once they may have changed. Open calls it.
 	People(changed func() int64, people func() []SandboxMember)
+	// Serves gives the keeper the server its sandboxes are of, for what
+	// one of them asks of it (Options.Server there). Open calls it.
+	Serves(server ItsServer)
 }
 
 // SandboxLook is what the place of a sandbox tells of it.

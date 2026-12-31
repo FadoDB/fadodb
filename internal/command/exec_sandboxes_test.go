@@ -3,6 +3,7 @@ package command
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,12 +19,12 @@ type oneFolder struct{ dir string }
 func (k oneFolder) Most() int                  { return 2 }
 func (k oneFolder) Of() string                 { return "acme" }
 func (k oneFolder) Address(name string) string { return "https://" + name + "-acme.fado.example" }
-func (k oneFolder) file(name string) string    { return filepath.Join(k.dir, name+".fado") }
+func (k oneFolder) at(name string) string      { return filepath.Join(k.dir, name+".fado") }
 func (k oneFolder) Make(_ context.Context, name string, fill func(string) error) error {
-	return fill(k.file(name))
+	return fill(k.at(name))
 }
 func (k oneFolder) Look(name string) store.SandboxLook {
-	_, err := os.Stat(k.file(name))
+	_, err := os.Stat(k.at(name))
 	return store.SandboxLook{Asleep: true, Size: 1, Missing: err != nil}
 }
 func (k oneFolder) Enter(_ context.Context, name, person string) (*store.SandboxEntry, error) {
@@ -35,7 +36,28 @@ func (k oneFolder) Documents(context.Context, string) ([]store.RemovedClass, err
 func (k oneFolder) Send(context.Context, string, store.SandboxCaller, string, []byte) ([]byte, error) {
 	return nil, &store.Error{Code: store.CodeStorage, Message: "no sandbox of this test is served"}
 }
-func (k oneFolder) Remove(_ context.Context, name string) error       { return os.Remove(k.file(name)) }
+func (k oneFolder) Held(ctx context.Context, name string) (h *store.SandboxHeld, err error) {
+	return h, k.opened(name, func(side *store.SandboxSide) error { h, err = side.Held(ctx); return err })
+}
+func (k oneFolder) File(context.Context, string, string) (io.ReadCloser, error) {
+	return nil, &store.Error{Code: store.CodeStorage, Message: "no sandbox of this test has a file"}
+}
+func (k oneFolder) Took(ctx context.Context, name string, origins []store.SandboxOrigin) error {
+	return k.opened(name, func(side *store.SandboxSide) error { return side.Took(ctx, origins) })
+}
+func (k oneFolder) opened(name string, do func(*store.SandboxSide) error) error {
+	o := store.Options{Users: true, Now: func() time.Time { return clock }}
+	o.Outbox.Manual = true
+	s, err := store.Open(k.at(name), o)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	side, _ := s.SandboxSide()
+	return do(side)
+}
+func (k oneFolder) Serves(store.ItsServer)                            {}
+func (k oneFolder) Remove(_ context.Context, name string) error       { return os.Remove(k.at(name)) }
 func (k oneFolder) People(func() int64, func() []store.SandboxMember) {}
 
 // The sandboxes of a server (ADR-0137), command by command: Dan, a
@@ -97,6 +119,105 @@ func TestTheCommandsOfSandboxes(t *testing.T) {
 	if got := string(mustJSON(run(t, s, olga, "refusals", `{"limit": 50}`))); !strings.Contains(got, `"command":"make_sandbox"`) || !strings.Contains(got, `"command":"remove_sandbox"`) {
 		t.Errorf("the refusals: %s", got)
 	}
+}
+
+// What was changed in a sandbox comes to the server by the two commands of
+// an import, with the sandbox named in place of a package (ADR-0137, item
+// 16), and what is newer on the server comes into the sandbox by the same
+// two there.
+func TestTheCommandsOfAnImportFromASandbox(t *testing.T) {
+	k := oneFolder{t.TempDir()}
+	options := func(o store.Options) store.Options {
+		o.Users, o.Now, o.Outbox.Manual = true, func() time.Time { return clock }, true
+		return o
+	}
+	s, err := store.Open(filepath.Join(t.TempDir(), "acme.fado"), options(store.Options{Sandboxes: k}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	dan := store.Principal{ID: "dan", Kind: store.ActorPerson, System: []string{store.GroupDesigners}}
+	limits := `{"definition": {"name": "Limits", "sandbox_rows": true, "columns": {"team": "text", "most": "int"%s}, "key": ["team"], "access": {"read": "TRUE", "write": "%s"}}}`
+	run(t, s, dan, "define_table", fmt.Sprintf(limits, "", "TRUE"))
+	run(t, s, dan, "import_rows", `{"table": "Limits", "rows": [{"team": "it", "most": 2000}]}`)
+	run(t, s, dan, "make_sandbox", `{"name": "second-approval"}`)
+	box, err := store.Open(k.at("second-approval"), options(store.Options{Server: itsServer{s}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { box.Close() })
+	run(t, box, dan, "import_rows", `{"table": "Limits", "rows": [{"team": "it", "most": 3000}, {"team": "sales", "most": 5000}]}`)
+	run(t, box, dan, "define_class", `{"definition": {"name": "Note", "variables": {"text": {"type": "text"}}}}`)
+
+	got := string(mustJSON(run(t, s, dan, "preview_import", `{"from_sandbox": "second-approval"}`)))
+	for _, part := range []string{`"from":"second-approval"`, `"refused":false`, `"groups":[]`, `"kind":"rows","name":"Limits"`, `"rows":{"changed":1,"new":1}`, `"status":"changed"`, `"brings":{"at":` + itoa(clock.Unix()) + `,"by":"dan","version":1},"kind":"class","name":"Note"`, `"taken":true`, `"take":"class:Note#`} {
+		if !strings.Contains(got, part) {
+			t.Errorf("preview_import answers no %s:\n%s", part, got)
+		}
+	}
+	for _, not := range []string{`"app"`, `"def"`} {
+		if strings.Contains(got, not) {
+			t.Errorf("preview_import answers %s:\n%s", not, got)
+		}
+	}
+	// The class alone, by the name the list gives it, and typed by hand.
+	run(t, s, dan, "import_app", `{"from_sandbox": "second-approval", "take": ["class:Note"]}`)
+	if _, ok := s.Class("Note"); !ok {
+		t.Error("the class did not come")
+	}
+	if rows := fmt.Sprint(run(t, s, dan, "table_rows", `{"table": "Limits"}`)); strings.Contains(rows, "3000") {
+		t.Errorf("rows nobody took came: %s", rows)
+	}
+	// What is newer here comes into the sandbox.
+	run(t, s, dan, "define_table", fmt.Sprintf(limits, `, "since": "date"`, "TRUE"))
+	run(t, box, dan, "import_app", `{"from_server": true, "take": ["table:Limits"]}`)
+	if got := fmt.Sprint(run(t, box, dan, "definitions", `{"what": "table", "name": "Limits"}`)); !strings.Contains(got, "server:acme") {
+		t.Errorf("the versions of the table in the sandbox: %s", got)
+	}
+	// A rule only a content administrator passes, with the reason the
+	// command takes.
+	run(t, s, dan, "define_table", fmt.Sprintf(limits, `, "since": "date"`, "FALSE"))
+	both := store.Principal{ID: "olga", Kind: store.ActorPerson, System: []string{store.GroupDesigners, store.GroupContentAdministrators}}
+	rows := `{"from_sandbox": "second-approval", "take": ["rows:Limits"]`
+	refused(t, s, both, "import_app", rows+`}`)
+	run(t, s, both, "import_app", rows+`, "reason": "the limits of January"}`)
+
+	for _, c := range []struct {
+		on         *store.Store
+		object     string
+		code, path string
+	}{
+		{s, `{}`, CodeBadJSON, ""},
+		{s, `{"from_server": false}`, CodeBadJSON, ""},
+		{s, `{"package": {"hash": "00"}, "from_sandbox": "second-approval"}`, CodeBadJSON, "/from_sandbox"},
+		{s, `{"from_sandbox": "second-approval", "from_server": true}`, CodeBadJSON, "/from_server"},
+		{s, `{"from_sandbox": "second-approval", "data": true}`, CodeBadJSON, "/data"},
+		{s, `{"package": {"hash": "00"}, "take": []}`, CodeBadJSON, "/take"},
+		{s, `{"from_sandbox": "second-approval", "take": [1]}`, CodeBadJSON, "/take/0"},
+		{s, `{"from_sandbox": "second-approval", "take": ["class:Memo"]}`, store.CodeBadValue, "/take/0"},
+		{s, `{"from_sandbox": "second-approval", "take": ["rows:Limits#000000000000"]}`, store.CodeStaleVersion, "/take/0"},
+		{s, `{"from_sandbox": "third"}`, store.CodeUnknownSandbox, "/from_sandbox"},
+		{s, `{"from_server": true}`, store.CodeNotSupported, "/from_server"},
+		{box, `{"from_sandbox": "second-approval"}`, store.CodeNotSupported, "/from_sandbox"},
+	} {
+		for _, name := range []string{"preview_import", "import_app"} {
+			if e := refused(t, c.on, dan, name, c.object); e.Code != c.code || e.Path != c.path {
+				t.Errorf("%s %s: refused with %s at %q, want %s at %q: %s", name, c.object, e.Code, e.Path, c.code, c.path, e.Message)
+			}
+		}
+	}
+	// The log of refusals says which sandbox it was.
+	if got := string(mustJSON(run(t, s, store.Principal{ID: "olga", Kind: store.ActorPerson, System: []string{store.GroupAdministrators}}, "refusals", `{"command": "import_app"}`))); !strings.Contains(got, `"name":"third"`) {
+		t.Errorf("the refusals: %s", got)
+	}
+}
+
+// itsServer is a server as a sandbox of a test asks it.
+type itsServer struct{ s *store.Store }
+
+func (i itsServer) Held(ctx context.Context) (*store.SandboxHeld, error) { return i.s.Held(ctx) }
+func (i itsServer) File(ctx context.Context, hash string) (io.ReadCloser, error) {
+	return i.s.HeldFile(ctx, hash)
 }
 
 // sent is what a sandbox of the test was sent last, and what it answers.
