@@ -42,7 +42,7 @@ sees at the door.
 | The database's layout | nowhere for a reader: the number 18 is the engine's own. A database from layout 13 on, the one of v0.7.0, is brought up when it is opened | three tests, each on a new database rolled back by hand. None opens a file a released program wrote |
 | The bytecode, format 4, and the bundle | ADR-0003, ADR-0070; the browser VM is `fadodb-vm` 4.1.1 on npm | the suite, run on the browser VM |
 | An app's package, format 1 | the chapter on apps (ADR-0108, still Proposed) | its tests |
-| The door for agents | its chapter (ADR-0064): every command is a tool, and five tools are no command | its tests |
+| The door for agents | its chapter (ADR-0064): every command but five is a tool, and five tools are no command | its tests |
 | The Go packages `fado`, `fado/httpdoor`, `fado/notify`, `fado/outbound` | their Go documentation; the chapter "The calls" is planned | the compiler, and nothing that remembers a release |
 | The library of C, ten functions in `fadodb.h` | its chapter (ADR-0101, ADR-0102, both still Proposed) | its tests |
 | The program: its commands in a terminal, and the settings it reads | two chapters (ADR-0059) | the manual's examples, played by tests |
@@ -74,7 +74,7 @@ which about 30 are built and decide parts of the list above.
    | The database | See item 5. What is promised is that a later program opens it and loses nothing, not the tables the engine keeps in it |
    | The bytecode and the bundle | The format stays 4 through 1.x. A page names the VM by that number (`fadodb-vm@4`), and a VM reads the bundle of every server that is not newer than itself |
    | An app's package | A package an engine of 1.x made, every later 1.x takes. A package goes forward and not back: an earlier engine may refuse one a later engine made, and says why |
-   | The door for agents | Each command is a tool of the same name with the same members. The five tools that are no command keep their names and members: `guide`, `put_file`, `get_file`, `show_document`, `show_flow` |
+   | The door for agents | Every command but the five the door withholds is a tool of the same name with the same members. The five are `subscribe`, `create_key`, `create_invitation`, `open_sandbox` and `set_secret`. The five tools that are no command keep their names and members: `guide`, `put_file`, `get_file`, `show_document`, `show_flow` |
    | The Go packages `fado`, `fado/httpdoor`, `fado/notify`, `fado/outbound` | Every exported name keeps its form and its meaning, as Go asks of a module at version 1 |
    | The library of C | The functions of `fadodb.h`, what each takes and answers, and who frees what |
    | The program | The names of its commands and their flags, and the members of the settings it reads |
