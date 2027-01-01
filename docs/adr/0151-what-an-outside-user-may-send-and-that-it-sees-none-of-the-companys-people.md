@@ -1,6 +1,6 @@
 # ADR-0151: What an outside user may send, and that it sees none of the company's people
 
-- Status: Proposed; nothing built. Amends ADR-0127 (an outside user sends the commands of a list and no other, and no answer to it names another user), ADR-0055 (a command says in the table whether an outside user may send it), ADR-0057 (`list_users` and `get_user` are not for every user), ADR-0086 (item 5: the groups are not read by every user), ADR-0092 (item 5: `SystemUsers` and `SystemGroups` are not read by everybody), ADR-0098 and ADR-0121 (an outside user reads and writes no comment), ADR-0064 (the door offers an outside caller the tools it may use)
+- Status: Accepted (the owner, 2027-01-01: "agreed on all eight, build it", of the eight choices this record made beyond his own words); not built yet. Amends ADR-0127 (an outside user sends the commands of a list and no other, and no answer to it names another user), ADR-0055 (a command says in the table whether an outside user may send it), ADR-0057 (`list_users` and `get_user` are not for every user), ADR-0086 (item 5: the groups are not read by every user), ADR-0092 (item 5: `SystemUsers` and `SystemGroups` are not read by everybody), ADR-0098 and ADR-0121 (an outside user reads and writes no comment), ADR-0064 (the door offers an outside caller the tools it may use)
 - Date: 2027-01-01
 
 ## Context
@@ -111,8 +111,9 @@ be narrowed (ADR-0150).
 ## The choices in it
 
 The owner's: that an outside user does not read the list of users,
-and the rule "Outside users cannot see our employees". These are the
-writer's, and each could go the other way:
+and the rule "Outside users cannot see our employees". These eight
+were the writer's, and each could have gone the other way. The owner
+agreed to all eight on 2027-01-01: "agreed on all eight, build it".
 
 1. **Closed unless a command says otherwise** (item 1). The other way:
    only the places found today are closed, and each new command is
