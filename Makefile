@@ -14,7 +14,7 @@ STATICCHECK_VERSION ?= latest
 GOVULNCHECK_VERSION ?= latest
 BENCHSTAT_VERSION   ?= latest
 
-.PHONY: all build full library cabi run test analytics postgres postgres-store bench fmt vet lint vuln tools depgate sizegate filegate benchgate gates clean docs image imagecheck vm vmtest
+.PHONY: all build full library cabi run test analytics postgres postgres-store bench fmt vet lint vuln tools depgate sizegate filegate benchgate gates clean docs keep image imagecheck vm vmtest
 
 all: build
 
@@ -76,10 +76,23 @@ postgres:
 postgres-store:
 	postgres/storetests/run.sh
 
-# docs writes the generated chapters of the manual again: the list of
-# functions and the list of refusal codes, from the engine's own tables.
+# docs writes again what is generated from the engine's own tables: the
+# chapters of the manual that list the functions, the refusal codes and
+# the commands, the description of the commands for other languages, and
+# the list of what 1.0 promises, api/promise.txt (ADR-0150).
 docs:
 	FADODB_UPDATE_DOCS=1 go test -count=1 -run TestGenerated ./internal/docgen/
+
+# keep writes the list a release keeps, api/kept/$(VERSION).txt: a copy
+# of api/promise.txt as it stands, to which every later engine is held
+# (ADR-0150, item 9). It is run once for a release that adds, in the
+# pull request that makes the release, so that the tag holds its own
+# list; it refuses a name that is no release, and a list that is kept
+# already:
+#
+#	make keep VERSION=v1.0.0
+keep:
+	FADODB_KEEP=$(VERSION) go test -count=1 -run '^TestKept$$' ./internal/docgen/
 
 bench:
 	go test -run '^$$' -bench . -benchmem -count 6 ./...
