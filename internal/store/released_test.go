@@ -59,13 +59,100 @@ func TestTheDatabasesOfEveryRelease(t *testing.T) {
 			continue
 		}
 		ran = append(ran, said.Release)
-		t.Run(said.Release, func(t *testing.T) { said.opens(t, strings.TrimSuffix(name, ".answers.json.gz")) })
+		// Each database is its own, so they are opened at the same time.
+		t.Run(said.Release, func(t *testing.T) {
+			t.Parallel()
+			said.opens(t, strings.TrimSuffix(name, ".answers.json.gz"))
+		})
 	}
 	// A folder that lost its databases would pass, with nothing opened.
 	want := releasedOn[on]
 	sort.Strings(ran)
 	if !reflect.DeepEqual(ran, want) {
 		t.Fatalf("the databases of the releases, on %s: opened %v, and the releases that wrote one are %v", on, ran, want)
+	}
+}
+
+// A record that takes a name for the engine, a namespace of actions, a
+// schema, a class, a table, an app, a state, takes it from then on: a
+// database that a release before it wrote may hold a thing of its own
+// under that name, and is opened all the same, with the thing as it
+// was. Each database here (testdata/released/names) was written by the
+// last release that took the definition, and holds one such thing
+// (scripts/released.sh TAG names).
+func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
+	onSQLite(t)
+	ctx := context.Background()
+	for _, c := range []struct {
+		database string
+		took     string
+		// holds are questions, each with a text its answer holds; work is
+		// new work on what the database has under the name.
+		holds [][3]string
+		work  [][2]string
+	}{
+		{"v0.10.0.action-notify", "the namespace notify of actions, for the six that tell people (ADR-0118, v0.11.0)",
+			[][3]string{{"get_action", `{"name": "notify.send"}`, `"Tell the team"`}, {"list_actions", `{}`, `"notify.send"`}}, nil},
+		{"v0.10.0.schema-image", "the schema Image, for a picture (ADR-0113, v0.11.0)",
+			[][3]string{{"get_schema", `{"name": "Image"}`, `"caption"`}, {"get", `{"class": "Card", "id": "C-1"}`, `"The front"`}},
+			[][2]string{{"create", `{"class": "Card", "id": "C-2", "values": {"front": {"url": "https://acme.example/b.png", "caption": "The back"}}}`}}},
+		{"v0.10.0.class-designrecord", "the class DesignRecord, for the design records of an app (ADR-0114, v0.11.0)",
+			[][3]string{{"get", `{"class": "DesignRecord", "id": "D-1"}`, `"A record of our own."`}},
+			[][2]string{{"create", `{"class": "DesignRecord", "id": "D-2", "values": {"what": "Another record of our own."}}`}}},
+		{"v0.7.0.class-systemapps", "the name of the system table SystemApps, here of a class (ADR-0092, v0.8.0)",
+			[][3]string{{"get", `{"class": "SystemApps", "id": "S-1"}`, `"An app of the system department."`}},
+			[][2]string{{"transition", `{"class": "SystemApps", "id": "S-1", "transition": "finish"}`}}},
+		{"v0.7.0.table-systemusers", "the name of the system table SystemUsers, here of a table (ADR-0092, v0.8.0)",
+			[][3]string{{"table_rows", `{"table": "SystemUsers"}`, `"desk":"4"`}},
+			[][2]string{{"import_rows", `{"table": "SystemUsers", "rows": [{"login": "ben", "desk": "7"}]}`}}},
+		{"v0.10.0.app-system", "the app System, the engine's own (ADR-0092, v0.8.0, which a database of v0.10.0 could still define)",
+			[][3]string{{"get_app", `{"name": "System"}`, `"The system department"`}, {"get", `{"class": "Ticket", "id": "T-1"}`, `"A new screen."`}},
+			[][2]string{{"transition", `{"class": "Ticket", "id": "T-1", "transition": "finish"}`}}},
+		{"v0.10.0.state-start", "the word start, for where a document is before it is made, and the names create and save of the moves every class has (ADR-0131, after v0.11.0)",
+			[][3]string{{"get", `{"class": "Run", "id": "R-1"}`, `"state":"open"`}, {"get", `{"class": "Run", "id": "R-2"}`, `"state":"start"`}},
+			[][2]string{{"transition", `{"class": "Run", "id": "R-2", "transition": "create"}`}, {"transition", `{"class": "Run", "id": "R-2", "transition": "save", "values": {"what": "saved"}}`},
+				{"create", `{"class": "Run", "id": "R-3", "values": {"what": "a third"}}`}}},
+	} {
+		t.Run(c.database, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "names.fado")
+			releasedFile(t, filepath.Join("testdata", "released", "names", c.database+".fado.gz"), path)
+			was := releasedRowsOf(t, path)
+			o := Options{Users: true, Outbox: OutboxOptions{Manual: true}, Outbound: releasedOutbound{}}
+			s, err := Open(path, o)
+			if err != nil {
+				t.Fatalf("a later release took %s, and the database that held one of its own does not open: %v", c.took, err)
+			}
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			for _, lost := range was.lostIn(releasedRowsOf(t, path)) {
+				t.Error(lost)
+			}
+			if s, err = Open(path, o); err != nil {
+				t.Fatal(err)
+			}
+			defer s.Close()
+			olga, ok := s.releasedCaller("olga")
+			if !ok {
+				t.Fatal("the database has no olga")
+			}
+			for _, q := range c.holds {
+				answer, err := execCommand(ctx, s, olga, q[0], []byte(q[1]))
+				if err != nil || !bytes.Contains(answer, []byte(q[2])) {
+					t.Errorf("%s %s: the answer is to hold %s: %v %s", q[0], q[1], q[2], err, answer)
+				}
+			}
+			for _, step := range c.work {
+				if _, err := execCommand(ctx, s, olga, step[0], []byte(step[1])); err != nil {
+					t.Errorf("new work, %s %s: %v", step[0], step[1], err)
+				}
+			}
+			check, err := s.checkLog(ctx)
+			if err != nil || len(check.Faults) > 0 {
+				t.Errorf("the check of the log: %v %+v", err, check)
+			}
+		})
 	}
 }
 
@@ -744,6 +831,10 @@ func releasedChanges() map[string]releasedChange {
 					}
 				}
 				return len(releasedLess("list_actions", "/actions/*", rest, is)) == 0
+			}},
+		"log /entries/*/what": {why: "the commands that went with passwords are gone, and the one log shows what was done with them by the word its entry was written in (ADR-0088, item 11, step 4; changeCommands)",
+			holds: func(then, now any) bool {
+				return (then == "create_password_link" && now == "password_link_made") || (then == "clear_second_step" && now == "second_step_cleared")
 			}},
 		"list_actions /actions/*/params": {why: "the action create says which making it takes (ADR-0131)",
 			holds: releasedGains("list_actions", "/actions/*/params", "transition")},

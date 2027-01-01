@@ -32,6 +32,17 @@
 # The files of an earlier release are never made again: they are what
 # that release wrote, on the day it was the newest.
 #
+# A third form makes the small databases of the test beside that one
+# (TestADatabaseKeepsANameALaterReleaseTook), each holding one thing
+# under a name that a later release took for the engine:
+#
+#   scripts/released.sh vX.Y.Z names CASE...
+#
+# writes testdata/released/names/TAG.CASE.fado.gz for each case the
+# program takes; the cases are listed where they are made, below. When a
+# record takes a name for the engine, the last release before it makes
+# the database of a new case here.
+#
 # The story is in internal/store/testdata/released/story, and below. A
 # step a program does not have yet is left out for it, so a later release
 # plays more of the story than an earlier one.
@@ -49,8 +60,8 @@ story="$data/story"
 
 tag="${1:-}"
 on="${2:-file}"
-if [ -z "$tag" ] || { [ "$on" != file ] && [ "$on" != postgres ]; }; then
-  sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'
+if [ -z "$tag" ] || { [ "$on" != file ] && [ "$on" != postgres ] && [ "$on" != names ]; }; then
+  sed -n '2,55p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 commit="$(git -C "$root" rev-parse "$tag^{commit}")"
@@ -81,6 +92,95 @@ if [ -z "$program" ]; then
   else
     (cd "$work/src" && CGO_ENABLED=0 go build -trimpath -o "$program" ./cmd/fadodb)
   fi
+fi
+
+# The names a later release took: one small database for each case.
+if [ "$on" = names ]; then
+  shift 2
+  mkdir -p "$data/names"
+  plain='"states": {"initial": "open", "list": ["open", "done"], "final": ["done"]}, "transitions": [{"name": "finish", "from": "open", "to": "done"}], "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}'
+  for name in "$@"; do
+    case "$name" in action-notify | schema-image | class-designrecord | class-systemapps | table-systemusers | app-system | state-start) ;;
+    *) echo "released: $name is no case; the cases are in the script" >&2; exit 2 ;;
+    esac
+    dir="$work/$name"
+    mkdir -p "$dir"
+    db="$dir/names.fado"
+    "$program" init "$db" >/dev/null 2>&1
+    "$program" user add olga --kind person --name "Olga Nowak" --system administrators --system designers --system content-administrators --system analysts --db "$db" >/dev/null 2>&1
+    "$program" key new olga --label names --db "$db" > "$dir/olga.key" 2>/dev/null
+    printf '{"outbound": {"hosts": ["hooks.acme.example"]}}\n' > "$dir/settings.json"
+    (cd "$dir" && exec "$program" serve "$db" --listen 127.0.0.1:0 --settings "$dir/settings.json" > "$dir/serve.out" 2> "$dir/serve.err") &
+    server=$!
+    url=""
+    for _ in $(seq 1 100); do
+      url="$(sed -n 's/.* at \(http:\/\/127\.0\.0\.1:[0-9]*\)$/\1/p' "$dir/serve.err" "$dir/serve.out" | head -1)"
+      [ -z "$url" ] || break
+      sleep 0.1
+    done
+    [ -n "$url" ] || { echo "released: the server of $tag did not say where it listens" >&2; exit 1; }
+    export FADODB_URL="$url"
+    taken=""
+    # say COMMAND OBJECT: a step; the program that refuses one has the
+    # name taken already, and the case is not for it.
+    say() {
+      [ -n "$taken" ] || "$program" exec "$1" "$2" --key-file "$dir/olga.key" > "$dir/answer" 2> "$dir/refusal" || taken="$(tr -d '\n' < "$dir/refusal" | sed -n 's/.*"code": *"\([^"]*\)".*/\1/p')"
+    }
+    case "$name" in
+    # An action in the namespace notify, which ADR-0118 took for the six
+    # actions that tell people (v0.11.0).
+    action-notify)
+      say define_action '{"definition": {"name": "notify.send", "label": "Tell the team", "params": {"text": {"type": "text"}}, "request": {"method": "POST", "url": "\"https://hooks.acme.example/team\"", "body": {"text": "text"}}}}' ;;
+    # A schema named Image, which ADR-0113 took for the schema of a
+    # picture (v0.11.0), and a document that holds an object of it.
+    schema-image)
+      say define_schema '{"definition": {"name": "Image", "fields": {"url": "text", "caption": "text"}}}'
+      say define_class "{\"definition\": {\"name\": \"Card\", \"variables\": {\"front\": {\"type\": \"object\", \"schema\": \"Image\"}}, $plain}}"
+      say create '{"class": "Card", "id": "C-1", "values": {"front": {"url": "https://acme.example/a.png", "caption": "The front"}}}' ;;
+    # A class named DesignRecord, which ADR-0114 took for the class of
+    # design records (v0.11.0).
+    class-designrecord)
+      say define_class "{\"definition\": {\"name\": \"DesignRecord\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
+      say create '{"class": "DesignRecord", "id": "D-1", "values": {"what": "A record of our own."}}' ;;
+    # A class and a table with the name of a system table, which
+    # ADR-0092 took (v0.8.0).
+    class-systemapps)
+      say define_class "{\"definition\": {\"name\": \"SystemApps\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
+      say create '{"class": "SystemApps", "id": "S-1", "values": {"what": "An app of the system department."}}' ;;
+    table-systemusers)
+      say define_table '{"definition": {"name": "SystemUsers", "columns": {"login": "text", "desk": "text"}, "key": ["login"], "access": {"read": "TRUE", "write": "TRUE"}}}'
+      say import_rows '{"table": "SystemUsers", "rows": [{"login": "ann", "desk": "4"}]}' ;;
+    # An app named System, which ADR-0092 took for the engine's own app
+    # (v0.8.0); a database that had one keeps its words.
+    app-system)
+      say define_app '{"definition": {"name": "System", "label": "The system department"}}'
+      say define_class "{\"definition\": {\"name\": \"Ticket\", \"app\": \"System\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
+      say create '{"class": "Ticket", "id": "T-1", "values": {"what": "A new screen."}}' ;;
+    # A state named start and transitions named create and save, the
+    # words ADR-0131 took for the making of a document and the save that
+    # stays (after v0.11.0).
+    state-start)
+      say define_class '{"definition": {"name": "Run", "variables": {"what": {"type": "text"}}, "states": {"initial": "start", "list": ["start", "open", "done"], "final": ["done"]}, "transitions": [{"name": "create", "from": "start", "to": "open"}, {"name": "save", "from": "open", "to": "open"}, {"name": "finish", "from": "open", "to": "done"}], "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}'
+      say create '{"class": "Run", "id": "R-1", "values": {"what": "first"}}'
+      say transition '{"class": "Run", "id": "R-1", "transition": "create"}'
+      say transition '{"class": "Run", "id": "R-1", "transition": "save", "values": {"what": "second"}}'
+      say create '{"class": "Run", "id": "R-2", "values": {"what": "waits at start"}}' ;;
+    esac
+    kill "$server"
+    wait "$server" 2>/dev/null || true
+    server=""
+    if [ -n "$taken" ]; then
+      echo "released: $tag has no case $name: the program refuses it with $taken"
+      continue
+    fi
+    if [ -s "$db-wal" ]; then
+      echo "released: the server of $tag left a log beside the file: the file alone is not the database" >&2
+      exit 1
+    fi
+    gzip -9n < "$db" > "$data/names/$tag.$name.fado.gz"
+    echo "released: wrote $data/names/$tag.$name.fado.gz"
+  done
+  exit 0
 fi
 
 # Where the database is: a file, or a schema of a Postgres in a
@@ -168,7 +268,7 @@ def() {
     exit 1
   fi
 }
-# member NAME: the first text member of that name in the last answer.
+# member NAME: the last text member of that name in the last answer.
 member() { tr -d '\n' < "$work/answer" | sed -n "s/.*\"$1\": *\"\([^\"]*\)\".*/\1/p"; }
 
 # --- The story -----------------------------------------------------------
@@ -319,6 +419,11 @@ say ann create_many '{"class": "Request", "documents": [
 if has comment; then
   say ben comment '{"class": "Invoice", "id": "INV-008", "text": "I will approve it on Monday."}'
   say ann comment '{"class": "Invoice", "id": "INV-002", "text": "Waiting for the order on paper."}'
+  thread="$(member comment_id)"
+  if has resolve; then
+    say ben comment "{\"class\": \"Invoice\", \"id\": \"INV-002\", \"text\": \"It came by post today.\", \"reply_to\": \"$thread\"}"
+    say ann resolve "{\"class\": \"Invoice\", \"id\": \"INV-002\", \"thread\": \"$thread\", \"text\": \"Thank you.\"}"
+  fi
 fi
 if has create_invitation; then
   say olga create_invitation '{"user": "carl"}'
@@ -387,6 +492,23 @@ if has comments; then
   ask ann comments '{"class": "Invoice", "id": "INV-002"}'
 fi
 
+# What waits, where a value comes from, and how the documents moved.
+ask ben due '{"class": "Request"}'
+if has waiting; then
+  ask ben waiting '{}'
+  ask ann waiting '{}'
+fi
+if has lineage; then
+  ask ben lineage '{"class": "Invoice", "id": "INV-001", "variable": "total"}'
+  ask ben lineage '{"class": "Invoice", "id": "INV-001", "variable": "rate"}'
+fi
+if has throughput; then
+  ask ben throughput '{"class": "Invoice"}'
+fi
+if has paths; then
+  ask ben paths '{"class": "Invoice"}'
+fi
+
 # The tables and the queue.
 ask ann  table_rows '{"table": "Rates"}'
 ask ann  table_rows '{"table": "Posted"}'
@@ -440,6 +562,10 @@ ask olga reads '{}' first
 if has refusals; then
   ask olga refusals '{}' first
 fi
+if has log; then
+  ask olga log '{"limit": 1000}' first
+fi
+ask olga sign_ins '{}' first
 if has check_log; then
   ask olga check_log '{}' first
 fi
