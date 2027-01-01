@@ -378,3 +378,33 @@ func TestReason_ADatabaseOfSchema17IsBroughtUp(t *testing.T) {
 		t.Fatalf("the check at the end: %v, %s", err, dump(last))
 	}
 }
+
+// The copy for analytics carries the reason of a failure with the event.
+func TestReason_TheCopyCarriesIt(t *testing.T) {
+	c := newMemCopy()
+	s, _, ctx := copied(t, c)
+	defineOrders(t, s)
+	placed(t, s, "desk")
+	s.testStep = func(step string, row *outboxRow) *Error {
+		if step == "perform" {
+			return &Error{Code: CodeActionError, Message: "the period is closed"}
+		}
+		return nil
+	}
+	if n, err := s.Drain(ctx, asSetup); err != nil || n != 1 {
+		t.Fatalf("drain: %d, %v", n, err)
+	}
+	mustFeed(t, s)
+	said := func(column string) string {
+		var out []string
+		for _, v := range c.column(t, copyEvents, column) {
+			if v != "<nil>" {
+				out = append(out, v)
+			}
+		}
+		return strings.Join(out, "|")
+	}
+	if code, message := said("code"), said("message"); code != CodeActionError || message != "the period is closed" {
+		t.Errorf("the reason of the failure in the copy: %q, %q", code, message)
+	}
+}
