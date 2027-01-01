@@ -1,0 +1,785 @@
+package store
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/FadoDB/fadodb/internal/model"
+)
+
+// The databases of every release (testdata/released): each was written
+// by a released program, built from its tag, which played one story on
+// it through its own commands and then answered what the database
+// holds (scripts/released.sh). This engine opens each one and is held
+// to it:
+//
+//   - every row of every table the database had is there, with every
+//     value it had, and so every seal of the log, byte for byte;
+//   - the check of the log passes, and says from where the log is sealed;
+//   - opening the database a second time changes nothing;
+//   - every question the released program answered is answered the
+//     same: every document, each version it had, every event, the rows
+//     of the tables, the definitions, the users and the queue. What
+//     this engine says more is let through; what it says less, or
+//     otherwise, fails, unless it is named below with the record that
+//     decided it;
+//   - the database takes new work, and its log checks again.
+//
+// A database in a file is opened on every system. One on Postgres is
+// opened where the store's tests run on Postgres (ADR-0104, item 8).
+func TestTheDatabasesOfEveryRelease(t *testing.T) {
+	names, err := filepath.Glob(filepath.Join("testdata", "released", "*.answers.json.gz"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := "file"
+	if testPath != nil {
+		on = "postgres"
+	}
+	var ran []string
+	for _, name := range names {
+		said := releasedAnswers(t, name)
+		if said.On != on {
+			continue
+		}
+		ran = append(ran, said.Release)
+		t.Run(said.Release, func(t *testing.T) { said.opens(t, strings.TrimSuffix(name, ".answers.json.gz")) })
+	}
+	// A folder that lost its databases would pass, with nothing opened.
+	want := releasedOn[on]
+	sort.Strings(ran)
+	if !reflect.DeepEqual(ran, want) {
+		t.Fatalf("the databases of the releases, on %s: opened %v, and the releases that wrote one are %v", on, ran, want)
+	}
+}
+
+// releasedOn are the releases whose databases the test opens, and the
+// layout each wrote (engineSchema at its tag). A database in a file is
+// brought to this engine's layout from that of v0.7.0 on
+// (oldestUpgraded); a database on Postgres began with v0.10.0. A
+// release adds its name here with its database (scripts/released.sh).
+var releasedOn = map[string][]string{
+	"file":     {"v0.10.0", "v0.11.0", "v0.7.0", "v0.8.0", "v0.9.0"},
+	"postgres": {"v0.10.0", "v0.11.0"},
+}
+
+var releasedLayout = map[string]int{"v0.7.0": 13, "v0.8.0": 16, "v0.9.0": 16, "v0.10.0": 17, "v0.11.0": 17}
+
+// released is what a released program answered about its database.
+type released struct {
+	Release string `json:"release"`
+	Commit  string `json:"commit"`
+	Made    string `json:"made"`
+	On      string `json:"on"`
+	Schema  int    `json:"schema"`
+	// At is the moment the questions were asked, in seconds since 1970:
+	// the clock of the database stands there while they are asked again,
+	// so that what waits for its time still waits.
+	At    int64  `json:"at"`
+	Check string `json:"check"`
+	Asked []struct {
+		As      string          `json:"as"`
+		Command string          `json:"command"`
+		Object  json.RawMessage `json:"object"`
+		// First marks a question about a log that the other questions
+		// write to: it is asked first.
+		First   bool            `json:"first"`
+		Answer  json.RawMessage `json:"answer"`
+		Refused string          `json:"refused"`
+	} `json:"asked"`
+}
+
+func releasedAnswers(t *testing.T, name string) *released {
+	t.Helper()
+	said := &released{}
+	if err := json.Unmarshal(releasedUnpacked(t, name), said); err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	if said.Schema != releasedLayout[said.Release] {
+		t.Fatalf("%s: the database of %s is of the layout %d, and that release wrote %d", name, said.Release, said.Schema, releasedLayout[said.Release])
+	}
+	return said
+}
+
+func (said *released) opens(t *testing.T, stem string) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "released.fado")
+	if said.On == "postgres" {
+		releasedOnPostgres(t, stem+".sql.gz", path)
+	} else {
+		releasedFile(t, stem+".fado.gz", path)
+	}
+	was := releasedRowsOf(t, path)
+	if layout := was.one(t, "schema_version", "version"); layout != "i"+strconv.Itoa(said.Schema) {
+		t.Fatalf("the database says its layout is %s, and %s wrote %d", layout, said.Release, said.Schema)
+	}
+
+	// The clock stands where the questions were asked, and no worker
+	// runs: what the database holds changes only by what the test does.
+	at := time.Unix(said.At, 0)
+	o := Options{Users: true, Inbound: true, Outbox: OutboxOptions{Manual: true}, Now: func() time.Time { return at },
+		Outbound: releasedOutbound{}, Secrets: releasedSecret}
+	s, err := Open(path, o)
+	if err != nil {
+		t.Fatalf("the database of %s does not open: %v", said.Release, err)
+	}
+	check, err := s.checkLog(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Every row it had, with every value it had.
+	is := releasedRowsOf(t, path)
+	for _, lost := range was.lostIn(is) {
+		t.Error(lost)
+	}
+	if t.Failed() {
+		t.FailNow()
+	}
+
+	// The log and its seals. A database written before the seal
+	// (ADR-0103, layout 17) has none, and is sealed from the first event
+	// this engine writes; one written with it has every event sealed,
+	// and each seal is the bytes it was, which the rows above held.
+	events, sealed := was.count("events", ""), was.count("events", "seal")
+	if said.Schema < 17 {
+		sealed = 0
+	} else if sealed != events {
+		t.Fatalf("%s sealed %d of its %d events", said.Release, sealed, events)
+	}
+	if len(check.Faults) > 0 {
+		t.Fatalf("the check of the log finds %d faults, the first: %+v", len(check.Faults), check.Faults[0])
+	}
+	if check.Events != events || check.Sealed != sealed {
+		t.Fatalf("the check counts %d events, %d of them sealed; the database had %d and %d", check.Events, check.Sealed, events, sealed)
+	}
+	if (check.SealedFrom != 0) != (sealed > 0) {
+		t.Fatalf("the check says the log is sealed from %d, with %d sealed events", check.SealedFrom, sealed)
+	}
+
+	// Opened again, nothing changes: not a row, and not the layout.
+	s, err = Open(path, o)
+	if err != nil {
+		t.Fatalf("the database does not open a second time: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if again := releasedRowsOf(t, path); !reflect.DeepEqual(is, again) {
+		t.Fatalf("opening the database a second time changed it: %s", is.differs(again))
+	}
+
+	// Every question, asked again.
+	s, err = Open(path, o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if s != nil {
+			s.Close()
+		}
+	}()
+	if execCommand == nil {
+		t.Fatal("the tests of the store were not given the command set")
+	}
+	for _, first := range []bool{true, false} {
+		for i, q := range said.Asked {
+			if q.First != first {
+				continue
+			}
+			who, ok := s.releasedCaller(q.As)
+			if !ok {
+				t.Fatalf("question %d is asked as %s, whom the database does not have", i, q.As)
+			}
+			what := fmt.Sprintf("%s, asked by %s: %s", q.Command, q.As, q.Object)
+			answer, err := execCommand(ctx, s, who, q.Command, q.Object)
+			if q.Refused != "" {
+				var refusal *Error
+				if !errors.As(err, &refusal) || refusal.Code != q.Refused {
+					t.Errorf("%s\n  %s refused it with %s; now: %v %s", what, said.Release, q.Refused, err, answer)
+				}
+				continue
+			}
+			if err != nil {
+				t.Errorf("%s\n  %s answered it; now it is refused: %v", what, said.Release, err)
+				continue
+			}
+			var then, now any
+			if err := releasedJSON(q.Answer, &then); err != nil {
+				t.Fatalf("%s: what %s answered: %v", what, said.Release, err)
+			}
+			if err := releasedJSON(answer, &now); err != nil {
+				t.Fatalf("%s: the answer: %v", what, err)
+			}
+			if q.Command == "sql" {
+				then, now = releasedByColumn(t, then), releasedByColumn(t, now)
+			}
+			for _, d := range releasedLess(q.Command, "", then, now) {
+				t.Errorf("%s\n  %s", what, d)
+			}
+		}
+	}
+	if t.Failed() {
+		t.FailNow()
+	}
+
+	// New work: an invoice written and sent on, a rate, and the queue
+	// run, by the people of the story. The log checks again, and what
+	// this engine wrote is sealed.
+	ann, _ := s.releasedCaller("ann")
+	ben, _ := s.releasedCaller("ben")
+	olga, _ := s.releasedCaller("olga")
+	for _, step := range []struct {
+		as      Principal
+		command string
+		object  string
+	}{
+		{ann, "create", `{"class": "Invoice", "id": "INV-900", "values": {"customer": "jade", "issued": "2026-11-13", "net": "64.00 EUR", "lines": [{"sku": "TILE-30", "qty": 3, "price": "20.00 EUR"}]}}`},
+		{ann, "set", `{"class": "Invoice", "id": "INV-002", "values": {"note": "The order on paper came."}}`},
+		{ann, "transition", `{"class": "Invoice", "id": "INV-900", "transition": "submit"}`},
+		{ben, "transition", `{"class": "Invoice", "id": "INV-008", "transition": "approve"}`},
+		{ben, "import_rows", `{"table": "Rates", "rows": [{"currency": "CHF", "day": "2026-11-13", "rate": "4.5900", "source": "NBP"}]}`},
+		{ben, "transition", `{"class": "Request", "id": "Q-001", "transition": "answer"}`},
+		{olga, "drain", `{}`},
+	} {
+		if _, err := execCommand(ctx, s, step.as, step.command, []byte(step.object)); err != nil {
+			t.Fatalf("new work on the database of %s: %s %s: %v", said.Release, step.command, step.object, err)
+		}
+	}
+	posted, err := execCommand(ctx, s, ann, "table_rows", []byte(`{"table": "Posted"}`))
+	if err != nil || !bytes.Contains(posted, []byte(`"INV-008"`)) {
+		t.Fatalf("the rule of the invoice wrote no row of Posted: %v %s", err, posted)
+	}
+	check, err = s.checkLog(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(check.Faults) > 0 {
+		t.Fatalf("after new work the check of the log finds %d faults, the first: %+v", len(check.Faults), check.Faults[0])
+	}
+	if check.Events <= events || check.Sealed != sealed+check.Events-events || check.SealedFrom == 0 {
+		t.Fatalf("after new work the check counts %d events, %d sealed, from %d; before it were %d and %d", check.Events, check.Sealed, check.SealedFrom, events, sealed)
+	}
+	err = s.Close()
+	s = nil
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// caller is a user of the database as a server would name it from its
+// key: its id, its kind and its groups.
+func (s *Store) releasedCaller(id string) (Principal, bool) {
+	s.people.mu.RLock()
+	defer s.people.mu.RUnlock()
+	u := s.people.users[id]
+	if u == nil {
+		return Principal{}, false
+	}
+	return Principal{ID: u.ID, Kind: u.Kind, Groups: u.Groups, System: u.System, Outside: u.Outside}, true
+}
+
+// The server of the story (scripts/released.sh) was started with the
+// secrets of two connections, and its actions might call one host,
+// which is not the host the connection's address names: so the action
+// of the story that calls out is refused before anything is sent. The
+// test opens the database the same way, and sends nothing either.
+var releasedSecrets = map[string]string{
+	"webhook/url":         "https://elsewhere.acme.example/in",
+	"webhook/signing_key": "the-signing-key-of-the-story",
+	"bank/signing_key":    "the-key-the-bank-signs-with",
+}
+
+func releasedSecret(_ context.Context, connection, name string) (string, error) {
+	value, ok := releasedSecrets[connection+"/"+name]
+	if !ok {
+		return "", fmt.Errorf("the story has no secret %s of %s", name, connection)
+	}
+	return value, nil
+}
+
+type releasedOutbound struct{}
+
+func (releasedOutbound) Check(connection, address string) error {
+	if connection != "" && connection != "webhook" {
+		return &Error{Code: CodeUnknownConnection, Message: "the story has no connection " + connection}
+	}
+	if address == "" {
+		return nil
+	}
+	u, err := url.Parse(address)
+	if err != nil || connection == "" || u.Hostname() != "hooks.acme.example" {
+		return &Error{Code: CodeHostNotAllowed, Message: "the host is not one of the connection webhook"}
+	}
+	return nil
+}
+
+func (o releasedOutbound) Send(_ context.Context, req *OutboundRequest) (*OutboundReply, error) {
+	if err := o.Check(req.Connection, req.URL); err != nil {
+		return nil, err
+	}
+	return nil, errors.New("the test sends nothing")
+}
+
+// releasedFile writes the database of a release, kept packed, to a
+// path of the test: the file in the repository is never opened.
+func releasedFile(t *testing.T, packed, path string) {
+	t.Helper()
+	if err := os.WriteFile(path, releasedUnpacked(t, packed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func releasedUnpacked(t *testing.T, packed string) []byte {
+	t.Helper()
+	f, err := os.Open(packed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	z, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatalf("%s: %v", packed, err)
+	}
+	all, err := io.ReadAll(z)
+	if err != nil {
+		t.Fatalf("%s: %v", packed, err)
+	}
+	return all
+}
+
+// releasedSchema is the schema the released program wrote its database
+// to (scripts/released.sh), by which pg_dump names everything in it.
+const releasedSchema = "released"
+
+// releasedOnPostgres makes the database of a release, kept as pg_dump
+// wrote it, in the schema the path of the test stands for. It is sent
+// by pgx's own driver, in one trip and as it is: the store's driver
+// spells each statement for Postgres, and this text is Postgres's own.
+func releasedOnPostgres(t *testing.T, packed, path string) {
+	t.Helper()
+	u, err := url.Parse(testPath(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	schema := q.Get("schema")
+	q.Del("schema")
+	u.RawQuery = q.Encode()
+	text := string(releasedUnpacked(t, packed))
+	// What pg_dump says before the schema: the settings of its session,
+	// which this connection does not keep, and the schema itself.
+	text = strings.ReplaceAll(text, "CREATE SCHEMA "+releasedSchema+";", `CREATE SCHEMA "`+schema+`";`)
+	text = strings.ReplaceAll(text, releasedSchema+".", `"`+schema+`".`)
+	db, err := sql.Open("pgx", u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	// One connection, closed after: pg_dump empties the search path of
+	// the session it writes for.
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(0)
+	if _, err := db.Exec(text); err != nil {
+		t.Fatalf("the database %s is not taken by Postgres: %v", packed, err)
+	}
+}
+
+// rows are the rows of every table of a database, read behind the
+// engine: by table, each row a value for each column.
+type releasedRows map[string][]map[string]string
+
+// everyRow reads every row of every table of the database at a path,
+// as a tool of the database would: each value with its kind, a text,
+// a number or bytes, so that one is not taken for another.
+func releasedRowsOf(t *testing.T, path string) releasedRows {
+	t.Helper()
+	db := behind(t, path)
+	defer db.Close()
+	list := "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+	if testPath != nil {
+		list = "SELECT table_name::text FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'"
+	}
+	var tables []string
+	found, err := db.Query(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for found.Next() {
+		var name string
+		if err := found.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		tables = append(tables, name)
+	}
+	if err := errors.Join(found.Err(), found.Close()); err != nil {
+		t.Fatal(err)
+	}
+	all := releasedRows{}
+	for _, table := range tables {
+		all[table] = []map[string]string{}
+		found, err := db.Query("SELECT * FROM " + quote(table))
+		if err != nil {
+			t.Fatalf("read %s: %v", table, err)
+		}
+		columns, err := found.Columns()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for found.Next() {
+			values := make([]any, len(columns))
+			into := make([]any, len(columns))
+			for i := range values {
+				into[i] = &values[i]
+			}
+			if err := found.Scan(into...); err != nil {
+				t.Fatalf("read %s: %v", table, err)
+			}
+			row := map[string]string{}
+			for i, column := range columns {
+				row[column] = releasedValue(values[i])
+			}
+			all[table] = append(all[table], row)
+		}
+		if err := errors.Join(found.Err(), found.Close()); err != nil {
+			t.Fatalf("read %s: %v", table, err)
+		}
+	}
+	return all
+}
+
+func releasedValue(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return "null"
+	case []byte:
+		return "x" + hex.EncodeToString(v)
+	case string:
+		return "s" + v
+	case int64:
+		return "i" + strconv.FormatInt(v, 10)
+	case float64:
+		return "f" + strconv.FormatFloat(v, 'g', -1, 64)
+	case bool:
+		return "b" + strconv.FormatBool(v)
+	case time.Time:
+		return "t" + v.UTC().Format(time.RFC3339Nano)
+	}
+	return fmt.Sprintf("%T %v", v, v)
+}
+
+// one is the value of a table that has one row.
+func (r releasedRows) one(t *testing.T, table, column string) string {
+	t.Helper()
+	if len(r[table]) != 1 {
+		t.Fatalf("the table %s has %d rows", table, len(r[table]))
+	}
+	return r[table][0][column]
+}
+
+// count is how many rows a table has, or how many hold a value in a
+// column.
+func (r releasedRows) count(table, column string) int {
+	n := 0
+	for _, row := range r[table] {
+		if column == "" || (row[column] != "null" && row[column] != "") {
+			n++
+		}
+	}
+	return n
+}
+
+// lostIn says every row the database had that it no longer has as it
+// was: a table that is gone, a column that is gone, a row with another
+// value in a column it had. A column or a row the engine added is not
+// one. The rows are matched as wholes: a table has no key that every
+// layout shares.
+//
+// What bringing a database to this engine changes on purpose is named
+// in releasedChanged, each with what decided it.
+func (was releasedRows) lostIn(is releasedRows) []string {
+	var lost []string
+	var tables []string
+	for table := range was {
+		tables = append(tables, table)
+	}
+	sort.Strings(tables)
+	for _, table := range tables {
+		now, ok := is[table]
+		if !ok {
+			lost = append(lost, "the table "+table+" is gone")
+			continue
+		}
+		var columns []string
+		if len(was[table]) > 0 {
+			for column := range was[table][0] {
+				columns = append(columns, column)
+			}
+			sort.Strings(columns)
+		}
+		whole := func(row map[string]string) string {
+			var b strings.Builder
+			for _, column := range columns {
+				v, ok := row[column]
+				if !ok {
+					v = "(no column)"
+				}
+				b.WriteString(column + "=" + v + "\x00")
+			}
+			return b.String()
+		}
+		have := map[string]int{}
+		for _, row := range now {
+			have[whole(row)]++
+		}
+		for _, row := range was[table] {
+			w := whole(row)
+			if have[w] == 0 && releasedMayChange(table, row) {
+				continue
+			}
+			if have[w] == 0 {
+				lost = append(lost, fmt.Sprintf("a row of %s is gone or changed: %s", table, strings.ReplaceAll(w, "\x00", " ")))
+				continue
+			}
+			have[w]--
+		}
+	}
+	return lost
+}
+
+// releasedChanged are the rows that bringing a database to this engine
+// changes on purpose, each with what decided it.
+var releasedChanged = []struct {
+	table string
+	row   func(row map[string]string) bool
+	why   string
+}{
+	{"schema_version", func(map[string]string) bool { return true },
+		"the number of the layout, which the step to this engine's layout writes (upgradeSchema)"},
+	{"classes", func(row map[string]string) bool { return row["name"] == "s"+model.SubstitutionClass },
+		"the class the engine brings to every database is defined again in this engine's words, as its next version; the definition it had stays a version of the class, in class_versions, which is held as every other table (ADR-0039, ADR-0053)"},
+}
+
+func releasedMayChange(table string, row map[string]string) bool {
+	for _, changed := range releasedChanged {
+		if changed.table == table && changed.row(row) {
+			return true
+		}
+	}
+	return false
+}
+
+// differs says the first difference between the rows of two readings.
+func (r releasedRows) differs(other releasedRows) string {
+	for table, now := range other {
+		if !reflect.DeepEqual(r[table], now) {
+			return fmt.Sprintf("the table %s had %d rows and has %d, or another value in one", table, len(r[table]), len(now))
+		}
+	}
+	for table := range r {
+		if _, ok := other[table]; !ok {
+			return "the table " + table + " is gone"
+		}
+	}
+	return "nothing found"
+}
+
+// unmarshalExact reads JSON with every number as it is written.
+func releasedJSON(text []byte, into *any) error {
+	d := json.NewDecoder(bytes.NewReader(text))
+	d.UseNumber()
+	return d.Decode(into)
+}
+
+// byColumn turns the answer of the sql command, the names of the
+// columns and each row as a list, into rows by column: a view may gain
+// a column, as an object gains a member.
+func releasedByColumn(t *testing.T, answer any) any {
+	t.Helper()
+	m, _ := answer.(map[string]any)
+	columns, _ := m["columns"].([]any)
+	list, _ := m["rows"].([]any)
+	if columns == nil {
+		t.Fatalf("an answer of sql without columns: %v", answer)
+	}
+	out := make([]any, 0, len(list))
+	for _, r := range list {
+		values, _ := r.([]any)
+		row := map[string]any{}
+		for i, column := range columns {
+			if i < len(values) {
+				row[column.(string)] = values[i]
+			}
+		}
+		out = append(out, row)
+	}
+	return map[string]any{"rows": out}
+}
+
+// answersLess says where an answer of this engine says less than, or
+// otherwise than, the answer a released program gave: a member that is
+// gone, another value, a list of another length. A member this engine
+// adds is let through.
+func releasedLess(command, at string, then, now any) []string {
+	if allowed, ok := releasedAnswersChanged[command+" "+at]; ok && allowed.holds != nil && allowed.holds(then, now) {
+		return nil
+	}
+	switch then := then.(type) {
+	case map[string]any:
+		nowMap, ok := now.(map[string]any)
+		if !ok {
+			return []string{fmt.Sprintf("%s was an object and is %s", at, releasedShown(now))}
+		}
+		var names []string
+		for name := range then {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		var out []string
+		for _, name := range names {
+			value, ok := nowMap[name]
+			if !ok {
+				if allowed, dropped := releasedAnswersChanged[command+" "+at+"/"+name]; dropped && allowed.holds == nil {
+					continue
+				}
+				out = append(out, fmt.Sprintf("%s/%s is gone; it was %s", at, name, releasedShown(then[name])))
+				continue
+			}
+			out = append(out, releasedLess(command, at+"/"+name, then[name], value)...)
+		}
+		return out
+	case []any:
+		nowList, ok := now.([]any)
+		if !ok {
+			return []string{fmt.Sprintf("%s was a list and is %s", at, releasedShown(now))}
+		}
+		if len(nowList) != len(then) {
+			return []string{fmt.Sprintf("%s had %d entries and has %d: was %s, is %s", at, len(then), len(nowList), releasedShown(then), releasedShown(now))}
+		}
+		var out []string
+		for i := range then {
+			out = append(out, releasedLess(command, at+"/*", then[i], nowList[i])...)
+		}
+		return out
+	}
+	if !reflect.DeepEqual(then, now) {
+		return []string{fmt.Sprintf("%s was %s and is %s", at, releasedShown(then), releasedShown(now))}
+	}
+	return nil
+}
+
+func releasedShown(v any) string {
+	text, _ := json.Marshal(v)
+	if len(text) > 300 {
+		return string(text[:300]) + "…"
+	}
+	return string(text)
+}
+
+// releasedAnswersChanged names, by the command and the place in its
+// answer (a member of a list is "*"), each thing this engine answers
+// otherwise than a released program did, on purpose, with the record
+// that decided it. holds says whether a difference is the one meant;
+// a place with no holds is a member that may be gone.
+var releasedAnswersChanged map[string]releasedChange
+
+func init() {
+	releasedAnswersChanged = releasedChanges()
+}
+
+func releasedChanges() map[string]releasedChange {
+	return map[string]releasedChange{
+		"list_apps /apps": {why: "the app System, which every database has (ADR-0092)",
+			holds: releasedGains("list_apps", "/apps", "System")},
+		"list_classes /classes": {why: "the class of design records, which the engine brings (ADR-0114)",
+			holds: releasedGains("list_classes", "/classes", "DesignRecord")},
+		"list_schemas /schemas": {why: "the schema Image, the tenth the engine brings (ADR-0113)",
+			holds: releasedGains("list_schemas", "/schemas", "Image")},
+		"list_tables /tables": {why: "the system tables, which show what the database holds as rows (ADR-0092, ADR-0135)",
+			holds: releasedGains("list_tables", "/tables", "SystemApps", "SystemClasses", "SystemUsers", "SystemGroups", "SystemDocuments")},
+		"list_actions /actions": {why: "the six actions that tell people, which the server carries out (ADR-0118)",
+			holds: releasedGains("list_actions", "/actions", "notify.push", "notify.mail", "notify.sms", "notify.slack", "notify.teams", "notify.chat")},
+		"list_actions /actions/*": {why: "whether this process carries out an action that tells people: the server of the story did, and a database opened by a test has nobody to tell (ADR-0118, item 5)",
+			holds: func(then, now any) bool {
+				was, _ := then.(map[string]any)
+				is, _ := now.(map[string]any)
+				name, _ := was["name"].(string)
+				if !strings.HasPrefix(name, model.TellNamespace+".") || was["available"] != true || is["available"] != false {
+					return false
+				}
+				rest := map[string]any{}
+				for member, value := range was {
+					if member != "available" {
+						rest[member] = value
+					}
+				}
+				return len(releasedLess("list_actions", "/actions/*", rest, is)) == 0
+			}},
+		"list_actions /actions/*/params": {why: "the action create says which making it takes (ADR-0131)",
+			holds: releasedGains("list_actions", "/actions/*/params", "transition")},
+	}
+}
+
+// releasedGains holds when a list of a command is the list it was with
+// the named entries, the engine's own, among them: every entry it had is
+// there, in its order and as it was, and nothing else is new.
+func releasedGains(command, at string, names ...string) func(then, now any) bool {
+	return func(then, now any) bool {
+		was, _ := then.([]any)
+		is, _ := now.([]any)
+		name := func(entry any) string {
+			if m, ok := entry.(map[string]any); ok {
+				entry = m["name"]
+			}
+			text, _ := entry.(string)
+			return text
+		}
+		had := map[string]bool{}
+		for _, entry := range was {
+			had[name(entry)] = true
+		}
+		var rest []any
+		for _, entry := range is {
+			gained := false
+			for _, n := range names {
+				gained = gained || (name(entry) == n && !had[n])
+			}
+			if !gained {
+				rest = append(rest, entry)
+			}
+		}
+		if len(rest) != len(was) {
+			return false
+		}
+		for i := range was {
+			if len(releasedLess(command, at+"/*", was[i], rest[i])) > 0 {
+				return false
+			}
+		}
+		return true
+	}
+}
+
+type releasedChange struct {
+	why   string
+	holds func(then, now any) bool
+}

@@ -1,0 +1,33 @@
+{
+  "name": "Purchase",
+  "label": "Purchase",
+  "description": "A purchase that needs the yes of several people at once. Submitting it creates one Approval for each approver, through the outbox. Each approver grants or refuses their own; either refreshes the purchase, which counts with a LOOKUP over the Approval class and moves by its own guards.",
+  "title": "\"Purchase \" & number",
+  "variables": {
+    "number":    {"type": "text", "required": true, "label": "Number", "list": true},
+    "amount":    {"type": "money", "scale": 2, "label": "Amount", "list": true, "format": "#,##0.00"},
+    "approvers": {"type": "array<text>", "label": "Approvers"},
+    "needed":    {"type": "number", "default": "2", "label": "Approvals needed"},
+    "granted":   {"type": "number", "mode": "triggered", "on": ["refresh"], "label": "Granted", "list": true,
+                  "formula": "LOOKUP(Approval, COUNT(id), purchase = ID() AND state = \"granted\")"},
+    "refused":   {"type": "number", "mode": "triggered", "on": ["refresh"], "label": "Refused",
+                  "formula": "LOOKUP(Approval, COUNT(id), purchase = ID() AND state = \"refused\")"}
+  },
+  "states": {"initial": "draft", "list": ["draft", "waiting", "approved", "rejected"], "final": ["approved", "rejected"]},
+  "transitions": [
+    {"name": "submit", "from": "draft", "to": "waiting", "guard": "needed > 0", "label": "Submit"},
+    {"from": "waiting", "to": "rejected", "guard": "refused > 0"},
+    {"from": "waiting", "to": "approved", "guard": "granted >= needed"}
+  ],
+  "access": {
+    "read":   "INGROUP(\"everyone\")",
+    "create": "INGROUP(\"everyone\")",
+    "update": "CREATEDBY() = USER() AND STATE() = \"draft\"",
+    "delete": "FALSE"
+  },
+  "rules": [
+    {"on": "transition", "name": "submit",
+     "do": [{"action": "create", "class": "Approval", "each": "approvers", "as": "approver", "id": "ID() & \"-\" & approver",
+             "values": {"purchase": "ID()", "approver": "approver"}}]}
+  ]
+}
