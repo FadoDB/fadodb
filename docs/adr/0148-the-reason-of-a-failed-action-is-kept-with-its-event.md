@@ -213,7 +213,7 @@ What the record did not say, and how it is built. Each is the
 writer's reading, the owner's to change:
 
 1. **An action that is too deep in a chain** is dead from the moment
-   it is queued (ADR-0044, item 7). Its event keeps its reason too:
+   it is queued (ADR-0044, item 6). Its event keeps its reason too:
    `too_deep`, and the message the row has.
 2. **The one log** answers the code of a failed action from the event.
    It answers no message: an entry of the one log has none.
