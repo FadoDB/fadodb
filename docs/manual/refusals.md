@@ -36,11 +36,7 @@ the transition after it:
 | a caller that talks to outsiders | `Resolve is not open to this caller while the Complaint is Escalated. The senior handler closes it.` |
 
 Such a user reads a class and a table without their lines, and does
-not read actions and inlets (ADR-0127). What it reads of the documents
-is said by the lines, as for everybody: the guide
-[Let an agent serve people outside the company](guides/serve-outside-callers.md)
-shows classes whose lines let it read a customer's documents only
-while it acts for that customer.
+not read actions and inlets (ADR-0127).
 
 ## Refusals of a call
 
