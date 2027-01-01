@@ -12,6 +12,10 @@ import (
 	"github.com/FadoDB/fadodb/internal/store"
 )
 
+// OutsideClosed is what a user that talks to people outside the company
+// is told of a command the table does not open to it (ADR-0151, item 1).
+const OutsideClosed = store.OutsideClosed
+
 // maxFields is the most members the object of a command has: 13 since
 // create_user took outside (ADR-0127).
 const maxFields = 13
@@ -89,6 +93,9 @@ func ExecNoted(ctx context.Context, s *store.Store, p store.Principal, name stri
 		return answer, Note{}, err
 	}
 	c := &call{ctx: ctx, s: s, cmd: cmd}
+	if p.Outside && !cmd.Outside {
+		return c.closed(p, object)
+	}
 	if e := c.read(object); e != nil {
 		answer, err := refuse(e)
 		return answer, Note{}, err
@@ -112,6 +119,11 @@ func ExecNoted(ctx context.Context, s *store.Store, p store.Principal, name stri
 			return answer, c.note, err
 		}
 		p, c.caller = played, played
+		if p.Outside && !cmd.Outside {
+			// The person played talks to outsiders, and the command is
+			// not open to them there either.
+			return c.closed(p, nil)
+		}
 	}
 	if e := c.options(p); e != nil {
 		c.kept(e)
@@ -132,6 +144,27 @@ func ExecNoted(ctx context.Context, s *store.Store, p store.Principal, name stri
 		return answer, c.note, err
 	}
 	return c.out, c.note, nil
+}
+
+// closed refuses a command the table does not open to a caller that
+// talks to people outside the company (ADR-0151, item 1), before
+// anything of the database is read and whatever its object holds: such a
+// caller is told the same of a command it sent well and of one it sent
+// badly. The refusal is kept as every other is, with what the command
+// named where its object could be read; object is nil for a command
+// already read.
+func (c *call) closed(p store.Principal, object []byte) ([]byte, Note, error) {
+	if object != nil {
+		if e := c.read(object); e != nil {
+			// What it named is not known then; that it was sent is.
+			c.raw, c.sandbox, c.as = [maxFields][]byte{}, nil, nil
+		}
+	}
+	c.caller = p
+	err := &store.Error{Code: store.CodeForbidden, Message: OutsideClosed}
+	c.kept(err)
+	answer, _ := refuse(err)
+	return answer, c.note, err
 }
 
 // Code is the code of an error Exec returned, as a door needs it to pick
@@ -1007,6 +1040,10 @@ func (c *call) stored(member, what, name string, version int, err error) error {
 		return err
 	}
 	def, err := c.s.Definition(c.ctx, what, name, version)
+	if err == nil && c.caller.Outside {
+		// Not who defined it (ADR-0151, item 4).
+		def = store.OutsideDefinition(what, def)
+	}
 	return c.answer(member, def, err)
 }
 
@@ -1106,9 +1143,10 @@ func (c *call) designed(member, what, name string, version int) error {
 	if err != nil {
 		return c.answer(member, def, err)
 	}
-	if c.caller.Outside && (what == store.DefinitionClass || what == store.DefinitionTable) {
-		// An outside caller reads a class and a table without their lines
-		// (ADR-0127, item 4), and no design record.
+	if c.caller.Outside {
+		// An outside caller reads a class, a table and an app without
+		// their lines (ADR-0127, item 4), no design record, and not who
+		// defined them (ADR-0151, item 4).
 		return c.answer(member, store.OutsideDefinition(what, def), nil)
 	}
 	if def.Design, err = c.s.DesignCounts(c.ctx, what, def.Name, store.As(c.caller)); err != nil {
@@ -1515,7 +1553,17 @@ func runGetBundle(c *call) error {
 	return nil
 }
 
-func runListWords(c *call) error { return c.answer("words", list(c.s.ListWords(c.wordsOf())), nil) }
+func runListWords(c *call) error {
+	words := c.s.ListWords(c.wordsOf())
+	if c.caller.Outside {
+		// Which words there are, and not who defined them nor what a
+		// designer is told of them (ADR-0151, item 4).
+		for i := range words {
+			words[i].Defined, words[i].Notes = nil, nil
+		}
+	}
+	return c.answer("words", list(words), nil)
+}
 
 func runRemoveWords(c *call) error { return c.empty(c.s.RemoveWords(c.ctx, c.wordsOf(), c.opts...)) }
 

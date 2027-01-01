@@ -302,6 +302,7 @@ func (s *Store) Get(ctx context.Context, class, id string, opts ...Option) (*Doc
 // administrator who passes the rules sees it whole, and the entry notes
 // each variable a right would have hidden (ADR-0067).
 func (s *Store) projectRead(c, vc *class, row *docRow, d *Document, o options, r *readLog) {
+	o.principal.unname(d)
 	if c.rights == nil {
 		return
 	}
@@ -384,6 +385,9 @@ func (s *Store) Version(ctx context.Context, class, id string, version int64, op
 		return nil, err
 	}
 	s.projectRead(c, vc, row, &h.Document, o, r)
+	if !o.principal.says(h.ActorID) {
+		h.ActorID = ""
+	}
 	if err := s.logRead(ctx, o, r); err != nil {
 		return nil, err
 	}
@@ -474,6 +478,9 @@ func (s *Store) History(ctx context.Context, class, id string, opts ...Option) (
 		case o.records(c) && c.rights != nil:
 			s.noteRights(ev, c, vc, row, o, r)
 		}
+		if !o.principal.says(h.ActorID) {
+			h.ActorID = ""
+		}
 		out = append(out, h)
 	}
 	if err := s.logRead(ctx, o, r); err != nil {
@@ -530,6 +537,12 @@ func (s *Store) Events(ctx context.Context, class, id string, opts ...Option) ([
 		}
 		ev.BeforeVersion, ev.AfterVersion = before.Int64, after.Int64
 		ev.BusinessDate = formula.Render(formula.Date(day))
+		if o.principal.Outside && ev.Kind == EventCommented {
+			// The comments are not open to a caller that talks to
+			// outsiders, and so nothing tells it that one was written
+			// (ADR-0151, item 3).
+			continue
+		}
 		out = append(out, &ev)
 	}
 	if err := rows.Err(); err != nil {
@@ -537,6 +550,9 @@ func (s *Store) Events(ctx context.Context, class, id string, opts ...Option) ([
 	}
 	if err := s.notePlayed(ctx, out); err != nil {
 		return nil, err
+	}
+	for _, ev := range out {
+		o.principal.unnameEvent(ev)
 	}
 	if err := s.logRead(ctx, o, r); err != nil {
 		return nil, err

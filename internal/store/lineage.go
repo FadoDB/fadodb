@@ -187,6 +187,11 @@ func (s *Store) Lineage(ctx context.Context, class, id, variable string, ask Lin
 	if e != nil {
 		return nil, e
 	}
+	// Where a value comes from is the formula, and who brought it
+	// (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	if e := lineagePage(&ask); e != nil {
 		return nil, e
 	}
@@ -1011,6 +1016,11 @@ func (s *Store) GuardLineage(ctx context.Context, class, id string, ask LineageA
 	}
 	o, e := s.asked(ctx, opts, c.cls.Name)
 	if e != nil {
+		return nil, e
+	}
+	// Where a value comes from is the formula, and who brought it
+	// (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	if e := lineagePage(&ask); e != nil {

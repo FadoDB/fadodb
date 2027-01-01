@@ -108,6 +108,11 @@ func (s *Store) Due(ctx context.Context, class string, opts ...Option) ([]DueDoc
 	if e != nil {
 		return nil, e
 	}
+	// How the company's work runs is not for a caller that talks to
+	// outsiders (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	plan := s.duePlan(c)
 	out := []DueDocument{}
 	for _, st := range plan.states {

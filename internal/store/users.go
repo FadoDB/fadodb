@@ -697,6 +697,13 @@ func (s *Store) GetUser(ctx context.Context, id string, opts ...Option) (*User, 
 	if e != nil {
 		return nil, e
 	}
+	if id != o.principal.ID {
+		// A caller that talks to outsiders reads itself, and nobody else
+		// of the database (ADR-0151).
+		if e := closedToOutside(o.principal); e != nil {
+			return nil, e
+		}
+	}
 	s.people.mu.RLock()
 	u := s.people.users[id]
 	s.people.mu.RUnlock()
@@ -711,6 +718,9 @@ func (s *Store) GetUser(ctx context.Context, id string, opts ...Option) (*User, 
 func (s *Store) Users(ctx context.Context, f UserFilter, opts ...Option) ([]*User, error) {
 	o, e := s.known(ctx, opts, "list the users")
 	if e != nil {
+		return nil, e
+	}
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	s.people.mu.RLock()
@@ -750,6 +760,10 @@ func member(u *User, group string) bool {
 func (s *Store) UserChanges(ctx context.Context, id string, opts ...Option) ([]UserChange, error) {
 	o, e := s.known(ctx, opts, "read the changes of a user")
 	if e != nil {
+		return nil, e
+	}
+	// Its own changes name the administrator who made them (ADR-0151).
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	if !o.principal.in(GroupAdministrators) && o.principal.ID != id {
@@ -884,6 +898,10 @@ func lastDay(ends int64) string {
 func (s *Store) Keys(ctx context.Context, user string, opts ...Option) ([]*UserKey, error) {
 	o, e := s.known(ctx, opts, "list keys")
 	if e != nil {
+		return nil, e
+	}
+	// A key names the administrator who made it (ADR-0151).
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	if user == "" {

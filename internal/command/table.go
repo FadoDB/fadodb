@@ -132,6 +132,13 @@ type Command struct {
 	// the command: it answers unknown_command.
 	Users bool
 
+	// Outside says a user that talks to people outside the company may
+	// send the command (ADR-0151, item 1). A command that does not say
+	// so is refused to such a user before anything is read, so a new
+	// command is closed to outside users until a record opens it. It is
+	// set from outsideSends, where the whole list stands.
+	Outside bool
+
 	run func(*call) error
 	// takes says which of the six options the command takes.
 	takes options
@@ -900,6 +907,32 @@ var NotCommands = map[string]string{
 	"PushSigningKey": "the key the pushes are signed with never travels in a command",
 }
 
+// outsideSends are the commands a user that talks to people outside the
+// company may send (ADR-0151, item 2): working with documents, and
+// reading what that needs. The rules of each class and each table decide
+// as ever what of it such a user may do; the list says what it may ask at
+// all. Opening a command to outside users adds to what 1.0 promises them,
+// and closing one would take away, so a command joins the list by a
+// record.
+var outsideSends = [...]string{
+	// Making and changing documents.
+	"create", "create_many", "set", "reset", "refresh", "transition", "transition_many", "delete",
+	// Reading documents.
+	"get", "query", "count", "waiting", "transitions", "live", "history", "version", "events",
+	"preview", "preview_many", "preview_delete",
+	// Hearing of changes.
+	"wait_for_changes", "subscribe",
+	// What a class, a table and an app are, without their lines
+	// (ADR-0127, item 4). The bundle of a class is not among them: it is
+	// the class's lines compiled, its rights with the names of the groups
+	// and its guards, and what is left of it without them get_class
+	// answers.
+	"list_apps", "get_app", "list_classes", "get_class", "list_schemas", "get_schema",
+	"list_tables", "get_table", "list_words", "get_words", "definitions",
+	// The rows of a table, and itself.
+	"table_rows", "whoami",
+}
+
 var byName = map[string]*Command{}
 
 func init() {
@@ -927,6 +960,13 @@ func init() {
 			panic("command: " + c.Name + " has more members than a call holds")
 		}
 		byName[c.Name] = c
+	}
+	for _, name := range outsideSends {
+		c, ok := byName[name]
+		if !ok || c.Outside {
+			panic("command: " + name + " is open to outside users and is no command, or is named twice")
+		}
+		c.Outside = true
 	}
 }
 

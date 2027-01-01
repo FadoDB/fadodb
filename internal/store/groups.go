@@ -293,7 +293,11 @@ func (s *Store) RemoveGroup(ctx context.Context, name string, opts ...Option) er
 
 // GetGroup answers one group. Every user of the database may ask.
 func (s *Store) GetGroup(ctx context.Context, name string, opts ...Option) (*Group, error) {
-	if _, e := s.known(ctx, opts, "read a group"); e != nil {
+	o, e := s.known(ctx, opts, "read a group")
+	if e != nil {
+		return nil, e
+	}
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	s.people.mu.RLock()
@@ -308,7 +312,11 @@ func (s *Store) GetGroup(ctx context.Context, name string, opts ...Option) (*Gro
 // Groups lists the groups of the database in the order of their names,
 // each with how many users are in it. Every user may ask.
 func (s *Store) Groups(ctx context.Context, opts ...Option) ([]*Group, error) {
-	if _, e := s.known(ctx, opts, "list the groups"); e != nil {
+	o, e := s.known(ctx, opts, "list the groups")
+	if e != nil {
+		return nil, e
+	}
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	s.people.mu.RLock()
