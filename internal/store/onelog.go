@@ -308,10 +308,11 @@ var (
 	groupCommands = map[string]string{"created": "create_group", "changed": "set_group", "removed": "remove_group"}
 	rowCommands   = map[string]string{ChangeImport: "import_rows", ChangeReplace: "import_rows", ChangeDelete: "delete_rows", ChangeDefine: "define_table"}
 	// changeCommands are those of the changes to users and connections.
-	// Two are of commands that went with passwords (ADR-0088, item 11,
-	// step 4): a log of a database made before still names them so.
+	// The changes that went with passwords (ADR-0088, item 11, step 4),
+	// such as password_link_made in a log written before, have no
+	// command any more and stay as they are.
 	changeCommands = map[string]string{UserCreated: "create_user", UserChanged: "set_user", KeyCreated: "create_key", KeyRevoked: "revoke_key",
-		passwordLinkMade: "create_password_link", secondStepCleared: "clear_second_step", InvitationMade: "create_invitation", InvitationWithdrawn: "withdraw_invitation",
+		InvitationMade: "create_invitation", InvitationWithdrawn: "withdraw_invitation",
 		PasskeyRemoved: "remove_passkey", PhoneAdded: "add_phone", PhoneRemoved: "remove_phone", ChannelsChanged: "set_channels",
 		ConnectionSecretSet: "set_secret", ConnectionSecretsUsed: "set_connection", ConnectionLimitSet: "set_connection", ConnectionSecretRemoved: "remove_secret"}
 )

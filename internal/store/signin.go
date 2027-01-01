@@ -25,16 +25,14 @@ import (
 // and WaySignOn.
 const WayKey = "key"
 
-// What went with passwords and the second step (ADR-0088, item 11, step
-// 4). Nothing writes these any more. A database made before holds them:
-// in its log of sign-ins and among the changes of its users, which are
-// read and shown as they are, and in its sessions, which hold no more.
+// The ways that went with passwords and the second step (ADR-0088, item
+// 11, step 4). Nothing writes them any more. A database made before
+// holds them: in its log of sign-ins, which is read and shown as it is,
+// and in its sessions, which hold no more.
 const (
-	wayPassword       = "password"
-	waySecondStep     = "second_step"
-	wayLink           = "link"
-	passwordLinkMade  = "password_link_made"
-	secondStepCleared = "second_step_cleared"
+	wayPassword   = "password"
+	waySecondStep = "second_step"
+	wayLink       = "link"
 )
 
 // SessionLengths are how long a session holds: unused, and at most.

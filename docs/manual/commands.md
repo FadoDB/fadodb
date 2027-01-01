@@ -1932,7 +1932,6 @@ database this way, and a Go program does with `Options.Users`.
 | [`create_key`](#create_key) | Makes a key for a user and answers it with its secret, this once. It is a database administrator's. | writes |
 | [`list_keys`](#list_keys) | Lists the keys of a user, never a secret. A database administrator may ask of any user, and a user of itself. | reads |
 | [`revoke_key`](#revoke_key) | Ends a key: the next command sent with it is refused. A database administrator may revoke any key, and a user its own. | writes |
-| [`create_password_link`](#create_password_link) | Makes a link that lets a person set their password, good once and for a day, and answers its secret, this once. Nobody sets another's password. It is a database administrator's. | writes |
 | [`create_invitation`](#create_invitation) | Makes an invitation for a person, good once and for 7 days, with which they add their first passkey, and answers its secret, this once; an invitation of theirs that still holds ends. It is a database administrator's. | writes |
 | [`list_invitations`](#list_invitations) | Lists the invitations that still hold, never a secret. It is a database administrator's. | reads |
 | [`withdraw_invitation`](#withdraw_invitation) | Ends the invitation of a person that still holds: its link lets nobody in. It is a database administrator's. | writes |
@@ -1945,7 +1944,6 @@ database this way, and a Go program does with `Options.Users`.
 | [`set_channels`](#set_channels) | Says which channels the caller turned off for themselves, the whole list each time: a message on one of them goes to the first channel they keep on. It is a person's own, and one way to reach them always stays. | writes |
 | [`list_sessions`](#list_sessions) | Lists the sessions of a user that still hold, never a secret. A database administrator may ask of any user, and a user of itself. | reads |
 | [`end_session`](#end_session) | Ends a session: the next request with it is refused. A database administrator may end any, and a user its own. | writes |
-| [`clear_second_step`](#clear_second_step) | Takes away the second step of a user, for a person who lost the phone and its codes; it is set up again at the next sign-in when the user's system groups require one. A database administrator clears anybody's, and a user its own when its groups do not require one. | writes |
 | [`sign_ins`](#sign_ins) | Lists the log of sign-ins, refused ones among them, oldest first. It is a database administrator's. | reads |
 | [`add_client`](#add_client) | Adds a client the server gives passes to by OAuth: a face or an app of the company, or an agent. A client known by its published document, as Claude is, is never added. For a database administrator. | writes |
 | [`list_clients`](#list_clients) | Lists the clients an administrator added, removed ones too. For a database administrator. | reads |
@@ -2193,22 +2191,6 @@ And, of the members that mean the same everywhere: `for`.
 
 It answers `{}`.
 
-### create_password_link
-
-Makes a link that lets a person set their password, good once and for a day, and answers its secret, this once. Nobody sets another's password. It is a database administrator's. It writes; in Go it is the call `CreatePasswordLink`.
-
-| Member | Type | | What it is |
-|---|---|---|---|
-| `user` | text | needed | the id of the person the link is for |
-
-And, of the members that mean the same everywhere: `for`.
-
-It answers:
-
-| Member | What it holds |
-|---|---|
-| `link` | the link: its user, the moment it ends, who made it, and under token the secret the server's page /auth/password takes, shown this once |
-
 ### create_invitation
 
 Makes an invitation for a person, good once and for 7 days, with which they add their first passkey, and answers its secret, this once; an invitation of theirs that still holds ends. It is a database administrator's. It writes; in Go it is the call `CreateInvitation`.
@@ -2377,18 +2359,6 @@ Ends a session: the next request with it is refused. A database administrator ma
 | Member | Type | | What it is |
 |---|---|---|---|
 | `session` | text | needed | the id of the session, as list_sessions shows it |
-
-And, of the members that mean the same everywhere: `for`.
-
-It answers `{}`.
-
-### clear_second_step
-
-Takes away the second step of a user, for a person who lost the phone and its codes; it is set up again at the next sign-in when the user's system groups require one. A database administrator clears anybody's, and a user its own when its groups do not require one. It writes; in Go it is the call `ClearSecondStep`.
-
-| Member | Type | | What it is |
-|---|---|---|---|
-| `user` | text |  | the id of the user; left out, the caller |
 
 And, of the members that mean the same everywhere: `for`.
 
@@ -2638,13 +2608,10 @@ A few calls of the Go package have no command.
 | `App` | it answers the engine's parsed form to a Go program; get_app answers the definition |
 | `AskConsent` | it keeps a client's request, which the server's page /auth/authorize took |
 | `Authenticate` | it answers who a key belongs to, for the door that is given the key; a caller that wants to know who it is sends whoami |
-| `BeginSignIn` | a password never travels in a command: the server's page /auth/signin takes it |
-| `ChangePassword` | a password never travels in a command: the server's page /auth/account takes it |
 | `Class` | it answers the engine's compiled form to a Go program; get_class answers the definition |
 | `ClassesOf` | it is list_classes with its app given, for a Go program |
 | `Close` | closing a database is for the program that opened it |
 | `CommentWith` | it is the call of comment with all the command takes, the words, the thread and the suggestion (ADR-0121); Comment is the call of a comment on the whole document |
-| `ConfirmMySecondStep` | its codes never travel in a command: the server's page /auth/account shows them |
 | `Consent` | it belongs to the server's page /auth/allow, which asks the person |
 | `CopyState` | the analytical engine is given by the program that opens the database, which asks how its copy stands; a caller of the server has nothing to do with it |
 | `DeleteAll` | it is the call of delete with what the command answers, the documents that went with it (ADR-0133); Delete is the call that answers nothing |
@@ -2659,11 +2626,9 @@ A few calls of the Go package have no command.
 | `ExecNoted` | it is Exec, for a server that also logs how many documents of a batch were refused (ADR-0136) |
 | `ExportApp` | the package of an app is a file, not JSON: it is streamed at GET /v1/export_app beside the commands (ADR-0108) |
 | `FeedCopy` | the copy in the analytical engine is fed by the database itself, and by the program that opened it when it will not wait; a caller of the server never sees the copy |
-| `FinishSignIn` | it belongs to a sign-in under way on the server's page /auth/signin |
 | `FlowDocuments` | it is flow with documents given, for a Go program: the command takes the number to open in the same call |
 | `ForgetPhone` | it is for the program that tells people, when a push service answers that a phone is gone; remove_phone removes one for a caller |
 | `GuardLineage` | it is the call of lineage with guard: true, what the guard of a move saw (ADR-0116, item 7); Lineage is the call of lineage with a variable |
-| `HasSecondStep` | the server's page /auth/account shows it to the person |
 | `ImageOf` | the measure of a picture is answered by the put of its bytes, which travel beside the commands, with the server (ADR-0113) |
 | `ImportFrom` | it is import_app with from_sandbox or from_server (ADR-0137, step 3); ImportApp is the call of a package |
 | `Inlet` | it answers one entry of the list that list_inlets answers whole |
@@ -2686,7 +2651,6 @@ A few calls of the Go package have no command.
 | `OpenFile` | the bytes of a file are not JSON: they travel beside the commands, with the server |
 | `OutboxCounts` | it counts what of the queue is still to do, for whoever watches a server, which answers it at GET /v1/metrics; outbox lists the actions themselves |
 | `PassCaller` | it answers who a pass belongs to, for the door that is given the pass; a caller that wants to know who it is sends whoami |
-| `PasswordLinkUser` | it belongs to the server's page /auth/password, which a link opens |
 | `PathsDocuments` | it is paths with documents given, for a Go program: the command takes the number to open in the same call |
 | `PhoneCodeState` | the page that shows the code asks it, at /auth/phone/state, with the secret of its cookie |
 | `PhoneLink` | it belongs to the server's page /auth/phone, which the code's link opens |
@@ -2704,8 +2668,6 @@ A few calls of the Go package have no command.
 | `SandboxSide` | it is what the program that serves a sandbox does for the server that made it (ADR-0137); a caller sends list_sandboxes and open_sandbox to the server |
 | `Schema` | it answers the engine's compiled form to a Go program; get_schema answers the definition |
 | `SessionCaller` | it answers who a session belongs to, for the door that is given the session; a caller that wants to know who it is sends whoami |
-| `SetUpMySecondStep` | its secret never travels in a command: the server's page /auth/account shows it |
-| `SetUpSecondStep` | it belongs to a sign-in under way on the server's page /auth/signin |
 | `SignInByPhoneLink` | it takes the answer of a phone that used its passkey on the server's page /auth/phone, and gives a session |
 | `SignInQuestion` | it is the question the server's page /auth/signin gives the browser, to use a passkey |
 | `SignInWithInvitation` | it takes the answer of a device that used its passkey on the server's page /auth/invite, and gives a session |
@@ -2718,5 +2680,4 @@ A few calls of the Go package have no command.
 | `TimeZone` | the time zone of the database is set by the program that opens it, with the option of that name, and read by it |
 | `Told` | it is for the program that tells people, so that an action tried again sends nobody the same message twice |
 | `UseInvitation` | it takes the browser's answer on the server's page /auth/invite, and gives a session |
-| `UsePasswordLink` | a password never travels in a command: the server's page /auth/password takes it |
 | `UsePhoneLink` | it takes the phone's answer on the server's page /auth/phone, and gives a session |

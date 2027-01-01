@@ -644,7 +644,7 @@ before one that removes:
 | The command | Tools | `readOnlyHint` | `destructiveHint` | `openWorldHint` |
 |---|---|---|---|---|
 | reads, and the guide | 75 | true | false | false |
-| writes | 45 | false | false | false |
+| writes | 44 | false | false | false |
 | writes, and reaches outside now: `test_inlet`, `try_action`, `drain` | 3 | false | false | true |
 | removes: `delete`, `remove_class`, `remove_app`, `remove_sandbox`, `remove_secret` | 5 | false | true | false |
 
@@ -1050,7 +1050,6 @@ program reads it with its own tools.
 |---|---|
 | `subscribe` | its answer is a stream, and a tool is one question and one answer: an agent waits with wait_for_changes |
 | `create_key` | its answer holds the secret of a key, which would stay in the conversation of an agent; a key is made at a terminal |
-| `create_password_link` | its answer holds the secret of a link that sets a password, which would stay in the conversation of an agent; a link is made at a terminal and given to the person |
 | `create_invitation` | its answer holds the secret of an invitation, which lets a person in and would stay in the conversation of an agent; an invitation is made at a terminal and given to the person |
 | `set_secret` | it takes the secret of a connection, which would stay in the conversation of an agent; a person sets it in Studio or at a terminal, and an agent reads whether it is there in list_inlets and list_actions (ADR-0126) |
 | `open_sandbox` | its answer is an address that signs a person in, which would stay in the conversation of an agent; the person opens the sandbox on the server's own page |
