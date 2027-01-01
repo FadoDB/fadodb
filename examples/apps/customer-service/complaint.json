@@ -13,7 +13,9 @@
     "contact":  {"type": "text", "label": "How to reach them",
                  "description": "A phone number or an address, as they gave it."},
     "answer":   {"type": "text", "label": "Answer",
-                 "description": "What sales answered."}
+                 "description": "What sales answered."},
+    "handler":  {"type": "text", "label": "Handler",
+                 "description": "Who of sales handles it. Nobody outside sales reads it."}
   },
   "states": {
     "initial": "filed",
@@ -38,6 +40,7 @@
     "transition": {"answer": "INGROUP(\"sales\")"}
   },
   "rights": {
-    "*": {"customer": {"write": ["sales"]}, "answer": {"write": ["sales"]}}
+    "*": {"customer": {"write": ["sales"]}, "answer": {"write": ["sales"]},
+          "handler": {"read": ["sales"], "write": ["sales"]}}
   }
 }

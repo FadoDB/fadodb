@@ -140,7 +140,7 @@ func Refusals(root string) (string, error) {
 	b.WriteString("| To | The message |\n|---|---|\n")
 	b.WriteString("| a caller inside the company | `desk-agent may not take resolve from escalated`, with the hint `the rule of resolve: INGROUP(\"managers\")` |\n")
 	b.WriteString("| a caller that talks to outsiders | `Resolve is not open to this caller while the Complaint is Escalated. The senior handler closes it.` |\n\n")
-	b.WriteString("Such a user reads a class and a table without their lines, and does\nnot read actions and inlets (ADR-0127).\n\n")
+	b.WriteString("Such a user reads a class and a table without their lines, and does\nnot read actions and inlets (ADR-0127). It sends the commands that\n[the list of commands](commands.md) marks as open to an outside user,\nand is shown nobody of the company (ADR-0151). Every other command\nrefuses it with `forbidden`, in the same words whatever it sent:\n`" + command.OutsideClosed + "`\n\n")
 	for _, src := range sources {
 		codes, err := codesOf(filepath.Join(root, filepath.FromSlash(src.file)), src.prefix)
 		if err != nil {

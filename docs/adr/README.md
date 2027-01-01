@@ -60,22 +60,22 @@ line says so. Copy `0000-template.md` to start.
 | [0052](0052-system-groups-and-the-content-administrator.md) | System groups: who runs the database, who designs, who reads everything and who may act on any document | Accepted, amended by 0057, 0059, 0067, 0083, 0120 |
 | [0053](0053-acting-for-somebody.md) | Acting for somebody: a recorded substitution for people and assistants | Accepted, amended by 0071 |
 | [0054](0054-the-screen-on-a-layout-component.md) | The screen on a layout component: `mobile` and `desktop` | Withdrawn by 0069 |
-| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099, 0105, 0106, 0108, 0120, 0136, 0135, 0139, 0142, 0131 |
+| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099, 0105, 0106, 0108, 0120, 0136, 0135, 0139, 0142, 0131, 0151 |
 | [0056](0056-one-database-for-each-customer.md) | One database for each customer, and a server that serves one database | Accepted |
-| [0057](0057-users-groups-and-keys.md) | Who is calling: users, groups and keys, kept in the database | Accepted, amended by 0071, 0086, 0088, 0106 |
+| [0057](0057-users-groups-and-keys.md) | Who is calling: users, groups and keys, kept in the database | Accepted, amended by 0071, 0086, 0088, 0106, 0151 |
 | [0058](0058-the-stream-of-changes.md) | The stream of changes: the log read forward, over plain HTTP | Accepted, amended by 0067, 0064 |
 | [0059](0059-fadodb-serve.md) | `fadodb serve`: one database, what it is told when it starts, and what it refuses | Accepted, amended by 0065, 0071, 0088, 0136, 0137 |
 | [0060](0060-the-organisations-rule-book.md) | The organisation's rule-book: the things it keeps and the look of its faces | Accepted |
 | [0061](0061-apache-license.md) | License: Apache 2.0 | Accepted |
 | [0062](0062-commands-from-a-terminal.md) | Commands from a terminal: `fadodb exec` | Accepted |
 | [0063](0063-the-flow-of-a-class.md) | The flow of a class in one call | Accepted, amended by 0099 |
-| [0064](0064-the-door-for-agents.md) | The door for agents: `fadodb mcp`, each command a tool | Accepted, amended by 0071, 0109, 0119 |
+| [0064](0064-the-door-for-agents.md) | The door for agents: `fadodb mcp`, each command a tool | Accepted, amended by 0071, 0109, 0119, 0151 |
 | [0065](0065-a-way-in-for-messages-from-outside.md) | A way in for messages from outside: an inlet, a definition the server runs | Accepted, amended by 0085 |
 | [0066](0066-what-the-servers-budget-is-measured-beside.md) | What the server's budget is measured beside: the Go API called by a request | Accepted |
 | [0067](0067-the-log-of-reads.md) | The log of reads: what a content administrator sees past a rule, and every SQL statement | Accepted, amended by 0099, 0136, 0139, 0146 |
 | [0068](0068-what-a-class-says-to-people.md) | What a class says to people: labels, The List, formats, descriptions and other languages | Accepted, amended by 0069, 0077, 0083 |
 | [0069](0069-the-screen-is-the-faces-and-a-class-has-sections.md) | The screen is the face's, and a class has sections | Accepted |
-| [0070](0070-the-bundle.md) | The bundle: a class, its words and its compiled formulas in one call | Accepted, amended by 0076 |
+| [0070](0070-the-bundle.md) | The bundle: a class, its words and its compiled formulas in one call | Accepted, amended by 0076, 0151 |
 | [0071](0071-signing-in.md) | Signing in: passwords, company sign-on, sessions and passes for agents | Accepted, amended by 0073, 0088, 0106, 0122, 0136, 0139, 0146 |
 | [0072](0072-the-size-budget-of-the-core-program.md) | The size budget of the core program: 20 MB | Accepted, amended by 0140 |
 | [0073](0073-the-server-hands-out-the-pages-of-a-face.md) | The server hands out the pages of a face from a folder, and has none of its own | Accepted, amended by 0135 |
@@ -91,19 +91,19 @@ line says so. Copy `0000-template.md` to start.
 | [0083](0083-who-removed-a-table-and-when.md) | Who removed a table or words, and when | Proposed |
 | [0084](0084-changing-a-table-that-holds-rows.md) | Changing a table that holds rows | Proposed |
 | [0085](0085-lists-in-and-out.md) | Lists in and out: the lines of a message, the lines of a request | Accepted |
-| [0086](0086-a-group-is-a-record-of-its-own.md) | A group is a record of its own | Proposed |
+| [0086](0086-a-group-is-a-record-of-its-own.md) | A group is a record of its own | Proposed, amended by 0151 |
 | [0087](0087-a-database-made-with-a-starter.md) | A database made with a starter | Withdrawn by the owner |
 | [0088](0088-people-sign-in-with-a-passkey.md) | People sign in with a passkey, invited by a link | Proposed |
 | [0089](0089-the-copy-beside-the-documents.md) | The copy beside the documents: how the analytical engine is fed and asked | Proposed |
 | [0090](0090-totals-by-group-in-a-query.md) | A total among the columns of a QUERY: one line for each group | Proposed, amended by 0105 |
 | [0091](0091-a-kept-value-that-follows-its-table.md) | A kept value that follows its table | Proposed |
-| [0092](0092-the-app-system-and-its-tables.md) | The app System and its tables: what the database holds, read as any table | Proposed, amended by 0135 |
+| [0092](0092-the-app-system-and-its-tables.md) | The app System and its tables: what the database holds, read as any table | Proposed, amended by 0135, 0151 |
 | [0093](0093-a-kept-value-that-follows-the-clock.md) | A kept value that follows the clock, and the time zone of a database | Proposed |
 | [0094](0094-the-rows-of-a-table-stay-in-the-store.md) | The rows of a table stay in the store, and the copy holds them too | Proposed, amended by 0099 |
 | [0095](0095-how-the-stays-of-a-state-spread.md) | How the stays of a state spread: the middle stay and the slow tenth | Proposed |
 | [0096](0096-made-and-finished-in-each-period.md) | How many documents were made and finished in each period | Proposed, amended by 0099 |
 | [0097](0097-the-paths-documents-took.md) | The paths documents took | Proposed, amended by 0099 |
-| [0098](0098-comments-on-a-document.md) | Comments on a document | Proposed |
+| [0098](0098-comments-on-a-document.md) | Comments on a document | Proposed, amended by 0121, 0151 |
 | [0099](0099-where-a-value-comes-from.md) | Where a value comes from, and the documents behind a number | Accepted |
 | [0101](0101-the-library-of-c.md) | FadoDB in a program of any language: the library of C | Proposed |
 | [0102](0102-the-programs-own-actions-and-the-library-with-duckdb.md) | The program's own actions through the library, and the library with DuckDB | Proposed |
@@ -125,13 +125,13 @@ line says so. Copy `0000-template.md` to start.
 | [0118](0118-telling-people-what-waits-for-them.md) | Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies | Proposed |
 | [0119](0119-a-flow-shown-in-the-conversation.md) | A flow shown in the conversation: the tool show_flow draws a class, stored or a draft, on the door's one page | Proposed |
 | [0120](0120-a-version-says-the-import-that-made-it.md) | A version says the import that made it: the package it came in, beside who defined it and when | Proposed |
-| [0121](0121-comments-on-words-and-suggestions.md) | Comments on words, threads and suggestions: a comment on chosen words, replies and resolve, and a suggestion accepted or rejected in one commit | Proposed |
+| [0121](0121-comments-on-words-and-suggestions.md) | Comments on words, threads and suggestions: a comment on chosen words, replies and resolve, and a suggestion accepted or rejected in one commit | Proposed, amended by 0151 |
 | [0122](0122-an-agent-signs-in-as-itself.md) | An agent signs in as itself: its id and a key, at the token address, as OAuth's client credentials | Proposed |
 | [0123](0123-what-waits-for-somebody.md) | What waits for somebody: one command over every class, from the lines each class has, answered for the caller or for whoever the caller acts for | Proposed |
 | [0124](0124-in-person.md) | In person: one word on the class, a state and a transition keeps a step for the person the lines name, and refuses whoever acts for them | Accepted |
 | [0125](0125-a-rules-otherwise.md) | A rule's otherwise: one word on a rule that has a condition, a list of actions that run when the condition does not hold, decided by the one asking of it | Accepted |
 | [0126](0126-a-connector-told-and-tried.md) | A connector, told and tried: whether a secret is there, `set_secret` for an administrator, the messages of an inlet kept for 30 days, and a real test message through the real way | Accepted |
-| [0127](0127-plain-refusals-for-those-who-talk-to-outsiders.md) | Plain refusals for those who talk to outsiders: one word on a user, `outside`; its refusals keep their code and lose the line, in the class's words; it reads classes without their lines | Accepted |
+| [0127](0127-plain-refusals-for-those-who-talk-to-outsiders.md) | Plain refusals for those who talk to outsiders: one word on a user, `outside`; its refusals keep their code and lose the line, in the class's words; it reads classes without their lines | Accepted, amended by 0151 |
 | [0128](0128-a-pointers-choices.md) | A pointer's choices: one word on a `ref`, `choices`, names a live list of its class; the engine refuses a pick outside it, and a page offers its rows | Accepted |
 | [0129](0129-an-action-belongs-to-an-app.md) | An action belongs to an app: an action says its app, as a class and a table do; a package holds the app's actions, called or not, and names one of another app as needed | Withdrawn by the owner |
 | [0130](0130-the-agent-runner.md) | The agent runner: a class asks a model in a rule, a text asks for a command in a block of the kind `do`, and the program `fadodb agent` runs it through the door, for the person and never as more, by itself only in a sandbox | Accepted, amended by 0137, 0143 |

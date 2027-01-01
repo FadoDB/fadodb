@@ -81,7 +81,7 @@ func TestAnOutsideCallerIsShownNobody(t *testing.T) {
 	// Zofia's case: she files it, changes it and notes something on it.
 	_, err = s.Create(ctx, "Case", Values{"about": "The kettle came late.", "customer": "C-1042"}, WithID("Z-1"), zofia)
 	must("Zofia files", err)
-	_, err = s.Set(ctx, "Case", "Z-1", Values{"about": "The kettle came three days late."}, zofia)
+	_, err = s.Set(ctx, "Case", "Z-1", Values{"about": "The kettle came three days late."}, Key("zofia-change-1"), zofia)
 	must("Zofia changes", err)
 	_, err = s.Comment(ctx, "Case", "Z-1", "The carrier lost it once before.", zofia)
 	must("Zofia notes", err)
@@ -195,7 +195,7 @@ func TestAnOutsideCallerIsShownNobody(t *testing.T) {
 			nobody("the list over every class", d)
 		}
 	}
-	moved, err := s.Transition(ctx, "Case", "Z-1", "see", nil, agent)
+	moved, err := s.Transition(ctx, "Case", "Z-1", "see", nil, Key("desk-see-1"), agent)
 	must("the agent's transition", err)
 	if moved.CreatedBy != "" || moved.UpdatedBy != "helpdesk" || moved.StateEnteredBy != "helpdesk" {
 		t.Errorf("the answer of the agent's own transition names %q, %q, %q", moved.CreatedBy, moved.UpdatedBy, moved.StateEnteredBy)
@@ -235,8 +235,10 @@ func TestAnOutsideCallerIsShownNobody(t *testing.T) {
 			t.Errorf("an event of Zofia's, to the agent: %+v", ev)
 		}
 	}
-	if events[2].ActorID != "helpdesk" {
-		t.Errorf("the agent's own event: %+v", events[2])
+	// The key of a command is its sender's: Zofia's is left out, and the
+	// agent reads its own.
+	if events[1].CommandKey != "" || events[2].ActorID != "helpdesk" || events[2].CommandKey != "desk-see-1" {
+		t.Errorf("the keys of the commands, to the agent: %+v and %+v", events[1], events[2])
 	}
 	mine, err := s.Events(ctx, "Case", "A-1", agentForJan)
 	must("Events of its own", err)
@@ -286,7 +288,7 @@ func TestAnOutsideCallerIsShownNobody(t *testing.T) {
 	}
 	all, err := s.Events(ctx, "Case", "Z-1", zofia)
 	must("Zofia's Events", err)
-	if len(all) != 4 || all[0].ActorID != "zofia" || all[2].Kind != EventCommented {
+	if len(all) != 4 || all[0].ActorID != "zofia" || all[1].CommandKey != "zofia-change-1" || all[2].Kind != EventCommented {
 		t.Errorf("Zofia reads the events %+v", all)
 	}
 	if users, err := s.Users(ctx, UserFilter{}, zofia); err != nil || len(users) != 3 {

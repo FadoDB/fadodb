@@ -279,7 +279,12 @@ complete; the engine accepts it as it stands, with no note.
    Name no agent and no group of agents in the lines. Mark the agent's
    user `outside`, so that it is answered in the labels and the
    descriptions of the class: write them for the customer's ears. Keep
-   what must stay unsaid with `rights`. Where the customer may be
+   what must stay unsaid with `rights`. The engine names nobody of the
+   company to such an agent, not who made or changed a document
+   (ADR-0151, on main, not yet in a release); a variable that holds a
+   person of the company, such as a handler, it cannot tell from any
+   other text, so give that variable a read right for the company's
+   own group. Where the customer may be
    blank, as in a complaint anybody files, add `NOT ISBLANK(customer)`.
    Ask the client who checks that the caller is the customer, and how:
    the engine checks the substitution, not the caller. A database

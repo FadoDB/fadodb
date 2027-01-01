@@ -1,6 +1,6 @@
 # ADR-0121: Comments on words, threads and suggestions
 
-- Status: Proposed; built on 2026-12-07; amends ADR-0098 (a comment may be on words of a text, answer a thread, close it, or suggest other words; three commands join `comment` and `comments`; its "Not here" loses replies), ADR-0114 (item 6: only a person changes the words of a design record or revises it, but for the agent that wrote it, until it is first confirmed), ADR-0055 (three commands join the table)
+- Status: Proposed; built on 2026-12-07; amends ADR-0098 (a comment may be on words of a text, answer a thread, close it, or suggest other words; three commands join `comment` and `comments`; its "Not here" loses replies), ADR-0114 (item 6: only a person changes the words of a design record or revises it, but for the agent that wrote it, until it is first confirmed), ADR-0055 (three commands join the table); amended by ADR-0151 (`resolve`, `accept` and `reject` refuse a user that talks to people outside the company)
 - Date: 2026-12-07
 
 ## Context

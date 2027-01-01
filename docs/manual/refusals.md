@@ -36,7 +36,11 @@ the transition after it:
 | a caller that talks to outsiders | `Resolve is not open to this caller while the Complaint is Escalated. The senior handler closes it.` |
 
 Such a user reads a class and a table without their lines, and does
-not read actions and inlets (ADR-0127).
+not read actions and inlets (ADR-0127). It sends the commands that
+[the list of commands](commands.md) marks as open to an outside user,
+and is shown nobody of the company (ADR-0151). Every other command
+refuses it with `forbidden`, in the same words whatever it sent:
+`This is not open to a caller that talks to people outside the company.`
 
 ## Refusals of a call
 

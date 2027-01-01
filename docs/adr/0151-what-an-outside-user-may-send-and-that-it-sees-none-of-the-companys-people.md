@@ -1,6 +1,6 @@
 # ADR-0151: What an outside user may send, and that it sees none of the company's people
 
-- Status: Accepted (the owner, 2027-01-01: "agreed on all eight, build it", of the eight choices this record made beyond his own words); not built yet. Amends ADR-0127 (an outside user sends the commands of a list and no other, and no answer to it names another user), ADR-0055 (a command says in the table whether an outside user may send it), ADR-0057 (`list_users` and `get_user` are not for every user), ADR-0086 (item 5: the groups are not read by every user), ADR-0092 (item 5: `SystemUsers` and `SystemGroups` are not read by everybody), ADR-0098 and ADR-0121 (an outside user reads and writes no comment), ADR-0064 (the door offers an outside caller the tools it may use)
+- Status: Accepted (the owner, 2027-01-01: "agreed on all eight, build it", of the eight choices this record made beyond his own words). Built with this record on 2027-01-01 (see "Built"), with one command fewer on the list of item 2 than it names: `get_bundle`. Amends ADR-0127 (an outside user sends the commands of a list and no other, and no answer to it names another user), ADR-0055 (a command says in the table whether an outside user may send it), ADR-0057 (`list_users` and `get_user` are not for every user), ADR-0086 (item 5: the groups are not read by every user), ADR-0092 (item 5: `SystemUsers` and `SystemGroups` are not read by everybody), ADR-0098 and ADR-0121 (an outside user reads and writes no comment), ADR-0064 (the door offers an outside caller the tools it may use), ADR-0070 (the bundle of a class is not read by an outside user)
 - Date: 2027-01-01
 
 ## Context
@@ -176,3 +176,116 @@ One test of a word on each command an outside user sends, and members
 left out of an answer: no allocation more. A caller that is not
 outside is answered as before. The benchmarks of the commands say so
 before and after.
+
+## Built
+
+On 2027-01-01, in one pull request with this record: items 1 to 8.
+
+The test of item 8 was written first, and run against the engine as it
+was. It showed that the places of the table under "Context" answered an
+outside user as the table says, and six more that were not read
+before: `get_app`, `get_schema`, `get_words` and `list_words` said who
+defined a thing; the bundle of a class held its rights with the names
+of the groups; and a user's own changes named the administrator who
+made it.
+
+- **The mark and the gate.** A command has the member `Outside` in the
+  engine's table, set from one list, `outsideSends`. The command layer
+  refuses every other command to an outside caller before it reads the
+  object: such a caller is told the same of a command it sent well and
+  of one it sent badly. The refusal is kept in the log of refusals, as
+  every other is. The page of commands says of each command whether an
+  outside user may send it, and the OpenAPI document carries the field
+  `x-fado-outside`.
+- **The store.** A Go program that calls with a principal whose
+  `Outside` is set is refused by the store itself: `Users`, `GetUser`
+  of anybody but itself, `Groups`, `GetGroup`, `Keys`, `UserChanges`,
+  `Comment`, `CommentWith`, `Comments`, `Resolve`, `Reject`, `Accept`,
+  `Lineage`, `GuardLineage`, `Flow`, `Throughput`, `Paths`, `Due`, the
+  three calls that open the documents behind a number, `RowHistory`,
+  and the rows of `SystemUsers` and `SystemGroups`. Everything else
+  that is closed is closed at the command layer alone.
+- **The members left out**, in the store, so at every door:
+  `created_by`, `updated_by` and `state_entered_by` wherever a document
+  is answered; `actor_id` of a version; `actor_id`, `actor_for` and
+  `played_by` of an event, in `events`, in `wait_for_changes` and in
+  the stream; `created_by` in `waiting`. Each is kept where it is the
+  caller's own id or the id the caller acts for in that call.
+- **The system tables.** `SystemUsers` and `SystemGroups` refuse an
+  outside reader in the one place that asks a table's read line, so
+  `table_rows` and a live value that reads one of them are refused
+  alike. `SystemApps`, `SystemClasses` and the list over every class
+  name nobody, and stay open; a document of that list is answered
+  without who made it, as any document.
+- **The door for agents.** The server keeps a second door, with the
+  tools an outside caller may use, and answers such a caller through
+  it. `fadodb mcp` asks the server once, when it starts, whose key it
+  was given, and offers the same. A closed command called all the same
+  is sent on, so that the database refuses it in its own words and
+  keeps the refusal. The guide, `show_document` and `show_flow` are no
+  tools of that door.
+- **Tests.** Every command of the table, asked as an outside user
+  through the command layer, with people whose ids, names, addresses,
+  group and note are found nowhere else; the same over HTTP at a real
+  server, with the stream, the door at `/mcp` and `fadodb mcp`; and
+  the store's calls, with a caller inside the company answered as
+  before. An open command without an object to ask it with fails the
+  test.
+
+What the record did not say, and how it is built. Each is the writer's
+reading, the owner's to change:
+
+1. **`get_bundle` is closed, though item 2 lists it.** The bundle is
+   the class's lines compiled: its rights with the names of the
+   groups, its guards and its formulas, which ADR-0127 keeps from an
+   outside user. What is left of it without them is what `get_class`
+   answers. `GET /v1/bundle` is closed with it. A bundle made for such
+   a reader can be opened later, which only adds.
+2. **`get_app`, `get_schema`, `get_words` and `list_words` do not say
+   who defined a thing**, as `get_class`, `get_table` and `definitions`
+   did not since ADR-0127. An app is answered without who may make a
+   free class in it, which is a line with the names of groups.
+3. **An event of the kind `commented` is not told** to an outside
+   user, in `events`, in `wait_for_changes` and in the stream: the
+   comments are closed to it, and the event would say that one was
+   written.
+4. **An event also leaves out `override` and `reason`**: the rules a
+   content administrator got past, and the reason they gave, are the
+   company's own words. And it leaves out `command_key` where the
+   event is not the caller's own: the key of a command is its
+   sender's.
+5. **A user's own keys and changes are refused in the store too**
+   (`Keys`, `UserChanges`): each names the administrator who made
+   them. Its passkeys, phones, sessions and grants are closed at the
+   command layer.
+6. **The three addresses that were never for such a user answer as
+   before**: the counts of the server, the package of an app and a
+   blob by its hash ask for a system group, which an outside user
+   cannot hold. Putting a file and reading one through its document
+   stay open to it.
+7. **A message that comes in through an inlet** becomes `create`,
+   `set` or `transition`, all three open, as the inlet's own user.
+8. **What the door says of itself is left as it is**: the words are
+   made from the tools the door offers, and are not promised.
+9. **The calls that take no caller answer a Go program as before**:
+   `Definition`, `ListWords` and `Bundle`. The command layer leaves
+   the lines and the names out of them, as ADR-0127 built it.
+
+Measured on 2027-01-01, on the machine the record was built on, main
+at f024b33 against this build, a thousand rounds each, three times: no
+benchmark of a command allocates more. `Create` 53 allocations and
+5,155 bytes, `Set` 126 and 7,903, `Transition` 128 and 7,827,
+`Transitions` 65 and 3,448, `ExecTransition` 138, `GetParallel` 82,
+`QueryLook` 1,769, `EveryNewest` 2,101, before and after;
+`DoorTransition` 191, and 192 in one round of three, as it does on
+main. The short gate against main passes, with no row of bytes or of
+allocations changed.
+
+Not built, and told:
+
+- **The library of C cannot say that its caller talks to outsiders.**
+  Its caller has `id`, `kind`, `groups`, `system_groups` and `today`
+  (ADR-0101). A program in another language that serves outsiders in
+  its own process cannot mark them, since ADR-0127.
+- **A filter may ask by who made a document**, as "Consequences" says.
+

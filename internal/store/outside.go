@@ -68,10 +68,14 @@ func (p *Principal) unname(d *Document) {
 // unnameEvent takes out of an event who did it, whom they acted for and
 // who played them, for a caller that talks to outsiders; and with them
 // the rules a content administrator got past and the reason they gave,
-// which are the company's own words. What the actor was stays.
+// which are the company's own words, and the key of a command that was
+// not the caller's own, which is its sender's. What the actor was stays.
 func (p *Principal) unnameEvent(ev *Event) {
 	if !p.Outside {
 		return
+	}
+	if ev.ActorID != p.ID {
+		ev.CommandKey = ""
 	}
 	if !p.says(ev.ActorID) {
 		ev.ActorID = ""

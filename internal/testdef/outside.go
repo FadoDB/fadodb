@@ -161,6 +161,8 @@ var OutsideSamples = []OutsideStep{
 	{OutsideAgent, "get", `{"class": "Notice", "id": "N-1"}`},
 	{OutsideAgent, "events", `{"class": "Notice", "id": "N-1"}`},
 	{OutsideAgent, "query", `{"class": "Complaint", "for": "C-1042"}`},
+	{OutsideAgent, "query", `{"class": "Substitution"}`},
+	{OutsideAgent, "query", `{"class": "SystemDocuments"}`},
 	{OutsideAgent, "count", `{"class": "Complaint", "for": "C-1042"}`},
 	{OutsideAgent, "waiting", `{}`},
 	{OutsideAgent, "transitions", `{"class": "Complaint", "id": "K-6", "for": "C-1042"}`},
