@@ -157,8 +157,8 @@ takes `"where"` in place of one id, `{"action": "transition", "class":
 "cancel"}`. The children in a state `cancel` leaves move after the
 parent's commit, each in a commit of its own, as the person who moved
 the parent; one its guard or access refuses stays, and the parent's
-history has `action_failed` with the code. Each child's move names the
-parent's move as its cause.
+history has `action_failed` with the code and what the refusal said.
+Each child's move names the parent's move as its cause.
 
 The parent's guard may look at its children directly, on a transition
 with a name: `{"name": "deliver", "from": "open", "to": "delivered",

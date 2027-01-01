@@ -539,8 +539,9 @@ An action that is refused does not undo the commit that queued it.
 | an entry is withdrawn after its row was removed from the table | is done; nothing was there to remove |
 | a class lets somebody outside `treasury` take a transition whose rule writes `Rates` | is refused, `forbidden`; the transition stands |
 
-A refused action is kept as dead, with the event `action_failed` and
-the code on the document, where an administrator finds it.
+A refused action is kept as dead, with the event `action_failed` on
+the document, which says why for good: the code, and what the refusal
+said.
 
 What is checked when a class with such a rule is defined:
 

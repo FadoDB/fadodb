@@ -314,8 +314,10 @@ func TestSaw_ADatabaseOfSchema13IsBroughtUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := strings.Replace(eventsViewDDL("Purchase"), `, e."seen_version"`, "", 1)
-	if old == eventsViewDDL("Purchase") {
+	beforeTheReason(t, raw)
+	before18 := strings.Replace(eventsViewDDL("Purchase"), `, e."code", e."message"`, "", 1)
+	old := strings.Replace(before18, `, e."seen_version"`, "", 1)
+	if old == before18 {
 		t.Fatal("the view of events does not name seen_version")
 	}
 	for _, stmt := range []string{`DROP VIEW "Purchase_events"`, `DROP VIEW "Substitution_events"`, `DROP VIEW "DesignRecord_events"`, `ALTER TABLE events DROP COLUMN seen_version`, `ALTER TABLE events DROP COLUMN seal`,

@@ -31,7 +31,7 @@ line says so. Copy `0000-template.md` to start.
 | [0023](0023-calendar-day-datetime-and-enum-values.md) | A date is a calendar day, a datetime an instant, an enum a text with a value set | Accepted |
 | [0024](0024-division-by-zero-is-an-error-and-iferror.md) | Division by zero is an error, and IFERROR catches one | Accepted |
 | [0025](0025-evaluate-without-committing.md) | Evaluate a class or a document without committing | Accepted, amended by 0042, 0043, 0048, 0049, 0131 |
-| [0026](0026-idempotency-keys-business-dates-and-the-transition-event.md) | Idempotency keys on commands, a business date on events, and the transition event | Accepted, amended by 0040, 0044, 0045, 0047, 0048, 0049, 0050, 0078, 0108, 0131 |
+| [0026](0026-idempotency-keys-business-dates-and-the-transition-event.md) | Idempotency keys on commands, a business date on events, and the transition event | Accepted, amended by 0040, 0044, 0045, 0047, 0048, 0049, 0050, 0078, 0108, 0131, 0148 |
 | [0027](0027-principal-from-the-embedder-and-registered-executors.md) | The principal comes from the embedder; action executors are registered | Accepted, amended by 0044, 0045, 0049, 0050, 0051, 0052, 0053 |
 | [0028](0028-field-level-rights-per-state.md) | Field-level rights per state | Accepted, amended by 0041, 0069, 0070, 0076, 0078, 0131 |
 | [0029](0029-browser-vm-as-one-plain-javascript-file.md) | The browser VM ships as one plain JavaScript file | Accepted |
@@ -49,7 +49,7 @@ line says so. Copy `0000-template.md` to start.
 | [0041](0041-field-rights-and-transition-rules-in-the-go-api.md) | Field rights and transition rules in the Go API | Accepted, amended by 0049, 0052, 0078 |
 | [0042](0042-a-moment-the-caller-chooses.md) | A moment the caller chooses, for previews and reads | Accepted, amended by 0139 |
 | [0043](0043-rules-inside-the-commit.md) | Rules inside the commit: triggers, synchronous actions and triggered variables | Accepted, amended by 0044, 0078 |
-| [0044](0044-the-outbox.md) | The outbox: what a commit queues, the worker and the engine's own actions | Accepted, amended by 0047, 0049, 0050, 0051, 0132 |
+| [0044](0044-the-outbox.md) | The outbox: what a commit queues, the worker and the engine's own actions | Accepted, amended by 0047, 0049, 0050, 0051, 0132, 0148 |
 | [0045](0045-actions-are-an-extension-point.md) | Actions are an extension point: definitions, declared HTTP actions, registered Go actions, connections and results | Accepted, amended by 0051, 0085, 0107, 0147 |
 | [0046](0046-formulas-that-read-other-documents.md) | Formulas that read other documents: a class as the source of LOOKUP, with COUNT, SUM, MIN and MAX | Accepted, amended by 0051, 0075, 0076, 0078, 0081, 0142 |
 | [0047](0047-time.md) | Time: a document's life in formulas, what is due, and timed transitions | Accepted, amended by 0052, 0131 |
@@ -107,7 +107,7 @@ line says so. Copy `0000-template.md` to start.
 | [0099](0099-where-a-value-comes-from.md) | Where a value comes from, and the documents behind a number | Accepted |
 | [0101](0101-the-library-of-c.md) | FadoDB in a program of any language: the library of C | Proposed |
 | [0102](0102-the-programs-own-actions-and-the-library-with-duckdb.md) | The program's own actions through the library, and the library with DuckDB | Proposed |
-| [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Proposed, amended by 0136, 0139, 0146 |
+| [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Proposed, amended by 0136, 0139, 0146, 0148 |
 | [0104](0104-the-postgres-store.md) | The Postgres store: one store, and Postgres under it | Proposed, amended by 0139 |
 | [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Proposed |
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Proposed |
@@ -150,3 +150,4 @@ line says so. Copy `0000-template.md` to start.
 | [0143](0143-a-state-an-agent-works.md) | A state an agent works: a state says in words what an agent is asked to do there, with `agent` under `states`; the lines say who, as for a person, and the engine does nothing with the word but keep it and answer it; `waiting` answers the instruction; the agent runner makes its own piece of work for a document in such a state, and one entry of its settings serves them all | Accepted |
 | [0146](0146-how-long-a-log-is-kept.md) | How long a log is kept, and its monthly parts: for good, unless whoever runs the database gives the reads, the refusals, the sign-ins or what was used a time in months; a log goes by whole months and what went is written down; on Postgres such a log is kept in a part for each month, and on SQLite its old entries are removed a little at a time | Accepted |
 | [0147](0147-which-app-a-use-is-for-and-the-news-of-a-limit.md) | Which app a use is for, the most a limit may be, and the news of a limit: a rule's step names the app with `app`, the operator says `most` and `included` in the settings, each administrator is told once that a limit is near and once that it is reached, and `remove_secret` takes the organisation's own secret away | Accepted |
+| [0148](0148-the-reason-of-a-failed-action-is-kept-with-its-event.md) | The reason of a failed action is kept with its event: `action_failed` carries the code and the message in two new columns of `events`, for good and under the seal; whoever reads the document's events reads them, an outside caller the code alone; the schema becomes 18 | Accepted |

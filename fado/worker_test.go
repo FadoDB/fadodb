@@ -229,7 +229,7 @@ func TestTheOutboxAndTheWorker(t *testing.T) {
 		t.Errorf("a later action did not wait: %+v", q)
 	}
 
-	// A dead action, and the box on the code of a failure.
+	// A dead action, and the reason its event keeps.
 	dead := take("refused")
 	drain()
 	failed := lastEvent(dead)
@@ -265,17 +265,20 @@ func TestTheOutboxAndTheWorker(t *testing.T) {
 	if r := queue(dead)[0]; r.Status != "done" {
 		t.Errorf("the action that was sent again: %+v", r)
 	}
-	// The code of the first failure is no longer answered with its
-	// event. When the engine keeps the code with the event, this fails
-	// and the box in the chapter goes.
+	// The event of the first failure keeps its reason, though the action
+	// was sent again and ran (ADR-0148).
 	events, err := db.Events(ctx, "Order", dead, ola)
 	if err != nil {
 		t.Fatal(err)
 	}
+	kept := false
 	for _, e := range events {
-		if e.ID == failed.ID && e.Code != "" {
-			t.Errorf("the event of the first failure keeps its code after the action was sent again: %s", e.Code)
+		if e.ID == failed.ID {
+			kept = e.Code == "action_error" && e.Message == failed.Message && e.Message != ""
 		}
+	}
+	if !kept {
+		t.Errorf("the event of the first failure lost its reason once the action was sent again: %+v", events)
 	}
 
 	// Time is in the queue too.

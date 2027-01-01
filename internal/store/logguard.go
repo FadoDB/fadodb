@@ -45,7 +45,7 @@ var guardedLogs = []guardedLog{
 	// The seal of an event is written again (ADR-0103, item 8). A column
 	// added to the events is added here too.
 	{table: "events", columns: []string{"event_id", "class", "doc_id", "kind", "name", "from_state", "to_state", "actor_id", "actor_kind", "actor_for",
-		"before_version", "after_version", "cause_event_id", "command_key", "command_hash", "business_date", "ts", "origin", "override", "reason", "seen_version"}},
+		"before_version", "after_version", "cause_event_id", "command_key", "command_hash", "business_date", "ts", "origin", "override", "reason", "seen_version", "code", "message"}},
 	{table: "event_docs"},
 	{table: "fado_table_changes"},
 	// The line of a version is written again when the version is, with who

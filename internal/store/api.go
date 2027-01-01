@@ -264,9 +264,13 @@ type Event struct {
 	// BusinessDate is the calendar day as YYYY-MM-DD.
 	BusinessDate string `json:"business_date"`
 	TS           int64  `json:"ts"`
-	// Code is the code an action died with, on an event of kind
-	// action_failed (ADR-0044); empty otherwise.
-	Code string `json:"code,omitempty"`
+	// Code and Message are the reason an action died with, on an event of
+	// kind action_failed, which the event keeps for good (ADR-0148);
+	// empty otherwise. An event written before events kept the reason has
+	// no message, and its code while the row of the outbox names it
+	// (ADR-0044). An outside caller is answered the code alone.
+	Code    string `json:"code,omitempty"`
+	Message string `json:"message,omitempty"`
 	// Origin says, on an event that enters a state, how the move came
 	// about (ADR-0047, item 3): command, action, guard or timer.
 	Origin string `json:"origin,omitempty"`

@@ -152,6 +152,7 @@ func TestIndexes_ADatabaseOfAnEarlierSchema(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	beforeTheReason(t, raw)
 	for _, stmt := range []string{
 		`DROP INDEX "doc_Invoice_state"`, `DROP INDEX "doc_Invoice_created_at"`, `DROP INDEX "doc_Invoice_updated_at"`,
 		`DROP INDEX "doc_Invoice_order"`, `DROP INDEX "doc_Invoice_owner"`, `DROP INDEX "doc_Invoice_customer"`,

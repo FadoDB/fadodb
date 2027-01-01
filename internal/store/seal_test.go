@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -98,6 +99,12 @@ func tellSealStory(t *testing.T) *sealStory {
 // runs the statements on its file, as somebody who holds it and means to
 // would, and opens it again.
 func (st *sealStory) behindTheBack(t *testing.T, stmts ...string) {
+	st.behindWith(t, nil, stmts...)
+}
+
+// behindWith is behindTheBack with a step of its own before the
+// statements, which is handed the file.
+func (st *sealStory) behindWith(t *testing.T, first func(testing.TB, *sql.DB), stmts ...string) {
 	t.Helper()
 	if err := st.s.Close(); err != nil {
 		t.Fatal(err)
@@ -105,6 +112,9 @@ func (st *sealStory) behindTheBack(t *testing.T, stmts ...string) {
 	alteredOnPurpose(st.path)
 	raw := behind(t, st.path)
 	takeGuardOff(t, raw)
+	if first != nil {
+		first(t, raw)
+	}
 	for _, stmt := range stmts {
 		if _, err := raw.Exec(stmt); err != nil {
 			raw.Close()
@@ -383,7 +393,7 @@ func TestSeal_TheWriterFindsItsPlaceAgain(t *testing.T) {
 func TestSeal_AnOlderDatabaseIsSealedFromWhenItIsOpened(t *testing.T) {
 	onSQLite(t)
 	st := tellSealStory(t)
-	st.behindTheBack(t, `ALTER TABLE events DROP COLUMN seal`, `UPDATE schema_version SET version = 16`)
+	st.behindWith(t, func(t testing.TB, raw *sql.DB) { beforeTheReason(t, raw) }, `ALTER TABLE events DROP COLUMN seal`, `UPDATE schema_version SET version = 16`)
 	st.clock.set(3, 8, 0)
 	if _, err := st.s.Create(context.Background(), "Expense", Values{"number": "E-1044"}, As(sealAnn), WithID("E-1044")); err != nil {
 		t.Fatal(err)
