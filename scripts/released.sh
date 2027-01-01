@@ -101,7 +101,7 @@ if [ "$on" = postgres ]; then
   db="postgres://fadodb:fadodb@127.0.0.1:$port/fadodb?schema=$pg_schema"
   # The reader of the sql command (a second user, who may only read).
   docker exec "$container" psql -q -U fadodb -d fadodb -c "CREATE ROLE released_reader LOGIN PASSWORD 'reader'" >/dev/null
-  serve_more=(--sql-reader "postgres://released_reader:reader@127.0.0.1:$port/fadodb" --copy "$work/copy")
+  serve_more=(--sql-reader "postgres://released_reader:reader@127.0.0.1:$port/fadodb")
   out="$data/$tag.postgres"
 else
   db="$work/story.fado"
@@ -140,7 +140,7 @@ printf 'the-signing-key-of-the-story' > "$work/secrets/webhook/signing_key"
 mkdir -p "$work/secrets/bank"
 printf 'the-key-the-bank-signs-with' > "$work/secrets/bank/signing_key"
 printf '{"outbound": {"connections": {"webhook": ["hooks.acme.example"]}}, "inbound": {}}\n' > "$work/settings.json"
-"$program" serve "$db" --listen 127.0.0.1:0 --settings "$work/settings.json" --secrets-dir "$work/secrets" ${serve_more[@]+"${serve_more[@]}"} > "$work/serve.out" 2> "$work/serve.err" &
+(cd "$work" && exec "$program" serve "$db" --listen 127.0.0.1:0 --settings "$work/settings.json" --secrets-dir "$work/secrets" ${serve_more[@]+"${serve_more[@]}"} > "$work/serve.out" 2> "$work/serve.err") &
 server=$!
 url=""
 for _ in $(seq 1 100); do

@@ -385,7 +385,14 @@ func releasedOnPostgres(t *testing.T, packed, path string) {
 	schema := q.Get("schema")
 	q.Del("schema")
 	u.RawQuery = q.Encode()
-	text := string(releasedUnpacked(t, packed))
+	// A line that begins with a backslash is for psql alone.
+	var lines []string
+	for _, line := range strings.Split(string(releasedUnpacked(t, packed)), "\n") {
+		if !strings.HasPrefix(line, `\`) {
+			lines = append(lines, line)
+		}
+	}
+	text := strings.Join(lines, "\n")
 	// What pg_dump says before the schema: the settings of its session,
 	// which this connection does not keep, and the schema itself.
 	text = strings.ReplaceAll(text, "CREATE SCHEMA "+releasedSchema+";", `CREATE SCHEMA "`+schema+`";`)
@@ -575,6 +582,10 @@ var releasedChanged = []struct {
 }{
 	{"schema_version", func(map[string]string) bool { return true },
 		"the number of the layout, which the step to this engine's layout writes (upgradeSchema)"},
+	{"fado_objects", func(map[string]string) bool { return true },
+		"on Postgres, the engine's own list of the tables and the views of the schema, each with the statement that made it, as SQLite keeps one of a file (ADR-0104, item 21): a step of the layout writes the statement of what it changes, here the events and their views (ADR-0148)"},
+	{"metadata", func(row map[string]string) bool { return row["key"] == "s"+layoutKey },
+		"on Postgres, the mark of the statements that make the engine's own tables, which changes with them (ADR-0104)"},
 	{"classes", func(row map[string]string) bool { return row["name"] == "s"+model.SubstitutionClass },
 		"the class the engine brings to every database is defined again in this engine's words, as its next version; the definition it had stays a version of the class, in class_versions, which is held as every other table (ADR-0039, ADR-0053)"},
 }
