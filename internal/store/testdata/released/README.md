@@ -59,8 +59,8 @@ a name that a later release took for the engine, written by a release
 that still took the definition:
 
 ```
-scripts/released.sh v0.10.0 names action-notify schema-image class-designrecord app-system state-start
-scripts/released.sh v0.7.0 names class-systemapps table-systemusers
+scripts/released.sh v0.10.0 names action-notify schema-image class-designrecord state-start
+scripts/released.sh v0.7.0 names class-systemapps table-systemusers app-system
 ```
 
 ## At a release

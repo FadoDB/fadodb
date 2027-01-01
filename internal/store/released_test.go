@@ -77,8 +77,8 @@ func TestTheDatabasesOfEveryRelease(t *testing.T) {
 // schema, a class, a table, an app, a state, takes it from then on: a
 // database that a release before it wrote may hold a thing of its own
 // under that name, and is opened all the same, with the thing as it
-// was. Each database here (testdata/released/names) was written by the
-// last release that took the definition, and holds one such thing
+// was. Each database here (testdata/released/names) was written by a
+// release that still took the definition, and holds one such thing
 // (scripts/released.sh TAG names).
 func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
 	onSQLite(t)
@@ -105,7 +105,7 @@ func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
 		{"v0.7.0.table-systemusers", "the name of the system table SystemUsers, here of a table (ADR-0092, v0.8.0)",
 			[][3]string{{"table_rows", `{"table": "SystemUsers"}`, `"desk":"4"`}},
 			[][2]string{{"import_rows", `{"table": "SystemUsers", "rows": [{"login": "ben", "desk": "7"}]}`}}},
-		{"v0.10.0.app-system", "the app System, the engine's own (ADR-0092, v0.8.0, which a database of v0.10.0 could still define)",
+		{"v0.7.0.app-system", "the app System, the engine's own (ADR-0092, v0.8.0)",
 			[][3]string{{"get_app", `{"name": "System"}`, `"The system department"`}, {"get", `{"class": "Ticket", "id": "T-1"}`, `"A new screen."`}},
 			[][2]string{{"transition", `{"class": "Ticket", "id": "T-1", "transition": "finish"}`}}},
 		{"v0.10.0.state-start", "the word start, for where a document is before it is made, and the names create and save of the moves every class has (ADR-0131, after v0.11.0)",
@@ -178,7 +178,9 @@ type released struct {
 	// At is the moment the questions were asked, in seconds since 1970:
 	// the clock of the database stands there while they are asked again,
 	// so that what waits for its time still waits.
-	At    int64  `json:"at"`
+	At int64 `json:"at"`
+	// Check is what the program's own check of the database said, with
+	// nobody serving it: kept to be read. The test makes its own check.
 	Check string `json:"check"`
 	Asked []struct {
 		As      string          `json:"as"`
@@ -236,6 +238,7 @@ func (said *released) opens(t *testing.T, stem string) {
 
 	// Every row it had, with every value it had.
 	is := releasedRowsOf(t, path)
+	layout := releasedLayoutMark(t, path)
 	for _, lost := range was.lostIn(is) {
 		t.Error(lost)
 	}
@@ -273,6 +276,9 @@ func (said *released) opens(t *testing.T, stem string) {
 	}
 	if again := releasedRowsOf(t, path); !reflect.DeepEqual(is, again) {
 		t.Fatalf("opening the database a second time changed it: %s", is.differs(again))
+	}
+	if again := releasedLayoutMark(t, path); again != layout {
+		t.Fatalf("opening the database a second time wrote to its layout: the mark was %d and is %d", layout, again)
 	}
 
 	// Every question, asked again.
@@ -427,6 +433,15 @@ func (o releasedOutbound) Send(_ context.Context, req *OutboundRequest) (*Outbou
 	return nil, errors.New("the test sends nothing")
 }
 
+// releasedLayoutMark is the mark of the layout of the database at a
+// path (layoutMark), read behind the engine.
+func releasedLayoutMark(t *testing.T, path string) int64 {
+	t.Helper()
+	db := behind(t, path)
+	defer db.Close()
+	return layoutMark(t, db)
+}
+
 // releasedFile writes the database of a release, kept packed, to a
 // path of the test: the file in the repository is never opened.
 func releasedFile(t *testing.T, packed, path string) {
@@ -480,8 +495,8 @@ func releasedOnPostgres(t *testing.T, packed, path string) {
 		}
 	}
 	text := strings.Join(lines, "\n")
-	// What pg_dump says before the schema: the settings of its session,
-	// which this connection does not keep, and the schema itself.
+	// pg_dump names everything by the schema it was in. The name is put
+	// where it stands before a dot; the story has no text that holds it.
 	text = strings.ReplaceAll(text, "CREATE SCHEMA "+releasedSchema+";", `CREATE SCHEMA "`+schema+`";`)
 	text = strings.ReplaceAll(text, releasedSchema+".", `"`+schema+`".`)
 	db, err := sql.Open("pgx", u.String())
