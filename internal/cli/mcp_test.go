@@ -468,7 +468,7 @@ func TestHowTheDoorEnds(t *testing.T) {
 	// The help is for a person, and names the three commands that are no
 	// tool.
 	code, out, said := tool("mcp", "--help")
-	if code != 0 || out != "" || !strings.Contains(said, "fadodb mcp - the door for agents") || !strings.Contains(said, "subscribe") || !strings.Contains(said, "create_key") || !strings.Contains(said, "create_password_link") {
+	if code != 0 || out != "" || !strings.Contains(said, "fadodb mcp - the door for agents") || !strings.Contains(said, "subscribe") || !strings.Contains(said, "create_key") || !strings.Contains(said, "create_invitation") || strings.Contains(said, "create_password_link") {
 		t.Errorf("the help of the door: exit %d, printed %q, said %q", code, out, said)
 	}
 }
@@ -538,14 +538,8 @@ func TestTheChapterOnTheDoorAtTheServer(t *testing.T) {
 	if code, body := ask(t, web, "POST", base+"/v1/create_user", key, `{"id": "ann", "kind": "person", "groups": ["finance"]}`); code != 200 {
 		t.Fatalf("create_user: %d %s", code, body)
 	}
-	_, linked := ask(t, web, "POST", base+"/v1/create_password_link", key, `{"user": "ann"}`)
-	var made struct {
-		Link fado.PasswordLink `json:"link"`
-	}
-	json.Unmarshal([]byte(linked), &made)
 	ann := newBrowser(t, base)
-	ann.post("/auth/password", url.Values{"link": {made.Link.Token}, "password": {"ann's long password"}, "again": {"ann's long password"}})
-	ann.post("/auth/signin", url.Values{"user": {"ann"}, "password": {"ann's long password"}})
+	enter(t, ann, key, "ann")
 	if code, body := ask(t, web, "POST", base+"/v1/add_client", key,
 		`{"id": "fadoface", "name": "FadoFace", "redirect_uris": ["https://face.acme.example/callback"], "address": "/v1"}`); code != 200 {
 		t.Fatalf("add_client: %d %s", code, body)

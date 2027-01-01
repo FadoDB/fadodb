@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/FadoDB/fadodb/fado"
 	"github.com/FadoDB/fadodb/internal/agent"
 )
 
@@ -192,19 +191,11 @@ func errandsIn(t *testing.T, model *scriptedModel, change func(class string) str
 	}
 	c.olga("define_class", `{"definition": `+class+`}`)
 
-	// Dan, who signs in with a password and has a key for the terminal.
+	// Dan, who signs in with a passkey and has a key for the terminal.
 	c.olga("create_user", `{"id": "dan", "kind": "person", "name": "Dan Łuć"}`)
-	var made struct {
-		Link fado.PasswordLink `json:"link"`
-	}
-	json.Unmarshal([]byte(c.olga("create_password_link", `{"user": "dan"}`)), &made)
 	c.dan = newBrowser(t, c.base)
-	c.dan.post("/auth/password", url.Values{"link": {made.Link.Token}, "password": {"dan's long password"}, "again": {"dan's long password"}})
-	if code, page := c.dan.post("/auth/signin", url.Values{"user": {"dan"}, "password": {"dan's long password"}}); code != 200 || !strings.Contains(page, "signed in as <strong>dan</strong>") {
-		t.Fatalf("Dan signs in: %d\n%s", code, page)
-	}
+	enter(t, c.dan, c.olgaKey, "dan")
 	if served == acmeWithSandboxes {
-		// After Dan signed in: a designer is asked for a second step.
 		c.olga("set_user", `{"id": "dan", "system_groups": ["designers"]}`)
 	}
 	var keyed struct {

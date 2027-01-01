@@ -1341,8 +1341,8 @@ func TestTheCommandsOfUsersAndKeys(t *testing.T) {
 			marked++
 		}
 	}
-	if marked != 46 {
-		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the ten of ADR-0071, the six of ADR-0086, the five of ADR-0088, the five of ADR-0118, the three of ADR-0126, the three of ADR-0134, the four of ADR-0137 and the one of ADR-0147", marked)
+	if marked != 44 {
+		t.Errorf("%d commands are of the users, want the nine of ADR-0057, the eight of ADR-0071 that stay once the two of passwords went (ADR-0088), the six of ADR-0086, the five of ADR-0088, the five of ADR-0118, the three of ADR-0126, the three of ADR-0134, the four of ADR-0137 and the one of ADR-0147", marked)
 	}
 }
 
@@ -1843,9 +1843,10 @@ func TestTheListOfFunctionsIsACommand(t *testing.T) {
 	}
 }
 
-// The commands of signing in (ADR-0071): an administrator makes a link,
-// lists and ends a person's sessions, clears a second step and reads the
-// log of sign-ins; a person lists and ends their own sessions.
+// The commands of signing in (ADR-0071, ADR-0088): an administrator
+// lists and ends a person's sessions and reads the log of sign-ins; a
+// person lists and ends their own sessions. The two commands that went
+// with passwords are commands no more.
 func TestTheCommandsOfSigningIn(t *testing.T) {
 	o := store.Options{Users: true, Now: func() time.Time { return clock }}
 	o.Outbox.Manual = true
@@ -1861,22 +1862,23 @@ func TestTheCommandsOfSigningIn(t *testing.T) {
 	run(t, s, olga, "create_user", `{"id": "ann", "kind": "person", "groups": ["finance"]}`)
 	ctx := context.Background()
 
-	link := run(t, s, olga, "create_password_link", `{"user": "ann"}`)["link"].(map[string]any)
-	token, _ := link["token"].(string)
-	if link["user"] != "ann" || link["made_by"] != "olga" || !strings.HasPrefix(token, "fadol_") {
-		t.Fatalf("create_password_link answers %v", link)
+	for _, gone := range []string{"create_password_link", "clear_second_step"} {
+		if _, ok := Lookup(gone); ok {
+			t.Errorf("%s is still a command", gone)
+		}
 	}
-	if e := refused(t, s, ann, "create_password_link", `{"user": "olga"}`); e.Code != store.CodeForbidden {
-		t.Errorf("Ann makes a link: %+v", e)
-	}
-	if err := s.UsePasswordLink(ctx, token, "ann's long password", "10.0.0.8"); err != nil {
-		t.Fatal(err)
-	}
-	in, err := s.BeginSignIn(ctx, "ann", "ann's long password", "10.0.0.8")
+	// Ann adds her passkey with an invitation, which signs her in.
+	const origin = "https://fado.acme.example"
+	token, _ := run(t, s, olga, "create_invitation", `{"user": "ann"}`)["invitation"].(map[string]any)["token"].(string)
+	question, err := s.InvitationQuestion(ctx, token, origin)
 	if err != nil {
 		t.Fatal(err)
 	}
-	sess, err := s.FinishSignIn(ctx, in.ID, "", "10.0.0.8", store.SessionLengths{})
+	answer, err := webauthntest.New(webauthntest.ES256).Make(origin, question)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := s.UseInvitation(ctx, token, []byte(answer), "Ann's laptop", origin, "10.0.0.8", store.SessionLengths{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1894,9 +1896,8 @@ func TestTheCommandsOfSigningIn(t *testing.T) {
 	if e := refused(t, s, ann, "end_session", `{"session": "NOSUCH0000"}`); e.Code != store.CodeUnknownSession || e.Path != "/session" {
 		t.Errorf("a session the database does not have: %+v", e)
 	}
-	run(t, s, olga, "clear_second_step", `{"user": "ann"}`)
 	entries := run(t, s, olga, "sign_ins", `{"user": "ann"}`)["sign_ins"].([]any)
-	if len(entries) != 2 || entries[0].(map[string]any)["way"] != "link" || entries[1].(map[string]any)["way"] != "password" {
+	if len(entries) != 1 || entries[0].(map[string]any)["way"] != "passkey" || entries[0].(map[string]any)["ok"] != true {
 		t.Errorf("Ann's sign-ins: %v", entries)
 	}
 	if e := refused(t, s, ann, "sign_ins", `{}`); e.Code != store.CodeForbidden {

@@ -120,16 +120,12 @@ func lastCode(t *testing.T, said *buffer) string {
 	return ""
 }
 
-var (
-	secretShown = regexp.MustCompile(`<p><code>([A-Z2-7 ]+)</code></p>`)
-	codeShown   = regexp.MustCompile(`<li>([0-9A-Z]{5}-[0-9A-Z]{5})</li>`)
-	signInShown = regexp.MustCompile(`name="signin" value="([^"]+)"`)
-)
-
-// The chapter on signing in, played against a server: Olga's first
-// password through the link the machine made, her second step, Ann's
-// password and session, a command from a page of the server, and every
-// refusal of the chapter's table.
+// The chapter on signing in, played against a server: what the server
+// says when it starts, a command from a page of the server with the
+// session a passkey began, the log of sign-ins and the sessions, a
+// database that had passwords, and every refusal of the chapter's
+// table. Its passkeys and invitations are played row by row in
+// TestTheChapterOnPasskeys.
 func TestTheChapterOnSigningIn(t *testing.T) {
 	chapter, err := os.ReadFile(filepath.Join("..", "..", "docs", "manual", "signing-in.md"))
 	if err != nil {
@@ -139,8 +135,8 @@ func TestTheChapterOnSigningIn(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "acme.fado")
 
 	// Olga on the machine, line by line.
-	var key, link string
-	for _, line := range strings.Split(fenceAfter(t, text, "<!-- olga on the machine -->"), "\n") {
+	var key string
+	for _, line := range strings.Split(fenceAfter(t, text, "<!-- olga invited on the machine -->"), "\n") {
 		args := strings.Fields(strings.ReplaceAll(line, "acme.fado", path))
 		if len(args) < 2 || args[0] != "fadodb" {
 			t.Fatalf("a line of the chapter: %q", line)
@@ -152,108 +148,42 @@ func TestTheChapterOnSigningIn(t *testing.T) {
 		if code != 0 {
 			t.Fatalf("%s: %d %s", line, code, said)
 		}
-		switch args[1] + " " + args[2] {
-		case "key new":
+		if args[1]+" "+args[2] == "key new" {
 			key = strings.TrimSpace(out)
-		case "user password":
-			link = strings.TrimSpace(out)
 		}
-	}
-	if !strings.HasPrefix(link, "http://localhost:8080/auth/password?link=fadol_") || !strings.Contains(text, "http://localhost:8080/auth/password?link=fadol_") {
-		t.Fatalf("the link the machine printed: %q", link)
 	}
 	addr, said, _ := serving(t, "--listen", "127.0.0.1:0", path)
 	base := "http://" + addr
-	if !strings.Contains(said.String(), "people sign in at "+base+"/auth/signin") {
-		t.Errorf("the server does not say where people sign in:\n%s", said)
+	for _, line := range []string{"people sign in at " + base + "/auth/signin", "agents connect at " + base + "/mcp"} {
+		if !strings.Contains(said.String(), "fadodb serve: "+line) {
+			t.Errorf("the server does not say %q:\n%s", line, said)
+		}
 	}
-	link = strings.Replace(link, "http://localhost:8080", "", 1)
+	for _, line := range []string{"fadodb serve: people sign in at http://127.0.0.1:8080/auth/signin", "fadodb serve: agents connect at http://127.0.0.1:8080/mcp"} {
+		if !strings.Contains(text, line) {
+			t.Errorf("the chapter does not show the line %q", line)
+		}
+	}
 
-	// Olga sets her password with the link, and signs in.
+	// Olga adds her passkey with an invitation; so does Ann, whom Olga
+	// made with her key.
 	olga := newBrowser(t, base)
-	if code, page := olga.get(link); code != 200 || !strings.Contains(page, "<strong>olga</strong>") {
-		t.Fatalf("the link's page: %d\n%s", code, page)
-	}
-	token := strings.TrimPrefix(link, "/auth/password?link=")
-	if code, page := olga.post("/auth/password", url.Values{"link": {token}, "password": {"olga's long password"}, "again": {"olga's long password"}}); code != 200 || !strings.Contains(page, "is set") {
-		t.Fatalf("Olga sets her password: %d\n%s", code, page)
-	}
-
-	// The second step, row by row.
-	rows := tableAfter(t, text, "<!-- the second step -->")
-	if len(rows) != 5 {
-		t.Fatalf("the table of the second step has %d rows", len(rows))
-	}
-	_, page := olga.post("/auth/signin", url.Values{"user": {"olga"}, "password": {"olga's long password"}})
-	m := secretShown.FindStringSubmatch(page)
-	if m == nil || !strings.Contains(page, "otpauth://totp/FadoDB:olga") {
-		t.Fatalf("%s: the page shows no key:\n%s", rows[0][0], page)
-	}
-	secret := m[1]
-	signIn := signInShown.FindStringSubmatch(page)[1]
-	_, page = olga.post("/auth/code", url.Values{"signin": {signIn}, "code": {fado.StepCode(secret, time.Now())}})
-	codes := codeShown.FindAllStringSubmatch(page, -1)
-	if len(codes) != 10 {
-		t.Fatalf("%s: %d codes for a lost phone:\n%s", rows[1][0], len(codes), page)
-	}
-	if code, _ := olga.command("whoami", "{}"); code != 200 {
-		t.Errorf("Olga's session sends no command: %d", code)
-	}
-	olga.post("/auth/signout", url.Values{})
-	_, page = olga.post("/auth/signin", url.Values{"user": {"olga"}, "password": {"olga's long password"}})
-	if !strings.Contains(page, "Enter the six digits") {
-		t.Fatalf("%s: the page does not ask for the code:\n%s", rows[2][0], page)
-	}
-	// The code of the next step of thirty seconds is one she has not
-	// given yet.
-	fresh := fado.StepCode(secret, time.Now().Add(30*time.Second))
-	if code, page := olga.post("/auth/code", url.Values{"signin": {signInShown.FindStringSubmatch(page)[1]}, "code": {fresh}}); code != 200 || !strings.Contains(page, "signed in as <strong>olga</strong>") {
-		t.Fatalf("Olga gives the code of her app: %d\n%s", code, page)
-	}
-	olga.post("/auth/signout", url.Values{})
-	_, page = olga.post("/auth/signin", url.Values{"user": {"olga"}, "password": {"olga's long password"}})
-	if code, _ := olga.post("/auth/code", url.Values{"signin": {signInShown.FindStringSubmatch(page)[1]}, "code": {fresh}}); code != http.StatusUnauthorized || lastCode(t, said) != "sign_in_refused" {
-		t.Errorf("%s: %d %s", rows[3][0], code, lastCode(t, said))
-	}
-	_, page = olga.post("/auth/signin", url.Values{"user": {"olga"}, "password": {"olga's long password"}})
-	if code, page := olga.post("/auth/code", url.Values{"signin": {signInShown.FindStringSubmatch(page)[1]}, "code": {codes[4][1]}}); code != 200 || !strings.Contains(page, "signed in as <strong>olga</strong>") {
-		t.Errorf("%s: %d", rows[4][0], code)
-	}
-
-	// Olga makes Ann a link with her key; Ann sets her password and
-	// signs in with no second step.
+	enter(t, olga, key, "olga")
 	client := &http.Client{Timeout: 10 * time.Second}
 	if code, body := ask(t, client, "POST", base+"/v1/create_user", key, `{"id": "ann", "kind": "person", "groups": ["finance"]}`); code != 200 {
 		t.Fatalf("create_user: %d %s", code, body)
 	}
-	code, body := ask(t, client, "POST", base+"/v1/create_password_link", key, `{"user": "ann"}`)
-	var made struct {
-		Link fado.PasswordLink `json:"link"`
-	}
-	if json.Unmarshal([]byte(body), &made); code != 200 || made.Link.User != "ann" || made.Link.MadeBy != "olga" {
-		t.Fatalf("create_password_link: %d %s", code, body)
-	}
 	ann := newBrowser(t, base)
-	ann.post("/auth/password", url.Values{"link": {made.Link.Token}, "password": {"ann's long password"}, "again": {"ann's long password"}})
-	if code, page := ann.post("/auth/signin", url.Values{"user": {"ann"}, "password": {"ann's long password"}}); code != 200 || !strings.Contains(page, "signed in as <strong>ann</strong>") {
-		t.Fatalf("Ann signs in: %d\n%s", code, page)
-	}
+	phone := enter(t, ann, key, "ann")
 
-	// Ann signs in on a second browser and changes her password on the
-	// first: the second's session ends.
+	// Ann signs in on a second browser with the same passkey; removing
+	// the passkey ends both sessions, which it began.
 	other := newBrowser(t, base)
-	other.post("/auth/signin", url.Values{"user": {"ann"}, "password": {"ann's long password"}})
-	if code, _ := other.command("whoami", "{}"); code != 200 {
-		t.Fatalf("Ann's second browser: %d", code)
+	if code, page, _ := signInWith(t, other, phone); code != 200 || !strings.Contains(page, "signed in as <strong>ann</strong>") {
+		t.Fatalf("Ann signs in on a second browser: %d\n%s", code, page)
 	}
-	if code, page := ann.post("/auth/account", url.Values{"do": {"password"}, "old": {"ann's long password"}, "password": {"ann's new long password"}, "again": {"ann's new long password"}}); code != 200 || !strings.Contains(page, "your other sessions are ended") {
-		t.Fatalf("Ann changes her password: %d\n%s", code, page)
-	}
-	if code, _ := other.command("whoami", "{}"); code != http.StatusUnauthorized {
-		t.Errorf("the other session after the password changed: %d", code)
-	}
-	if code, _ := ann.command("whoami", "{}"); code != 200 {
-		t.Errorf("the session the password was changed in: %d", code)
+	if code, body := ask(t, client, "POST", base+"/v1/list_sessions", key, `{"user": "ann"}`); code != 200 || strings.Count(body, `"way":"passkey"`) != 2 {
+		t.Errorf("the sessions of Ann: %d %s", code, body)
 	}
 
 	// A command from a page of the server, with the session.
@@ -263,59 +193,99 @@ func TestTheChapterOnSigningIn(t *testing.T) {
 	if code, body := ann.command("whoami", "{}"); code != 200 || !strings.Contains(body, `"id":"ann"`) {
 		t.Errorf("Ann asks who she is: %d %s", code, body)
 	}
-	if code, body := ask(t, client, "POST", base+"/v1/sign_ins", key, `{"user": "ann"}`); code != 200 || !strings.Contains(body, `"way":"link"`) || !strings.Contains(body, `"way":"password"`) {
+	if code, body := ask(t, client, "POST", base+"/v1/sign_ins", key, `{"user": "ann"}`); code != 200 || strings.Count(body, `"way":"passkey"`) != 2 || strings.Contains(body, `"way":"password"`) {
 		t.Errorf("the sign-ins of Ann: %d %s", code, body)
 	}
-	if code, body := ask(t, client, "POST", base+"/v1/list_sessions", key, `{"user": "ann"}`); code != 200 || strings.Count(body, `"id"`) != 1 {
-		t.Errorf("the sessions of Ann: %d %s", code, body)
-	}
 
-	// Each refusal of the table.
-	ask(t, client, "POST", base+"/v1/create_user", key, `{"id": "ap-agent", "kind": "agent", "groups": ["finance"]}`)
-	stranger := newBrowser(t, base)
-	var wrongWords string
-	for _, row := range tableAfter(t, text, "<!-- refused -->") {
+	// A database that had passwords, row by row: what a person who has
+	// no passkey meets. The store's own test holds the tables of such a
+	// database (TestADatabaseWithPasswordsInIt).
+	if code, body := ask(t, client, "POST", base+"/v1/create_user", key, `{"id": "jan", "kind": "person", "groups": ["finance"]}`); code != 200 {
+		t.Fatalf("create_user: %d %s", code, body)
+	}
+	jan := newBrowser(t, base)
+	for _, row := range tableAfter(t, text, "<!-- a database that had passwords -->") {
 		var got string
 		switch row[0] {
-		case "a wrong password":
-			code, page := stranger.post("/auth/signin", url.Values{"user": {"olga"}, "password": {"not olga's password"}})
-			wrongWords = regexp.MustCompile(`role="alert">([^<]+)<`).FindStringSubmatch(page)[1]
+		case "Jan, who has no passkey yet, opens the sign-in page":
+			_, page := jan.get("/auth/signin")
+			if strings.Contains(page, `data-passkey="use"`) && !strings.Contains(page, "<input id=") && !strings.Contains(page, `type="password"`) {
+				got = "the page offers a passkey, and nothing to type"
+			}
+		case "Jan's id and a password are sent to the sign-in page":
+			code, _ := jan.post("/auth/signin", url.Values{"user": {"jan"}, "password": {"jan's long password"}})
 			got = "refused, " + lastCode(t, said)
 			if code != http.StatusUnauthorized {
 				got += ", status " + http.StatusText(code)
 			}
-		case "a user the database does not have", "an agent signs in with a password":
-			user := "nobody"
-			if strings.Contains(row[0], "agent") {
-				user = "ap-agent"
+		case "the page a link to set a password opened, /auth/password", "the page that asked for the six digits, /auth/code":
+			at := row[0][strings.LastIndex(row[0], " ")+1:]
+			for _, how := range []func() (int, string){
+				func() (int, string) { return jan.get(at) },
+				func() (int, string) {
+					return jan.post(at, url.Values{"link": {"x"}, "password": {"jan's long password"}})
+				},
+			} {
+				if code, page := how(); code == http.StatusNotFound && strings.Contains(page, "There is no page here") {
+					got = "there is no page there"
+				} else {
+					got = "a page, status " + strconv.Itoa(code)
+					break
+				}
 			}
-			_, page := stranger.post("/auth/signin", url.Values{"user": {user}, "password": {"a long enough guess"}})
+		case "Olga makes Jan an invitation, and Jan adds a passkey with it":
+			enter(t, jan, key, "jan")
+			if _, account := jan.get("/auth/account"); strings.Contains(account, "signed in as <strong>jan</strong>") {
+				got = "Jan is signed in"
+			}
+		default:
+			t.Fatalf("the test does not know the row %q", row[0])
+		}
+		if got != row[1] {
+			t.Errorf("%s: %s, the chapter says %s", row[0], got, row[1])
+		}
+	}
+	// What went with passwords is no command, and no form of the
+	// terminal.
+	for _, gone := range []string{"create_password_link", "clear_second_step"} {
+		if !strings.Contains(text, "`"+gone+"`") {
+			t.Errorf("the chapter does not say that %s went", gone)
+		}
+		if code, body := ask(t, client, "POST", base+"/v1/"+gone, key, `{"user": "jan"}`); code != http.StatusNotFound || codeIn(body) != "unknown_command" {
+			t.Errorf("%s: %d %s", gone, code, body)
+		}
+	}
+
+	// Each refusal of the table.
+	stranger := newBrowser(t, base)
+	var wrongWords string
+	said401 := regexp.MustCompile(`role="alert">([^<]+)<`)
+	for _, row := range tableAfter(t, text, "<!-- refused -->") {
+		var got string
+		switch row[0] {
+		case "an answer that is no passkey's":
+			code, page := stranger.post("/auth/signin", url.Values{"do": {"passkey"}, "response": {`{"type":"public-key"}`}})
+			wrongWords = said401.FindStringSubmatch(page)[1]
 			got = "refused, " + lastCode(t, said)
-			if strings.Contains(page, wrongWords) {
+			if code != http.StatusUnauthorized {
+				got += ", status " + http.StatusText(code)
+			}
+		case "a passkey of Ann's that signs wrongly, as a guess at it would":
+			guess := *phone
+			guess.BreakSignature = true
+			_, page, _ := signInWith(t, stranger, &guess)
+			got = "refused, " + lastCode(t, said)
+			if m := said401.FindStringSubmatch(page); m != nil && m[1] == wrongWords {
 				got += ", in the same words"
 			}
-			if strings.Contains(row[1], "an agent calls with a key") {
-				got += ": an agent calls with a key"
+		case "a sixth sign-in of Ann's within a quarter of an hour, after five that failed":
+			guess := *phone
+			guess.BreakSignature = true
+			for i := 0; i < 4; i++ {
+				signInWith(t, stranger, &guess)
 			}
-		case "a sixth wrong password within a quarter of an hour":
-			for i := 0; i < 5; i++ {
-				stranger.post("/auth/signin", url.Values{"user": {"ann"}, "password": {"a long enough guess"}})
-			}
-			stranger.post("/auth/signin", url.Values{"user": {"ann"}, "password": {"ann's new long password"}})
+			signInWith(t, stranger, phone)
 			got = "refused, " + lastCode(t, said) + ", for a while that grows"
-		case "a link used a second time":
-			_, page := stranger.get("/auth/password?link=" + made.Link.Token)
-			if strings.Contains(page, "This link does not hold") {
-				got = "the page says the link does not hold"
-			}
-		case "a password of 11 characters":
-			_, body := ask(t, client, "POST", base+"/v1/create_password_link", key, `{"user": "ann"}`)
-			json.Unmarshal([]byte(body), &made)
-			stranger.post("/auth/password", url.Values{"link": {made.Link.Token}, "password": {"elevenchars"}, "again": {"elevenchars"}})
-			got = "refused, " + lastCode(t, said)
-		case "create_password_link for an agent":
-			_, body := ask(t, client, "POST", base+"/v1/create_password_link", key, `{"user": "ap-agent"}`)
-			got = "refused, " + codeIn(body)
 		case "a command with a session, from another site":
 			ann.origin = "https://evil.example"
 			code, body := ann.command("whoami", "{}")
@@ -339,6 +309,22 @@ func TestTheChapterOnSigningIn(t *testing.T) {
 	// Ann's session holds after the form from another site.
 	if code, _ := ann.command("whoami", "{}"); code != 200 {
 		t.Errorf("Ann's session after a form from another site: %d", code)
+	}
+	// Olga removes Ann's passkey: the sessions it began end.
+	_, listed := ask(t, client, "POST", base+"/v1/list_passkeys", key, `{"user": "ann"}`)
+	var keys struct {
+		Passkeys []struct{ ID string } `json:"passkeys"`
+	}
+	if json.Unmarshal([]byte(listed), &keys); len(keys.Passkeys) != 1 {
+		t.Fatalf("Ann's passkeys: %s", listed)
+	}
+	if code, body := ask(t, client, "POST", base+"/v1/remove_passkey", key, `{"passkey": "`+keys.Passkeys[0].ID+`"}`); code != 200 {
+		t.Fatalf("remove_passkey: %d %s", code, body)
+	}
+	for who, b := range map[string]*browser{"the session her invitation began": ann, "the session on her second browser": other} {
+		if code, _ := b.command("whoami", "{}"); code != http.StatusUnauthorized {
+			t.Errorf("%s after her passkey was removed: %d", who, code)
+		}
 	}
 
 	// The commands of the chapter are the engine's.
@@ -386,7 +372,7 @@ func TestASignInBehindAProxy(t *testing.T) {
 	base := "http://" + addr
 	client := &http.Client{Timeout: 10 * time.Second}
 
-	form := url.Values{"user": {"olga"}, "password": {"not olga's password"}}
+	form := url.Values{"do": {"passkey"}, "response": {`{"type":"public-key"}`}}
 	req, err := http.NewRequest(http.MethodPost, base+"/auth/signin", strings.NewReader(form.Encode()))
 	if err != nil {
 		t.Fatal(err)
@@ -401,9 +387,9 @@ func TestASignInBehindAProxy(t *testing.T) {
 	}
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("a wrong password: %d", resp.StatusCode)
+		t.Fatalf("an answer that is no passkey's: %d", resp.StatusCode)
 	}
-	code, body := ask(t, client, "POST", base+"/v1/sign_ins", key, `{"user": "olga"}`)
+	code, body := ask(t, client, "POST", base+"/v1/sign_ins", key, `{}`)
 	if code != 200 || !strings.Contains(body, `"address":"203.0.113.7"`) || strings.Contains(body, "192.0.2.1") || strings.Contains(body, "127.0.0.1") {
 		t.Errorf("the sign-ins of Olga: %d %s", code, body)
 	}
