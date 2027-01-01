@@ -60,6 +60,11 @@ func newSealCols(table string, names []string) sealCols {
 // statements that write them.
 var (
 	eventSealCols = newSealCols("events", []string{"event_id", "class", "doc_id", "kind", "name", "from_state", "to_state", "actor_id", "before_version", "after_version",
+		"cause_event_id", "command_key", "command_hash", "business_date", "ts", "origin", "actor_kind", "actor_for", "override", "reason", "seen_version"})
+	// The event of an action that failed writes two columns more, its
+	// reason (ADR-0148). An event without them seals what it sealed
+	// before they were: a NULL is left out of a seal.
+	failedSealCols = newSealCols("events", []string{"event_id", "class", "doc_id", "kind", "name", "from_state", "to_state", "actor_id", "before_version", "after_version",
 		"cause_event_id", "command_key", "command_hash", "business_date", "ts", "origin", "actor_kind", "actor_for", "override", "reason", "seen_version", "code", "message"})
 	eventDocSealCols = newSealCols("event_docs", []string{"event_id", "class", "doc_id", "qualifier"})
 )

@@ -622,6 +622,10 @@ type Store struct {
 
 type engineStmts struct {
 	lookupKey, lastOfCommand, insertEvent, insertEventDoc, listEvents *sql.Stmt
+	// insertFailed writes the event of an action that failed, with its
+	// reason (ADR-0148): a statement of its own, so that the one every
+	// other event is written by binds what it bound.
+	insertFailed *sql.Stmt
 	// selectLife reads the events of one document that its life by state
 	// is told from (ADR-0047, item 6), and selectMoves its creation and
 	// its moves alone.
@@ -636,7 +640,7 @@ type engineStmts struct {
 }
 
 func (e *engineStmts) close() {
-	for _, st := range []*sql.Stmt{e.lookupKey, e.lastOfCommand, e.insertEvent, e.insertEventDoc, e.listEvents, e.selectLife, e.selectMoves, e.insertOutbox, e.dueOutbox, e.dueEngine, e.dueCalls, e.callOutbox, e.mark, e.unmark, e.toMark, e.sealAgain} {
+	for _, st := range []*sql.Stmt{e.lookupKey, e.lastOfCommand, e.insertEvent, e.insertFailed, e.insertEventDoc, e.listEvents, e.selectLife, e.selectMoves, e.insertOutbox, e.dueOutbox, e.dueEngine, e.dueCalls, e.callOutbox, e.mark, e.unmark, e.toMark, e.sealAgain} {
 		if st != nil {
 			st.Close()
 		}
@@ -1479,7 +1483,11 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	prep(&s.stmts.lookupKey, "SELECT kind, class, doc_id, after_version, command_hash, event_id FROM events WHERE command_key = ?")
 	prep(&s.stmts.lastOfCommand, lastOfCommandSQL)
 	// The last column is the event's seal (ADR-0103).
-	prep(&s.stmts.insertEvent, "INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, code, message, seal)"+
+	prep(&s.stmts.insertEvent, "INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, seal)"+
+		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+	// The event of an action that failed, with the two columns of its
+	// reason before the seal (ADR-0148).
+	prep(&s.stmts.insertFailed, "INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, code, message, seal)"+
 		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 	prep(&s.stmts.sealAgain, "UPDATE events SET seal = ? WHERE rowid = ?")
 	prep(&s.stmts.insertEventDoc, "INSERT INTO event_docs (event_id, class, doc_id, qualifier) VALUES (?, ?, ?, ?)")
