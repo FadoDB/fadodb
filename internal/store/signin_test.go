@@ -214,6 +214,10 @@ func TestTheWaitHoldsAcrossTheTurnOfASecond(t *testing.T) {
 // administrator invites them. A new database has none of the three
 // tables.
 func TestADatabaseWithPasswordsInIt(t *testing.T) {
+	// The test writes the three tables into the file as the engine before
+	// did, so it is one of SQLite's own: on Postgres the store's tests
+	// have no file to write them into.
+	onSQLite(t)
 	ctx := context.Background()
 	now := time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC)
 	clock := &still{now: now}
