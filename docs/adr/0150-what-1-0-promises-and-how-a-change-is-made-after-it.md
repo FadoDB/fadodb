@@ -136,9 +136,10 @@ which about 30 are built and decide parts of the list above.
    - **`/v1`** stays through 1.x.
    - **The bytecode's format** stays 4 through 1.x, and `fadodb-vm`
      stays 4.y.
-   - **The package's format** is 1. It rises only when a package gains
-     something an earlier engine cannot safely leave out; every 1.x
-     takes every format from 1 on.
+   - **The package's format** is 1. It rises whenever a package gains
+     a member, since an engine refuses a member it does not know.
+     Every 1.x takes every format from 1 up to its own, and refuses a
+     later one by its number.
    - **The layout's number** is the engine's own and rises as item 5
      says.
 
