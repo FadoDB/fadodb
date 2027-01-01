@@ -1,6 +1,6 @@
 # ADR-0103: The seal of the log: what happened, nobody alters unseen
 
-- Status: Proposed; amended by ADR-0136 (a second chain of seals, over the refusals) and by ADR-0139 (the database refuses to change or remove an entry of a log; the seal shows what somebody who holds the database changes all the same) and by ADR-0146 (the check of the refusals begins with the first that stays, after the log was let go) and by ADR-0148 (the seal of an `action_failed` event covers the reason of the failure, two new columns of the event; an event without them seals what it sealed)
+- Status: Proposed; amended by ADR-0136 (a second chain of seals, over the refusals) and by ADR-0139 (the database refuses to change or remove an entry of a log; the seal shows what somebody who holds the database changes all the same) and by ADR-0146 (the check of the refusals begins with the first that stays, after the log was let go) and by ADR-0148 (the seal of an `action_failed` event covers the reason of the failure, two new columns of the event; an event without them seals what it sealed) and by ADR-0150 (the line "Before 1.0 no file has to be carried over, so this is a courtesy, not a promise", under Consequences: from v1.0.0 on a database of v0.7.0 or later is carried over as a promise)
 - Date: 2026-11-28
 
 ## Context

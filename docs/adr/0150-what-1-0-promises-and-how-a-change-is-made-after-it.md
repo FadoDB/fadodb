@@ -1,6 +1,6 @@
 # ADR-0150: What 1.0 promises, and how a change is made after it
 
-- Status: Accepted (the owner, 2027-01-01: "yes it's ok on all 9", of the nine choices this record made). It is a rule for every release from v1.0.0 on, and it builds one thing: the kept list of item 9 and the test that holds the engine to it
+- Status: Accepted (the owner, 2027-01-01: "yes it's ok on all 9", of the nine choices this record made). It is a rule for every release from v1.0.0 on, and it builds one thing: the kept list of item 9 and the test that holds the engine to it; carries out the promise that ADR-0003, ADR-0011 and ADR-0029 name for 1.0; amends ADR-0055 (item 12: what it says of `/v1` holds for the whole list of item 2) and ADR-0103 (its line "Before 1.0 no file has to be carried over, so this is a courtesy, not a promise", under Consequences: from v1.0.0 a database of v0.7.0 on is carried over as a promise, item 5)
 - Date: 2027-01-01
 
 ## Context
