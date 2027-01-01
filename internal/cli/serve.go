@@ -213,10 +213,9 @@ without it they sign in on this machine only. Behind a proxy,
 proxies names its addresses, and a sign-in is recorded at the address
 the proxy read in X-Forwarded-For. A person adds their first passkey
 with an invitation, made on the machine with fadodb user invite, and
-signs in with it; a first password is set with a link, made with
-fadodb user password. signon offers a company's sign-on (OpenID
-Connect: Microsoft, Google and others); its secret client_secret is
-found as a connection's is, as FADODB_SECRET_MICROSOFT__CLIENT_SECRET.
+signs in with it. signon offers a company's sign-on (OpenID Connect:
+Microsoft, Google and others); its secret client_secret is found as a
+connection's is, as FADODB_SECRET_MICROSOFT__CLIENT_SECRET.
 
 A client a person allows is given passes by OAuth, which the server
 describes at /.well-known/oauth-authorization-server: an agent known

@@ -1813,11 +1813,6 @@ func runRevokeKey(c *call) error {
 	return c.empty(c.s.RevokeKey(c.ctx, c.text("key"), c.opts...))
 }
 
-func runCreatePasswordLink(c *call) error {
-	link, err := c.s.CreatePasswordLink(c.ctx, c.text("user"), c.opts...)
-	return c.answer("link", link, err)
-}
-
 func runCreateInvitation(c *call) error {
 	inv, err := c.s.CreateInvitation(c.ctx, c.text("user"), c.opts...)
 	return c.answer("invitation", inv, err)
@@ -1890,10 +1885,6 @@ func runListSessions(c *call) error {
 
 func runEndSession(c *call) error {
 	return c.empty(c.s.EndSession(c.ctx, c.text("session"), c.opts...))
-}
-
-func runClearSecondStep(c *call) error {
-	return c.empty(c.s.ClearSecondStep(c.ctx, c.text("user"), c.opts...))
 }
 
 func runAddClient(c *call) error {

@@ -16,7 +16,7 @@ import (
 // e-mail an administrator gave the user, and from then on by that id
 // alone; it gives the session. Nobody gets in for being in the
 // company's directory: an account without a user is refused as a wrong
-// password is.
+// passkey is.
 
 // WaySignOn is the way of a sign-in with a company's sign-on, as the log
 // of sign-ins names it.
@@ -104,8 +104,8 @@ func writeEmail(ctx context.Context, be backend, w execer, user, email string) e
 // gets in: an account without a user, an e-mail the provider does not
 // vouch for, a user that is no person or is disabled, and a user tied to
 // another account of the same issuer are refused in the same words as a
-// wrong password. No second step is asked: the company's sign-on brings
-// its own.
+// wrong passkey. Nothing more is asked: the company's sign-on brings its
+// own second step.
 func (s *Store) SignOn(ctx context.Context, who SignedOn, address string, lengths SessionLengths) (*Session, error) {
 	if !s.people.on {
 		return nil, notKept()
