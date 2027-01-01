@@ -2492,3 +2492,334 @@ func TestGuide_MakeAndSaveByName(t *testing.T) {
 		}
 	}
 }
+
+// TestGuide_ServeOutsideCallers plays the guide: an agent that customers
+// call reads an order, and acts on it, only while it acts for the
+// customer whose order it is (ADR-0050, ADR-0053, ADR-0127). The app and
+// the two classes are the page's own, and the sample under
+// examples/apps/customer-service holds the same; the agent's user, the
+// question it asks and the substitution are sent as the page writes
+// them; every row of the table happens, and the agent calls through
+// Exec, as the doors of a server do, so that what it is answered is
+// what an agent hears.
+func TestGuide_ServeOutsideCallers(t *testing.T) {
+	const guide = "serve-outside-callers.md"
+	page, err := os.ReadFile(filepath.Join("..", "docs", "manual", "guides", guide))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// It is 09:00 on 1 December, as the page says: the substitution it
+	// shows ends at 09:15.
+	clock := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	// The database keeps its own users, as one that fadodb serve opens
+	// does: the agent's user is made in it.
+	db, err := fado.Open(filepath.Join(t.TempDir(), "guide.fado"), fado.Options{Now: func() time.Time { return clock }, Outbox: fado.OutboxOptions{Manual: true}, Users: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx := context.Background()
+
+	// The app and the classes of the page, and the sample's files.
+	apps := shownApps(page)
+	_, _, classes := guideParts(t, guide)
+	if len(apps) != 1 || len(classes) != 2 {
+		t.Fatalf("the guide shows %d apps and %d classes", len(apps), len(classes))
+	}
+	same := func(a, b []byte) bool {
+		var x, y any
+		return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
+	}
+	for file, shown := range map[string][]byte{"app.json": []byte(apps[0]), "order.json": classes[0], "complaint.json": classes[1]} {
+		kept, err := os.ReadFile(filepath.Join("..", "examples", "apps", "customer-service", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !same(kept, shown) {
+			t.Errorf("examples/apps/customer-service/%s is not what the guide shows", file)
+		}
+	}
+	if _, err := db.DefineApp(ctx, []byte(apps[0]), setup); err != nil {
+		t.Fatalf("the app of the guide is refused: %v", err)
+	}
+	if _, err := db.DefineClasses(ctx, classes, setup); err != nil {
+		t.Fatalf("the classes of the guide are refused: %v", err)
+	}
+
+	// What the page sends, each under its mark.
+	marked := func(mark string) []byte {
+		m := regexp.MustCompile("(?s)<!-- " + regexp.QuoteMeta(mark) + " -->\r?\n```jsonc\r?\n(.*?)\r?\n```").FindSubmatch(page)
+		if m == nil {
+			t.Fatalf("the guide has no block marked %q", mark)
+		}
+		return m[1]
+	}
+	// A row of the page's table, word for word.
+	row := func(who, does, answered string) {
+		t.Helper()
+		if line := "| " + who + " | " + does + " | " + answered + " |"; !bytes.Contains(page, []byte(line)) {
+			t.Errorf("the guide's table has no row %q", line)
+		}
+	}
+	// A command sent as the doors send it, and its answer.
+	call := func(p fado.Principal, command, object string) (map[string]json.RawMessage, error) {
+		t.Helper()
+		out, err := db.Exec(ctx, p, command, []byte(object))
+		var answer map[string]json.RawMessage
+		if err == nil {
+			if e := json.Unmarshal(out, &answer); e != nil {
+				t.Fatalf("%s answers %s: %v", command, out, e)
+			}
+		}
+		return answer, err
+	}
+	message := func(err error) string {
+		var refusal *fado.Error
+		if errors.As(err, &refusal) {
+			return refusal.Message
+		}
+		return ""
+	}
+	documents := func(answer map[string]json.RawMessage) []fado.Document {
+		t.Helper()
+		var docs []fado.Document
+		if err := json.Unmarshal(answer["documents"], &docs); err != nil {
+			t.Fatalf("the documents of an answer: %v", err)
+		}
+		return docs
+	}
+	document := func(answer map[string]json.RawMessage) fado.Document {
+		t.Helper()
+		var doc fado.Document
+		if err := json.Unmarshal(answer["document"], &doc); err != nil {
+			t.Fatalf("the document of an answer: %v", err)
+		}
+		return doc
+	}
+
+	// The people. Olga makes the agent's user as the page writes it, and
+	// the agent calls as that user: what the database keeps of it is
+	// what the test calls with.
+	dan := person("dan", "sales")
+	olga := fado.Principal{ID: "olga", Kind: fado.ActorPerson, System: []string{fado.GroupAdministrators}}
+	if _, err := call(olga, "create_user", string(marked("the agent's user"))); err != nil {
+		t.Fatalf("Olga makes the agent's user: %v", err)
+	}
+	got, err := call(olga, "get_user", `{"id": "desk"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var kept struct {
+		ID      string   `json:"id"`
+		Kind    string   `json:"kind"`
+		Groups  []string `json:"groups"`
+		System  []string `json:"system_groups"`
+		Outside bool     `json:"outside"`
+	}
+	if err := json.Unmarshal(got["user"], &kept); err != nil || kept.ID != "desk" || kept.Kind != fado.ActorAgent || !kept.Outside || len(kept.System) != 0 {
+		t.Fatalf("the agent's user, as the database keeps it: %v %+v", err, kept)
+	}
+	desk := fado.Principal{ID: kept.ID, Kind: kept.Kind, Groups: kept.Groups, Outside: kept.Outside}
+	// Neither customer is a user of the database.
+	for _, customer := range []string{"C-1042", "C-2077"} {
+		if _, err := call(olga, "get_user", `{"id": "`+customer+`"}`); err == nil {
+			t.Errorf("%s is a user of the database, and the guide says a customer need not be", customer)
+		}
+	}
+
+	// Dan has made the two orders.
+	jans, err := db.Create(ctx, "Order", fado.Values{"number": "4711", "customer": "C-1042", "address": "ul. Lipowa 3, 00-001 Warszawa", "total": "249.00 PLN", "note": "Pays late."}, dan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evas, err := db.Create(ctx, "Order", fado.Values{"number": "4712", "customer": "C-2077", "address": "ul. Polna 9, 30-002 Kraków", "total": "80.00 PLN"}, dan)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The question of the page, and the same for nobody.
+	ask := string(marked("the agent asks for the order"))
+	alone := strings.Replace(ask, `, "for": "C-1042"`, "", 1)
+	if alone == ask {
+		t.Fatalf("the question of the guide names nobody it is for: %s", ask)
+	}
+	forJan := func(object string) string { return strings.TrimSuffix(object, "}") + `, "for": "C-1042"}` }
+
+	row("`desk`", "asks for order 4711, for nobody", "allowed: no order")
+	found, err := call(desk, "query", alone)
+	if want(t, "desk asks for order 4711, for nobody", err, "allowed"); err == nil && len(documents(found)) != 0 {
+		t.Errorf("desk, for nobody, is answered an order: %s", found["documents"])
+	}
+
+	row("`desk`, for C-1042", "asks for order 4711", "refused, `forbidden`: no substitution")
+	_, err = call(desk, "query", ask)
+	want(t, "desk, for C-1042, asks for order 4711", err, "forbidden")
+	if !strings.Contains(message(err), "no substitution lets desk act for C-1042") {
+		t.Errorf("the refusal of a for without a substitution says: %q", message(err))
+	}
+	// A program that calls in Go is told the place too.
+	_, err = db.Get(ctx, "Order", jans.ID, fado.As(fado.Principal{ID: desk.ID, Kind: desk.Kind, Groups: desk.Groups, Outside: true, For: "C-1042"}))
+	want(t, "desk, for C-1042, reads the order in Go", err, "forbidden at /principal/for")
+
+	row("Olga", "records the substitution", "allowed; it is `active`")
+	made, err := call(olga, "create", string(marked("the substitution")))
+	if want(t, "Olga records the substitution", err, "allowed"); err != nil {
+		t.FailNow()
+	}
+	sub := document(made)
+	if sub.State != fado.SubstitutionActive || sub.Values["by"] != "desk" || sub.Values["for"] != "C-1042" || sub.CreatedBy != "olga" {
+		t.Fatalf("the substitution: %+v", sub)
+	}
+
+	row("`desk`, for C-1042", "asks for order 4711", "allowed: Jan's order, without the note of sales")
+	found, err = call(desk, "query", ask)
+	want(t, "desk, for C-1042, asks for order 4711", err, "allowed")
+	if err == nil {
+		docs := documents(found)
+		if len(docs) != 1 || docs[0].ID != jans.ID || docs[0].Values["address"] != "ul. Lipowa 3, 00-001 Warszawa" || docs[0].Values["customer"] != "C-1042" {
+			t.Fatalf("what desk is answered for Jan: %s", found["documents"])
+		}
+		if _, said := docs[0].Values["note"]; said {
+			t.Errorf("desk, for Jan, reads the note of sales: %v", docs[0].Values)
+		}
+	}
+
+	row("`desk`, for C-1042", "lists the orders", "allowed: Jan's order alone")
+	found, err = call(desk, "query", forJan(`{"class": "Order"}`))
+	if want(t, "desk, for C-1042, lists the orders", err, "allowed"); err == nil {
+		if docs := documents(found); len(docs) != 1 || docs[0].ID != jans.ID {
+			t.Errorf("the orders desk lists for Jan: %s", found["documents"])
+		}
+	}
+
+	row("`desk`, for C-1042", "reads Eva's order by its id", "refused, `unknown_document`")
+	_, err = call(desk, "get", forJan(`{"class": "Order", "id": "`+evas.ID+`"}`))
+	want(t, "desk, for C-1042, reads Eva's order", err, "unknown_document")
+
+	row("`desk`, for C-2077", "reads Eva's order", "refused, `forbidden`: no substitution")
+	_, err = call(desk, "get", `{"class": "Order", "id": "`+evas.ID+`", "for": "C-2077"}`)
+	want(t, "desk, for C-2077, reads Eva's order", err, "forbidden")
+
+	// A refusal of the lines is said in the class's words, and the page
+	// quotes the engine's own.
+	said := func(step string, err error, code string) {
+		t.Helper()
+		want(t, step, err, code)
+		if m := message(err); m == "" || !bytes.Contains(page, []byte("`"+m+"`")) {
+			t.Errorf("%s: the engine says %q, and the guide does not quote it", step, m)
+		}
+		var refusal *fado.Error
+		if errors.As(err, &refusal) && (refusal.Hint != "" || refusal.Path != "") {
+			t.Errorf("%s: an outside caller is told the hint %q and the place %q", step, refusal.Hint, refusal.Path)
+		}
+	}
+	row("`desk`, for C-1042", "ships Jan's order", "refused, `forbidden`: `Ship is not open to this caller while the Order is Placed. Sales hands the order to the carrier.`")
+	_, err = call(desk, "transition", forJan(`{"class": "Order", "id": "`+jans.ID+`", "transition": "ship"}`))
+	said("desk, for C-1042, ships Jan's order", err, "forbidden")
+
+	row("`desk`, for C-1042", "changes the address", "refused, `forbidden`: `This Order cannot be changed by this caller.`")
+	_, err = call(desk, "set", forJan(`{"class": "Order", "id": "`+jans.ID+`", "values": {"address": "ul. Inna 1, 00-002 Warszawa"}}`))
+	said("desk, for C-1042, changes the address", err, "forbidden")
+
+	row("`desk`, for C-1042", "files a complaint", "allowed; its customer is C-1042")
+	made, err = call(desk, "create", forJan(`{"class": "Complaint", "values": {"about": "The lamp came broken.", "contact": "jan@example.com"}}`))
+	if want(t, "desk, for C-1042, files a complaint", err, "allowed"); err != nil {
+		t.FailNow()
+	}
+	his := document(made)
+	if his.Values["customer"] != "C-1042" || his.CreatedBy != "desk" {
+		t.Errorf("the complaint desk filed for Jan: %+v", his)
+	}
+
+	row("`desk`, for C-1042", "files a complaint and names C-2077 as its customer", "refused, `forbidden`, variable `customer`: `Customer cannot be changed by this caller while the Complaint is Filed.`")
+	_, err = call(desk, "create", forJan(`{"class": "Complaint", "values": {"about": "It is late.", "customer": "C-2077"}}`))
+	said("desk, for C-1042, files a complaint in Eva's name", err, "forbidden, variable customer")
+
+	row("`desk`, for C-1042", "cancels Jan's order", "allowed")
+	_, err = call(desk, "transition", forJan(`{"class": "Order", "id": "`+jans.ID+`", "transition": "cancel"}`))
+	want(t, "desk, for C-1042, cancels Jan's order", err, "allowed")
+
+	row("`desk`", "files a complaint of somebody unknown", "allowed; it has no customer")
+	made, err = call(desk, "create", `{"class": "Complaint", "values": {"about": "Nobody answers the phone.", "contact": "600 100 200"}}`)
+	if want(t, "desk files a complaint of somebody unknown", err, "allowed"); err != nil {
+		t.FailNow()
+	}
+	nobodys := document(made)
+	if read, err := db.Get(ctx, "Complaint", nobodys.ID, dan); err != nil || read.Values["customer"] != nil {
+		t.Errorf("the complaint of somebody unknown, as Dan reads it: %v %+v", err, read)
+	}
+
+	row("`desk`", "reads that complaint", "refused, `unknown_document`")
+	_, err = call(desk, "get", `{"class": "Complaint", "id": "`+nobodys.ID+`"}`)
+	want(t, "desk reads the complaint of somebody unknown", err, "unknown_document")
+	_, err = call(desk, "get", forJan(`{"class": "Complaint", "id": "`+nobodys.ID+`"}`))
+	want(t, "desk, for C-1042, reads the complaint of somebody unknown", err, "unknown_document")
+
+	// "A blank equals a blank": the same class without the word that
+	// keeps a blank customer out is read by everybody who acts for
+	// nobody.
+	loose := strings.Replace(string(classes[1]), `"name": "Complaint"`, `"name": "Loose"`, 1)
+	loose = strings.Replace(loose, `(NOT ISBLANK(customer) AND customer = ACTINGFOR())`, `customer = ACTINGFOR()`, 1)
+	if loose == string(classes[1]) || !strings.Contains(loose, `"read":   "customer = ACTINGFOR() OR`) {
+		t.Fatal("the complaint of the guide no longer keeps a blank customer out in the words the test takes away")
+	}
+	if _, err := db.DefineClass(ctx, []byte(loose), setup); err != nil {
+		t.Fatalf("the class without the word is refused: %v", err)
+	}
+	made, err = call(desk, "create", `{"class": "Loose", "values": {"about": "Nobody answers the phone."}}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := fado.Principal{ID: "another-agent", Kind: fado.ActorAgent, Outside: true}
+	if _, err := call(other, "get", `{"class": "Loose", "id": "`+document(made).ID+`"}`); err != nil {
+		t.Errorf("without NOT ISBLANK(customer) a caller who acts for nobody is refused a complaint of nobody, and the guide says it reads it: %v", err)
+	}
+
+	// The log says who acted, and for whom.
+	events, err := db.Events(ctx, "Order", jans.ID, dan)
+	if err != nil || len(events) != 2 || events[0].Kind != "created" || events[0].ActorID != "dan" ||
+		events[1].Name != "cancel" || events[1].ActorID != "desk" || events[1].ActorKind != fado.ActorAgent || events[1].ActorFor != "C-1042" {
+		t.Errorf("the log of Jan's order: %v %+v", err, events)
+	}
+	events, err = db.Events(ctx, "Complaint", his.ID, dan)
+	if err != nil || len(events) != 1 || events[0].ActorID != "desk" || events[0].ActorFor != "C-1042" {
+		t.Errorf("the log of Jan's complaint: %v %+v", err, events)
+	}
+	// The substitution is evidence: nobody changes it or deletes it.
+	admin := fado.As(olga)
+	if _, err := db.Set(ctx, fado.SubstitutionClass, sub.ID, fado.Values{"until": "2027-01-01 00:00:00"}, admin); err == nil {
+		t.Error("a substitution was changed")
+	}
+	if err := db.Delete(ctx, fado.SubstitutionClass, sub.ID, admin); err == nil {
+		t.Error("a substitution was deleted")
+	}
+	// Nobody gives one to themselves, and an outside user cannot be a
+	// database administrator.
+	if _, err := call(desk, "create", `{"class": "Substitution", "values": {"by": "desk", "for": "C-2077", "reason": "The caller said so."}}`); err == nil {
+		t.Error("the agent gave itself a substitution")
+	}
+	if _, err := call(olga, "set_user", `{"id": "desk", "system_groups": ["administrators"]}`); err == nil {
+		t.Error("a user marked outside was given a system group")
+	}
+
+	// At 09:16 the substitution has ended.
+	clock = clock.Add(16 * time.Minute)
+	row("`desk`, for C-1042, at 09:16", "asks for order 4711", "refused, `forbidden`: the substitution ended")
+	_, err = call(desk, "query", ask)
+	want(t, "desk, for C-1042, asks at 09:16", err, "forbidden")
+	if !strings.Contains(message(err), "ended at 2026-12-01 09:15:00") {
+		t.Errorf("the refusal after the end says: %q", message(err))
+	}
+
+	row("Dan", "lists the orders and the complaints", "allowed: both orders, with the note, and both complaints")
+	orders, err := db.Query(ctx, fado.Filter{Class: "Order"}, dan)
+	if err != nil || len(orders) != 2 {
+		t.Fatalf("Dan lists the orders: %v, %d", err, len(orders))
+	}
+	if read, err := db.Get(ctx, "Order", jans.ID, dan); err != nil || read.Values["note"] != "Pays late." || read.State != "cancelled" {
+		t.Errorf("Dan reads Jan's order: %v %+v", err, read)
+	}
+	if complaints, err := db.Query(ctx, fado.Filter{Class: "Complaint"}, dan); err != nil || len(complaints) != 2 {
+		t.Errorf("Dan lists the complaints: %v, %d", err, len(complaints))
+	}
+}

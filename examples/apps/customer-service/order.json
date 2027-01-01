@@ -1,0 +1,50 @@
+{
+  "name": "Order",
+  "app": "CustomerService",
+  "label": "Order",
+  "plural": "Orders",
+  "description": "What a customer ordered, where it goes and what it costs.",
+  "title": "\"Order \" & number",
+  "variables": {
+    "number":   {"type": "text", "required": true, "index": true, "label": "Number",
+                 "description": "The number of the order, as the customer knows it."},
+    "customer": {"type": "text", "required": true, "index": true, "label": "Customer",
+                 "description": "The id of the customer whose order it is, as the company keeps it."},
+    "address":  {"type": "text", "required": true, "label": "Delivery address",
+                 "description": "Where the order goes."},
+    "total":    {"type": "money", "scale": 2, "required": true, "label": "Total",
+                 "description": "What the customer pays."},
+    "note":     {"type": "text", "label": "Note of sales",
+                 "description": "What sales wrote down for themselves. Nobody outside sales reads it."}
+  },
+  "states": {
+    "initial": "placed",
+    "list": ["placed", "shipped", "cancelled"],
+    "final": ["shipped", "cancelled"],
+    "labels": {"placed": "Placed", "shipped": "Shipped", "cancelled": "Cancelled"},
+    "descriptions": {
+      "placed":    "The order is taken and not yet sent.",
+      "shipped":   "The order is with the carrier.",
+      "cancelled": "The order was cancelled before it was sent."
+    }
+  },
+  "transitions": [
+    {"name": "ship", "label": "Ship", "from": "placed", "to": "shipped",
+     "description": "Sales hands the order to the carrier."},
+    {"name": "cancel", "label": "Cancel", "from": "placed", "to": "cancelled",
+     "description": "The customer, or sales, cancels an order that has not been sent."}
+  ],
+  "access": {
+    "read":   "customer = ACTINGFOR() OR INGROUP(\"sales\")",
+    "create": "INGROUP(\"sales\")",
+    "update": "INGROUP(\"sales\")",
+    "delete": "FALSE",
+    "transition": {
+      "ship":   "INGROUP(\"sales\")",
+      "cancel": "customer = ACTINGFOR() OR INGROUP(\"sales\")"
+    }
+  },
+  "rights": {
+    "*": {"note": {"read": ["sales"]}}
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "Complaint",
+  "app": "CustomerService",
+  "label": "Complaint",
+  "plural": "Complaints",
+  "description": "What a customer, or anybody, complains about, until sales has answered.",
+  "title": "\"Complaint: \" & about",
+  "variables": {
+    "customer": {"type": "text", "default": "ACTINGFOR()", "index": true, "label": "Customer",
+                 "description": "The id of the customer who complains: whoever the caller acts for. Blank when somebody unknown complains."},
+    "about":    {"type": "text", "required": true, "label": "About",
+                 "description": "What went wrong, in the words of whoever complains."},
+    "contact":  {"type": "text", "label": "How to reach them",
+                 "description": "A phone number or an address, as they gave it."},
+    "answer":   {"type": "text", "label": "Answer",
+                 "description": "What sales answered."}
+  },
+  "states": {
+    "initial": "filed",
+    "list": ["filed", "answered"],
+    "final": ["answered"],
+    "labels": {"filed": "Filed", "answered": "Answered"},
+    "descriptions": {
+      "filed":    "The complaint waits for sales.",
+      "answered": "Sales has answered."
+    }
+  },
+  "transitions": [
+    {"name": "answer", "label": "Answer", "from": "filed", "to": "answered",
+     "guard": "NOT ISBLANK(answer)",
+     "description": "Sales answers a complaint."}
+  ],
+  "access": {
+    "read":   "(NOT ISBLANK(customer) AND customer = ACTINGFOR()) OR INGROUP(\"sales\")",
+    "create": "INGROUP(\"everyone\")",
+    "update": "INGROUP(\"sales\")",
+    "delete": "FALSE",
+    "transition": {"answer": "INGROUP(\"sales\")"}
+  },
+  "rights": {
+    "*": {"customer": {"write": ["sales"]}, "answer": {"write": ["sales"]}}
+  }
+}
