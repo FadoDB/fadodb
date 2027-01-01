@@ -94,8 +94,9 @@ which about 30 are built and decide parts of the list above.
    done.
 
 4. **Not promised.**
-   - **The engine's own tables**, and the files it keeps beside a
-     database. A program reads through the commands and the views.
+   - **The engine's own tables**, the files it keeps beside a
+     database, and the copy the analytical engine keeps. A program
+     reads through the commands and the views.
    - **Words for people**: a message, a hint, what the program prints
      in a terminal for a person to read. The code is promised, and the
      words are made better.
@@ -205,8 +206,9 @@ which about 30 are built and decide parts of the list above.
       read, one group at a time. The list should be short.
 
 11. **A Proposed record promises nothing.** When v1.0.0 is tagged, no
-    record that decides a thing of item 2 is Proposed: each is
-    Accepted, amended or Withdrawn.
+    record that decides something the release has is Proposed: each is
+    Accepted, amended or Withdrawn. A record of what is not built may
+    stay Proposed: it is a plan, and 1.0 promises nothing of it.
 
 12. **A change after 1.0.**
 
