@@ -415,7 +415,7 @@ Phase 7, and built in Phase 8 (below): a
 `QUERY` over a table, or with counts or sums (a `QUERY` kept in a
 triggered variable is built in Phase 8, and so is a `LOOKUP` in a live variable); `REF` outside the condition
 of a `QUERY` and with a class and an id; the engine's own index on
-every `ref`, which is ADR-0075's. ADR-0081, proposed, functions over a
+every `ref`, which is ADR-0075's. ADR-0081, functions over a
 list, each with its SQL from the start: built over a list that is a
 `QUERY` are `COUNT`, `SUM`, `MIN`, `MAX`, `AVERAGE`, `MEDIAN` and
 `COUNTUNIQUE`, the forms with a condition (`COUNTIF`, `SUMIF`,
@@ -464,7 +464,7 @@ triggered variable before the guard is asked); and a list that is
 kept, which is built: a `QUERY` as the whole formula of a triggered
 variable, held with every version of the document. With it the four
 steps of ADR-0078 are built; a kept value that follows its source,
-its item 6, is built for a table (ADR-0091, proposed). Then what ADR-0076 and ADR-0075 leave:
+its item 6, is built for a table (ADR-0091). Then what ADR-0076 and ADR-0075 leave:
 a table as the source of a list, a `LOOKUP` in a live variable, and
 `REF()` wherever `ID()` may stand with `REF("Order", "ORD-17")` for a
 named document, which are built, as are the way the engine chooses
@@ -476,7 +476,7 @@ the stop of a free question that no index serves, after five
 seconds, with the variable an index is needed on, and the index for
 the key of a lookup or a list that is no pointer, made when the class
 that asks is defined: with these ADR-0075 is built. Counts, sums and
-grouping in a `QUERY` came with the analytical engine: a total among the columns of a live list gives one line for each group (ADR-0090, proposed). Then the lists in and out of messages and requests, ADR-0085: a list in a message, which becomes the lines of a document; a list in a request, the lines of a document sent out by an action; and a list in an answer, written back into the document. All three are built.
+grouping in a `QUERY` came with the analytical engine: a total among the columns of a live list gives one line for each group (ADR-0090). Then the lists in and out of messages and requests, ADR-0085: a list in a message, which becomes the lines of a document; a list in a request, the lines of a document sent out by an action; and a list in an answer, written back into the document. All three are built.
 After these came the analytical engine itself, and all of it is
 built: DuckDB beside the documents, fed from the commits, for the
 question that reads everything; the mining views, which became the
@@ -542,7 +542,7 @@ rows of every table stay in the database; the bindings `duckdb` and
 `external` of the first records are not built, and a table of another
 database is brought in from outside with `import_rows`.
 
-A kept value follows its table (ADR-0091, proposed on 2026-11-26): a
+A kept value follows its table (ADR-0091): a
 triggered variable that lists `table:<name>` is worked out again in
 every document of its class that is not finished when the rows of the
 table change, and in a document that comes into a state where the
@@ -551,8 +551,7 @@ it, and a class stops the value in a state with a `write` right of
 `FALSE`. The store does it
 by itself, a thousand documents in a transaction: 100,000 invoices
 are brought in 4.2 seconds, and a commit of somebody else waits 17 ms
-meanwhile, 60 at the longest. A kept value follows the clock too (ADR-0093,
-proposed on 2026-11-26): a variable that lists `schedule:<when>` is
+meanwhile, 60 at the longest. A kept value follows the clock too (ADR-0093): a variable that lists `schedule:<when>` is
 worked out again at the moments its words name, `daily at 03:00`,
 `monthly on 3rd monday`, `every 4h`, by the clock of the database's
 own time zone, which the server's settings give and the database

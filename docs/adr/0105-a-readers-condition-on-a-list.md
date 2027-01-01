@@ -1,6 +1,6 @@
 # ADR-0105: A reader's own condition on a list
 
-- Status: Proposed; amends ADR-0076 (item 7: the command `live` takes one more member, `where`), ADR-0075 (item 6: a list read with a condition of its reader's own is a free question as far as that condition goes), ADR-0090 (a list of totals counts the documents the condition leaves), ADR-0055 (the command `live` gains a member)
+- Status: Accepted (the owner, 2027-01-01: "yes", to accepting the five built records on formulas, lists and kept values, each as it reads, with the points it had put for him to strike); built on 2026-11-30 (#312); amends ADR-0076 (item 7: the command `live` takes one more member, `where`), ADR-0075 (item 6: a list read with a condition of its reader's own is a free question as far as that condition goes), ADR-0090 (a list of totals counts the documents the condition leaves), ADR-0055 (the command `live` gains a member)
 - Date: 2026-11-29
 
 ## Context

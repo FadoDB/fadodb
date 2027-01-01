@@ -1,6 +1,6 @@
 # ADR-0093: A kept value that follows the clock, and the time zone of a database
 
-- Status: Proposed; follows ADR-0091, which built `table:` and designed this; amends ADR-0015 and ADR-0043 (the trigger `schedule:<when>` is taken and fired), ADR-0044 (a follow stands outside the order of a document's actions), ADR-0047 (item 16: a schedule on a variable no longer waits; a database has a time zone, for its schedules alone), ADR-0091 (decision 10: how the follows of one class run)
+- Status: Accepted (the owner, 2027-01-01: "yes", to accepting the five built records on formulas, lists and kept values, each as it reads, with the points it had put for him to strike); built on 2026-11-26 (#258). Later records use the time zone of a database for more than its schedules: the days of `throughput` (ADR-0096), of `usage` (ADR-0134, ADR-0138) and of the messages of the inlets. `TODAY()` stays the day in UTC; by the owner's word of 2027-01-01 it is to be marked "may still change" for a database that has a time zone (ADR-0150, item 10); follows ADR-0091, which built `table:` and designed this; amends ADR-0015 and ADR-0043 (the trigger `schedule:<when>` is taken and fired), ADR-0044 (a follow stands outside the order of a document's actions), ADR-0047 (item 16: a schedule on a variable no longer waits; a database has a time zone, for its schedules alone), ADR-0091 (decision 10: how the follows of one class run)
 - Date: 2026-11-26
 
 ## Context

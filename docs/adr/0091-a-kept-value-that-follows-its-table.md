@@ -1,6 +1,6 @@
 # ADR-0091: A kept value that follows its table
 
-- Status: Proposed; builds item 6 of ADR-0078 for a table; amends ADR-0015 and ADR-0043 (the trigger `table:<name>` is taken and fired), ADR-0044 (the outbox keeps a second kind of row of the engine's own, beside the wake-up), ADR-0078 (item 6: whose right is asked, which it left to its build)
+- Status: Accepted (the owner, 2027-01-01: "yes", to accepting the five built records on formulas, lists and kept values, each as it reads, with the points it had put for him to strike); built on 2026-11-26 (#254); builds item 6 of ADR-0078 for a table; amends ADR-0015 and ADR-0043 (the trigger `table:<name>` is taken and fired), ADR-0044 (the outbox keeps a second kind of row of the engine's own, beside the wake-up), ADR-0078 (item 6: whose right is asked, which it left to its build)
 - Date: 2026-11-26; decision 14 of 2026-11-27
 
 ## Context

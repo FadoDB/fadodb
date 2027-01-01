@@ -1,6 +1,6 @@
 # ADR-0081: Functions over a list, each with its SQL from the start
 
-- Status: Proposed; amends ADR-0046 (item 4: `AVERAGE`, `MEDIAN` and `COUNTUNIQUE` stand in the column position of a `LOOKUP`, and `MIN` and `MAX` take days and moments there). Items 1, 2 and 5 and the set of item 6 are the owner's word of 2026-11-23; the rest is settled by me for him to veto, and marked so. Steps 1, 2 and 3 are built, and so are `MIN` and `MAX` of days, the owner's word of 2026-12-29: see "What is built".
+- Status: Accepted (the owner, 2027-01-01: "yes", to accepting the five built records on formulas, lists and kept values, each as it reads, with the points it had put for him to strike); amends ADR-0046 (item 4: `AVERAGE`, `MEDIAN` and `COUNTUNIQUE` stand in the column position of a `LOOKUP`, and `MIN` and `MAX` take days and moments there). Items 1, 2 and 5 and the set of item 6 are the owner's word of 2026-11-23; the rest is settled by me for him to veto, and marked so. Steps 1, 2 and 3 are built, and so are `MIN` and `MAX` of days, the owner's word of 2026-12-29: see "What is built".
 - Date: 2026-11-23
 
 ## Context

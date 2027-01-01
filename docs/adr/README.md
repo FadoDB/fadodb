@@ -86,7 +86,7 @@ line says so. Copy `0000-template.md` to start.
 | [0078](0078-a-decision-stands-on-what-the-document-holds.md) | A decision stands on what the document holds: the version a command saw, who may bring a value again, and what a condition saw | Accepted, amended by 0099 |
 | [0079](0079-a-table-belongs-to-an-app.md) | A table belongs to an app | Accepted |
 | [0080](0080-a-column-added-to-a-table-in-use.md) | A column added to a table in use | Accepted, amended by 0084 |
-| [0081](0081-functions-over-a-list.md) | Functions over a list, each with its SQL from the start | Proposed |
+| [0081](0081-functions-over-a-list.md) | Functions over a list, each with its SQL from the start | Accepted |
 | [0082](0082-removing-rows-and-removing-a-table.md) | Removing rows and removing a table | Accepted, amended by 0083 |
 | [0083](0083-who-removed-a-table-and-when.md) | Who removed a table or words, and when | Accepted |
 | [0084](0084-changing-a-table-that-holds-rows.md) | Changing a table that holds rows | Accepted |
@@ -95,10 +95,10 @@ line says so. Copy `0000-template.md` to start.
 | [0087](0087-a-database-made-with-a-starter.md) | A database made with a starter | Withdrawn by the owner |
 | [0088](0088-people-sign-in-with-a-passkey.md) | People sign in with a passkey, invited by a link | Proposed |
 | [0089](0089-the-copy-beside-the-documents.md) | The copy beside the documents: how the analytical engine is fed and asked | Proposed |
-| [0090](0090-totals-by-group-in-a-query.md) | A total among the columns of a QUERY: one line for each group | Proposed, amended by 0105 |
-| [0091](0091-a-kept-value-that-follows-its-table.md) | A kept value that follows its table | Proposed |
+| [0090](0090-totals-by-group-in-a-query.md) | A total among the columns of a QUERY: one line for each group | Accepted, amended by 0081, 0105 |
+| [0091](0091-a-kept-value-that-follows-its-table.md) | A kept value that follows its table | Accepted |
 | [0092](0092-the-app-system-and-its-tables.md) | The app System and its tables: what the database holds, read as any table | Accepted, amended by 0135 |
-| [0093](0093-a-kept-value-that-follows-the-clock.md) | A kept value that follows the clock, and the time zone of a database | Proposed |
+| [0093](0093-a-kept-value-that-follows-the-clock.md) | A kept value that follows the clock, and the time zone of a database | Accepted |
 | [0094](0094-the-rows-of-a-table-stay-in-the-store.md) | The rows of a table stay in the store, and the copy holds them too | Accepted, amended by 0099 |
 | [0095](0095-how-the-stays-of-a-state-spread.md) | How the stays of a state spread: the middle stay and the slow tenth | Proposed |
 | [0096](0096-made-and-finished-in-each-period.md) | How many documents were made and finished in each period | Proposed, amended by 0099 |
@@ -109,7 +109,7 @@ line says so. Copy `0000-template.md` to start.
 | [0102](0102-the-programs-own-actions-and-the-library-with-duckdb.md) | The program's own actions through the library, and the library with DuckDB | Proposed |
 | [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Proposed, amended by 0136, 0139, 0146, 0148, 0150 |
 | [0104](0104-the-postgres-store.md) | The Postgres store: one store, and Postgres under it | Proposed, amended by 0139 |
-| [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Proposed |
+| [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Accepted |
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Proposed |
 | [0107](0107-an-action-sends-a-file.md) | An action sends a file the document holds: a parameter of the type file, its bytes as base64 in the body | Proposed |
 | [0108](0108-an-app-exported-and-imported.md) | An app exported from one database and imported into another, with or without its documents | Proposed, amended by 0120, 0137, 0142 |
