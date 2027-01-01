@@ -253,21 +253,29 @@ func TestAnOutsideCallerIsShownNobody(t *testing.T) {
 	stream, err := s.Subscribe(ctx, ChangeFilter{Classes: []string{"Case"}, After: LogStart}, agent)
 	must("Subscribe", err)
 	defer stream.Close()
-	heard := 0
-	for {
-		wait, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+	// Four events: two of Zofia's, its own case and its own transition,
+	// each given all the time a slow machine needs; then none, since the
+	// comment is not told.
+	for heard := 0; heard < 5; heard++ {
+		limit := time.Minute
+		if heard == 4 {
+			limit = 300 * time.Millisecond
+		}
+		wait, cancel := context.WithTimeout(ctx, limit)
 		ev, err := stream.Next(wait)
 		cancel()
-		if err != nil {
+		if heard == 4 {
+			if err == nil {
+				t.Errorf("the stream told the agent of a fifth event: %+v", ev)
+			}
 			break
 		}
-		heard++
+		if err != nil {
+			t.Fatalf("the stream told the agent of %d events, want 4: %v", heard, err)
+		}
 		if ev.Kind == EventCommented || (ev.ActorID != "" && ev.ActorID != "helpdesk") || ev.ActorFor != "" || ev.ActorKind == "" {
 			t.Errorf("the stream tells the agent %+v", ev)
 		}
-	}
-	if heard != 4 {
-		t.Errorf("the stream told the agent of %d events, want 4: two of Zofia's, its own case and its own transition", heard)
 	}
 	waited, err := s.WaitForChanges(ctx, ChangeFilter{Classes: []string{"Case"}, After: LogStart}, Wait{}, agent)
 	must("WaitForChanges", err)

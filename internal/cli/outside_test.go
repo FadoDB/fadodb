@@ -132,7 +132,7 @@ func TestAnOutsideUserAtAServer(t *testing.T) {
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+key)
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		resp, err := http.DefaultClient.Do(req.WithContext(ctx))
 		if err != nil {
 			cancel()
@@ -141,10 +141,11 @@ func TestAnOutsideUserAtAServer(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("the stream answered an outside user %d", resp.StatusCode)
 		}
-		// The notice was made and changed: two events, and the comment on
-		// it is none the agent hears of.
+		// The notice was made and changed: two events. The comment on it
+		// is none the agent hears of, so once both are told the stream is
+		// given a moment more, and says nothing.
 		events, lines := 0, bufio.NewScanner(resp.Body)
-		for events < 2 && lines.Scan() {
+		for lines.Scan() {
 			line := lines.Text()
 			if found := held(line); len(found) > 0 {
 				t.Errorf("the stream holds %s: %s", strings.Join(found, ", "), line)
@@ -153,6 +154,9 @@ func TestAnOutsideUserAtAServer(t *testing.T) {
 				events++
 				if strings.Contains(line, `"kind":"commented"`) {
 					t.Errorf("the stream tells an outside user of a comment: %s", line)
+				}
+				if events == 2 {
+					time.AfterFunc(500*time.Millisecond, cancel)
 				}
 			}
 		}

@@ -143,24 +143,32 @@ func TestEveryCommandAsAnOutsideUser(t *testing.T) {
 		if err != nil {
 			t.Fatalf("the agent's stream: %v", err)
 		}
-		heard := 0
-		for {
-			wait, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+		// The notice was made and changed by a handler: two events, each
+		// given all the time a slow machine needs, and then none, since
+		// the comment on it is not told.
+		for heard := 0; heard < 3; heard++ {
+			limit := time.Minute
+			if heard == 2 {
+				limit = 300 * time.Millisecond
+			}
+			wait, cancel := context.WithTimeout(ctx, limit)
 			ev, err := stream.Next(wait)
 			cancel()
-			if err != nil {
+			if heard == 2 {
+				if err == nil {
+					t.Errorf("the agent's stream told it of a third event of the notice: %+v", ev)
+				}
 				break
 			}
-			heard++
+			if err != nil {
+				t.Fatalf("the agent's stream told it of %d events of the notice, want 2: %v", heard, err)
+			}
 			text, _ := Marshal(ev)
 			if held := plantedIn(text); len(held) > 0 {
 				holds = append(holds, "the stream, "+ev.Kind+" of "+ev.Class+" "+ev.DocID+", holds "+strings.Join(held, ", "))
 			}
 		}
 		stream.Close()
-		if heard == 0 {
-			t.Error("the agent's stream told it of nothing: the story has a notice it may read")
-		}
 	}
 
 	// What stays: the agent is told what it did itself and for whom, and
