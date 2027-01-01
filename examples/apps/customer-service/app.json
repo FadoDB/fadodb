@@ -1,0 +1,5 @@
+{
+  "name": "CustomerService",
+  "label": "Customer service",
+  "description": "The orders of customers and what they complain about, served by sales and by an agent customers call."
+}

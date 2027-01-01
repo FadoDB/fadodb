@@ -51,6 +51,15 @@ All notable changes to FadoDB are recorded here. The format follows
   of changes answer both, and the seal of the log covers them. An
   outside caller is answered the code alone. The command `log` says
   the code of a failed action.
+- A guide, "Let an agent serve people outside the company", and its
+  sample app, `examples/apps/customer-service`. The agent's own user
+  does only what anybody may; it reads a customer's documents, and
+  acts on them, only while it acts for that customer, and the classes
+  say where with `ACTINGFOR()`. A test plays the page. No behaviour
+  changes: it is a way of writing classes with what the engine has.
+  The design skill says the pattern. A pass for one call, a code sent
+  to the customer and a record of what was told to whom are planned,
+  after 1.0.
 
 ### Changed
 

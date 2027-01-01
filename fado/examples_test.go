@@ -2,6 +2,7 @@ package fado_test
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -66,6 +67,86 @@ func TestExampleClasses(t *testing.T) {
 			return
 		}
 		files = later
+	}
+}
+
+// TestExampleApps keeps examples/apps honest: every folder there is one
+// app, its definition in app.json and each of its classes in a file of
+// its own, and the engine takes the app and then the classes together,
+// leaving no rule out. Each class says it belongs to the app of its
+// folder, and each folder has a README and a row in the list of the
+// samples.
+func TestExampleApps(t *testing.T) {
+	root := filepath.Join("..", "examples", "apps")
+	folders, err := filepath.Glob(filepath.Join(root, "*", "app.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(folders) == 0 {
+		t.Fatal("no sample apps under examples/apps")
+	}
+	list, err := os.ReadFile(filepath.Join(root, "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	for _, appFile := range folders {
+		folder := filepath.Dir(appFile)
+		name := filepath.Base(folder)
+		if _, err := os.Stat(filepath.Join(folder, "README.md")); err != nil {
+			t.Errorf("%s has no README.md", name)
+		}
+		if !strings.Contains(string(list), "("+name+"/)") {
+			t.Errorf("examples/apps/README.md does not list %s", name)
+		}
+		db, err := fado.Open(filepath.Join(t.TempDir(), name+".fado"), fado.Options{Outbox: fado.OutboxOptions{Manual: true}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		def, err := os.ReadFile(appFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app, err := db.DefineApp(ctx, def, setup)
+		if err != nil {
+			t.Errorf("%s: the app does not define: %v", name, err)
+			db.Close()
+			continue
+		}
+		files, err := filepath.Glob(filepath.Join(folder, "*.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var set [][]byte
+		for _, f := range files {
+			if filepath.Base(f) == "app.json" {
+				continue
+			}
+			def, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var of struct {
+				App string `json:"app"`
+			}
+			if err := json.Unmarshal(def, &of); err != nil || of.App != app.Name {
+				t.Errorf("%s/%s says it belongs to the app %q, and its folder is the app %s", name, filepath.Base(f), of.App, app.Name)
+			}
+			set = append(set, def)
+		}
+		if len(set) == 0 {
+			t.Errorf("%s has no class", name)
+		}
+		classes, err := db.DefineClasses(ctx, set, setup)
+		if err != nil {
+			t.Errorf("%s: its classes do not define together: %v", name, err)
+		}
+		for _, cls := range classes {
+			if len(cls.Notes) != 0 {
+				t.Errorf("%s: the class %s is defined with notes: %v", name, cls.Name, cls.Notes)
+			}
+		}
+		db.Close()
 	}
 }
 

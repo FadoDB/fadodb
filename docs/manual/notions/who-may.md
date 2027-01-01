@@ -216,6 +216,11 @@ plays it. A step that is the person's alone, whoever acts for them,
 says so with one word on the class, a state or a transition:
 [Keep a step for the person](../guides/keep-a-step-for-the-person.md).
 
+The one acted for need not be a user. An agent that customers call
+reads a customer's documents only while it acts for that customer, by
+the customer's id, and its own user reads none of them:
+[Let an agent serve people outside the company](../guides/serve-outside-callers.md).
+
 ## The people who run the database
 
 Some work is not about one document: defining a class, running the
