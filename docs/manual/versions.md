@@ -111,7 +111,8 @@ a file or, since v0.10.0, on Postgres. It brings the database to its
 own layout when it opens it, in the one transaction that opens it.
 Nothing is lost: every document, every version, every event and every
 seal is as it was, and [the check of the log](running-it.md#checking)
-passes. It is built so today, and from v1.0.0 on it is a promise.
+passes. It is built so today, but for the two kinds of database named
+under [Not here yet](#not-here-yet), and from v1.0.0 on it is a promise.
 
 The layout has a number, which the engine's messages call the schema.
 Today it is 18, and a database is brought up from 13 on, the layout of
@@ -226,6 +227,11 @@ like.
 - **The mark on the page of a part.** Nothing is marked; when a part
   is, [The commands](commands.md) and `api/openapi.json` will say so
   beside it.
+- **Two kinds of database that an earlier release made are refused
+  today.** One holds an action of its own in the namespace `notify`,
+  and the other a schema of its own named `Image`, each defined before
+  v0.11.0, when both names became the engine's. A fault, to be mended
+  before 1.0.
 - **A way back** for a database a later release has opened, other than
   the backup.
 - **A way to bring a file of a release before v0.7.0 forward.**
