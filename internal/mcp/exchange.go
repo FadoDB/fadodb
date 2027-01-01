@@ -217,7 +217,7 @@ func headerText(v string) string {
 // what the database answered. The call is stopped when the request
 // ends, and when a notice of the same caller names its id.
 func (d *Door) callOver(ctx context.Context, send Send, id json.RawMessage, modern bool, p *params, caller string) Answered {
-	if !d.tools[p.Name] {
+	if !d.tools[p.Name] && !d.sendsOn(p.Name) {
 		answered := refused(http.StatusOK, id, codeInvalidParams, d.unknownTool(p.Name), nil)
 		if Withheld(p.Name) != "" {
 			answered.Withheld = p.Name

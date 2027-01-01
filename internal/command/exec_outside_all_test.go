@@ -163,6 +163,25 @@ func TestEveryCommandAsAnOutsideUser(t *testing.T) {
 		}
 	}
 
+	// What stays: the agent is told what it did itself and for whom, and
+	// what the others were, a person, an agent or a service.
+	made := toJSON(t, run(t, s, agent, "get", `{"class": "Complaint", "id": "K-10", "for": "C-1042"}`))
+	if !strings.Contains(made, `"created_by":"`+testdef.OutsideAgent+`"`) {
+		t.Errorf("the agent is not told that it made K-10: %s", made)
+	}
+	past := toJSON(t, run(t, s, agent, "events", `{"class": "Complaint", "id": "K-1", "for": "C-1042"}`))
+	for _, kept := range []string{`"actor_id":"` + testdef.OutsideAgent + `"`, `"actor_for":"` + testdef.OutsideCustomer + `"`, `"actor_kind":"person"`} {
+		if !strings.Contains(past, kept) {
+			t.Errorf("the events of K-1 do not tell the agent %s: %s", kept, past)
+		}
+	}
+	if strings.Contains(past, `"kind":"commented"`) {
+		t.Errorf("the events of K-1 tell the agent of a comment: %s", past)
+	}
+	if waits := toJSON(t, run(t, s, agent, "waiting", `{}`)); !strings.Contains(waits, `"id":"N-1"`) {
+		t.Errorf("what waits for the agent does not hold the notice: %s", waits)
+	}
+
 	sort.Strings(answers)
 	for _, line := range answers {
 		t.Errorf("ANSWERS, and the table does not open it to an outside user: %s", line)

@@ -380,7 +380,7 @@ func (s *served) era(p *params) (modern bool, wrong *failure) {
 // call runs a tool: it sends the command and answers what the database
 // answered. A refusal is an answer of the tool, marked as an error.
 func (s *served) call(ctx context.Context, id json.RawMessage, modern bool, p *params) {
-	if !s.door.tools[p.Name] {
+	if !s.door.tools[p.Name] && !s.door.sendsOn(p.Name) {
 		s.fail(id, codeInvalidParams, s.door.unknownTool(p.Name), nil)
 		return
 	}

@@ -2035,7 +2035,7 @@ func runWhoami(c *call) error {
 
 // OutsideMeaning is what whoami tells a caller that talks to people
 // outside the company (ADR-0127, item 5).
-const OutsideMeaning = "answers people outside the company: refusals in the class's words, classes without their lines"
+const OutsideMeaning = "answers people outside the company: refusals in the class's words, classes without their lines, only the commands for working with documents, and nobody of the company named"
 
 // thePackage reads the package a command names by its facts (ADR-0108,
 // item 8).

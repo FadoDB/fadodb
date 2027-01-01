@@ -247,9 +247,12 @@ type Door struct {
 	streams map[*subscription]struct{}
 	ended   bool
 	// agents is the door for agents, nil when it is not open, and origin
-	// the address the server is reached at.
-	agents *mcp.Door
-	origin func(r *http.Request) (string, bool)
+	// the address the server is reached at. agentsOutside is the same
+	// door as a caller that talks to people outside the company finds it:
+	// with the tools such a caller may use and no other (ADR-0151, item
+	// 7).
+	agents, agentsOutside *mcp.Door
+	origin                func(r *http.Request) (string, bool)
 }
 
 // New makes the door of a database.
@@ -282,32 +285,37 @@ func New(db Database, o Options) (*Door, error) {
 	if l.Messages == 0 {
 		l.Messages = DefaultMessages
 	}
-	var agents *mcp.Door
+	var agents, agentsOutside *mcp.Door
 	if o.Agents {
 		var err error
 		if agents, err = mcp.New(nil, mcp.Options{Version: o.Version, AtServer: true, Page: o.Page, URL: o.URL, Sandboxes: o.Sandboxes}); err != nil {
 			return nil, err
 		}
+		// It shows no page and hands nothing on to a sandbox.
+		if agentsOutside, err = mcp.New(nil, mcp.Options{Version: o.Version, AtServer: true, Outside: true}); err != nil {
+			return nil, err
+		}
 	}
 	keeper, _ := db.(refusalKeeper)
 	return &Door{
-		keeper:   keeper,
-		agents:   agents,
-		origin:   o.Origin,
-		db:       db,
-		who:      o.Who,
-		limits:   l,
-		report:   o.Report,
-		inbound:  o.Inbound,
-		messages: make(chan struct{}, l.Messages),
-		arrive:   arriveWithin,
-		slots:    make(chan struct{}, l.Commands),
-		wait:     busyWait,
-		turns:    make(chan struct{}, readTurns),
-		await:    turnWait,
-		alive:    aliveEvery,
-		take:     takeWithin,
-		streams:  map[*subscription]struct{}{},
+		keeper:        keeper,
+		agents:        agents,
+		agentsOutside: agentsOutside,
+		origin:        o.Origin,
+		db:            db,
+		who:           o.Who,
+		limits:        l,
+		report:        o.Report,
+		inbound:       o.Inbound,
+		messages:      make(chan struct{}, l.Messages),
+		arrive:        arriveWithin,
+		slots:         make(chan struct{}, l.Commands),
+		wait:          busyWait,
+		turns:         make(chan struct{}, readTurns),
+		await:         turnWait,
+		alive:         aliveEvery,
+		take:          takeWithin,
+		streams:       map[*subscription]struct{}{},
 	}, nil
 }
 

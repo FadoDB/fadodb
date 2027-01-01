@@ -905,3 +905,43 @@ func TestTheToolsWithASandbox(t *testing.T) {
 		t.Errorf("a document of a sandbox shown: %v", r)
 	}
 }
+
+// The door for a caller that talks to people outside the company
+// (ADR-0151, item 7) offers the commands the table opens to such a
+// caller, but the stream, and neither the guide nor a tool that shows a
+// page; a closed command called all the same is sent on, for the
+// database to refuse in its own words and keep.
+func TestTheDoorForAnOutsideCaller(t *testing.T) {
+	send := func(context.Context, string, []byte) ([]byte, bool, error) {
+		return []byte(`{"error":{"code":"forbidden","message":"` + command.OutsideClosed + `"}}`), true, nil
+	}
+	d, err := New(send, Options{Outside: true, Page: func() ([]byte, error) { return []byte("<html>"), nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, c := range command.Commands() {
+		if c.Outside && !c.Stream {
+			want = append(want, c.Name)
+		}
+	}
+	sort.Strings(want)
+	if got := d.Tools(); strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("the door offers an outside caller\n  %v\nwant\n  %v", got, want)
+	}
+	if !d.sendsOn("list_users") || d.sendsOn("get") || d.sendsOn("subscribe") || d.sendsOn("create_key") || d.sendsOn(ToolGuide) || d.sendsOn("no_such") {
+		t.Error("the door sends on what it should not, or holds back a closed command")
+	}
+	for _, name := range []string{ToolGuide, ToolShowDocument, ToolShowFlow} {
+		if said := d.unknownTool(name); !strings.Contains(said, "Unknown tool: "+name) || !strings.Contains(said, "outside the company") {
+			t.Errorf("%s at the door of an outside caller: %s", name, said)
+		}
+	}
+	inside, err := New(send, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inside.sendsOn("list_users") || !inside.tools["list_users"] || !inside.tools[ToolGuide] {
+		t.Error("the door of a caller inside the company changed")
+	}
+}

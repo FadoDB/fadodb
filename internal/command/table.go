@@ -699,10 +699,10 @@ var commands = []*Command{
 			opt("disabled", Flag, "true stops every key of the user at the next command; false lets them through again"),
 			opt("outside", Flag, "true for a user that talks to people outside the company, false for one that does not; such a user holds no system group")},
 		Answer: answer("user", theUser+", after the change"), takes: asWriter, run: runSetUser},
-	{Group: Users, Users: true, Name: "get_user", Mark: Reads, Call: "GetUser", Does: "Reads one user. Every user may ask.",
+	{Group: Users, Users: true, Name: "get_user", Mark: Reads, Call: "GetUser", Does: "Reads one user. Every user of the company may ask; one that talks to people outside it may not.",
 		Fields: []Field{req("id", Text, "the id of the user")},
 		Answer: answer("user", theUser), takes: asCaller, run: runGetUser},
-	{Group: Users, Users: true, Name: "list_users", Mark: Reads, Call: "Users", Does: "Lists the users, in the order of their ids. Every user may ask.",
+	{Group: Users, Users: true, Name: "list_users", Mark: Reads, Call: "Users", Does: "Lists the users, in the order of their ids. Every user of the company may ask; one that talks to people outside it may not.",
 		Fields: []Field{opt("group", Text, "only the members of this group, of either kind"), opt("kind", Text, "only the users of this kind")},
 		Answer: answer("users", "the users, the disabled ones among them"), takes: asCaller, run: runListUsers},
 	// Groups (ADR-0086): a record of their own; who is in one stays on the user.
@@ -714,10 +714,10 @@ var commands = []*Command{
 		Fields: []Field{req("name", Text, "the name of the group"), opt("label", Text, "how a screen shows the group, in place of the one it has"),
 			opt("description", Text, "what the group is for, in place of what it says")},
 		Answer: answer("group", theGroup+", after the change"), takes: asWriter, run: runSetGroup},
-	{Group: Users, Users: true, Name: "get_group", Mark: Reads, Call: "GetGroup", Does: "Reads one group. Every user may ask.",
+	{Group: Users, Users: true, Name: "get_group", Mark: Reads, Call: "GetGroup", Does: "Reads one group. Every user of the company may ask; one that talks to people outside it may not.",
 		Fields: []Field{req("name", Text, "the name of the group")},
 		Answer: answer("group", theGroup), takes: asCaller, run: runGetGroup},
-	{Group: Users, Users: true, Name: "list_groups", Mark: Reads, Call: "Groups", Does: "Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user may ask.",
+	{Group: Users, Users: true, Name: "list_groups", Mark: Reads, Call: "Groups", Does: "Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user of the company may ask; one that talks to people outside it may not.",
 		Answer: answer("groups", "the groups, each "+theGroup), takes: asCaller, run: runListGroups},
 	{Group: Users, Users: true, Name: "remove_group", Mark: Writes, Call: "RemoveGroup", Does: "Takes a group away; refused while somebody is in it. A rule that names it is not changed. It is a database administrator's.",
 		Fields: []Field{req("name", Text, "the name of the group")}, takes: asWriter, run: runRemoveGroup},
@@ -793,7 +793,7 @@ var commands = []*Command{
 		Answer: answer("user", theUser, "for", "the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client",
 			"acts_with", "when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means",
 			"sandbox", "when the database is a sandbox, of: the database it was made from (ADR-0110)",
-			"outside", "when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, and it reads classes without their lines (ADR-0127)"), takes: asCaller, run: runWhoami},
+			"outside", "when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, it reads classes without their lines (ADR-0127), it sends only the commands open to it, and no answer names anybody of the company (ADR-0151)"), takes: asCaller, run: runWhoami},
 }
 
 // importFields are what the two commands of an import take, with what

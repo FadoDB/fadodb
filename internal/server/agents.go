@@ -79,7 +79,13 @@ func (d *Door) serveAgents(out *reply, r *http.Request, told *Request) {
 		d.agentsRefuse(out, Status(refusal.Code), refusal.Message)
 		return
 	}
-	answered := d.agents.Exchange(r.Context(), d.sendAs(p, told, held), mcp.Posted{
+	door := d.agents
+	if p.Outside {
+		// A caller that talks to people outside the company is shown
+		// the tools it may use (ADR-0151, item 7).
+		door = d.agentsOutside
+	}
+	answered := door.Exchange(r.Context(), d.sendAs(p, told, held), mcp.Posted{
 		Body:    body,
 		Version: r.Header.Get("MCP-Protocol-Version"),
 		Method:  r.Header.Get("Mcp-Method"),
