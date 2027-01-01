@@ -1,6 +1,6 @@
 # ADR-0150: What 1.0 promises, and how a change is made after it
 
-- Status: Proposed. It is a rule for every release from v1.0.0 on, and it builds one thing: the kept list of item 9 and the test that holds the engine to it
+- Status: Accepted (the owner, 2027-01-01: "yes it's ok on all 9", of the nine choices this record made). It is a rule for every release from v1.0.0 on, and it builds one thing: the kept list of item 9 and the test that holds the engine to it
 - Date: 2027-01-01
 
 ## Context
@@ -224,9 +224,10 @@ Nothing yet. It is filled as the Proposed records are read (item 10).
 
 ## The choices in it
 
-Nothing here is ruled. The four contracts are the plan's, and the five
-more are the owner's of 2026-12-19. The rest is the writer's, and each
-of these could go the other way:
+The four contracts are the plan's, and the five more are the owner's
+of 2026-12-19. These nine were the writer's, and each could have gone
+the other way. The owner agreed to all nine on 2027-01-01: "yes it's
+ok on all 9".
 
 1. **One rule for everything listed** (item 1). The other way is a
    rule for each thing, some looser than others.
