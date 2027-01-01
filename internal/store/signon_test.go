@@ -51,7 +51,7 @@ func TestACompanysSignOn(t *testing.T) {
 		t.Errorf("Ewa again, with another e-mail: %v", err)
 	}
 
-	// Nobody else gets in, each in the same words as a wrong password.
+	// Nobody else gets in, each in the same words as a wrong passkey.
 	for name, who := range map[string]SignedOn{
 		"an e-mail Microsoft does not vouch for": {Provider: "microsoft", Issuer: issuer, Subject: "oid-ann", Email: "ann@acme.example"},
 		"an account with no user":                {Provider: "microsoft", Issuer: issuer, Subject: "oid-zed", Email: "zed@acme.example", EmailVerified: true},

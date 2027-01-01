@@ -2,18 +2,21 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/FadoDB/fadodb/internal/webauthn/webauthntest"
 )
 
-// Signing in (ADR-0071), from the first administrator on the machine to
-// a session that ends: a password set through a link, the second step
-// an administrator must set up, a code from the app and one for when the
-// phone is lost, a person who needs none, a session that is used and
-// that ends, and the log of every sign-in.
-func TestSigningIn(t *testing.T) {
+// A session (ADR-0071, item 5), from the passkey that begins it to its
+// end: it is used, it ends unused, when its person is disabled and when
+// an administrator ends it; a person lists their own; the log keeps
+// every sign-in; and a session that holds is there when the database is
+// opened again.
+func TestSessions(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	clock := &still{now: now}
@@ -28,92 +31,44 @@ func TestSigningIn(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const at = "10.0.0.7"
 
-	// Nobody has a password yet: a sign-in is refused in the same words
-	// as a wrong password, for a user the database does not have too.
-	_, none := s.BeginSignIn(ctx, "olga", "correct horse battery", at)
-	_, ghost := s.BeginSignIn(ctx, "nobody", "correct horse battery", at)
-	if refusedWith(t, "no password", none, CodeSignInRefused).Message != refusedWith(t, "no user", ghost, CodeSignInRefused).Message {
-		t.Errorf("the refusals differ: %v / %v", none, ghost)
-	}
-
-	// The machine makes Olga a link; she sets her password with it.
-	link, err := s.CreatePasswordLink(ctx, "olga", machine)
-	if err != nil || !strings.HasPrefix(link.Token, linkPrefix) || link.Ends != now.Add(24*time.Hour).Unix() || link.MadeBy != "" {
-		t.Fatalf("the link: %v %+v", err, link)
-	}
-	if user, err := s.PasswordLinkUser(ctx, link.Token); err != nil || user != "olga" {
-		t.Errorf("the link's user: %v %q", err, user)
-	}
-	refusedWith(t, "a short password", s.UsePasswordLink(ctx, link.Token, "short", at), CodeBadValue)
-	if err := s.UsePasswordLink(ctx, link.Token, "olga's long password", at); err != nil {
+	// Olga is invited on the machine, and her passkey gives her the
+	// session: nothing more is asked of an administrator.
+	inv, err := s.CreateInvitation(ctx, "olga", machine)
+	if err != nil {
 		t.Fatal(err)
 	}
-	refusedWith(t, "the link used twice", s.UsePasswordLink(ctx, link.Token, "another long password", at), CodeSignInRefused)
-	if _, err := s.CreatePasswordLink(ctx, "ap-agent", olga); err == nil {
-		t.Error("an agent was given a password")
-	}
-
-	// Olga is an administrator: after her password she sets up the
-	// second step, and its first code gives her the session.
-	refusedWith(t, "a wrong password", func() error { _, err := s.BeginSignIn(ctx, "olga", "olga's wrong password", at); return err }(), CodeSignInRefused)
-	in, err := s.BeginSignIn(ctx, "olga", "olga's long password", at)
-	if err != nil || in.Next != NextSetUp {
-		t.Fatalf("Olga signs in: %v %+v", err, in)
-	}
-	step, err := s.SetUpSecondStep(ctx, in.ID)
-	if err != nil || len(strings.ReplaceAll(step.Secret, " ", "")) != 32 || !strings.HasPrefix(step.Link, "otpauth://totp/FadoDB:olga?secret=") {
-		t.Fatalf("the second step: %v %+v", err, step)
-	}
-	if _, err := s.FinishSignIn(ctx, in.ID, "000000", at, SessionLengths{}); err == nil {
-		t.Error("a wrong code gave a session")
-	}
-	sess, err := s.FinishSignIn(ctx, in.ID, StepCode(step.Secret, now), at, SessionLengths{})
-	if err != nil || !strings.HasPrefix(sess.Token, sessionPrefix) || len(sess.Codes) != 10 || sess.Way != WaySecondStep || sess.Ends != now.Add(30*24*time.Hour).Unix() {
-		t.Fatalf("Olga's session: %v %+v", err, sess)
-	}
-	if _, err := s.FinishSignIn(ctx, in.ID, StepCode(step.Secret, now), at, SessionLengths{}); err == nil {
-		t.Error("a sign-in was finished twice")
+	laptop := webauthntest.New(webauthntest.ES256)
+	sess := invited(t, s, inv.Token, laptop, "Olga's laptop")
+	if !strings.HasPrefix(sess.Token, sessionPrefix) || sess.Way != WayPasskey || sess.Ends != now.Add(30*24*time.Hour).Unix() {
+		t.Fatalf("Olga's session: %+v", sess)
 	}
 	p, _, err := s.SessionCaller(ctx, sess.Token)
 	if err != nil || p.ID != "olga" || len(p.System) != 1 {
 		t.Fatalf("the caller of the session: %v %+v", err, p)
 	}
-
-	// The next day she gives a code from her app; a code used once is
-	// refused the second time; a code for when the phone is lost holds
-	// once.
-	clock.set(now.Add(24 * time.Hour))
-	in, _ = s.BeginSignIn(ctx, "olga", "olga's long password", at)
-	if in.Next != NextCode {
-		t.Fatalf("the next sign-in asks %s", in.Next)
+	// A passkey that does not hold is refused in the same words as an
+	// answer that is none.
+	broken := *laptop
+	broken.BreakSignature = true
+	_, wrong := signIn(s, &broken, officeAt)
+	_, none := s.SignInWithPasskey(ctx, []byte(`{"type":"public-key"}`), acmeOrigin, officeAt, SessionLengths{})
+	if refusedWith(t, "a wrong signature", wrong, CodeSignInRefused).Message != refusedWith(t, "no passkey", none, CodeSignInRefused).Message {
+		t.Errorf("the refusals differ: %v / %v", wrong, none)
 	}
-	code := StepCode(step.Secret, clock.Now())
-	if _, err := s.FinishSignIn(ctx, in.ID, code, at, SessionLengths{}); err != nil {
+
+	// Ann's session holds while she uses it, ends after its time unused,
+	// and ends when she is disabled.
+	annInv, err := s.CreateInvitation(ctx, "ann", olga)
+	if err != nil {
 		t.Fatal(err)
 	}
-	in, _ = s.BeginSignIn(ctx, "olga", "olga's long password", at)
-	refusedWith(t, "a code used twice", func() error { _, err := s.FinishSignIn(ctx, in.ID, code, at, SessionLengths{}); return err }(), CodeSignInRefused)
-	lost := strings.ToLower(sess.Codes[3])
-	if _, err := s.FinishSignIn(ctx, in.ID, lost, at, SessionLengths{}); err != nil {
-		t.Errorf("a code for a lost phone: %v", err)
-	}
-	in, _ = s.BeginSignIn(ctx, "olga", "olga's long password", at)
-	refusedWith(t, "a code for a lost phone used twice", func() error { _, err := s.FinishSignIn(ctx, in.ID, lost, at, SessionLengths{}); return err }(), CodeSignInRefused)
-
-	// Ann needs no second step. Her session holds while she uses it, ends
-	// after eight hours unused, and ends when she is disabled.
-	annLink, _ := s.CreatePasswordLink(ctx, "ann", olga)
-	if err := s.UsePasswordLink(ctx, annLink.Token, "ann's long password", "10.0.0.8"); err != nil {
-		t.Fatal(err)
-	}
-	in, err = s.BeginSignIn(ctx, "ann", "ann's long password", "10.0.0.8")
-	if err != nil || in.Next != NextSession {
-		t.Fatalf("Ann signs in: %v %+v", err, in)
-	}
-	ann, err := s.FinishSignIn(ctx, in.ID, "", "10.0.0.8", SessionLengths{Idle: time.Hour})
-	if err != nil || ann.Idle != 3600 || len(ann.Codes) != 0 {
+	phone := webauthntest.New(webauthntest.ES256)
+	invited(t, s, annInv.Token, phone, "Ann's phone")
+	question, _ := s.SignInQuestion(acmeOrigin)
+	answer, _ := phone.Use(acmeOrigin, question)
+	ann, err := s.SignInWithPasskey(ctx, []byte(answer), acmeOrigin, "10.0.0.8", SessionLengths{Idle: time.Hour})
+	if err != nil || ann.Idle != 3600 || ann.User != "ann" {
 		t.Fatalf("Ann's session: %v %+v", err, ann)
 	}
 	clock.set(clock.Now().Add(50 * time.Minute))
@@ -128,9 +83,13 @@ func TestSigningIn(t *testing.T) {
 	if _, _, err := s.SessionCaller(ctx, ann.Token); err != ErrUnknownKey {
 		t.Errorf("Ann's session an hour unused: %v", err)
 	}
-	in, _ = s.BeginSignIn(ctx, "ann", "ann's long password", "10.0.0.8")
-	ann, _ = s.FinishSignIn(ctx, in.ID, "", "10.0.0.8", SessionLengths{})
-	if list, err := s.Sessions(ctx, "", annUser); err != nil || len(list) != 1 || list[0].ID != ann.ID {
+	ann, err = signIn(s, phone, "10.0.0.8")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Her sessions: the one her invitation began, which holds its eight
+	// hours, and this one.
+	if list, err := s.Sessions(ctx, "", annUser); err != nil || len(list) != 2 || list[1].ID != ann.ID {
 		t.Errorf("Ann's sessions: %v %+v", err, list)
 	}
 	if _, err := s.Sessions(ctx, "olga", annUser); err == nil {
@@ -146,12 +105,7 @@ func TestSigningIn(t *testing.T) {
 	enabled := false
 	s.SetUser(ctx, "ann", UserEdit{Disabled: &enabled}, olga)
 
-	// Ann changes her password, giving the old one; Olga ends her
-	// session.
-	refusedWith(t, "a wrong old password", s.ChangePassword(ctx, "not the password", "ann's new long password", "10.0.0.8", annUser), CodeSignInRefused)
-	if err := s.ChangePassword(ctx, "ann's long password", "ann's new long password", "10.0.0.8", annUser); err != nil {
-		t.Fatal(err)
-	}
+	// Olga ends Ann's session; Ann ends none of Olga's.
 	if err := s.EndSession(ctx, ann.ID, olga); err != nil {
 		t.Fatal(err)
 	}
@@ -159,27 +113,6 @@ func TestSigningIn(t *testing.T) {
 		t.Errorf("a session Olga ended: %v", err)
 	}
 	refusedWith(t, "a session that is another's", s.EndSession(ctx, sess.ID, annUser), CodeUnknownSession)
-
-	// Ann sets up a second step of her own, and clears it; Dan's is
-	// required, so he may not clear his own, and an administrator may.
-	set, err := s.SetUpMySecondStep(ctx, annUser)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if codes, err := s.ConfirmMySecondStep(ctx, StepCode(set.Secret, clock.Now()), "10.0.0.8", annUser); err != nil || len(codes) != 10 {
-		t.Fatalf("Ann's own second step: %v %v", err, codes)
-	}
-	if has, required, err := s.HasSecondStep(ctx, "", annUser); err != nil || !has || required {
-		t.Errorf("Ann's second step: %v %v %v", has, required, err)
-	}
-	if err := s.ClearSecondStep(ctx, "", annUser); err != nil {
-		t.Errorf("Ann clears her own: %v", err)
-	}
-	s.CreateUser(ctx, User{ID: "dan", Kind: ActorPerson, System: []string{GroupDesigners}}, olga)
-	refusedWith(t, "Dan clears his own required one", s.ClearSecondStep(ctx, "", danUser), CodeForbidden)
-	if err := s.ClearSecondStep(ctx, "dan", olga); err != nil {
-		t.Errorf("Olga clears Dan's: %v", err)
-	}
 
 	// The log keeps every sign-in, refused ones too; it is an
 	// administrator's.
@@ -195,7 +128,7 @@ func TestSigningIn(t *testing.T) {
 		}
 		got = append(got, e.Way+" "+mark)
 	}
-	if want := "password refused link ok password refused second_step refused second_step ok second_step ok second_step refused second_step ok second_step refused"; strings.Join(got, " ") != want {
+	if want := "passkey ok passkey refused"; strings.Join(got, " ") != want {
 		t.Errorf("Olga's sign-ins:\n%s\nwant\n%s", strings.Join(got, " "), want)
 	}
 	if _, err := s.SignIns(ctx, SignInFilter{}, annUser); err == nil {
@@ -204,8 +137,7 @@ func TestSigningIn(t *testing.T) {
 
 	// Opened again, a session that holds is there, and one that was
 	// ended is not.
-	in, _ = s.BeginSignIn(ctx, "ann", "ann's new long password", "10.0.0.8")
-	kept, err := s.FinishSignIn(ctx, in.ID, "", "10.0.0.8", SessionLengths{})
+	kept, err := signIn(s, phone, "10.0.0.8")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,40 +152,34 @@ func TestSigningIn(t *testing.T) {
 }
 
 // Sign-ins that keep failing wait: five within a quarter of an hour for
-// one user, twenty from one address, and the wait grows.
+// one person, and the wait grows.
 func TestSignInsThatKeepFailingWait(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
 	clock := &still{now: now}
 	s := openUsers(t, filepath.Join(t.TempDir(), "acme.fado"), clock)
 	s.CreateUser(ctx, User{ID: "ann", Kind: ActorPerson}, machine)
-	link, _ := s.CreatePasswordLink(ctx, "ann", machine)
-	s.UsePasswordLink(ctx, link.Token, "ann's long password", "10.0.0.8")
+	inv, _ := s.CreateInvitation(ctx, "ann", machine)
+	phone := webauthntest.New(webauthntest.ES256)
+	invited(t, s, inv.Token, phone, "Ann's phone")
+	// A copy of her passkey that signs wrongly, as a guess at it would.
+	guess := *phone
+	guess.BreakSignature = true
 	for i := 0; i < 5; i++ {
-		_, err := s.BeginSignIn(ctx, "ann", "a guess at it", "10.0.0.9")
+		_, err := signIn(s, &guess, "10.0.0.9")
 		refusedWith(t, "a guess", err, CodeSignInRefused)
 	}
-	_, err := s.BeginSignIn(ctx, "ann", "ann's long password", "10.0.0.8")
-	refusedWith(t, "the right password after five guesses", err, CodeTooManyAttempts)
+	_, err := signIn(s, phone, "10.0.0.8")
+	refusedWith(t, "the right passkey after five guesses", err, CodeTooManyAttempts)
 	clock.set(now.Add(2 * time.Second))
-	if _, err := s.BeginSignIn(ctx, "ann", "ann's long password", "10.0.0.8"); err != nil {
+	if _, err := signIn(s, phone, "10.0.0.8"); err != nil {
 		t.Errorf("after the wait: %v", err)
-	}
-	// Twenty guesses from one address, at as many users, and the address
-	// waits; another address does not.
-	for i := 0; i < 20; i++ {
-		s.BeginSignIn(ctx, "user"+string(rune('a'+i)), "a guess at it", "10.0.0.66")
-	}
-	_, err = s.BeginSignIn(ctx, "ann", "ann's long password", "10.0.0.66")
-	refusedWith(t, "the right password from a guessing address", err, CodeTooManyAttempts)
-	if _, err := s.BeginSignIn(ctx, "ann", "ann's long password", "10.0.0.8"); err != nil {
-		t.Errorf("Ann from her own address: %v", err)
 	}
 }
 
 // The wait after the fifth failure is a second, though the clock turns a
 // second between that failure and the next try: five guesses at the
-// end of one second, and the right password two milliseconds later, at
+// end of one second, and the right passkey two milliseconds later, at
 // the start of the next, waits. A slow runner of the chapter's test met
 // it.
 func TestTheWaitHoldsAcrossTheTurnOfASecond(t *testing.T) {
@@ -262,17 +188,159 @@ func TestTheWaitHoldsAcrossTheTurnOfASecond(t *testing.T) {
 	clock := &still{now: end}
 	s := openUsers(t, filepath.Join(t.TempDir(), "acme.fado"), clock)
 	s.CreateUser(ctx, User{ID: "ann", Kind: ActorPerson}, machine)
-	link, _ := s.CreatePasswordLink(ctx, "ann", machine)
-	s.UsePasswordLink(ctx, link.Token, "ann's long password", "10.0.0.8")
+	inv, _ := s.CreateInvitation(ctx, "ann", machine)
+	phone := webauthntest.New(webauthntest.ES256)
+	invited(t, s, inv.Token, phone, "Ann's phone")
+	guess := *phone
+	guess.BreakSignature = true
 	for i := 0; i < 5; i++ {
-		_, err := s.BeginSignIn(ctx, "ann", "a guess at it", "10.0.0.9")
+		_, err := signIn(s, &guess, "10.0.0.9")
 		refusedWith(t, "a guess", err, CodeSignInRefused)
 	}
 	clock.set(end.Add(2 * time.Millisecond))
-	_, err := s.BeginSignIn(ctx, "ann", "ann's long password", "10.0.0.8")
-	refusedWith(t, "the right password 2 ms after the fifth guess", err, CodeTooManyAttempts)
+	_, err := signIn(s, phone, "10.0.0.8")
+	refusedWith(t, "the right passkey 2 ms after the fifth guess", err, CodeTooManyAttempts)
 	clock.set(end.Add(1001 * time.Millisecond))
-	if _, err := s.BeginSignIn(ctx, "ann", "ann's long password", "10.0.0.8"); err != nil {
+	if _, err := signIn(s, phone, "10.0.0.8"); err != nil {
 		t.Errorf("a second after the fifth guess: %v", err)
+	}
+}
+
+// A database made before passwords went (ADR-0088, item 11, step 4):
+// its tables of passwords, of the links that set one and of the second
+// steps stay as they are, and nothing reads or writes them. A person who
+// has a passkey signs in. A person who has only a password has no way
+// in, and the session their password began holds no more, until an
+// administrator invites them. A new database has none of the three
+// tables.
+func TestADatabaseWithPasswordsInIt(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC)
+	clock := &still{now: now}
+	path := filepath.Join(t.TempDir(), "acme.fado")
+	s := openUsers(t, path, clock)
+	tables := func(path string) map[string]int {
+		t.Helper()
+		db, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		out := map[string]int{}
+		for _, name := range []string{"fado_passwords", "fado_password_links", "fado_second_steps"} {
+			var made int
+			if err := db.QueryRow("SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", name).Scan(&made); err != nil {
+				t.Fatal(err)
+			}
+			if made == 0 {
+				continue
+			}
+			var rows int
+			if err := db.QueryRow("SELECT count(*) FROM " + name).Scan(&rows); err != nil {
+				t.Fatal(err)
+			}
+			out[name] = rows
+		}
+		return out
+	}
+	// A new database makes none of the three.
+	if have := tables(path); len(have) != 0 {
+		t.Fatalf("a new database has %v", have)
+	}
+	for _, u := range []User{
+		{ID: "olga", Kind: ActorPerson, System: []string{GroupAdministrators}},
+		{ID: "ann", Kind: ActorPerson, Groups: []string{"finance"}},
+		{ID: "jan", Kind: ActorPerson, Groups: []string{"finance"}},
+	} {
+		if _, err := s.CreateUser(ctx, u, machine); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Olga has a passkey.
+	inv, _ := s.CreateInvitation(ctx, "olga", machine)
+	laptop := webauthntest.New(webauthntest.ES256)
+	olgas := invited(t, s, inv.Token, laptop, "Olga's laptop")
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// What the engine before left in the file, written as it wrote it:
+	// the three tables, a password of Olga's and of Jan's, a second step
+	// of Olga's, a link of Ann's that was never used, a session Jan's
+	// password began, and their entries in the log of sign-ins.
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := now.Unix()
+	for _, stmt := range []struct {
+		text string
+		args []any
+	}{
+		{`CREATE TABLE fado_passwords (user TEXT PRIMARY KEY, hash BLOB NOT NULL, salt BLOB NOT NULL, rounds INTEGER NOT NULL, set_at INTEGER NOT NULL, set_by TEXT NOT NULL)`, nil},
+		{`CREATE TABLE fado_second_steps (user TEXT PRIMARY KEY, secret BLOB NOT NULL, codes TEXT NOT NULL, last_step INTEGER NOT NULL, set_at INTEGER NOT NULL)`, nil},
+		{`CREATE TABLE fado_password_links (id TEXT PRIMARY KEY, user TEXT NOT NULL, hash BLOB NOT NULL, made_at INTEGER NOT NULL, made_by TEXT NOT NULL, ends INTEGER NOT NULL, used_at INTEGER NOT NULL)`, nil},
+		{`INSERT INTO fado_passwords (user, hash, salt, rounds, set_at, set_by) VALUES ('olga', x'01', x'02', 600000, ?, 'olga'), ('jan', x'03', x'04', 600000, ?, 'jan')`, []any{at, at}},
+		{`INSERT INTO fado_second_steps (user, secret, codes, last_step, set_at) VALUES ('olga', x'05', '[]', 0, ?)`, []any{at}},
+		{`INSERT INTO fado_password_links (id, user, hash, made_at, made_by, ends, used_at) VALUES ('L1', 'ann', x'06', ?, 'olga', ?, 0)`, []any{at, at + 86400}},
+		{`INSERT INTO fado_sessions (id, user, hash, way, address, created_at, used_at, ends, idle, ended_at, ended_by) VALUES ('JANSESSION', 'jan', ?, 'password', '10.0.0.9', ?, ?, ?, 28800, 0, '')`, nil},
+	} {
+		args := stmt.args
+		if strings.Contains(stmt.text, "JANSESSION") {
+			sum := hashSecret(strings.Repeat("A", secretLen))
+			args = []any{sum[:], at, at, at + 30*86400}
+		}
+		if _, err := old.Exec(stmt.text, args...); err != nil {
+			t.Fatalf("%s: %v", stmt.text[:40], err)
+		}
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	before := tables(path)
+	if before["fado_passwords"] != 2 || before["fado_second_steps"] != 1 || before["fado_password_links"] != 1 {
+		t.Fatalf("what the file holds before: %v", before)
+	}
+
+	// The engine of today opens it.
+	s = openUsers(t, path, clock)
+	// Olga's passkey signs her in, and the session it began holds: her
+	// password and her second step are asked by nobody.
+	if p, _, err := s.SessionCaller(ctx, olgas.Token); err != nil || p.ID != "olga" {
+		t.Errorf("Olga's session, begun with her passkey: %v %+v", err, p)
+	}
+	if _, err := signIn(s, laptop, officeAt); err != nil {
+		t.Errorf("Olga signs in with her passkey: %v", err)
+	}
+	// The session Jan's password began holds no more, and is not listed.
+	jans := sessionPrefix + "JANSESSION"[:keyIDLen] + "_" + strings.Repeat("A", secretLen)
+	if _, _, err := s.SessionCaller(ctx, jans); err != ErrUnknownKey {
+		t.Errorf("the session a password began: %v", err)
+	}
+	if list, err := s.Sessions(ctx, "jan", olga); err != nil || len(list) != 0 {
+		t.Errorf("Jan's sessions: %v %+v", err, list)
+	}
+	// Jan has a password and no passkey: he has no way in until an
+	// administrator invites him, and then his passkey lets him in.
+	if keys, err := s.Passkeys(ctx, "jan", olga); err != nil || len(keys) != 0 {
+		t.Fatalf("Jan's passkeys: %v %+v", err, keys)
+	}
+	jan, err := s.CreateInvitation(ctx, "jan", olga)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone := webauthntest.New(webauthntest.ES256)
+	if sess := invited(t, s, jan.Token, phone, "Jan's phone"); sess.User != "jan" || sess.Way != WayPasskey {
+		t.Errorf("Jan's session with his invitation: %+v", sess)
+	}
+	if _, err := signIn(s, phone, officeAt); err != nil {
+		t.Errorf("Jan signs in with his passkey: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The three tables hold what they held.
+	if after := tables(path); after["fado_passwords"] != 2 || after["fado_second_steps"] != 1 || after["fado_password_links"] != 1 {
+		t.Errorf("what the file holds after: %v, before %v", after, before)
 	}
 }

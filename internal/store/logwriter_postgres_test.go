@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/FadoDB/fadodb/internal/webauthn/webauthntest"
 )
 
 // On Postgres the documents and the logs do not wait for each other
@@ -68,20 +70,36 @@ func TestPostgres_AChangeTakesTheLogsTurn(t *testing.T) {
 	if _, err := s.CreateUser(ctx, User{ID: "ann", Kind: ActorPerson}, machine); err != nil {
 		t.Fatal(err)
 	}
-	link, err := s.CreatePasswordLink(ctx, "ann", machine)
+	inv, err := s.CreateInvitation(ctx, "ann", machine)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Ann adds her passkey with her invitation, which signs her in: the
+	// session and the entry of the log are one change. Each try answers
+	// a question of its own, since a question holds once.
+	phone := webauthntest.New(webauthntest.ES256)
+	enter := func() error {
+		question, err := s.InvitationQuestion(ctx, inv.Token, acmeOrigin)
+		if err != nil {
+			return err
+		}
+		answer, err := phone.Make(acmeOrigin, question)
+		if err != nil {
+			return err
+		}
+		_, err = s.UseInvitation(ctx, inv.Token, []byte(answer), "Ann's phone", acmeOrigin, "10.0.0.7", SessionLengths{})
+		return err
 	}
 	release := holdLog(t, s, path)
 	defer release()
 	defer func(was time.Duration) { writerWait = was }(writerWait)
 	writerWait = 300 * time.Millisecond
-	if err := s.UsePasswordLink(ctx, link.Token, "ann's long password", "10.0.0.7"); code(err) != CodeStorage {
+	if err := enter(); code(err) != CodeStorage {
 		t.Errorf("a sign-in while the log's turn is another program's: %v", err)
 	}
 	release()
 	writerWait = 10 * time.Second
-	if err := s.UsePasswordLink(ctx, link.Token, "ann's long password", "10.0.0.7"); err != nil {
+	if err := enter(); err != nil {
 		t.Errorf("the same sign-in afterwards: %v", err)
 	}
 	if got, err := s.SignIns(ctx, SignInFilter{}, olga); err != nil || len(got) != 1 || !got[0].OK {
