@@ -1,6 +1,6 @@
 # ADR-0150: What 1.0 promises, and how a change is made after it
 
-- Status: Accepted (the owner, 2027-01-01: "yes it's ok on all 9", of the nine choices this record made). It is a rule for every release from v1.0.0 on, and it builds one thing: the kept list of item 9 and the test that holds the engine to it; carries out the promise that ADR-0003, ADR-0011 and ADR-0029 name for 1.0; amends ADR-0055 (item 12: what it says of `/v1` holds for the whole list of item 2) and ADR-0103 (its line "Before 1.0 no file has to be carried over, so this is a courtesy, not a promise", under Consequences: from v1.0.0 a database of v0.7.0 on is carried over as a promise, item 5)
+- Status: Accepted (the owner, 2027-01-01: "yes it's ok on all 9", of the nine choices this record made). It is a rule for every release from v1.0.0 on, and it builds one thing, built on 2027-01-01: the kept list of item 9 and the test that holds the engine to it (no list is kept yet; the first is kept at v0.12.0); carries out the promise that ADR-0003, ADR-0011 and ADR-0029 name for 1.0; amends ADR-0055 (item 12: what it says of `/v1` holds for the whole list of item 2) and ADR-0103 (its line "Before 1.0 no file has to be carried over, so this is a courtesy, not a promise", under Consequences: from v1.0.0 a database of v0.7.0 on is carried over as a promise, item 5)
 - Date: 2027-01-01
 
 ## Context
@@ -219,6 +219,90 @@ which about 30 are built and decide parts of the list above.
     | It mends a fault | the changelog; and the heading of item 7 when a program may have leaned on the fault |
     | It takes away, renames or changes a meaning | item 8: marked in 1.x, done in 2.0 |
 
+## Built
+
+The list and its test were built on 2027-01-01, with this record. What
+building them decided:
+
+1. **The list is one file, one line for each part**:
+   `api/promise.txt`. `make docs` writes it from the engine's own
+   tables, and the test that holds the other written pages holds it. A
+   line is a key and, after a colon, its form:
+   `command transition takes class: text, needed`. It holds no words
+   for people or for agents, so a description is made better without a
+   line changing.
+
+2. **A kept list is a copy of that file**, `api/kept/<release>.txt`,
+   written by `make keep VERSION=<release>` in the pull request that
+   makes the release, so that the tag holds its own list. The command
+   refuses a name that is no release, and a list that is kept already.
+   No list is kept yet: the first is kept at v0.12.0.
+
+3. **The engine is held to every kept list.** A line of one that is
+   gone or differs fails; a line more does not. The test is proved on
+   small lists made for it: an entry gone, a member gone, a type
+   changed, a mark changed, a case changed, an addition.
+
+4. **A difference that is meant is named** in
+   `api/kept/differences.json`: the kept list, the line of it or the
+   beginning of several lines ending in a star, the record, and why.
+   A difference that names nothing fails, so the file holds what is so
+   and no more.
+
+5. **Where each part is read from.**
+
+   | Part | Read from |
+   |---|---|
+   | The numbers: `/v1`, the bytecode's format, the package's format, the earliest layout brought up | the engine's constants. The layout's own number is not on the list: it rises |
+   | A command: its mark, its members, the members of its answer | the table of the commands |
+   | The other addresses under `/v1` | the description of the commands for other languages, which a test holds to a door |
+   | The codes of refusals | the engine's constants, as the chapter of refusals reads them |
+   | A function: its arguments, its kind, the type it answers | the catalogue. A function that is not built yet is a plan, and is not listed |
+   | An event: its kinds and its members | the store's list of kinds, and the members of the value a command answers |
+   | The published schemas | the three files, value by value, without their words |
+   | The engine's own columns of the views | a database that holds two classes with nothing in common: what the views of both have is the engine's. The system tables, from their definitions |
+   | The door: its tools, the members of the five that are no command, the commands it withholds, the versions of the protocol | the door itself, asked for its list as an agent's program asks, and its own account of what it withholds |
+   | The Go packages | the Go type checker, over the source of the four packages and what the compiler wrote down of the ones they import. A type of the engine's own that an exported form names is listed under its own package, with its exported fields and methods |
+   | The library of C | the declarations of `cabi/fadodb.h`, without its comments |
+   | The program's commands and flags | the program itself: each command is asked for its help, and the flags it declared on the way are read |
+   | The names a settings file may hold | the program's own lists of them |
+   | The suites | each case by its name, or its formula, and a digest of all it says; and each part of what a file sets up for its cases |
+
+6. **The program had no table of its flags.** They are read from the
+   program as it runs. The commands are the ones its help names, and
+   the ones a command's own help names, as `fadodb user invite`.
+
+7. **Not on the list**, and held otherwise:
+   - the members of a definition, which the suites and the manual's
+     examples hold;
+   - how a value of each type looks in SQL, which the test of the
+     chapter on views holds;
+   - the form of the stream of changes, which its tests hold;
+   - the calls of the packages on PyPI and npm;
+   - the settings of the agent runner.
+
+8. **The mark of item 10** is a line `marked` and the part. Nothing is
+   marked. A kept list does not hold the engine to a part it marked,
+   and a part a kept list promised gets no mark later unless the
+   difference is named. The mark beside a part on the page of commands
+   and in the OpenAPI document is built when the first part is marked.
+
+9. **The test runs the `go` command**, to ask where the compiler wrote
+   down the packages the four import. No test of the core did before.
+
+10. **Tried on what v0.11.0 had.** The same generator wrote the list in
+    a worktree of the tag v0.11.0; that list is not kept in the
+    repository. Used as a kept list against this engine, the test
+    named 45 lines and no other: the commands `create_password_link`
+    and `clear_second_step` with their members and their places at the
+    door, twelve calls of the Go package and three of its types with
+    their fields, one field of a session, and the program's command
+    `fadodb user password` with its flags. They are what went with
+    passwords and the six-digit second step (ADR-0088, step 4). The
+    engine has 16 lines that v0.11.0 had not, which is free.
+
+The manual's chapter "Versions" is written from this record.
+
 ## Marked
 
 Nothing yet. It is filled as the Proposed records are read (item 10).
@@ -305,6 +389,8 @@ ok on all 9".
 
 ## Performance
 
-Nothing changes in the engine. The test of the kept list reads files
-and the engine's own tables, and belongs with the tests of the written
-pages.
+Nothing changes in the engine. The test of the kept list belongs with
+the tests of the written pages. It reads files and the engine's own
+tables, opens one small database for the columns of the views, and
+runs `go list` for the Go packages: under a second on the machine it
+was built on, once the packages are compiled.

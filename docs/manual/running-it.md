@@ -452,6 +452,8 @@ or of a newer engine, is refused with `not_supported`; see
 backup before a newer release opens the database, and keep with each
 backup the release that made it: `fadodb version` says it, and the
 [changelog](../../CHANGELOG.md) says which release changes the file.
+[Versions](versions.md) says what a release may change, and what 1.0
+promises of it.
 
 ## Not here yet
 
