@@ -1,6 +1,6 @@
 # ADR-0149: The engine keeps the generic ways in and out; what knows a system lives outside it
 
-- Status: Proposed. It builds nothing. Accepted, it would say where a connector to a named system lives, name the ways in and out the engine holds, and keep three forms of a request out of the engine for 1.0
+- Status: Accepted (the owner, 2027-01-01: "agreed on all three", of the three choices this record made beyond his own words). It builds nothing: it says where a connector to a named system lives, names the ways in and out the engine holds, and keeps three forms of a request out of the engine for 1.0
 - Date: 2027-01-01
 
 ## Context
@@ -104,7 +104,9 @@ user. No record has said so until this one.
 
 The line is the owner's, and so are items 3 and 4: "yes, keep all
 three out of the engine for 1.0", and of telling people "I would leave
-as it is". These are the writer's, and each could go the other way.
+as it is". These three were the writer's, and each could have gone the
+other way. The owner agreed to all three on 2027-01-01: "agreed on all
+three".
 
 1. **The test of item 1**: a vendor, or a technology beyond a request
    over HTTP that carries JSON. The other way is a list of what is
