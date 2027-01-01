@@ -254,6 +254,39 @@ complete; the engine accepts it as it stands, with no note.
    the class: there a substitute and the person's own agent are refused,
    whatever the lines say, and the nearest word wins, so a transition
    may say `false` in a state that says `true` (ADR-0124).
+   **Say what an agent that talks to outsiders may read.** When people
+   who are no users are served by an agent, customers who call or
+   suppliers who ask about an invoice, give the agent's own user no
+   line of its own. It does what `everyone` may, such as file a
+   complaint, and it reads a customer's documents, and acts on them,
+   only while it acts for that customer. The customer is an id the
+   company keeps, in a variable that is required, and the lines
+   compare it with `ACTINGFOR()`:
+
+   ```jsonc
+   "access": {
+     "read":   "customer = ACTINGFOR() OR INGROUP(\"sales\")",
+     "create": "INGROUP(\"sales\")",
+     "update": "INGROUP(\"sales\")",
+     "delete": "FALSE",
+     "transition": {
+       "ship":   "INGROUP(\"sales\")",
+       "cancel": "customer = ACTINGFOR() OR INGROUP(\"sales\")"
+     }
+   }
+   ```
+
+   Name no agent and no group of agents in the lines. Mark the agent's
+   user `outside`, so that it is answered in the labels and the
+   descriptions of the class: write them for the customer's ears. Keep
+   what must stay unsaid with `rights`. Where the customer may be
+   blank, as in a complaint anybody files, add `NOT ISBLANK(customer)`.
+   Ask the client who checks that the caller is the customer, and how:
+   the engine checks the substitution, not the caller. A database
+   administrator records the `Substitution` after that check, `by` the
+   agent, `for` the customer's id, with a short `until` and the
+   `classes`. `docs/manual/guides/serve-outside-callers.md` has the
+   whole app, and `examples/apps/customer-service` its files.
    When the client says an agent does a step, give the agent the state
    as you would give it to a person, by its name or a group in the
    lines, and say what it is asked to do there, in words:

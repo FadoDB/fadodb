@@ -2545,6 +2545,29 @@ func TestGuide_ServeOutsideCallers(t *testing.T) {
 	if _, err := db.DefineClasses(ctx, classes, setup); err != nil {
 		t.Fatalf("the classes of the guide are refused: %v", err)
 	}
+	// The design skill shows the lines of the order, and they are these.
+	skill, err := os.ReadFile(filepath.Join("..", "skills", "fadodb-design", "parts", "class.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var order struct {
+		Access json.RawMessage `json:"access"`
+	}
+	if err := json.Unmarshal(classes[0], &order); err != nil {
+		t.Fatal(err)
+	}
+	taught := false
+	for _, m := range regexp.MustCompile("(?s)```jsonc\r?\n(.*?)\r?\n[ \t]*```").FindAllSubmatch(skill, -1) {
+		var shown struct {
+			Access json.RawMessage `json:"access"`
+		}
+		if json.Unmarshal([]byte("{"+string(m[1])+"}"), &shown) == nil && shown.Access != nil && same(shown.Access, order.Access) {
+			taught = true
+		}
+	}
+	if !taught {
+		t.Error("skills/fadodb-design/parts/class.md does not show the lines of the guide's Order")
+	}
 
 	// What the page sends, each under its mark.
 	marked := func(mark string) []byte {
@@ -2667,7 +2690,7 @@ func TestGuide_ServeOutsideCallers(t *testing.T) {
 		t.FailNow()
 	}
 	sub := document(made)
-	if sub.State != fado.SubstitutionActive || sub.Values["by"] != "desk" || sub.Values["for"] != "C-1042" || sub.CreatedBy != "olga" {
+	if reason, _ := sub.Values["reason"].(string); sub.State != fado.SubstitutionActive || sub.Values["by"] != "desk" || sub.Values["for"] != "C-1042" || sub.CreatedBy != "olga" || reason == "" {
 		t.Fatalf("the substitution: %+v", sub)
 	}
 

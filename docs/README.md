@@ -52,6 +52,7 @@ the engine on each push.
 | [Make a document in two ways, and name its save](manual/guides/make-and-save-by-name.md) | **written**; record 0131, on main, not yet in a release |
 | [Let somebody act for a person](manual/guides/acting-for-somebody.md) | **written** |
 | [Keep a step for the person](manual/guides/keep-a-step-for-the-person.md) | **written** |
+| [Let an agent serve people outside the company](manual/guides/serve-outside-callers.md) | **written**; on main, not yet in a release. Its app is the sample `examples/apps/customer-service`. A pass for one call, a code sent to the customer and a record of what was told to whom are planned, after 1.0 |
 | [Give a state to an agent](manual/guides/a-state-an-agent-works.md) | **written**; released with v0.11.0 |
 | [Connect ChatGPT](manual/guides/connect-chatgpt.md) | **written**; its steps are taken in ChatGPT, so they were tried by hand, on 2026-12-12, and no test runs them |
 | [Ask several people and go on when all have agreed](manual/guides/ask-several-people.md) | **written**; record 0116, proposed, released with v0.11.0 |
