@@ -151,7 +151,7 @@ func (s *Store) blobBytes(ctx context.Context, hash string) ([]byte, error) {
 func (s *Store) measureHeldFiles(ctx context.Context, old, c *class) error {
 	for _, nv := range c.cls.Variables {
 		ocv := old.byName[strings.ToUpper(nv.Name)]
-		if ocv == nil || !fileToImage(ocv.v, nv) {
+		if ocv == nil || s.ownImage || !fileToImage(ocv.v, nv) {
 			continue
 		}
 		files, err := s.heldFiles(ctx, old, nv.Name)
@@ -192,7 +192,7 @@ func (s *Store) putHeld(ctx context.Context, data []byte) (string, int64, error)
 func (s *Store) adoptImages(ctx context.Context, from, c *class, before, after *docRow, kids map[*child][]childRow) *Error {
 	for _, nv := range c.cls.Variables {
 		ocv := from.byName[strings.ToUpper(nv.Name)]
-		if ocv == nil || !fileToImage(ocv.v, nv) {
+		if ocv == nil || s.ownImage || !fileToImage(ocv.v, nv) {
 			continue
 		}
 		if ch, ok := c.childOfName(nv.Name); ok {

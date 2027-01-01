@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -74,51 +75,157 @@ func TestTheDatabasesOfEveryRelease(t *testing.T) {
 }
 
 // A record that takes a name for the engine, a namespace of actions, a
-// schema, a class, a table, an app, a state, takes it from then on: a
+// schema, a class, a table, an app, a state, takes it from then on. A
 // database that a release before it wrote may hold a thing of its own
-// under that name, and is opened all the same, with the thing as it
-// was. Each database here (testdata/released/names) was written by a
-// release that still took the definition, and holds one such thing
-// (scripts/released.sh TAG names).
+// under that name: it is opened all the same, the thing is the
+// database's as it was, and the engine's own of that name is left out
+// of that database and of no other (ADR-0150, item 2; ADR-0092, item 7;
+// ADR-0113 and ADR-0118, "A database that had the name").
+//
+// Each database here (testdata/released/names) was written by a release
+// that still took the definition, and holds one such thing
+// (scripts/released.sh TAG names), with what that release answered about
+// it. This engine is held to each as to the database of a release: every
+// row as it was, a second opening that changes nothing, every answer as
+// the release gave it; and then to what the name means in it.
 func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
 	onSQLite(t)
 	ctx := context.Background()
+	// ask answers a command as olga, and says it when the answer does not
+	// hold a text.
+	type asks func(command, object, holds string) []byte
+	refused := func(t *testing.T, s *Store, olga Principal, command, object, code string) {
+		t.Helper()
+		answer, err := execCommand(ctx, s, olga, command, []byte(object))
+		if err == nil || !strings.Contains(err.Error(), code) {
+			t.Errorf("%s %s is to be refused with %s: %v %s", command, object, code, err, answer)
+		}
+	}
 	for _, c := range []struct {
 		database string
 		took     string
-		// holds are questions, each with a text its answer holds; work is
-		// new work on what the database has under the name.
-		holds [][3]string
-		work  [][2]string
+		// more is what the name means in this database, beyond the
+		// answers: the thing works, and the engine's own is left out.
+		more func(t *testing.T, s *Store, olga Principal, ask asks, sent *releasedSent)
 	}{
 		{"v0.10.0.action-notify", "the namespace notify of actions, for the six that tell people (ADR-0118, v0.11.0)",
-			[][3]string{{"get_action", `{"name": "notify.send"}`, `"Tell the team"`}, {"list_actions", `{}`, `"notify.send"`}}, nil},
+			func(t *testing.T, s *Store, olga Principal, ask asks, sent *releasedSent) {
+				// The database's own notify.mail stands, and the engine's
+				// of that name is left out; the five others are there.
+				list := ask("list_actions", `{}`, `"Mail the desk"`)
+				if n := bytes.Count(list, []byte(`"name":"notify.mail"`)); n != 1 || bytes.Contains(list, []byte(`"Send mail"`)) {
+					t.Errorf("the database has an action notify.mail of its own, and the catalogue lists %d, or the engine's: %s", n, list)
+				}
+				for _, channel := range []string{"sms", "slack", "teams", "chat", "push"} {
+					if !bytes.Contains(list, []byte(`"name":"notify.`+channel+`"`)) {
+						t.Errorf("the engine's notify.%s is not in the catalogue: %s", channel, list)
+					}
+				}
+				ask("get_action", `{"name": "notify.mail"}`, `"Mail the desk"`)
+				// A rule that names the two runs them: the note is sent,
+				// the requests go out as the definitions say, and what
+				// came back is written into the note.
+				ask("transition", `{"class": "Note", "id": "N-2", "transition": "send"}`, `"state":"sent"`)
+				ask("drain", `{}`, `"attempted":2`)
+				ask("get", `{"class": "Note", "id": "N-2"}`, `"told":200`)
+				events := ask("events", `{"class": "Note", "id": "N-2"}`, `"action_run"`)
+				if n := bytes.Count(events, []byte(`"kind":"action_run"`)); n != 2 || bytes.Contains(events, []byte(`"action_failed"`)) {
+					t.Errorf("the rule of the note ran %d of its 2 actions: %s", n, events)
+				}
+				if got := sent.all(); !reflect.DeepEqual(got, []string{
+					`POST https://elsewhere.acme.example/team {"text":"The depot closes at four."}`,
+					`POST https://elsewhere.acme.example/desk {"desk":"front","line":"The depot closes at four."}`}) {
+					t.Errorf("the two actions sent: %q", got)
+				}
+				// The next version of an action the database holds there
+				// is taken; a name of the namespace it does not hold is
+				// the engine's, as in any database.
+				ask("define_action", `{"definition": {"name": "notify.send", "label": "Tell the whole team", "params": {"where": {"type": "text"}, "text": {"type": "text"}},
+					"returns": {"status": {"type": "number"}}, "request": {"method": "POST", "url": "where", "body": {"text": "text"}}, "result": {"status": "STATUS"}}}`, `"version":2`)
+				refused(t, s, olga, "define_action", `{"definition": {"name": "notify.page", "params": {"where": {"type": "text"}}, "request": {"method": "POST", "url": "where"}}}`, "reserved_name")
+				refused(t, s, olga, "define_action", `{"definition": {"name": "notify.sms", "params": {"where": {"type": "text"}}, "request": {"method": "POST", "url": "where"}}}`, "reserved_name")
+				refused(t, s, olga, "get_action", `{"name": "notify.sms"}`, "unknown_action")
+			}},
 		{"v0.10.0.schema-image", "the schema Image, for a picture (ADR-0113, v0.11.0)",
-			[][3]string{{"get_schema", `{"name": "Image"}`, `"caption"`}, {"get", `{"class": "Card", "id": "C-1"}`, `"The front"`}},
-			[][2]string{{"create", `{"class": "Card", "id": "C-2", "values": {"front": {"url": "https://acme.example/b.png", "caption": "The back"}}}`}}},
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				// The schema is the database's, listed once, after the
+				// nine the engine brings here.
+				list := ask("list_schemas", `{}`, `"File","Image"]`)
+				if n := bytes.Count(list, []byte(`"Image"`)); n != 1 {
+					t.Errorf("the schemas list Image %d times: %s", n, list)
+				}
+				if sch, ok := s.schemas.Lookup(model.ImageSchema); !ok || sch.Predefined || !s.ownImage {
+					t.Errorf("the schema Image of this database is to be its own")
+				}
+				// An object of it is what the database's schema says, and
+				// not a picture: it takes its own fields and no file.
+				ask("create", `{"class": "Card", "id": "C-3", "values": {"front": {"url": "https://acme.example/e.png", "caption": "A third", "stars": 5}}}`, `"best":true`)
+				refused(t, s, olga, "create", `{"class": "Card", "id": "C-4", "values": {"front": {"file": {"hash": "00", "name": "a.png"}, "alt": "A picture"}}}`, "unknown")
+				// A picture put here is a file, as before the engine had
+				// the schema.
+				picture, err := os.ReadFile(filepath.Join("testdata", "blue-purple-pink.lossy.webp"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				fact, err := s.PutBlob(ctx, "front.webp", "", bytes.NewReader(picture))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if _, err := s.Set(ctx, "Card", "C-1", Values{"scan": fact}, As(olga)); err != nil {
+					t.Errorf("a picture put as a file: %v", err)
+				}
+				ask("get", `{"class": "Card", "id": "C-1"}`, `"name":"front.webp"`)
+				// The schema is defined again as any schema of the database
+				// is: the same words change nothing, and other words wait
+				// while a class uses it, which is the rule for every
+				// schema and no refusal of the name. A new class takes it.
+				ask("define_schema", `{"definition": {"name": "Image", "fields": {"url": "text", "caption": "text", "stars": "int"}, "presentation": {"title": "caption", "subtitle": "url"}}}`, `"version":1`)
+				refused(t, s, olga, "define_schema", `{"definition": {"name": "Image", "fields": {"url": "text", "caption": "text", "stars": "int", "credit": "text"}}}`, "the class Card uses the schema Image")
+				ask("define_class", `{"definition": {"name": "Poster", "variables": {"face": {"type": "object", "schema": "Image"}},
+					"states": {"initial": "open", "list": ["open", "done"], "final": ["done"]}, "transitions": [{"name": "finish", "from": "open", "to": "done"}],
+					"access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}`, `"Poster"`)
+				ask("create", `{"class": "Poster", "id": "P-1", "values": {"face": {"url": "https://acme.example/p.png", "stars": 1}}}`, `"url":"https://acme.example/p.png"`)
+			}},
 		{"v0.10.0.class-designrecord", "the class DesignRecord, for the design records of an app (ADR-0114, v0.11.0)",
-			[][3]string{{"get", `{"class": "DesignRecord", "id": "D-1"}`, `"A record of our own."`}},
-			[][2]string{{"create", `{"class": "DesignRecord", "id": "D-2", "values": {"what": "Another record of our own."}}`}}},
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				ask("create", `{"class": "DesignRecord", "id": "D-2", "values": {"what": "Another record of our own."}}`, `"Another record of our own."`)
+			}},
 		{"v0.7.0.class-systemapps", "the name of the system table SystemApps, here of a class (ADR-0092, v0.8.0)",
-			[][3]string{{"get", `{"class": "SystemApps", "id": "S-1"}`, `"An app of the system department."`}},
-			[][2]string{{"transition", `{"class": "SystemApps", "id": "S-1", "transition": "finish"}`}}},
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				ask("transition", `{"class": "SystemApps", "id": "S-1", "transition": "finish"}`, `"state":"done"`)
+				if list := ask("list_tables", `{}`, `"SystemClasses"`); bytes.Contains(list, []byte(`"SystemApps"`)) {
+					t.Errorf("the system table SystemApps is to be left out of a database with a class of that name: %s", list)
+				}
+			}},
 		{"v0.7.0.table-systemusers", "the name of the system table SystemUsers, here of a table (ADR-0092, v0.8.0)",
-			[][3]string{{"table_rows", `{"table": "SystemUsers"}`, `"desk":"4"`}},
-			[][2]string{{"import_rows", `{"table": "SystemUsers", "rows": [{"login": "ben", "desk": "7"}]}`}}},
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				ask("import_rows", `{"table": "SystemUsers", "rows": [{"login": "ben", "desk": "7"}]}`, `"imported":1`)
+				ask("table_rows", `{"table": "SystemUsers"}`, `"desk":"7"`)
+			}},
 		{"v0.7.0.app-system", "the app System, the engine's own (ADR-0092, v0.8.0)",
-			[][3]string{{"get_app", `{"name": "System"}`, `"The system department"`}, {"get", `{"class": "Ticket", "id": "T-1"}`, `"A new screen."`}},
-			[][2]string{{"transition", `{"class": "Ticket", "id": "T-1", "transition": "finish"}`}}},
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				ask("get_app", `{"name": "System"}`, `"The system department"`)
+				ask("transition", `{"class": "Ticket", "id": "T-1", "transition": "finish"}`, `"state":"done"`)
+			}},
 		{"v0.10.0.state-start", "the word start, for where a document is before it is made, and the names create and save of the moves every class has (ADR-0131, after v0.11.0)",
-			[][3]string{{"get", `{"class": "Run", "id": "R-1"}`, `"state":"open"`}, {"get", `{"class": "Run", "id": "R-2"}`, `"state":"start"`}},
-			[][2]string{{"transition", `{"class": "Run", "id": "R-2", "transition": "create"}`}, {"transition", `{"class": "Run", "id": "R-2", "transition": "save", "values": {"what": "saved"}}`},
-				{"create", `{"class": "Run", "id": "R-3", "values": {"what": "a third"}}`}}},
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				ask("transition", `{"class": "Run", "id": "R-2", "transition": "create"}`, `"state":"open"`)
+				ask("transition", `{"class": "Run", "id": "R-2", "transition": "save", "values": {"what": "saved"}}`, `"what":"saved"`)
+				ask("create", `{"class": "Run", "id": "R-3", "values": {"what": "a third"}}`, `"state":"start"`)
+			}},
 	} {
 		t.Run(c.database, func(t *testing.T) {
 			t.Parallel()
+			stem := filepath.Join("testdata", "released", "names", c.database)
+			said := releasedAnswers(t, stem+".answers.json.gz")
 			path := filepath.Join(t.TempDir(), "names.fado")
-			releasedFile(t, filepath.Join("testdata", "released", "names", c.database+".fado.gz"), path)
+			releasedFile(t, stem+".fado.gz", path)
 			was := releasedRowsOf(t, path)
-			o := Options{Users: true, Outbox: OutboxOptions{Manual: true}, Outbound: releasedOutbound{}}
+			// The clock stands where the release answered, no worker runs,
+			// and a request the database sends is taken and answered here.
+			at := time.Unix(said.At, 0)
+			sent := &releasedSent{}
+			o := Options{Users: true, Outbox: OutboxOptions{Manual: true}, Outbound: sent, Now: func() time.Time { return at }}
 			s, err := Open(path, o)
 			if err != nil {
 				t.Fatalf("a later release took %s, and the database that held one of its own does not open: %v", c.took, err)
@@ -126,34 +233,82 @@ func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
 			if err := s.Close(); err != nil {
 				t.Fatal(err)
 			}
-			for _, lost := range was.lostIn(releasedRowsOf(t, path)) {
+			is := releasedRowsOf(t, path)
+			layout := releasedLayoutMark(t, path)
+			for _, lost := range was.lostIn(is) {
 				t.Error(lost)
 			}
 			if s, err = Open(path, o); err != nil {
 				t.Fatal(err)
 			}
+			if err := s.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if again := releasedRowsOf(t, path); !reflect.DeepEqual(is, again) {
+				t.Fatalf("opening the database a second time changed it: %s", is.differs(again))
+			}
+			if again := releasedLayoutMark(t, path); again != layout {
+				t.Fatalf("opening the database a second time wrote to its layout: the mark was %d and is %d", layout, again)
+			}
+			if s, err = Open(path, o); err != nil {
+				t.Fatal(err)
+			}
 			defer s.Close()
+			said.asksAgain(t, s)
 			olga, ok := s.releasedCaller("olga")
 			if !ok {
 				t.Fatal("the database has no olga")
 			}
-			for _, q := range c.holds {
-				answer, err := execCommand(ctx, s, olga, q[0], []byte(q[1]))
-				if err != nil || !bytes.Contains(answer, []byte(q[2])) {
-					t.Errorf("%s %s: the answer is to hold %s: %v %s", q[0], q[1], q[2], err, answer)
+			ask := func(command, object, holds string) []byte {
+				t.Helper()
+				answer, err := execCommand(ctx, s, olga, command, []byte(object))
+				if err != nil || !bytes.Contains(answer, []byte(holds)) {
+					t.Errorf("%s %s: the answer is to hold %s: %v %s", command, object, holds, err, answer)
 				}
+				return answer
 			}
-			for _, step := range c.work {
-				if _, err := execCommand(ctx, s, olga, step[0], []byte(step[1])); err != nil {
-					t.Errorf("new work, %s %s: %v", step[0], step[1], err)
+			// The engine's own of every name this database did not take
+			// is here, as in any database.
+			if !strings.HasSuffix(c.database, "action-notify") {
+				ask("list_actions", `{}`, `"label":"Send mail"`)
+				refused(t, s, olga, "define_action", `{"definition": {"name": "notify.send", "params": {"where": {"type": "text"}}, "request": {"method": "POST", "url": "where"}}}`, "reserved_name")
+			}
+			if !strings.HasSuffix(c.database, "schema-image") {
+				if sch, ok := s.schemas.Lookup(model.ImageSchema); !ok || !sch.Predefined || s.ownImage {
+					t.Errorf("the schema Image of this database is to be the engine's")
 				}
+				refused(t, s, olga, "define_schema", `{"definition": {"name": "Image", "fields": {"url": "text"}}}`, "reserved_name")
 			}
+			c.more(t, s, olga, ask, sent)
 			check, err := s.checkLog(ctx)
 			if err != nil || len(check.Faults) > 0 {
 				t.Errorf("the check of the log: %v %+v", err, check)
 			}
 		})
 	}
+}
+
+// releasedSent is what takes the requests of a database's own actions
+// in a test: it lets every address through, keeps what was sent and
+// answers that it came.
+type releasedSent struct {
+	mu   sync.Mutex
+	took []string
+}
+
+func (r *releasedSent) Check(string, string) error { return nil }
+
+func (r *releasedSent) Send(_ context.Context, req *OutboundRequest) (*OutboundReply, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.took = append(r.took, req.Method+" "+req.URL+" "+string(req.Body))
+	return &OutboundReply{Status: 200, Body: []byte(`{}`)}, nil
+}
+
+func (r *releasedSent) all() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.took...)
 }
 
 // releasedOn are the releases whose databases the test opens, and the
@@ -291,46 +446,7 @@ func (said *released) opens(t *testing.T, stem string) {
 			s.Close()
 		}
 	}()
-	if execCommand == nil {
-		t.Fatal("the tests of the store were not given the command set")
-	}
-	for _, first := range []bool{true, false} {
-		for i, q := range said.Asked {
-			if q.First != first {
-				continue
-			}
-			who, ok := s.releasedCaller(q.As)
-			if !ok {
-				t.Fatalf("question %d is asked as %s, whom the database does not have", i, q.As)
-			}
-			what := fmt.Sprintf("%s, asked by %s: %s", q.Command, q.As, q.Object)
-			answer, err := execCommand(ctx, s, who, q.Command, q.Object)
-			if q.Refused != "" {
-				var refusal *Error
-				if !errors.As(err, &refusal) || refusal.Code != q.Refused {
-					t.Errorf("%s\n  %s refused it with %s; now: %v %s", what, said.Release, q.Refused, err, answer)
-				}
-				continue
-			}
-			if err != nil {
-				t.Errorf("%s\n  %s answered it; now it is refused: %v", what, said.Release, err)
-				continue
-			}
-			var then, now any
-			if err := releasedJSON(q.Answer, &then); err != nil {
-				t.Fatalf("%s: what %s answered: %v", what, said.Release, err)
-			}
-			if err := releasedJSON(answer, &now); err != nil {
-				t.Fatalf("%s: the answer: %v", what, err)
-			}
-			if q.Command == "sql" {
-				then, now = releasedByColumn(t, then), releasedByColumn(t, now)
-			}
-			for _, d := range releasedLess(q.Command, "", then, now) {
-				t.Errorf("%s\n  %s", what, d)
-			}
-		}
-	}
+	said.asksAgain(t, s)
 	if t.Failed() {
 		t.FailNow()
 	}
@@ -376,6 +492,55 @@ func (said *released) opens(t *testing.T, stem string) {
 	s = nil
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// asksAgain asks this engine every question the released program
+// answered, as the same caller, and holds each answer to the one the
+// program gave: the questions about a log that the others write to
+// first, then the rest in their order.
+func (said *released) asksAgain(t *testing.T, s *Store) {
+	t.Helper()
+	ctx := context.Background()
+	if execCommand == nil {
+		t.Fatal("the tests of the store were not given the command set")
+	}
+	for _, first := range []bool{true, false} {
+		for i, q := range said.Asked {
+			if q.First != first {
+				continue
+			}
+			who, ok := s.releasedCaller(q.As)
+			if !ok {
+				t.Fatalf("question %d is asked as %s, whom the database does not have", i, q.As)
+			}
+			what := fmt.Sprintf("%s, asked by %s: %s", q.Command, q.As, q.Object)
+			answer, err := execCommand(ctx, s, who, q.Command, q.Object)
+			if q.Refused != "" {
+				var refusal *Error
+				if !errors.As(err, &refusal) || refusal.Code != q.Refused {
+					t.Errorf("%s\n  %s refused it with %s; now: %v %s", what, said.Release, q.Refused, err, answer)
+				}
+				continue
+			}
+			if err != nil {
+				t.Errorf("%s\n  %s answered it; now it is refused: %v", what, said.Release, err)
+				continue
+			}
+			var then, now any
+			if err := releasedJSON(q.Answer, &then); err != nil {
+				t.Fatalf("%s: what %s answered: %v", what, said.Release, err)
+			}
+			if err := releasedJSON(answer, &now); err != nil {
+				t.Fatalf("%s: the answer: %v", what, err)
+			}
+			if q.Command == "sql" {
+				then, now = releasedByColumn(t, then), releasedByColumn(t, now)
+			}
+			for _, d := range releasedLess(q.Command, "", then, now) {
+				t.Errorf("%s\n  %s", what, d)
+			}
+		}
 	}
 }
 
@@ -850,6 +1015,21 @@ func releasedChanges() map[string]releasedChange {
 		"log /entries/*/what": {why: "the commands that went with passwords are gone, and the one log shows what was done with them by the word its entry was written in (ADR-0088, item 11, step 4; changeCommands)",
 			holds: func(then, now any) bool {
 				return (then == "create_password_link" && now == "password_link_made") || (then == "clear_second_step" && now == "second_step_cleared")
+			}},
+		"get_class /class/notes": {why: "a class that has a state named start is told that the word is also the place a document is before it is made (ADR-0131, item 1)",
+			holds: func(then, now any) bool {
+				was, _ := then.([]any)
+				is, _ := now.([]any)
+				var rest []any
+				for _, note := range is {
+					m, _ := note.(map[string]any)
+					path, _ := m["path"].(string)
+					if m["code"] == "reserved_name" && strings.HasPrefix(path, "/states/list/") {
+						continue
+					}
+					rest = append(rest, note)
+				}
+				return len(rest) == len(was) && len(rest) < len(is) && len(releasedLess("get_class", "/class/notes/-", was, rest)) == 0
 			}},
 		"list_actions /actions/*/params": {why: "the action create says which making it takes (ADR-0131)",
 			holds: releasedGains("list_actions", "/actions/*/params", "transition")},

@@ -849,7 +849,9 @@ func waiting(actions []fado.ActionInfo, find secretReader) []string {
 		case a.Kind == store.ActionRegistered && !a.Available:
 			// One of the six that tell people runs on any server: where
 			// its channel is not set up it reaches nobody and says so.
-			if _, tells := model.TellChannel(a.Name); !tells {
+			// An action of the database's own under such a name has a
+			// version, and waits for its function as any other.
+			if _, tells := model.TellChannel(a.Name); !tells || a.Version != 0 {
 				functions = append(functions, a.Name)
 			}
 		case a.Kind != store.ActionDeclared || a.Name == model.ActionHTTPCall:

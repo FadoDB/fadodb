@@ -593,6 +593,12 @@ type Store struct {
 	// name the engine keeps.
 	subs     substitutions
 	bringing bool
+	// ownImage says the database holds a schema of its own named Image,
+	// defined before the engine brought the schema of a picture
+	// (ADR-0113): the engine's is left out of this database, and no
+	// variable of it is a picture the server measures. It is read when
+	// the database is opened and does not change while it is open.
+	ownImage bool
 	// asStored says a sandbox is being filled with what another database
 	// stores (ADR-0137): a definition was checked when it was defined
 	// there, and is taken here as a stored one is, whatever this program
@@ -1578,6 +1584,15 @@ func (s *Store) load(ctx context.Context) error {
 		schemas = append(schemas, st)
 	}
 	rows.Close()
+	// A database made before the engine brought the schema of a picture
+	// may hold a schema of its own named Image (ADR-0113, "A database
+	// that had the name"): it keeps it, and the engine's is left out of
+	// this database.
+	for _, st := range schemas {
+		if strings.EqualFold(st.name, model.ImageSchema) {
+			s.ownImage = s.schemas.LeaveOut(model.ImageSchema)
+		}
+	}
 	for _, st := range schemas {
 		def, diags := model.ParseSchema(st.json)
 		if len(diags) == 0 {
@@ -1587,12 +1602,6 @@ func (s *Store) load(ctx context.Context) error {
 			}
 		}
 		if len(diags) > 0 {
-			if strings.EqualFold(st.name, model.ImageSchema) {
-				// A database of an engine before ADR-0113 may have a
-				// schema of its own by the name the engine now brings.
-				return &Error{Code: CodeStorage, Message: "the stored schema " + st.name + " has the name of the schema of a picture, which the engine brings since ADR-0113",
-					Hint: "open the database with the engine it was made with, and define the schema and the classes that use it again under another name"}
-			}
 			return &Error{Code: CodeStorage, Message: "the stored schema " + st.name + " does not compile: " + diags.Error()}
 		}
 		s.schemaJSON[strings.ToUpper(st.name)] = st.json
@@ -1784,7 +1793,7 @@ func (s *Store) compileStored(ctx context.Context, name string, version int, src
 		return nil, &Error{Code: CodeStorage, Message: "the stored class " + name + " version " + itoa(version) + " does not compile: " + diags.Error()}
 	}
 	cls.Version = version
-	c, err := newClass(cls, src)
+	c, err := s.newClass(cls, src)
 	if err == nil {
 		c.in(s.be)
 	}

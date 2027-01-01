@@ -94,7 +94,40 @@ if [ -z "$program" ]; then
   fi
 fi
 
-# The names a later release took: one small database for each case.
+# ask WHO COMMAND OBJECT [first]: a question, kept with its answer, or
+# with the refusal when the program refuses it. "first" marks a question
+# about a log that the other questions write to: whoever asks again asks
+# those first.
+ask() {
+  local answer code=0
+  "$program" exec "$2" "$3" --key-file "$keys/$1.key" > "$work/answer" 2> "$work/refusal" || code=$?
+  if [ "$code" = 0 ]; then
+    answer="\"answer\": $(tr -d '\n' < "$work/answer")"
+  elif [ "$code" = 1 ]; then
+    answer="\"refused\": \"$(tr -d '\n' < "$work/refusal" | sed -n 's/.*"code": *"\([^"]*\)".*/\1/p')\""
+  else
+    echo "released: no answer to \"$2\": $(cat "$work/refusal")" >&2
+    exit 1
+  fi
+  printf '{"as": "%s", "command": "%s", "object": %s%s, %s}\n' "$1" "$2" "$(printf '%s' "$3" | tr -d '\n')" "${4:+, \"first\": true}" "$answer" >> "$asked"
+}
+# answers ON FILE: what was asked, with what the program's own check of
+# the database said once nobody served it, packed into FILE.
+answers() {
+  "$program" check "$db" > "$work/check" 2>&1 || { echo "released: the check of $tag found a fault:" >&2; cat "$work/check" >&2; exit 1; }
+  # What the check says, without where the database was that day.
+  sed -i.bak "s|^.*: \\([0-9][0-9]* classes\\)|\\1|" "$work/check"
+  {
+    printf '{"release": "%s", "commit": "%s", "made": "%s", "on": "%s", "schema": %s, "at": %s,\n' "$tag" "$commit" "$(date -u +%Y-%m-%d)" "$1" "$schema" "$at"
+    printf ' "check": "%s",\n' "$(sed 's/\\/\\\\/g; s/"/\\"/g' "$work/check" | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/\\n/g')"
+    printf ' "asked": [\n'
+    sed '$!s/$/,/' "$asked"
+    printf ']}\n'
+  } | gzip -9n > "$2"
+}
+
+# The names a later release took: one small database for each case, with
+# what the program answered about it.
 if [ "$on" = names ]; then
   shift 2
   mkdir -p "$data/names"
@@ -106,9 +139,15 @@ if [ "$on" = names ]; then
     dir="$work/$name"
     mkdir -p "$dir"
     db="$dir/names.fado"
+    keys="$dir"
+    asked="$dir/asked"
+    : > "$asked"
     "$program" init "$db" >/dev/null 2>&1
     "$program" user add olga --kind person --name "Olga Nowak" --system administrators --system designers --system content-administrators --system analysts --db "$db" >/dev/null 2>&1
     "$program" key new olga --label names --db "$db" > "$dir/olga.key" 2>/dev/null
+    # The actions of a case may call one host, and the rule that names
+    # them gives the address of another: each call is refused before
+    # anything is sent, and the log keeps that it failed.
     printf '{"outbound": {"hosts": ["hooks.acme.example"]}}\n' > "$dir/settings.json"
     (cd "$dir" && exec "$program" serve "$db" --listen 127.0.0.1:0 --settings "$dir/settings.json" > "$dir/serve.out" 2> "$dir/serve.err") &
     server=$!
@@ -126,36 +165,97 @@ if [ "$on" = names ]; then
     say() {
       [ -n "$taken" ] || "$program" exec "$1" "$2" --key-file "$dir/olga.key" > "$dir/answer" 2> "$dir/refusal" || taken="$(tr -d '\n' < "$dir/refusal" | sed -n 's/.*"code": *"\([^"]*\)".*/\1/p')"
     }
+    # about CLASS ID...: the questions about a class and its documents.
+    about() {
+      local class="$1" id
+      shift
+      ask olga get_class "{\"name\": \"$class\"}"
+      ask olga query "{\"class\": \"$class\"}"
+      for id in "$@"; do
+        ask olga get     "{\"class\": \"$class\", \"id\": \"$id\"}"
+        ask olga history "{\"class\": \"$class\", \"id\": \"$id\"}"
+        ask olga events  "{\"class\": \"$class\", \"id\": \"$id\"}"
+      done
+    }
     case "$name" in
-    # An action in the namespace notify, which ADR-0118 took for the six
-    # actions that tell people (v0.11.0).
+    # Two actions in the namespace notify, which ADR-0118 took for the
+    # six actions that tell people (v0.11.0): one under a name of its
+    # own, and one under the name of one of the six. A rule names both;
+    # the first note is sent, so both were queued and refused at their
+    # host, and the second waits to be sent.
     action-notify)
-      say define_action '{"definition": {"name": "notify.send", "label": "Tell the team", "params": {"text": {"type": "text"}}, "request": {"method": "POST", "url": "\"https://hooks.acme.example/team\"", "body": {"text": "text"}}}}' ;;
+      say define_action '{"definition": {"name": "notify.send", "label": "Tell the team", "description": "Posts a line to the channel of the team.",
+        "params": {"where": {"type": "text"}, "text": {"type": "text"}}, "returns": {"status": {"type": "number"}},
+        "request": {"method": "POST", "url": "where", "body": {"text": "text"}}, "result": {"status": "STATUS"}}}'
+      say define_action '{"definition": {"name": "notify.mail", "label": "Mail the desk", "description": "Hands a line to the mail program of the front desk.",
+        "params": {"where": {"type": "text"}, "desk": {"type": "text"}, "line": {"type": "text"}}, "returns": {"status": {"type": "number"}},
+        "request": {"method": "POST", "url": "where", "body": {"desk": "desk", "line": "line"}}, "result": {"status": "STATUS"}}}'
+      say define_class '{"definition": {"name": "Note", "title": "what", "variables": {"what": {"type": "text", "required": true}, "told": {"type": "number"}},
+        "states": {"initial": "open", "list": ["open", "sent", "closed"], "final": ["closed"]},
+        "transitions": [{"name": "send", "from": "open", "to": "sent"}, {"name": "close", "from": "sent", "to": "closed"}],
+        "rules": [{"on": "transition", "name": "send", "do": [
+          {"action": "notify.send", "args": {"where": "\"https://elsewhere.acme.example/team\"", "text": "what"}, "into": {"told": "status"}},
+          {"action": "notify.mail", "args": {"where": "\"https://elsewhere.acme.example/desk\"", "desk": "\"front\"", "line": "what"}}]}],
+        "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}'
+      say create '{"class": "Note", "id": "N-1", "values": {"what": "The ramp is free on Friday."}}'
+      say transition '{"class": "Note", "id": "N-1", "transition": "send"}'
+      say drain '{}'
+      say create '{"class": "Note", "id": "N-2", "values": {"what": "The depot closes at four."}}'
+      if [ -z "$taken" ]; then
+        ask olga get_action '{"name": "notify.send"}'
+        ask olga get_action '{"name": "notify.mail"}'
+        ask olga definitions '{"what": "action", "name": "notify.send"}'
+        ask olga definitions '{"what": "action", "name": "notify.mail"}'
+        about Note N-1 N-2
+        ask olga outbox '{}'
+      fi ;;
     # A schema named Image, which ADR-0113 took for the schema of a
-    # picture (v0.11.0), and a document that holds an object of it.
+    # picture (v0.11.0): a class with an object of it, a list of them and
+    # a formula that reads one, and a file beside them.
     schema-image)
-      say define_schema '{"definition": {"name": "Image", "fields": {"url": "text", "caption": "text"}}}'
-      say define_class "{\"definition\": {\"name\": \"Card\", \"variables\": {\"front\": {\"type\": \"object\", \"schema\": \"Image\"}}, $plain}}"
-      say create '{"class": "Card", "id": "C-1", "values": {"front": {"url": "https://acme.example/a.png", "caption": "The front"}}}' ;;
+      say define_schema '{"definition": {"name": "Image", "fields": {"url": "text", "caption": "text", "stars": "int"}, "presentation": {"title": "caption", "subtitle": "url"}}}'
+      say define_class "{\"definition\": {\"name\": \"Card\", \"title\": \"front.caption\", \"variables\": {\"front\": {\"type\": \"object\", \"schema\": \"Image\"}, \"more\": {\"type\": \"rows\", \"schema\": \"Image\"}, \"scan\": {\"type\": \"object\", \"schema\": \"File\"}, \"best\": {\"formula\": \"front.stars >= 4\"}}, $plain}}"
+      say create '{"class": "Card", "id": "C-1", "values": {"front": {"url": "https://acme.example/a.png", "caption": "The front", "stars": 5},
+        "more": [{"url": "https://acme.example/b.png", "caption": "The back", "stars": 2}, {"url": "https://acme.example/c.png", "caption": "The side", "stars": 3}]}}'
+      say set '{"class": "Card", "id": "C-1", "values": {"front": {"url": "https://acme.example/a2.png", "caption": "The front, again", "stars": 3}}}'
+      say create '{"class": "Card", "id": "C-2", "values": {"front": {"url": "https://acme.example/d.png", "caption": "Another", "stars": 4}}}'
+      if [ -z "$taken" ]; then
+        "$program" file put "$story/paper.txt" --class Card --id C-2 --variable scan --key-file "$dir/olga.key" > "$dir/answer" 2> "$dir/refusal" \
+          || { echo "released: $tag refused the file: $(cat "$dir/refusal")" >&2; exit 1; }
+        ask olga get_schema '{"name": "Image"}'
+        ask olga definitions '{"what": "schema", "name": "Image"}'
+        about Card C-1 C-2
+        ask olga query '{"class": "Card", "where": "front.stars >= 4"}'
+      fi ;;
     # A class named DesignRecord, which ADR-0114 took for the class of
     # design records (v0.11.0).
     class-designrecord)
       say define_class "{\"definition\": {\"name\": \"DesignRecord\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
-      say create '{"class": "DesignRecord", "id": "D-1", "values": {"what": "A record of our own."}}' ;;
+      say create '{"class": "DesignRecord", "id": "D-1", "values": {"what": "A record of our own."}}'
+      [ -n "$taken" ] || about DesignRecord D-1 ;;
     # A class and a table with the name of a system table, which
     # ADR-0092 took (v0.8.0).
     class-systemapps)
       say define_class "{\"definition\": {\"name\": \"SystemApps\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
-      say create '{"class": "SystemApps", "id": "S-1", "values": {"what": "An app of the system department."}}' ;;
+      say create '{"class": "SystemApps", "id": "S-1", "values": {"what": "An app of the system department."}}'
+      [ -n "$taken" ] || about SystemApps S-1 ;;
     table-systemusers)
       say define_table '{"definition": {"name": "SystemUsers", "columns": {"login": "text", "desk": "text"}, "key": ["login"], "access": {"read": "TRUE", "write": "TRUE"}}}'
-      say import_rows '{"table": "SystemUsers", "rows": [{"login": "ann", "desk": "4"}]}' ;;
+      say import_rows '{"table": "SystemUsers", "rows": [{"login": "ann", "desk": "4"}]}'
+      if [ -z "$taken" ]; then
+        ask olga get_table '{"name": "SystemUsers"}'
+        ask olga table_rows '{"table": "SystemUsers"}'
+      fi ;;
     # An app named System, which ADR-0092 took for the engine's own app
     # (v0.8.0); a database that had one keeps its words.
     app-system)
       say define_app '{"definition": {"name": "System", "label": "The system department"}}'
       say define_class "{\"definition\": {\"name\": \"Ticket\", \"app\": \"System\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
-      say create '{"class": "Ticket", "id": "T-1", "values": {"what": "A new screen."}}' ;;
+      say create '{"class": "Ticket", "id": "T-1", "values": {"what": "A new screen."}}'
+      if [ -z "$taken" ]; then
+        ask olga get_app '{"name": "System"}'
+        about Ticket T-1
+      fi ;;
     # A state named start and transitions named create and save, the
     # words ADR-0131 took for the making of a document and the save that
     # stays (after v0.11.0).
@@ -164,8 +264,21 @@ if [ "$on" = names ]; then
       say create '{"class": "Run", "id": "R-1", "values": {"what": "first"}}'
       say transition '{"class": "Run", "id": "R-1", "transition": "create"}'
       say transition '{"class": "Run", "id": "R-1", "transition": "save", "values": {"what": "second"}}'
-      say create '{"class": "Run", "id": "R-2", "values": {"what": "waits at start"}}' ;;
+      say create '{"class": "Run", "id": "R-2", "values": {"what": "waits at start"}}'
+      if [ -z "$taken" ]; then
+        about Run R-1 R-2
+        ask olga transitions '{"class": "Run", "id": "R-1"}'
+        ask olga transitions '{"class": "Run", "id": "R-2"}'
+      fi ;;
     esac
+    if [ -z "$taken" ]; then
+      ask olga list_classes '{}'
+      ask olga list_schemas '{}'
+      ask olga list_tables '{}'
+      ask olga list_actions '{}'
+      ask olga list_apps '{}'
+    fi
+    at="$(date -u +%s)"
     kill "$server"
     wait "$server" 2>/dev/null || true
     server=""
@@ -177,8 +290,9 @@ if [ "$on" = names ]; then
       echo "released: the server of $tag left a log beside the file: the file alone is not the database" >&2
       exit 1
     fi
+    answers file "$data/names/$tag.$name.answers.json.gz"
     gzip -9n < "$db" > "$data/names/$tag.$name.fado.gz"
-    echo "released: wrote $data/names/$tag.$name.fado.gz"
+    echo "released: wrote $data/names/$tag.$name.fado.gz and its answers"
   done
   exit 0
 fi
@@ -435,23 +549,6 @@ pause
 asked="$work/asked"
 : > "$asked"
 at="$(date -u +%s)"
-# ask WHO COMMAND OBJECT [first]: a question, kept with its answer, or
-# with the refusal when the program refuses it. "first" marks a question
-# about a log that the other questions write to: whoever asks again asks
-# those first.
-ask() {
-  local answer code=0
-  "$program" exec "$2" "$3" --key-file "$keys/$1.key" > "$work/answer" 2> "$work/refusal" || code=$?
-  if [ "$code" = 0 ]; then
-    answer="\"answer\": $(tr -d '\n' < "$work/answer")"
-  elif [ "$code" = 1 ]; then
-    answer="\"refused\": \"$(tr -d '\n' < "$work/refusal" | sed -n 's/.*"code": *"\([^"]*\)".*/\1/p')\""
-  else
-    echo "released: no answer to \"$2\": $(cat "$work/refusal")" >&2
-    exit 1
-  fi
-  printf '{"as": "%s", "command": "%s", "object": %s%s, %s}\n' "$1" "$2" "$(printf '%s' "$3" | tr -d '\n')" "${4:+, \"first\": true}" "$answer" >> "$asked"
-}
 
 # The statements of an analyst and a read past a rule write to the log
 # of reads, so they are asked before the log is.
@@ -579,17 +676,7 @@ if [ "$on" = file ] && [ -s "$db-wal" ]; then
   echo "released: the server of $tag left a log beside the file: the file alone is not the database" >&2
   exit 1
 fi
-"$program" check "$db" > "$work/check" 2>&1 || { echo "released: the check of $tag found a fault:" >&2; cat "$work/check" >&2; exit 1; }
-# What the check says, without where the database was that day.
-sed -i.bak "s|^.*: \\([0-9][0-9]* classes\\)|\\1|" "$work/check"
-
-{
-  printf '{"release": "%s", "commit": "%s", "made": "%s", "on": "%s", "schema": %s, "at": %s,\n' "$tag" "$commit" "$(date -u +%Y-%m-%d)" "$on" "$schema" "$at"
-  printf ' "check": "%s",\n' "$(sed 's/\\/\\\\/g; s/"/\\"/g' "$work/check" | sed -e ':a' -e 'N' -e '$!ba' -e 's/\n/\\n/g')"
-  printf ' "asked": [\n'
-  sed '$!s/$/,/' "$asked"
-  printf ']}\n'
-} | gzip -9n > "$out.answers.json.gz"
+answers "$on" "$out.answers.json.gz"
 
 if [ "$on" = postgres ]; then
   docker exec "$container" pg_dump -U fadodb -d fadodb --schema="$pg_schema" --inserts --no-owner --no-privileges | gzip -9n > "$out.sql.gz"

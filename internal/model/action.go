@@ -98,7 +98,17 @@ type ActionSpec struct {
 	OK     *formula.Program
 	Result []ResultValue
 	Def    *ActionDef
+	// tells says the action is one of the six that tell people, the
+	// engine's own (ADR-0118): the name alone does not say it, since a
+	// database may hold an action of its own under such a name, defined
+	// before the engine took the namespace.
+	tells bool
 }
+
+// Tells reports whether the action is one of the engine's six that tell
+// people (ADR-0118), and not an action of a database's own that has the
+// name of one.
+func (a *ActionSpec) Tells() bool { return a != nil && a.tells }
 
 // Request is the compiled request of a declared action (ADR-0045, item
 // 3). Its formulas are pure and read the action's parameters and the
@@ -309,9 +319,22 @@ func mustField(data []byte, name string) json.RawMessage {
 
 // CompileAction checks an action definition and compiles it.
 func CompileAction(def *ActionDef) (*ActionSpec, Diagnostics) {
+	return compileDefinedAction(def, false)
+}
+
+// CompileHeldAction compiles a definition a database holds already, or
+// the next version of one: its name may be in the namespace the engine
+// took for the six that tell people (ADR-0118), because the database had
+// the action before the engine had the namespace. Everything else is
+// checked as CompileAction checks it.
+func CompileHeldAction(def *ActionDef) (*ActionSpec, Diagnostics) {
+	return compileDefinedAction(def, true)
+}
+
+func compileDefinedAction(def *ActionDef, held bool) (*ActionSpec, Diagnostics) {
 	c := &collector{}
 	a := &ActionSpec{Name: def.Name, Version: def.Version, Label: def.Label, Description: def.Description, Def: def}
-	if code, reason := actionNameReason(def.Name); reason != "" {
+	if code, reason := actionNameReason(def.Name, held); reason != "" {
 		c.hint(code, "/name", reason+": "+quote(def.Name), `a namespace and a verb joined by a dot, such as "slack.post"`)
 	}
 	if a.Version == 0 {
@@ -636,6 +659,17 @@ func DefineAction(data []byte) (*ActionSpec, Diagnostics) {
 	return a, append(diags, more...)
 }
 
+// DefineHeldAction parses and compiles, in one step, a definition a
+// database holds already (CompileHeldAction).
+func DefineHeldAction(data []byte) (*ActionSpec, Diagnostics) {
+	def, diags := ParseAction(data)
+	if def == nil {
+		return nil, diags
+	}
+	a, more := CompileHeldAction(def)
+	return a, append(diags, more...)
+}
+
 // compileParams reads the parameters of an action, or with params false
 // what it returns: each a name and a scalar type, or a list of rows with
 // the type of each column (ADR-0085, items 2 and 3).
@@ -771,8 +805,9 @@ func rowsSchema(c *collector, path string, raw json.RawMessage) ([]formula.Field
 // with the code of the finding, or "" when it is: identifiers joined by
 // dots, a namespace before a verb. A name without a dot, and the
 // namespaces table, http and notify, are the engine's (ADR-0045, item 1;
-// ADR-0118, item 1).
-func actionNameReason(name string) (code, reason string) {
+// ADR-0118, item 1). An action a database holds already may be in the
+// namespace notify, which the engine took after the database had it.
+func actionNameReason(name string, held bool) (code, reason string) {
 	if name == "" {
 		return CodeMissing, "an action has a name"
 	}
@@ -786,7 +821,7 @@ func actionNameReason(name string) (code, reason string) {
 	switch {
 	case !dotted:
 		return CodeReservedName, "a name without a dot is the engine's, as set and create are"
-	case strings.EqualFold(namespace, "table") || strings.EqualFold(namespace, "http") || strings.EqualFold(namespace, TellNamespace):
+	case strings.EqualFold(namespace, "table") || strings.EqualFold(namespace, "http") || (strings.EqualFold(namespace, TellNamespace) && !held):
 		return CodeReservedName, "the namespace " + strings.ToLower(namespace) + " is the engine's"
 	}
 	return "", ""

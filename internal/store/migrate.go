@@ -88,7 +88,7 @@ func (s *Store) redefinitionDiagnostics(ctx context.Context, old *class, cls *mo
 					Hint:    "blank the values first, or keep the variable"})
 			}
 		case model.ChangeRetypeVariable:
-			if ocv, nv := old.byName[strings.ToUpper(ch.Name)], variableOf(cls, ch.Name); ocv != nil && fileToImage(ocv.v, nv) {
+			if ocv, nv := old.byName[strings.ToUpper(ch.Name)], variableOf(cls, ch.Name); ocv != nil && !s.ownImage && fileToImage(ocv.v, nv) {
 				// A File made an Image keeps its files' columns for the
 				// history; every file must be a picture (ADR-0113, item 8).
 				diags = append(diags, s.imageRetypeDiagnostics(ctx, old, nv, ch.Path)...)
@@ -486,7 +486,7 @@ func alterDDL(old, c *class, back map[string]cameBack, have map[string]map[strin
 		if ch.Kind == model.ChangeRetypeVariable {
 			key := strings.ToUpper(ch.Name)
 			retyped[key] = true
-			if ocv, ncv := old.byName[key], c.byName[key]; ocv != nil && ncv != nil && fileToImage(ocv.v, ncv.v) {
+			if ocv, ncv := old.byName[key], c.byName[key]; ocv != nil && ncv != nil && !c.ownImage && fileToImage(ocv.v, ncv.v) {
 				pictures[key] = true
 			}
 		}
