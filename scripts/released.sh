@@ -38,10 +38,11 @@
 #
 #   scripts/released.sh vX.Y.Z names CASE...
 #
-# writes testdata/released/names/TAG.CASE.fado.gz for each case the
-# program takes; the cases are listed where they are made, below. When a
-# record takes a name for the engine, the last release before it makes
-# the database of a new case here.
+# writes testdata/released/names/TAG.CASE.fado.gz, and beside it what
+# the program answered about it, for each case the program takes; the
+# cases are listed where they are made, below. When a record takes a
+# name for the engine, the last release before it makes the database of
+# a new case here.
 #
 # The story is in internal/store/testdata/released/story, and below. A
 # step a program does not have yet is left out for it, so a later release
@@ -61,7 +62,7 @@ story="$data/story"
 tag="${1:-}"
 on="${2:-file}"
 if [ -z "$tag" ] || { [ "$on" != file ] && [ "$on" != postgres ] && [ "$on" != names ]; }; then
-  sed -n '2,55p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,56p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
 commit="$(git -C "$root" rev-parse "$tag^{commit}")"
@@ -133,7 +134,7 @@ if [ "$on" = names ]; then
   mkdir -p "$data/names"
   plain='"states": {"initial": "open", "list": ["open", "done"], "final": ["done"]}, "transitions": [{"name": "finish", "from": "open", "to": "done"}], "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}'
   for name in "$@"; do
-    case "$name" in action-notify | schema-image | class-designrecord | class-systemapps | table-systemusers | app-system | state-start) ;;
+    case "$name" in action-notify | schema-image | class-designrecord | table-designrecord | class-systemapps | table-systemusers | class-systemdocuments | table-systemdocuments | app-system | state-start | guard-table | class-fado-usage | table-fado-told) ;;
     *) echo "released: $name is no case; the cases are in the script" >&2; exit 2 ;;
     esac
     dir="$work/$name"
@@ -233,6 +234,59 @@ if [ "$on" = names ]; then
       say define_class "{\"definition\": {\"name\": \"DesignRecord\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
       say create '{"class": "DesignRecord", "id": "D-1", "values": {"what": "A record of our own."}}'
       [ -n "$taken" ] || about DesignRecord D-1 ;;
+    # A table named DesignRecord: the engine brings its class of that
+    # name only to a database that holds neither a class nor a table of
+    # the name (ADR-0114, item 16).
+    table-designrecord)
+      say define_table '{"definition": {"name": "DesignRecord", "columns": {"code": "text", "what": "text"}, "key": ["code"], "access": {"read": "TRUE", "write": "TRUE"}}}'
+      say import_rows '{"table": "DesignRecord", "rows": [{"code": "a", "what": "A record of our own."}]}'
+      if [ -z "$taken" ]; then
+        ask olga get_table '{"name": "DesignRecord"}'
+        ask olga table_rows '{"table": "DesignRecord"}'
+      fi ;;
+    # A class and a table named SystemDocuments, the system table that
+    # ADR-0135 added (v0.11.0).
+    class-systemdocuments)
+      say define_class "{\"definition\": {\"name\": \"SystemDocuments\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
+      say create '{"class": "SystemDocuments", "id": "S-1", "values": {"what": "A paper of the system department."}}'
+      [ -n "$taken" ] || about SystemDocuments S-1 ;;
+    table-systemdocuments)
+      say define_table '{"definition": {"name": "SystemDocuments", "columns": {"code": "text", "what": "text"}, "key": ["code"], "access": {"read": "TRUE", "write": "TRUE"}}}'
+      say import_rows '{"table": "SystemDocuments", "rows": [{"code": "a", "what": "A paper of the system department."}]}'
+      if [ -z "$taken" ]; then
+        ask olga get_table '{"name": "SystemDocuments"}'
+        ask olga table_rows '{"table": "SystemDocuments"}'
+      fi ;;
+    # A guard that looks in a table, which v0.7.0 took and every release
+    # from v0.8.0 on refuses in a new definition: a rule of the engine
+    # that came later, as a name does.
+    guard-table)
+      say define_table '{"definition": {"name": "Rates", "columns": {"code": "text", "what": "text"}, "key": ["code"], "access": {"read": "TRUE", "write": "TRUE"}}}'
+      say import_rows '{"table": "Rates", "rows": [{"code": "a", "what": "known"}]}'
+      say define_class '{"definition": {"name": "Deal", "variables": {"code": {"type": "text"}}, "states": {"initial": "open", "list": ["open", "done"], "final": ["done"]}, "transitions": [{"name": "finish", "from": "open", "to": "done", "guard": "NOT ISBLANK(LOOKUP(Rates, what, code = THIS.code))"}], "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}'
+      say create '{"class": "Deal", "id": "D-1", "values": {"code": "a"}}'
+      say transition '{"class": "Deal", "id": "D-1", "transition": "finish"}'
+      say create '{"class": "Deal", "id": "D-2", "values": {"code": "a"}}'
+      say create '{"class": "Deal", "id": "D-3", "values": {"code": "z"}}'
+      if [ -z "$taken" ]; then
+        about Deal D-1 D-2 D-3
+        ask olga transitions '{"class": "Deal", "id": "D-2"}'
+        ask olga transitions '{"class": "Deal", "id": "D-3"}'
+      fi ;;
+    # A class and a table with the name of a table of the engine's own
+    # that a later release added: fado_usage and fado_told (v0.11.0).
+    # The view of each has the name the engine's table is to have.
+    class-fado-usage)
+      say define_class "{\"definition\": {\"name\": \"fado_usage\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
+      say create '{"class": "fado_usage", "id": "U-1", "values": {"what": "How the depot uses its ramps."}}'
+      [ -n "$taken" ] || about fado_usage U-1 ;;
+    table-fado-told)
+      say define_table '{"definition": {"name": "fado_told", "columns": {"code": "text", "what": "text"}, "key": ["code"], "access": {"read": "TRUE", "write": "TRUE"}}}'
+      say import_rows '{"table": "fado_told", "rows": [{"code": "a", "what": "What the fado singer told."}]}'
+      if [ -z "$taken" ]; then
+        ask olga get_table '{"name": "fado_told"}'
+        ask olga table_rows '{"table": "fado_told"}'
+      fi ;;
     # A class and a table with the name of a system table, which
     # ADR-0092 took (v0.8.0).
     class-systemapps)
@@ -258,9 +312,10 @@ if [ "$on" = names ]; then
       fi ;;
     # A state named start and transitions named create and save, the
     # words ADR-0131 took for the making of a document and the save that
-    # stays (after v0.11.0).
+    # stays (after v0.11.0): with a line of who may take each, and the
+    # rights of the state start.
     state-start)
-      say define_class '{"definition": {"name": "Run", "variables": {"what": {"type": "text"}}, "states": {"initial": "start", "list": ["start", "open", "done"], "final": ["done"]}, "transitions": [{"name": "create", "from": "start", "to": "open"}, {"name": "save", "from": "open", "to": "open"}, {"name": "finish", "from": "open", "to": "done"}], "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}'
+      say define_class '{"definition": {"name": "Run", "variables": {"what": {"type": "text"}, "note": {"type": "text"}}, "states": {"initial": "start", "list": ["start", "open", "done"], "final": ["done"]}, "transitions": [{"name": "create", "from": "start", "to": "open"}, {"name": "save", "from": "open", "to": "open"}, {"name": "finish", "from": "open", "to": "done"}], "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE", "transition": {"create": "TRUE", "save": "TRUE"}}, "rights": {"start": {"note": {"write": "FALSE"}}}}}'
       say create '{"class": "Run", "id": "R-1", "values": {"what": "first"}}'
       say transition '{"class": "Run", "id": "R-1", "transition": "create"}'
       say transition '{"class": "Run", "id": "R-1", "transition": "save", "values": {"what": "second"}}'

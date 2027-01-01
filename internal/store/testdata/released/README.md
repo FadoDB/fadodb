@@ -2,8 +2,9 @@
 
 Each database here was written by a released program, built from its
 tag, and is opened by the tests of this package
-(`released_test.go`): `TestTheDatabasesOfEveryRelease` and
-`TestADatabaseKeepsANameALaterReleaseTook`. They are data, and never
+(`released_test.go`): `TestTheDatabasesOfEveryRelease`,
+`TestADatabaseKeepsANameALaterReleaseTook` and
+`TestADatabaseNamedAsATableOfTheEnginesIsNotOpenedYet`. They are data, and never
 made again: a file says what its release wrote on the day it was made.
 A database is kept packed with gzip, and a test unpacks it into a
 folder of its own; the file here is never opened.
@@ -56,12 +57,30 @@ A database holds 21 documents, 56 versions of them, 70 to 74 events and
 
 `names/TAG.CASE.fado.gz` is a small database that holds one thing under
 a name that a later release took for the engine, written by a release
-that still took the definition:
+that still took the definition, and `names/TAG.CASE.answers.json.gz`
+what that release answered about it:
 
 ```
-scripts/released.sh v0.10.0 names action-notify schema-image class-designrecord state-start
-scripts/released.sh v0.7.0 names class-systemapps table-systemusers app-system
+scripts/released.sh v0.10.0 names action-notify schema-image class-designrecord table-designrecord class-systemdocuments table-systemdocuments state-start class-fado-usage table-fado-told
+scripts/released.sh v0.7.0 names class-systemapps table-systemusers app-system guard-table
 ```
+
+| Case | What the database holds | Taken by |
+|---|---|---|
+| `action-notify` | two actions in the namespace `notify`, one under the name of one of the engine's six, and a rule that names both | ADR-0118, v0.11.0 |
+| `schema-image` | a schema named `Image`, and a class with an object and a list of it | ADR-0113, v0.11.0 |
+| `class-designrecord`, `table-designrecord` | a class, and a table, named `DesignRecord` | ADR-0114, v0.11.0 |
+| `class-systemdocuments`, `table-systemdocuments` | a class, and a table, named `SystemDocuments` | ADR-0135, v0.11.0 |
+| `class-systemapps`, `table-systemusers` | a class and a table with the name of a system table | ADR-0092, v0.8.0 |
+| `app-system` | an app named `System` | ADR-0092, v0.8.0 |
+| `state-start` | a state `start`, transitions `create` and `save`, who may take each, and the rights of the state `start` | ADR-0131, after v0.11.0 |
+| `guard-table` | no name: a guard that looks in a table, which v0.7.0 took and later releases refuse in a new definition | v0.8.0 |
+| `class-fado-usage`, `table-fado-told` | a class and a table with the name of a table of the engine's own | v0.11.0 |
+
+Every one is opened and held to what it held, but the last two: a
+database whose class or table has the name of one of the engine's own
+tables is not opened yet, and a test of its own holds that refusal
+until it is mended (`TestADatabaseNamedAsATableOfTheEnginesIsNotOpenedYet`).
 
 ## At a release
 

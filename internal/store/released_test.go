@@ -190,6 +190,34 @@ func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
 			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
 				ask("create", `{"class": "DesignRecord", "id": "D-2", "values": {"what": "Another record of our own."}}`, `"Another record of our own."`)
 			}},
+		{"v0.10.0.table-designrecord", "the name DesignRecord, here of a table: the engine brings its class of that name to a database that has neither a class nor a table of it (ADR-0114, item 16)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				ask("import_rows", `{"table": "DesignRecord", "rows": [{"code": "b", "what": "Another record of our own."}]}`, `"imported":1`)
+				if list := ask("list_classes", `{}`, `"Substitution"`); bytes.Contains(list, []byte(`"DesignRecord"`)) {
+					t.Errorf("the class DesignRecord is to be left out of a database with a table of that name: %s", list)
+				}
+			}},
+		{"v0.10.0.class-systemdocuments", "the name of the system table SystemDocuments, here of a class (ADR-0135, v0.11.0)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				ask("transition", `{"class": "SystemDocuments", "id": "S-1", "transition": "finish"}`, `"state":"done"`)
+				if list := ask("list_tables", `{}`, `"SystemClasses"`); bytes.Contains(list, []byte(`"SystemDocuments"`)) {
+					t.Errorf("the system table SystemDocuments is to be left out of a database with a class of that name: %s", list)
+				}
+			}},
+		{"v0.10.0.table-systemdocuments", "the name of the system table SystemDocuments, here of a table (ADR-0135, v0.11.0)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				ask("import_rows", `{"table": "SystemDocuments", "rows": [{"code": "b", "what": "Another paper."}]}`, `"imported":1`)
+				ask("table_rows", `{"table": "SystemDocuments"}`, `"what":"Another paper."`)
+			}},
+		{"v0.7.0.guard-table", "no name: a guard that looks in a table, which v0.7.0 took and every release from v0.8.0 on refuses in a new definition (ADR-0078)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				// The guard still decides as it did, by what the table holds.
+				ask("transition", `{"class": "Deal", "id": "D-2", "transition": "finish"}`, `"state":"done"`)
+				refused(t, s, olga, "transition", `{"class": "Deal", "id": "D-3", "transition": "finish"}`, "guard_false")
+				refused(t, s, olga, "define_class", `{"definition": {"name": "Deal2", "variables": {"code": {"type": "text"}}, "states": {"initial": "open", "list": ["open", "done"], "final": ["done"]},
+					"transitions": [{"name": "finish", "from": "open", "to": "done", "guard": "NOT ISBLANK(LOOKUP(Rates, what, code = THIS.code))"}],
+					"access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}`, "not_allowed")
+			}},
 		{"v0.7.0.class-systemapps", "the name of the system table SystemApps, here of a class (ADR-0092, v0.8.0)",
 			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
 				ask("transition", `{"class": "SystemApps", "id": "S-1", "transition": "finish"}`, `"state":"done"`)
@@ -285,6 +313,36 @@ func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
 				t.Errorf("the check of the log: %v %+v", err, check)
 			}
 		})
+	}
+}
+
+// The engine keeps what it knows in tables of its own, and each release
+// adds some: twenty-five since v0.7.0, every one named fado_ and a word.
+// A class or a table of a database is read in SQL through a view of its
+// own name, and a view may not have the name of a table. So a database
+// whose class or table has the name of a table the engine added later
+// is not opened by this engine yet: the engine's table cannot be left
+// out as a schema or an action is, and which of the two gives way is
+// not decided. The databases below (testdata/released/names) are held
+// to the refusal they meet today, so that the day one opens this test
+// says so: the case then moves to the test above.
+func TestADatabaseNamedAsATableOfTheEnginesIsNotOpenedYet(t *testing.T) {
+	onSQLite(t)
+	for database, refusal := range map[string]string{
+		"v0.10.0.class-fado-usage": "create the engine tables",
+		"v0.10.0.table-fado-told":  "create the engine tables",
+	} {
+		path := filepath.Join(t.TempDir(), database+".fado")
+		releasedFile(t, filepath.Join("testdata", "released", "names", database+".fado.gz"), path)
+		s, err := Open(path, Options{Users: true, Outbox: OutboxOptions{Manual: true}})
+		if err == nil {
+			s.Close()
+			t.Errorf("%s opens now: hold it in TestADatabaseKeepsANameALaterReleaseTook, and take it out of this test", database)
+			continue
+		}
+		if !strings.Contains(err.Error(), refusal) {
+			t.Errorf("%s: the refusal was to say %q, and says: %v", database, refusal, err)
+		}
 	}
 }
 

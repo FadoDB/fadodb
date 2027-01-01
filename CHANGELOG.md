@@ -123,6 +123,26 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- Two kinds of database that v0.11.0 refused to open are opened again.
+  A release takes a name for the engine from then on; a database made
+  before it may hold a thing of its own under that name, and keeps it.
+  - A database that defined an action in the namespace `notify` before
+    v0.11.0 took it for the six actions that tell people (ADR-0118) was
+    answered "the stored action notify.send does not compile". It
+    opens, its actions are there, and a rule that names one runs it.
+    Where one has the name of one of the six, the database's own
+    stands and the engine's of that name is left out of that database.
+    A name of the namespace the database does not hold stays refused
+    with `reserved_name`.
+  - A database that defined a schema named `Image` before v0.11.0
+    brought the schema of a picture (ADR-0113) was refused with the
+    advice to define it again under another name with the engine that
+    made it. It opens, the schema is the database's own, and the
+    engine's `Image` is left out of that database, which so has no
+    pictures ([Files](docs/manual/files.md#a-database-with-a-schema-image-of-its-own)).
+  - A test now opens a database that each release from v0.7.0 on
+    wrote, in a file and on Postgres, and holds the engine to every row
+    and every answer of it (`scripts/released.sh`).
 - The outbox worker runs as many calls at once as `Outbox.Workers`
   says. It ran at most 64, whatever the option said: a call in flight
   is still pending, the worker's look at the outbox read 64 rows, and

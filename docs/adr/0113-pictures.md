@@ -1,6 +1,6 @@
 # ADR-0113: Pictures: the schema `Image`, measured and made small by the server
 
-- Status: Proposed; built by #339; a WebP's small copy by the owner's word of 2026-12-05, built by the next pull request; item 8 asks only what the documents hold now, by the owner's word of 2026-12-05 ("1. a"), as a past version stays a file. Amends ADR-0031 (a tenth schema the engine brings, `Image`), ADR-0033 (a picture put is measured and a small copy of it is kept as a further blob, where that record left thumbnails to the embedder), ADR-0112 (a free table's column may hold an `Image` or rows of them, beside a `File`)
+- Status: Proposed; built by #339; a database that already had a schema named `Image` keeps it, by the owner's word of 2027-01-01 ("mend both"), built that day (see "A database that had the name"); a WebP's small copy by the owner's word of 2026-12-05, built by the next pull request; item 8 asks only what the documents hold now, by the owner's word of 2026-12-05 ("1. a"), as a past version stays a file. Amends ADR-0031 (a tenth schema the engine brings, `Image`), ADR-0033 (a picture put is measured and a small copy of it is kept as a further blob, where that record left thumbnails to the embedder), ADR-0112 (a free table's column may hold an `Image` or rows of them, beside a `File`)
 - Date: 2026-12-05
 
 ## Context
@@ -191,6 +191,40 @@ shop for Jan.
     the rights of its variable. The engine does not write it. A
     person, or an agent through a rule that asks a model (ADR-0107
     sends the small copy), does.
+
+## A database that had the name
+
+A database that a release before this record wrote, v0.7.0 to v0.10.0,
+may hold a schema of its own named `Image`: the name was free then.
+
+The build of this record (#339) refused to open such a database, on
+purpose, and said how to get out: open it with the engine that made it
+and define the schema again under another name. That refusal was in
+the code and in no record, and the released v0.11.0 has it. **It is
+withdrawn.** On 2027-01-01 a test that opens the databases of every
+release (`TestADatabaseKeepsANameALaterReleaseTook`) found it, the owner
+was asked, and ruled: "mend both" (this one, and the namespace of
+ADR-0118). It was built that day. What holds, by ADR-0150, item 2 ("a
+definition a database holds is never refused when the database is
+opened"), in the way ADR-0092, item 7 has it for a system table:
+
+- **The database keeps its schema.** It is the database's own, at the
+  version it had, with its fields. The classes that use it work as they
+  did: an object of it is what the database's schema says.
+- **The engine's `Image` is left out of that database**, and of no
+  other. So such a database has nine schemas of the engine's and no
+  pictures: nothing of this record's items 2 to 8 holds in it. A
+  picture put there is a file, as before this record, kept in a `File`.
+- **The database defines its schema again** as it defines any schema of
+  its own, by the rules that hold for every schema.
+- **Everywhere else the name stays the engine's.** A database that has
+  no schema of that name gets the engine's, and a definition of its own
+  under the name is refused with `reserved_name`, as before.
+- **To get the engine's pictures**, such a database defines its own
+  schema under another name, moves its classes to it, and is then left
+  with a schema `Image` that no class uses. Taking that one away, so
+  that the engine's takes its place, is not built: no command removes a
+  schema.
 
 ## Later
 
