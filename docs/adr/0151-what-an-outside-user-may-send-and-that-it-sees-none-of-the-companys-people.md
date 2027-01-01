@@ -196,7 +196,10 @@ made it.
   of one it sent badly. The refusal is kept in the log of refusals, as
   every other is. The page of commands says of each command whether an
   outside user may send it, and the OpenAPI document carries the field
-  `x-fado-outside`.
+  `x-fado-outside`. The list of what 1.0 promises (ADR-0150) has a
+  line for each command that is open to an outside user: a command
+  opened to such a user later is a line more, and one closed to it is
+  a line gone, which a kept list does not let pass.
 - **The store.** A Go program that calls with a principal whose
   `Outside` is set is refused by the store itself: `Users`, `GetUser`
   of anybody but itself, `Groups`, `GetGroup`, `Keys`, `UserChanges`,

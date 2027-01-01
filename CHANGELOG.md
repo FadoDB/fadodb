@@ -43,6 +43,22 @@ All notable changes to FadoDB are recorded here. The format follows
     with `not_supported`.
   - In Go, the option `Making` names the making of `Create` and
     `CreateMany`.
+- What 1.0 promises, and how a change is made after it (ADR-0150).
+  - From v1.0.0 on, through every 1.x, each of fifteen things may gain
+    and loses nothing: definitions, the formula language, commands,
+    refusals, events, the stream of changes, the views for SQL, the
+    database, the bytecode, an app's package, the door for agents, the
+    Go packages, the library of C, the program, and the packages for
+    Python and the browser. The record says what is outside, the three
+    exceptions, and that something is taken away in 2.0 alone. No
+    release promises it yet: every release before 1.0 is a pre-release.
+  - `api/promise.txt` lists what the engine has of each of them, one
+    line for each part, written by `make docs` from the engine's own
+    tables. A release keeps a copy under `api/kept` with `make keep`,
+    and a test holds the engine to every kept list: a line that is gone
+    or differs fails, until `api/kept/differences.json` names it with
+    its record. No list is kept yet; the first is kept at v0.12.0.
+  - The manual has its chapter "Versions".
 - The reason of a failed action is kept with its event (ADR-0148).
   The event `action_failed` carries the `code` and the `message` the
   action failed with, for good: sending the action again changes
@@ -195,6 +211,10 @@ caller.
   about 126 MB, the tool 102 of them, and the small image about 22 MB.
   The README said 99 MB and 21 MB, and the chapter 123 MB, the tool 99
   of them, and 21 MB: `fadodb` was last measured for v0.10.0.
+- The page of the conformance suites says that the browser VM runs
+  the evaluation cases, as it has since v0.7.0. It said "The browser VM
+  does not exist yet". And the chapter on the door for agents says that
+  five commands are no tool, as its own table lists them. It said four.
 - The roadmap's row of Phase 11 says that a button on a document shown
   in the conversation moves the document as the person's agent, as
   ADR-0109 decides and the manual says. It said "as the person".
