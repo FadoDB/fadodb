@@ -15,8 +15,10 @@ who signs in. Ann is in finance.
 > **Status.** Invitations, passkeys on the device in use and the code
 > a phone scans to add its passkey are built, as are sessions, a
 > company's sign-on, the passes of clients, and the door for agents at
-> `/mcp`, which takes Claude's pass. Passwords and the second step,
-> still built, go next (ADR-0088, item 11).
+> `/mcp`, which takes Claude's pass. A person signs in with a passkey or
+> the company's sign-on, and with nothing else: passwords and the
+> six-digit second step are gone (ADR-0088, item 11; on main, not yet
+> in a release). The server's own look on these pages is planned.
 
 ## The first passkey, on the machine
 
@@ -43,6 +45,14 @@ http://localhost:8080/auth/invite?t=fadoi_7GQ2M4XK0P_3ZD9…
 and nowhere else, so the invitation names the address people use.
 `fadodb user invite` is also the way back in when every administrator
 has lost every passkey.
+
+The server says where people sign in, and where agents connect, when
+it starts:
+
+```
+fadodb serve: people sign in at http://127.0.0.1:8080/auth/signin
+fadodb serve: agents connect at http://127.0.0.1:8080/mcp
+```
 
 ## An invitation
 
@@ -181,86 +191,42 @@ Hello's, keeps the name of the device alone.
   removes anybody's, and a new invitation lets the person back in.
 - **Removing a passkey ends the sessions it began.**
 
-## A password, until passwords go
+## A database that had passwords
 
-A password, set with a link, and a second step from an app on the
-phone for the people who define and keep the database, still sign a
-person in (ADR-0071). They go next (ADR-0088, item 11). The sign-in page offers them under **Sign in with
-a password**.
+Until passwords went, a password set with a link, and for
+administrators and designers a code of six digits from an app on the
+phone, signed a person in too (ADR-0071). A database made then opens as
+it is:
 
-Olga's first password is set with a link, made on the machine. A
-password is never typed at a terminal:
+- **Its tables of passwords stay, and nothing reads or writes them**:
+  `fado_passwords`, `fado_password_links` and `fado_second_steps`. A
+  new database has none of them.
+- **A person who has a passkey signs in with it**, as before.
+- **A person who has a password and no passkey is invited**: an
+  administrator makes them an invitation, with `create_invitation` or
+  on the machine with `fadodb user invite`, and they add a passkey.
+- **A session that a password began holds no more.**
+- **The log of sign-ins keeps what it holds.**
 
-<!-- olga on the machine -->
-```
-fadodb init acme.fado
-fadodb user add olga --kind person --system administrators --db acme.fado
-fadodb key new olga --label laptop --db acme.fado
-fadodb user password olga --db acme.fado
-fadodb serve acme.fado
-```
-
-`fadodb user password` prints the link, good once and for a day:
-
-```
-http://localhost:8080/auth/password?link=fadol_7GQ2M4XK0P_3ZD9…
-```
-
-`--url` gives the address the server is reached at, when it is not
-`http://localhost:8080`. The server says where people sign in, and
-where agents connect, when it starts:
-
-```
-fadodb serve: people sign in at http://127.0.0.1:8080/auth/signin
-fadodb serve: agents connect at http://127.0.0.1:8080/mcp
-```
-
-### Setting a password with a link
-
-Olga opens the link. The page names whose password it sets, and takes
-it twice:
-
-- **At least 12 characters, and no other rule.** A sentence of four or
-  five words is long enough and easy to remember.
-- **The link holds once.** Used, or a day old, it says that it does
-  not hold, and an administrator makes another.
-- **Every session of the person ends** when a link sets the password.
-
-The database keeps a hash of the password, PBKDF2 with SHA-256 at
-600,000 rounds, and never the password.
-
-### Signing in with a password, and the second step
-
-Olga signs in at `/auth/signin?with=password` with her id and her
-password. She is
-an administrator, and the system groups `administrators` and
-`designers` ask for a second step. The first time, the page shows her a
-key to add to an authenticator app on her phone, as text and as an
-`otpauth://` link, and asks for the six digits the app then shows.
-
-<!-- the second step -->
-| Olga | The page |
+<!-- a database that had passwords -->
+| What happens | Answer |
 |---|---|
-| gives her id and her password | shows the key for her app, and asks for a code |
-| gives the six digits of the app | gives her the session, and shows ten codes for a lost phone, this once |
-| signs in the next day | asks for the six digits after her password |
-| gives a code she gave before | refuses it: a code holds once |
-| gives one of her ten codes | lets her in; that code holds no more |
+| Jan, who has no passkey yet, opens the sign-in page | the page offers a passkey, and nothing to type |
+| Jan's id and a password are sent to the sign-in page | refused, `sign_in_refused` |
+| the page a link to set a password opened, `/auth/password` | there is no page there |
+| the page that asked for the six digits, `/auth/code` | there is no page there |
+| Olga makes Jan an invitation, and Jan adds a passkey with it | Jan is signed in |
 
-Ann is in no such group, and goes from her password to her session.
-She may set a second step up for herself on her account page, and take
-it away again. Dan, a designer, may not take his away: his group asks
-for it. An administrator clears anybody's, for a person who lost the
-phone and the codes, who then sets it up again at the next sign-in.
+The command `fadodb user password` and the commands
+`create_password_link` and `clear_second_step` went with them. A
+person who lost their phone is invited again, and an administrator
+removes the passkey that was on it.
 
 ## The account page
 
 `/auth/account` is Ann's: she adds and removes her passkeys; sees her
 sessions, when each began, from where and when it was last used, and
-ends any; and signs out. When she signed in with a password, the page
-also lets her change it, giving the one she has, and set up or take
-away her second step. Signed in with a passkey or the company's
-sign-on, she is asked for no password.
+ends any; sees the clients she allowed, and ends any; and signs out.
 
 **A sign-in ends in the product.** When a page of the server sent Ann
 to sign in, she goes back to it. When none did, because she opened the
@@ -273,9 +239,8 @@ sent on the same way, and asked for nothing.
 
 **A session holds 8 hours unused, and 30 days at most.** The settings
 may make both shorter. It ends at once when Ann signs out, when an
-administrator ends it, when a link sets her password, and when she is
-disabled. When she changes her password, every session but the one she
-is in ends.
+administrator ends it, when the passkey that began it is removed, and
+when she is disabled.
 
 ## A session sends commands
 
@@ -308,10 +273,8 @@ answered `{"user": {"id": "ann", …}}`.
 | `withdraw_invitation` | ends a person's invitation | an administrator |
 | `list_passkeys` | lists the passkeys of a user | an administrator; a user, its own |
 | `remove_passkey` | removes a passkey: the sessions it began end | an administrator; a user, its own but not its last |
-| `create_password_link` | makes a link that lets a person set their password, and answers its secret this once | an administrator |
 | `list_sessions` | lists the sessions of a user that still hold | an administrator; a user, its own |
 | `end_session` | ends a session by its id | an administrator; a user, its own |
-| `clear_second_step` | takes away the second step of a user | an administrator; a user, its own when its groups do not require one |
 | `sign_ins` | lists the log of sign-ins, refused ones among them | an administrator |
 | `create_user`, `set_user` | take `email`, a person's company e-mail, which a first company sign-on finds | an administrator |
 | `add_client` | adds a face, an app or an agent of the company that the server gives passes to | an administrator |
@@ -320,25 +283,18 @@ answered `{"user": {"id": "ann", …}}`.
 | `list_grants` | lists the clients a person allowed that still hold | an administrator; a user, its own |
 | `end_grant` | ends a grant by its id: its passes are refused | an administrator; a person, their own |
 
-Olga makes Ann a link with her key:
-
-```
-fadodb exec create_password_link '{"user": "ann"}'
-```
-
-The link is the server's address, `/auth/password?link=` and the
-`token` of the answer. The door for agents does not offer
-`create_password_link`: its answer would stay in an agent's
-conversation. A password, a code and a session never travel in a
-command: the pages take them.
+A passkey's answer and a session never travel in a command: the pages
+take them.
 
 **Every sign-in is kept**, refused ones too: when, the user it named,
-the way, `passkey`, `password`, `second_step`, `link` or `signon`, the
-address it came from and whether it was let through. `sign_ins` lists
-them. An agent or a service that signs in as itself with a wrong key is
-there with the way `key`. While a user or an address has to wait after
-too many failures, what is tried is not looked at: one entry for the
-whole wait says under `tries` how often somebody tried.
+the way, `passkey`, `phone` or `signon`, the address it came from and
+whether it was let through. `sign_ins` lists them. An agent or a
+service that signs in as itself with a wrong key is there with the way
+`key`. A log written while passwords signed people in also holds the
+ways `password`, `second_step` and `link`. While a user or an address
+has to wait after too many failures, what is tried is not looked at:
+one entry for the whole wait says under `tries` how often somebody
+tried.
 
 An invitation made or withdrawn, and a passkey added or removed,
 are kept among the user's changes, with who did it: `user_changes`
@@ -410,7 +366,7 @@ e-mail becomes: an e-mail can pass to somebody else, the id never does.
 | Microsoft's answer comes to another browser than the one that began | refused, `sign_in_refused` |
 
 Nobody gets in for being in Acme's directory: an account with no user
-is refused in the same words as a wrong password. Groups stay the
+is refused in the same words as a wrong passkey. Groups stay the
 database's own: Olga gives them, as before. Every sign-on is in the
 log of sign-ins, as `signon`.
 
@@ -418,8 +374,8 @@ log of sign-ins, as `signon`.
 
 A client is a program that calls the server for a person: Claude,
 which Ann connects to act for her, or FadoFace, a face of Acme's. It is
-given a pass by OAuth, as the protocol of agents asks, and never sees
-a password.
+given a pass by OAuth, as the protocol of agents asks, and never holds
+Ann's passkey or her session.
 
 **How Ann connects Claude.** Ann adds the server to Claude as a
 connector, at `https://fado.acme.example/mcp`. Claude reads where
@@ -579,13 +535,9 @@ disabling `ap-agent` refuses it at its next request.
 <!-- refused -->
 | What happens | Answer |
 |---|---|
-| a wrong password | refused, `sign_in_refused` |
-| a user the database does not have | refused, `sign_in_refused`, in the same words |
-| an agent signs in with a password | refused, `sign_in_refused`, in the same words: an agent calls with a key |
-| a sixth wrong password within a quarter of an hour | refused, `too_many_attempts`, for a while that grows |
-| a link used a second time | the page says the link does not hold |
-| a password of 11 characters | refused, `bad_value` |
-| `create_password_link` for an agent | refused, `bad_value` |
+| an answer that is no passkey's | refused, `sign_in_refused` |
+| a passkey of Ann's that signs wrongly, as a guess at it would | refused, `sign_in_refused`, in the same words |
+| a sixth sign-in of Ann's within a quarter of an hour, after five that failed | refused, `too_many_attempts`, for a while that grows |
 | a command with a session, from another site | refused, `unauthenticated` |
 | a form of the pages sent from another site | refused, with the status 403 |
 

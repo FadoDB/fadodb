@@ -62,6 +62,45 @@ func signInWith(t *testing.T, b *browser, d *webauthntest.Device) (int, string, 
 	return code, page, answer
 }
 
+// signInTo signs a browser in with the passkey a device holds and goes
+// on to the page next names, as the sign-in page does for a person a
+// page of the server sent there.
+func signInTo(t *testing.T, b *browser, d *webauthntest.Device, next string) (int, string) {
+	t.Helper()
+	_, page := b.get("/auth/signin?next=" + url.QueryEscape(next))
+	answer, err := d.Use(b.base, questionOf(t, page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.post("/auth/signin", url.Values{"do": {"passkey"}, "response": {answer}, "next": {next}})
+}
+
+// enter signs a browser in as a person who has no passkey yet: an
+// administrator's key makes them an invitation, and a device of the
+// test's adds a passkey on its page, as their computer does. It answers
+// the device, which holds the passkey from then on.
+func enter(t *testing.T, b *browser, key, user string) *webauthntest.Device {
+	t.Helper()
+	code, body := ask(t, &http.Client{Timeout: 10 * time.Second}, "POST", b.base+"/v1/create_invitation", key, `{"user": "`+user+`"}`)
+	var made struct {
+		Invitation struct{ Token string } `json:"invitation"`
+	}
+	if json.Unmarshal([]byte(body), &made); code != 200 || made.Invitation.Token == "" {
+		t.Fatalf("create_invitation for %s: %d %s", user, code, body)
+	}
+	_, page := b.get("/auth/invite?t=" + made.Invitation.Token)
+	d := webauthntest.New(webauthntest.ES256)
+	answer, err := d.Make(b.base, questionOf(t, page))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.post("/auth/invite", url.Values{"t": {made.Invitation.Token}, "device": {user + "'s computer"}, "response": {answer}})
+	if code, body := b.command("whoami", "{}"); code != 200 || !strings.Contains(body, `"id":"`+user+`"`) {
+		t.Fatalf("%s is not signed in with the invitation: %d %s", user, code, body)
+	}
+	return d
+}
+
 // The chapter on signing in, its passkeys played against a server
 // (ADR-0088): Olga invited on the machine, each row of the chapter's
 // tables of invitations, of signing in with a passkey and of a person's
@@ -443,24 +482,39 @@ func TestTheChapterOnPasskeys(t *testing.T) {
 	}
 }
 
-// The sign-in page offers passwords below the passkey, while they last,
-// and a page with a passkey's question holds the server's script.
-func TestTheSignInPageOffersAPasswordBelow(t *testing.T) {
+// The sign-in page takes a passkey and nothing else (ADR-0088, item 1):
+// it offers no password, a user and a password sent to it sign nobody
+// in, and the pages that went with passwords are pages no more.
+func TestTheSignInPageTakesAPasskeyAlone(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "acme.fado")
 	if code, _, said := tool("init", path); code != 0 {
 		t.Fatal(said)
 	}
-	addr, _, _ := serving(t, "--listen", "127.0.0.1:0", path)
+	addr, said, _ := serving(t, "--listen", "127.0.0.1:0", path)
 	b := newBrowser(t, "http://"+addr)
-	_, page := b.get("/auth/signin?next=/v1/whoami")
-	for _, want := range []string{`data-passkey="use"`, "Sign in with a passkey", `href="/auth/signin?with=password&amp;next=%2Fv1%2Fwhoami"`, "No passkey yet?"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("the sign-in page lacks %s:\n%s", want, page)
+	for _, at := range []string{"/auth/signin?next=/v1/whoami", "/auth/signin?with=password"} {
+		_, page := b.get(at)
+		for _, want := range []string{`data-passkey="use"`, "Sign in with a passkey", "No passkey yet?"} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s lacks %s:\n%s", at, want, page)
+			}
+		}
+		for _, gone := range []string{"password", `name="user"`, `name="code"`} {
+			if strings.Contains(strings.ReplaceAll(page, "No password.", ""), gone) {
+				t.Errorf("%s still says %s:\n%s", at, gone, page)
+			}
 		}
 	}
-	_, page = b.get("/auth/signin?with=password")
-	if !strings.Contains(page, `name="password"`) || !strings.Contains(page, "Sign in with a passkey") || strings.Contains(page, "data-passkey") {
-		t.Errorf("the page of a password:\n%s", page)
+	if code, page := b.post("/auth/signin", url.Values{"user": {"olga"}, "password": {"olga's long password"}}); code != http.StatusUnauthorized || lastCode(t, said) != "sign_in_refused" || !strings.Contains(page, "Sign in with a passkey") {
+		t.Errorf("a user and a password sent to the page: %d %s", code, lastCode(t, said))
+	}
+	for _, at := range []string{"/auth/password?link=fadol_0000000000_x", "/auth/code"} {
+		if code, page := b.get(at); code != http.StatusNotFound || !strings.Contains(page, "There is no page here") {
+			t.Errorf("%s: %d\n%s", at, code, page)
+		}
+	}
+	if code, _, said := tool("user", "password", "olga", "--db", path); code != 2 || !strings.Contains(said, "fadodb user invite ID") || strings.Contains(said, "password") {
+		t.Errorf("fadodb user password: %d %s", code, said)
 	}
 }
 

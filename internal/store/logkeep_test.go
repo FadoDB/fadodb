@@ -30,7 +30,7 @@ func oneOfEach(t testing.TB, s *Store, n int) {
 		t.Fatal(err)
 	}
 	now := s.now()
-	s.writeCountedSignIns(ctx, []*countedSignIn{{user: "ann", way: "password", address: "10.0.0.7", last: now.Unix(), tries: 5}})
+	s.writeCountedSignIns(ctx, []*countedSignIn{{user: "ann", way: "passkey", address: "10.0.0.7", last: now.Unix(), tries: 5}})
 	if err := s.saveLog(ctx, 1, func(ctx context.Context, w *logTo) error {
 		if _, err := w.ExecContext(ctx, "INSERT INTO fado_usage (at, day, connection, secrets, what, action, app, class, document, by_id, by_kind, by_for) VALUES (?, ?, 'model', 'server', 'm', 'ask', '', '', '', 'ann', 'person', '')", now.Unix(), s.dayIn(now)); err != nil {
 			return err
@@ -410,7 +410,7 @@ func TestAMonthThatWasNotMade(t *testing.T) {
 		if err := s.beginWriter(ctx, "BEGIN IMMEDIATE"); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.logSignIn(ctx, s.writer, s.now().Unix(), "ann", "password", "10.0.0.7", true); err != nil {
+		if err := s.logSignIn(ctx, s.writer, s.now().Unix(), "ann", "passkey", "10.0.0.7", true); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.writer.ExecContext(ctx, end); err != nil {

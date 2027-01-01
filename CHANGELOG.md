@@ -87,6 +87,40 @@ All notable changes to FadoDB are recorded here. The format follows
   event written from now on answers its code always; one written
   before answers as it did.
 
+### Removed
+
+- Passwords and the six-digit second step (ADR-0088, item 11, step 4).
+  A person signs in to `fadodb serve` with a passkey or the company's
+  sign-on, and with nothing else. **A person who has a password and no
+  passkey cannot sign in until an administrator invites them**, with
+  the command `create_invitation` or on the machine with `fadodb user
+  invite`; they then add a passkey. A session that a password began
+  holds no more when this engine opens the database.
+  - Commands: `create_password_link` and `clear_second_step`. Each is
+    answered `unknown_command`, and the door for agents lists one tool
+    fewer, `clear_second_step`.
+  - At a terminal: `fadodb user password`.
+  - Pages: `/auth/password`, which a link to set a password opened,
+    and `/auth/code`, which asked for the six digits, answer 404;
+    `/auth/signin?with=password` is the sign-in page of a passkey, and
+    a user and a password sent to it are refused with
+    `sign_in_refused`; the account page has no Password and no Second
+    step.
+  - In Go: the types `SignIn`, `SecondStep` and `PasswordLink`; the
+    calls `BeginSignIn`, `SetUpSecondStep`, `FinishSignIn`,
+    `ChangePassword`, `CreatePasswordLink`, `PasswordLinkUser`,
+    `UsePasswordLink`, `SetUpMySecondStep`, `ConfirmMySecondStep`,
+    `HasSecondStep` and `ClearSecondStep`; and the function `StepCode`.
+  - No setting went: none was of passwords alone.
+  - A database made before keeps its tables `fado_passwords`,
+    `fado_password_links` and `fado_second_steps`, and nothing reads or
+    writes them; a new database does not make them. The schema is the
+    same. The log of sign-ins keeps its entries of the ways
+    `password`, `second_step` and `link`, and `sign_ins` answers them.
+  - The message and the hint of `sign_in_refused` and the hint of
+    `too_many_attempts` no longer speak of a password or of a link
+    that sets one.
+
 ### Fixed
 
 - The outbox worker runs as many calls at once as `Outbox.Workers`

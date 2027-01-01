@@ -343,16 +343,11 @@ type (
 	Group       = store.Group
 	GroupEdit   = store.GroupEdit
 	GroupChange = store.GroupChange
-	// Signing in (ADR-0071): SignIn is a sign-in under way after its
-	// password, SecondStep the secret a person enters in an
-	// authenticator app, Session a session and SessionLengths how long
-	// one holds, PasswordLink a link that sets a password, and
-	// SignInEntry and SignInFilter the log of sign-ins.
-	SignIn         = store.SignIn
-	SecondStep     = store.SecondStep
+	// Signing in (ADR-0071, ADR-0088): Session is a session and
+	// SessionLengths how long one holds, and SignInEntry and
+	// SignInFilter the log of sign-ins.
 	Session        = store.Session
 	SessionLengths = store.SessionLengths
-	PasswordLink   = store.PasswordLink
 	SignInEntry    = store.SignInEntry
 	SignInFilter   = store.SignInFilter
 	// Passkeys (ADR-0088): Invitation is an invitation that lets a
@@ -2292,32 +2287,11 @@ func (db *DB) RevokeKey(ctx context.Context, key string, opts ...Option) error {
 	return err
 }
 
-// BeginSignIn takes the password of a person and answers what comes
-// next: the session, the code of the second step, or setting the second
-// step up (ADR-0071). Every refusal is in the same words. address is
-// where the request came from. It is the server's sign-in page's: a
-// password never travels in a command.
-func (db *DB) BeginSignIn(ctx context.Context, user, password, address string) (*SignIn, error) {
-	return db.s.BeginSignIn(ctx, user, password, address)
-}
-
-// SetUpSecondStep gives the secret of the second step of a sign-in that
-// must set one up.
-func (db *DB) SetUpSecondStep(ctx context.Context, signIn string) (*SecondStep, error) {
-	return db.s.SetUpSecondStep(ctx, signIn)
-}
-
-// FinishSignIn takes the code of the second step, when one comes next,
-// and gives the session, with its token this once.
-func (db *DB) FinishSignIn(ctx context.Context, signIn, code, address string, lengths SessionLengths) (*Session, error) {
-	return db.s.FinishSignIn(ctx, signIn, code, address, lengths)
-}
-
 // SignOn gives the session of a person a company's provider vouched for
 // (ADR-0071, item 4): the provider's id for them finds the user it was
 // tied to, and the first time the e-mail the provider vouches for finds
 // the user an administrator gave it. Everybody else is refused as a
-// wrong password is.
+// wrong passkey is.
 func (db *DB) SignOn(ctx context.Context, who SignedOn, address string, lengths SessionLengths) (*Session, error) {
 	return db.s.SignOn(ctx, who, address, lengths)
 }
@@ -2330,37 +2304,6 @@ func (db *DB) SessionCaller(ctx context.Context, token string) (Principal, *Sess
 
 // SignOut ends the session of a token.
 func (db *DB) SignOut(ctx context.Context, token string) error { return db.s.SignOut(ctx, token) }
-
-// ChangePassword changes the caller's own password, given the one it has.
-func (db *DB) ChangePassword(ctx context.Context, old, password, address string, opts ...Option) error {
-	err := db.s.ChangePassword(ctx, old, password, address, opts...)
-	if err != nil {
-		db.refused(ctx, err, opts, store.Tried{Command: "change_password", Change: true})
-	}
-	return err
-}
-
-// CreatePasswordLink makes a link that lets a person set their password,
-// good once and for a day. It is a database administrator's.
-func (db *DB) CreatePasswordLink(ctx context.Context, user string, opts ...Option) (*PasswordLink, error) {
-	out, err := db.s.CreatePasswordLink(ctx, user, opts...)
-	if err != nil {
-		db.refused(ctx, err, opts, store.Tried{Command: "create_password_link", Change: true, User: user})
-	}
-	return out, err
-}
-
-// PasswordLinkUser answers whose a link to set a password is, while it
-// holds.
-func (db *DB) PasswordLinkUser(ctx context.Context, token string) (string, error) {
-	return db.s.PasswordLinkUser(ctx, token)
-}
-
-// UsePasswordLink sets the password of the person a link is for; the
-// link then holds no more, and the person's sessions end.
-func (db *DB) UsePasswordLink(ctx context.Context, token, password, address string) error {
-	return db.s.UsePasswordLink(ctx, token, password, address)
-}
 
 // CreateInvitation makes an invitation for a person, good once and for 7
 // days, with which they add their first passkey, and answers its secret,
@@ -2525,45 +2468,6 @@ func (db *DB) RemovePasskey(ctx context.Context, id string, opts ...Option) erro
 	return err
 }
 
-// SetUpMySecondStep gives the caller a secret for a second step of its
-// own, which ConfirmMySecondStep confirms with its first code.
-func (db *DB) SetUpMySecondStep(ctx context.Context, opts ...Option) (*SecondStep, error) {
-	out, err := db.s.SetUpMySecondStep(ctx, opts...)
-	if err != nil {
-		db.refused(ctx, err, opts, store.Tried{Command: "set_up_second_step", Change: true})
-	}
-	return out, err
-}
-
-// ConfirmMySecondStep keeps the caller's second step and answers the
-// codes for when the phone is lost, this once.
-func (db *DB) ConfirmMySecondStep(ctx context.Context, code, address string, opts ...Option) ([]string, error) {
-	out, err := db.s.ConfirmMySecondStep(ctx, code, address, opts...)
-	if err != nil {
-		db.refused(ctx, err, opts, store.Tried{Command: "confirm_second_step", Change: true})
-	}
-	return out, err
-}
-
-// HasSecondStep reports whether a user has a second step, and whether
-// its system groups require one.
-func (db *DB) HasSecondStep(ctx context.Context, user string, opts ...Option) (has, required bool, err error) {
-	has, required, err = db.s.HasSecondStep(ctx, user, opts...)
-	if err != nil {
-		db.refused(ctx, err, opts, store.Tried{Command: "has_second_step", User: user})
-	}
-	return has, required, err
-}
-
-// ClearSecondStep takes away the second step of a user.
-func (db *DB) ClearSecondStep(ctx context.Context, user string, opts ...Option) error {
-	err := db.s.ClearSecondStep(ctx, user, opts...)
-	if err != nil {
-		db.refused(ctx, err, opts, store.Tried{Command: "clear_second_step", Change: true, User: user})
-	}
-	return err
-}
-
 // Sessions lists the sessions of a user that still hold.
 func (db *DB) Sessions(ctx context.Context, user string, opts ...Option) ([]*Session, error) {
 	out, err := db.s.Sessions(ctx, user, opts...)
@@ -2707,11 +2611,6 @@ func (db *DB) EndGrant(ctx context.Context, id string, opts ...Option) error {
 	}
 	return err
 }
-
-// StepCode is the code an authenticator app shows for the secret of a
-// second step at a moment, for tests and for a program that signs a
-// person in on their behalf.
-func StepCode(secret string, at time.Time) string { return store.StepCode(secret, at) }
 
 // An app goes from one database to another in a package (ADR-0108):
 // ImportPreview says what an import does, thing by thing.

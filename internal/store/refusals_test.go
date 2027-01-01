@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/FadoDB/fadodb/internal/webauthn/webauthntest"
 )
 
 // tomek runs the database of these tests, and payer is an agent in it.
@@ -563,12 +565,22 @@ func TestTheLogOfSignInsKeepsTheTriesOfAWait(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Ann's passkey, and a copy of it that signs wrongly, as a guess at
+	// it would.
+	inv, err := s.CreateInvitation(ctx, "ann", machine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	phone := webauthntest.New(webauthntest.ES256)
+	invited(t, s, inv.Token, phone, "Ann's phone")
+	guess := *phone
+	guess.BreakSignature = true
 	for i := 0; i < 5; i++ {
-		_, err := s.BeginSignIn(ctx, "ann", "a guess at it", "10.0.0.9")
+		_, err := signIn(s, &guess, "10.0.0.9")
 		refusedWith(t, "a guess", err, CodeSignInRefused)
 	}
 	for _, from := range []string{"10.0.0.9", "10.0.0.9", "10.0.0.8"} {
-		_, err := s.BeginSignIn(ctx, "ann", "a guess at it", from)
+		_, err := signIn(s, &guess, from)
 		refusedWith(t, "a guess while she waits", err, CodeTooManyAttempts)
 	}
 	list := func() []SignInEntry {
@@ -579,12 +591,13 @@ func TestTheLogOfSignInsKeepsTheTriesOfAWait(t *testing.T) {
 		}
 		return out
 	}
-	if got := list(); len(got) != 5 || got[4].Tries != 0 {
+	// Her invitation's sign-in, and the five guesses.
+	if got := list(); len(got) != 6 || got[5].Tries != 0 {
 		t.Fatalf("while the wait goes on: %s", dump(got))
 	}
 	clock.set(now.Add(3 * time.Second))
 	got := list()
-	if len(got) != 6 || got[5].User != "ann" || got[5].Way != WayPassword || got[5].OK || got[5].Tries != 3 || got[5].Address != "" || got[5].At != now.Unix() {
+	if len(got) != 7 || got[6].User != "ann" || got[6].Way != WayPasskey || got[6].OK || got[6].Tries != 3 || got[6].Address != "" || got[6].At != now.Unix() {
 		t.Fatalf("after the wait: %s", dump(got))
 	}
 	for i := 0; i < 4; i++ {
@@ -597,11 +610,11 @@ func TestTheLogOfSignInsKeepsTheTriesOfAWait(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got = list(); len(got) != 7 || got[6].User != "payer" || got[6].Way != WayKey || got[6].OK || got[6].Tries != 0 || got[6].Address != "10.0.0.7" {
+	if got = list(); len(got) != 8 || got[7].User != "payer" || got[7].Way != WayKey || got[7].OK || got[7].Tries != 0 || got[7].Address != "10.0.0.7" {
 		t.Fatalf("the wrong key: %s", dump(got))
 	}
 	clock.set(now.Add(2 * time.Minute))
-	if got = list(); len(got) != 8 || got[7].Way != WayKey || got[7].Tries != 3 {
+	if got = list(); len(got) != 9 || got[8].Way != WayKey || got[8].Tries != 3 {
 		t.Fatalf("the wrong keys of the minute after it: %s", dump(got))
 	}
 	// A sign-in is kept in its own log, and not in this one too.

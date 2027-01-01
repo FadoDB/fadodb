@@ -42,7 +42,6 @@ a.btn{display:inline-block;text-decoration:none}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--rule)}
 .row .what{display:grid;gap:2px;min-width:0}.row .when{font-size:13px;color:var(--ink-3)}.row form{display:block}
 .pair{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}.pair form{display:block}
-.codes{font-family:var(--fig);font-stretch:87.5%;display:grid;grid-template-columns:repeat(2,max-content);gap:6px 28px;justify-content:center;padding:0;list-style:none}
 @media (prefers-reduced-motion:no-preference){main{animation:in .18s ease-out}@keyframes in{from{opacity:.4;transform:translateY(4px)}}}
 /* The code for the phone (ADR-0088, item 3): dark on white in either
    scheme, so that a camera reads it, with its caption under it. */

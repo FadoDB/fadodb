@@ -6,45 +6,34 @@ import (
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/FadoDB/fadodb/internal/webauthn/webauthntest"
 )
 
 // Signing in, beside a key checked (BenchmarkWhoIsCalling): ADR-0071
 // says a session and a pass are checked as a key is, with one hash and
-// one lookup, and that checking a password costs its hash, PBKDF2 of
-// 600,000 rounds, which a person waits for once when signing in. None of
-// the three has a budget of its own; they are published with the
-// release.
+// one lookup, and ADR-0088 that a sign-in checks one signature, where a
+// password took 60 ms of PBKDF2. None of the three has a budget of its
+// own; they are published with the release.
 
 // BenchmarkSessionCaller checks the session of one of twenty people
 // signed in: the request of a person's browser, before its command.
 func BenchmarkSessionCaller(b *testing.B) {
 	ctx := context.Background()
 	s := openUsers(b, filepath.Join(b.TempDir(), "bench.fado"), &still{now: time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)})
-	const at = "10.0.0.7"
 	var token string
-	// Twenty, not a thousand as the keys are: each costs two hashes of
-	// its password, of 60 ms each, and a session is found in a map
+	// Twenty, not a thousand as the keys are: a session is found in a map
 	// whatever their number.
 	for i := range 20 {
 		id := "person-" + strconv.Itoa(i)
 		if _, err := s.CreateUser(ctx, User{ID: id, Kind: ActorPerson, Groups: []string{"finance"}}, machine); err != nil {
 			b.Fatal(err)
 		}
-		link, err := s.CreatePasswordLink(ctx, id, machine)
+		inv, err := s.CreateInvitation(ctx, id, machine)
 		if err != nil {
 			b.Fatal(err)
 		}
-		if err := s.UsePasswordLink(ctx, link.Token, id+"'s long password", at); err != nil {
-			b.Fatal(err)
-		}
-		in, err := s.BeginSignIn(ctx, id, id+"'s long password", at)
-		if err != nil {
-			b.Fatal(err)
-		}
-		session, err := s.FinishSignIn(ctx, in.ID, "", at, SessionLengths{})
-		if err != nil {
-			b.Fatal(err)
-		}
+		session := invited(b, s, inv.Token, webauthntest.New(webauthntest.ES256), id+"'s phone")
 		if i == 10 {
 			token = session.Token
 		}
@@ -75,27 +64,36 @@ func BenchmarkPassCaller(b *testing.B) {
 	}
 }
 
-// BenchmarkPasswordChecked is a person's password checked as they sign
-// in: what the page of signing in waits for.
-func BenchmarkPasswordChecked(b *testing.B) {
+// BenchmarkPasskeyChecked is a person's passkey checked as they sign
+// in, and their session made: what the page of signing in waits for.
+// The device's own work, its signature, is not timed.
+func BenchmarkPasskeyChecked(b *testing.B) {
 	ctx := context.Background()
 	s := openUsers(b, filepath.Join(b.TempDir(), "bench.fado"), &still{now: time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)})
-	const at = "10.0.0.7"
 	if _, err := s.CreateUser(ctx, User{ID: "ann", Kind: ActorPerson, Groups: []string{"finance"}}, machine); err != nil {
 		b.Fatal(err)
 	}
-	link, err := s.CreatePasswordLink(ctx, "ann", machine)
+	inv, err := s.CreateInvitation(ctx, "ann", machine)
 	if err != nil {
 		b.Fatal(err)
 	}
-	if err := s.UsePasswordLink(ctx, link.Token, "ann's long password", at); err != nil {
-		b.Fatal(err)
-	}
+	phone := webauthntest.New(webauthntest.ES256)
+	invited(b, s, inv.Token, phone, "Ann's phone")
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {
-		if in, err := s.BeginSignIn(ctx, "ann", "ann's long password", at); err != nil || in.Next != NextSession {
-			b.Fatal(in, err)
+		b.StopTimer()
+		question, err := s.SignInQuestion(acmeOrigin)
+		if err != nil {
+			b.Fatal(err)
+		}
+		answer, err := phone.Use(acmeOrigin, question)
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.StartTimer()
+		if sess, err := s.SignInWithPasskey(ctx, []byte(answer), acmeOrigin, officeAt, SessionLengths{}); err != nil || sess.User != "ann" {
+			b.Fatal(sess, err)
 		}
 	}
 }

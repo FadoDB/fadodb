@@ -20,25 +20,16 @@ import (
 // The pages where a person signs in (ADR-0071, items 1 to 5 and 9, and
 // ADR-0088): the server's own, in English, built to the sign-in of
 // Rhea, with one script of the server's own that asks the browser for a
-// passkey. A passkey's answer, a password, a code and a session's token
-// are taken and kept here and never travel in a command.
+// passkey. A passkey's answer and a session's token are taken and kept
+// here and never travel in a command. A person signs in with a passkey
+// or the company's sign-on, and with nothing else (ADR-0088, item 1).
 
 // Accounts is what the pages ask of a database that keeps its users.
 type Accounts interface {
-	BeginSignIn(ctx context.Context, user, password, address string) (*store.SignIn, error)
-	SetUpSecondStep(ctx context.Context, signIn string) (*store.SecondStep, error)
-	FinishSignIn(ctx context.Context, signIn, code, address string, lengths store.SessionLengths) (*store.Session, error)
 	SessionCaller(ctx context.Context, token string) (store.Principal, *store.Session, error)
 	SignOut(ctx context.Context, token string) error
-	ChangePassword(ctx context.Context, old, password, address string, opts ...store.Option) error
 	KeepWrongKey(ctx context.Context, id, address string) error
 	KeepGone(ctx context.Context, name, credential string) error
-	PasswordLinkUser(ctx context.Context, token string) (string, error)
-	UsePasswordLink(ctx context.Context, token, password, address string) error
-	SetUpMySecondStep(ctx context.Context, opts ...store.Option) (*store.SecondStep, error)
-	ConfirmMySecondStep(ctx context.Context, code, address string, opts ...store.Option) ([]string, error)
-	HasSecondStep(ctx context.Context, user string, opts ...store.Option) (has, required bool, err error)
-	ClearSecondStep(ctx context.Context, user string, opts ...store.Option) error
 	Sessions(ctx context.Context, user string, opts ...store.Option) ([]*store.Session, error)
 	EndSession(ctx context.Context, id string, opts ...store.Option) error
 	SignOn(ctx context.Context, who store.SignedOn, address string, lengths store.SessionLengths) (*store.Session, error)
@@ -142,10 +133,8 @@ const SessionCookie = "fado_session"
 // The addresses of the pages.
 const (
 	PageSignIn   = "/auth/signin"
-	PageCode     = "/auth/code"
 	PageSignOut  = "/auth/signout"
 	PageAccount  = "/auth/account"
-	PagePassword = "/auth/password"
 	PageSignOn   = "/auth/signon"
 	PageCallback = "/auth/callback"
 	PageInvite   = "/auth/invite"
@@ -349,12 +338,6 @@ type page struct {
 	Note    string
 	Next    string
 	User    string
-	SignIn  string
-	Link    string
-	Step    *store.SecondStep
-	Codes   []string
-	Has     bool
-	Needs   bool
 	Current string
 	List    []*store.Session
 	// Providers are the company sign-ons the sign-in page offers.
@@ -386,10 +369,6 @@ type page struct {
 	Passkeys []*store.Passkey
 	Passkey  string
 	Admin    bool
-	// ByPassword says the session began with a password: only then does
-	// the account page show the password and the second step, which go
-	// with passwords (ADR-0088, step 4).
-	ByPassword bool
 	// Code is the picture of the code for the phone, and Wait what the
 	// page does once the phone has added its passkey: "enter" signs this
 	// browser in, "reload" shows the account again. Phone is whom the
@@ -472,14 +451,10 @@ func (p *Pages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		p.phoneState(out, r, &told)
 	case PagePhoneEnter:
 		p.phoneEnter(out, r, &told)
-	case PageCode:
-		p.code(out, r, &told)
 	case PageSignOut:
 		p.signOut(out, r, &told)
 	case PageAccount:
 		p.account(out, r, &told)
-	case PagePassword:
-		p.password(out, r, &told)
 	case PageSignOn:
 		p.beginSignOn(out, r, &told)
 	case PageCallback:
@@ -515,7 +490,7 @@ func said(err error) string {
 }
 
 // passkeySaid is what a page says of a passkey that did not let the
-// person in: the same words whatever was wrong, as for a password.
+// person in: the same words whatever was wrong.
 func passkeySaid(err error) string {
 	if codeOf(err) == store.CodeSignInRefused {
 		return "the passkey did not let you in: it is not one of this server's, it was removed, or the page waited too long; try again"
@@ -554,48 +529,27 @@ func (p *Pages) signIn(out *reply, r *http.Request, told *Request) {
 				return
 			}
 		}
-		if r.FormValue("with") == "password" {
-			p.draw(out, told, http.StatusOK, "signInPassword", &page{Title: "Sign in", Next: p.next(r), Providers: p.providers()})
-			return
-		}
 		p.draw(out, told, http.StatusOK, "signIn", p.signInPage(r, ""))
 		return
 	}
-	if r.FormValue("do") == "passkey" {
-		origin, _ := p.originOf(r)
-		sess, err := p.accounts.SignInWithPasskey(r.Context(), []byte(r.FormValue("response")), origin, p.address(r), p.lengths)
-		if err != nil {
-			told.Code = codeOf(err)
-			p.draw(out, told, http.StatusUnauthorized, "signIn", p.signInPage(r, passkeySaid(err)))
-			return
-		}
-		told.User = sess.User
-		p.setSession(out, sess)
-		redirect(out, p.next(r))
+	// The page takes one thing: the browser's answer to its question for
+	// a passkey (ADR-0088, item 4). Anything else it is sent, a user and a
+	// password as before passwords went among it, signs nobody in.
+	if r.FormValue("do") != "passkey" {
+		told.Code = store.CodeSignInRefused
+		p.draw(out, told, http.StatusUnauthorized, "signIn", p.signInPage(r, "this page signs a person in with a passkey, and with nothing typed"))
 		return
 	}
-	user := strings.TrimSpace(r.FormValue("user"))
-	told.User = user
-	in, err := p.accounts.BeginSignIn(r.Context(), user, r.FormValue("password"), p.address(r))
+	origin, _ := p.originOf(r)
+	sess, err := p.accounts.SignInWithPasskey(r.Context(), []byte(r.FormValue("response")), origin, p.address(r), p.lengths)
 	if err != nil {
 		told.Code = codeOf(err)
-		p.draw(out, told, http.StatusUnauthorized, "signInPassword", &page{Title: "Sign in", Error: said(err), Next: p.next(r), User: user, Providers: p.providers()})
+		p.draw(out, told, http.StatusUnauthorized, "signIn", p.signInPage(r, passkeySaid(err)))
 		return
 	}
-	switch in.Next {
-	case store.NextSession:
-		p.finish(out, r, told, in.ID, "")
-	case store.NextCode:
-		p.draw(out, told, http.StatusOK, "code", &page{Title: "Second step", SignIn: in.ID, Next: p.next(r), User: in.User})
-	case store.NextSetUp:
-		step, err := p.accounts.SetUpSecondStep(r.Context(), in.ID)
-		if err != nil {
-			told.Code = codeOf(err)
-			p.draw(out, told, http.StatusUnauthorized, "signInPassword", &page{Title: "Sign in", Error: said(err), Next: p.next(r)})
-			return
-		}
-		p.draw(out, told, http.StatusOK, "setUp", &page{Title: "Set up a second step", SignIn: in.ID, Next: p.next(r), User: in.User, Step: step})
-	}
+	told.User = sess.User
+	p.setSession(out, sess)
+	redirect(out, p.next(r))
 }
 
 // invite is the page of an invitation (ADR-0088, item 2): the person is
@@ -781,33 +735,6 @@ func (p *Pages) phoneEnter(out *reply, r *http.Request, told *Request) {
 	redirect(out, p.next(r))
 }
 
-func (p *Pages) code(out *reply, r *http.Request, told *Request) {
-	if r.Method != http.MethodPost {
-		redirect(out, PageSignIn)
-		return
-	}
-	p.finish(out, r, told, r.FormValue("signin"), r.FormValue("code"))
-}
-
-// finish gives the session of a sign-in with a password and sends the
-// person on: to the codes for a lost phone when the second step was just
-// set up.
-func (p *Pages) finish(out *reply, r *http.Request, told *Request, signIn, code string) {
-	sess, err := p.accounts.FinishSignIn(r.Context(), signIn, code, p.address(r), p.lengths)
-	if err != nil {
-		told.Code = codeOf(err)
-		p.draw(out, told, http.StatusUnauthorized, "signInPassword", &page{Title: "Sign in", Error: said(err), Next: p.next(r)})
-		return
-	}
-	told.User = sess.User
-	p.setSession(out, sess)
-	if len(sess.Codes) > 0 {
-		p.draw(out, told, http.StatusOK, "codes", &page{Title: "Codes for a lost phone", Codes: sess.Codes, Next: p.next(r)})
-		return
-	}
-	redirect(out, p.next(r))
-}
-
 func (p *Pages) signOut(out *reply, r *http.Request, told *Request) {
 	if r.Method == http.MethodPost {
 		if c, err := r.Cookie(SessionCookie); err == nil {
@@ -846,8 +773,7 @@ func (p *Pages) account(out *reply, r *http.Request, told *Request) {
 	}
 	as := store.As(who)
 	origin, _ := p.originOf(r)
-	shown := &page{Title: "Your account", User: who.ID, Name: who.ID, Current: sess.ID, Passkey: sess.Passkey,
-		ByPassword: sess.Way == store.WayPassword || sess.Way == store.WaySecondStep || sess.Way == store.WayLink}
+	shown := &page{Title: "Your account", User: who.ID, Name: who.ID, Current: sess.ID, Passkey: sess.Passkey}
 	for _, g := range who.System {
 		shown.Admin = shown.Admin || g == store.GroupAdministrators
 	}
@@ -875,38 +801,6 @@ func (p *Pages) account(out *reply, r *http.Request, told *Request) {
 				}
 				shown.Note = "The passkey is removed, and the sessions it began are ended."
 			}
-		case "password":
-			if r.FormValue("password") != r.FormValue("again") {
-				err = &store.Error{Code: store.CodeBadValue, Message: "the two new passwords differ"}
-			} else if err = p.accounts.ChangePassword(r.Context(), r.FormValue("old"), r.FormValue("password"), p.address(r), as); err == nil {
-				// Whoever was signed in elsewhere with the old password
-				// signs in again.
-				others, _ := p.accounts.Sessions(r.Context(), "", as)
-				for _, o := range others {
-					if o.ID != sess.ID {
-						_ = p.accounts.EndSession(r.Context(), o.ID, as)
-					}
-				}
-				shown.Note = "Your password is changed, and your other sessions are ended."
-			}
-		case "set-up":
-			var step *store.SecondStep
-			if step, err = p.accounts.SetUpMySecondStep(r.Context(), as); err == nil {
-				shown.Step = step
-				shown.Title = "Set up a second step"
-				p.draw(out, told, http.StatusOK, "setUpMine", shown)
-				return
-			}
-		case "confirm":
-			var codes []string
-			if codes, err = p.accounts.ConfirmMySecondStep(r.Context(), r.FormValue("code"), p.address(r), as); err == nil {
-				p.draw(out, told, http.StatusOK, "codes", &page{Title: "Codes for a lost phone", Codes: codes, Next: PageAccount})
-				return
-			}
-		case "clear":
-			if err = p.accounts.ClearSecondStep(r.Context(), "", as); err == nil {
-				shown.Note = "Your second step is taken away."
-			}
 		case "end-grant":
 			if err = p.accounts.EndGrant(r.Context(), r.FormValue("grant"), as); err == nil {
 				shown.Note = "The client holds no pass any more."
@@ -931,10 +825,8 @@ func (p *Pages) account(out *reply, r *http.Request, told *Request) {
 	}
 	var err error
 	if shown.Passkeys, err = p.accounts.Passkeys(r.Context(), "", as); err == nil {
-		if shown.Has, shown.Needs, err = p.accounts.HasSecondStep(r.Context(), "", as); err == nil {
-			if shown.List, err = p.accounts.Sessions(r.Context(), "", as); err == nil {
-				shown.Grants, err = p.accounts.Grants(r.Context(), "", as)
-			}
+		if shown.List, err = p.accounts.Sessions(r.Context(), "", as); err == nil {
+			shown.Grants, err = p.accounts.Grants(r.Context(), "", as)
 		}
 	}
 	if err != nil {
@@ -951,34 +843,6 @@ func (p *Pages) account(out *reply, r *http.Request, told *Request) {
 		}
 	}
 	p.draw(out, told, status, "account", shown)
-}
-
-func (p *Pages) password(out *reply, r *http.Request, told *Request) {
-	link := r.FormValue("link")
-	user, err := p.accounts.PasswordLinkUser(r.Context(), link)
-	if err != nil {
-		told.Code = codeOf(err)
-		p.draw(out, told, http.StatusNotFound, "linkGone", &page{Title: "Set your password"})
-		return
-	}
-	told.User = user
-	shown := &page{Title: "Set your password", User: user, Link: link}
-	if r.Method != http.MethodPost {
-		p.draw(out, told, http.StatusOK, "setPassword", shown)
-		return
-	}
-	if r.FormValue("password") != r.FormValue("again") {
-		err = &store.Error{Code: store.CodeBadValue, Message: "the two passwords differ"}
-	} else {
-		err = p.accounts.UsePasswordLink(r.Context(), link, r.FormValue("password"), p.address(r))
-	}
-	if err != nil {
-		told.Code = codeOf(err)
-		shown.Error = said(err)
-		p.draw(out, told, http.StatusUnprocessableEntity, "setPassword", shown)
-		return
-	}
-	p.draw(out, told, http.StatusOK, "passwordSet", shown)
 }
 
 // providers are the company sign-ons to offer.
@@ -1132,16 +996,6 @@ func hidden(b *strings.Builder, name, value string) {
 	b.WriteString(`<input type="hidden" name="` + name + `" value="` + esc(value) + `">`)
 }
 
-// codeField is the field of a code of six digits.
-func codeField(b *strings.Builder) {
-	b.WriteString(`<label for="code">Code<input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" required autofocus></label>`)
-}
-
-// stepShown is the key of a second step as a page shows it.
-func stepShown(b *strings.Builder, step *store.SecondStep) {
-	b.WriteString("<p><code>" + esc(step.Secret) + "</code></p>\n<p class=\"small\">Or open this link on the phone: <code>" + esc(step.Link) + "</code></p>\n")
-}
-
 // passkeyForm is a form that makes a passkey (make) or uses one, with the
 // server's question for the browser; the script hands it on and sends
 // the answer back in response.
@@ -1254,8 +1108,6 @@ func drawn(name, host string, d *page) string {
 	switch name {
 	case "signIn":
 		b.WriteString("<p class=\"lead\">With a passkey on this device: your fingerprint, your face or its PIN. No password.</p>\n")
-	case "signInPassword":
-		b.WriteString("<p class=\"lead\">With your user and your password.</p>\n")
 	case "invite":
 		by := "You are invited."
 		if d.Invited.By != "" {
@@ -1290,16 +1142,6 @@ func drawn(name, host string, d *page) string {
 		}
 		providersOf(&b, d)
 		b.WriteString("<p class=\"small\">No passkey yet? Ask an administrator of this server for an invitation, and open it on this device.</p>\n")
-		b.WriteString(`<p class="small"><a class="lnk" href="` + PageSignIn + "?with=password&amp;next=" + esc(url.QueryEscape(d.Next)) + `">Sign in with a password</a></p>`)
-	case "signInPassword":
-		b.WriteString(`<form method="post" action="` + PageSignIn + `">`)
-		hidden(&b, "next", d.Next)
-		b.WriteString(`<label for="user">User<input id="user" name="user" autocomplete="username" value="` + esc(d.User) + `" required autofocus></label>
-<label for="password">Password<input id="password" name="password" type="password" autocomplete="current-password" required></label>
-<button class="btn main" type="submit">Sign in</button></form>
-`)
-		providersOf(&b, d)
-		b.WriteString(`<p class="small"><a class="lnk" href="` + PageSignIn + "?next=" + esc(url.QueryEscape(d.Next)) + `">Sign in with a passkey</a></p>`)
 	case "invite":
 		if d.Code != "" {
 			codeShown(&b, d, "Point your phone's camera at the code. Your phone keeps the key.")
@@ -1348,48 +1190,10 @@ func drawn(name, host string, d *page) string {
 		b.WriteString("<p class=\"lead\">It was used, or its 10 minutes ended. Load the page on your computer again for a new code.</p>")
 	case "inviteGone":
 		b.WriteString("<p class=\"lead\">It was used, it ended, or it is not one. Ask the person who invited you for a new one.</p>")
-	case "code":
-		b.WriteString("<p class=\"lead\">Enter the six digits your authenticator app shows for " + esc(d.User) + ", or one of your codes for a lost phone.</p>\n")
-		b.WriteString(`<form method="post" action="` + PageCode + `">`)
-		hidden(&b, "signin", d.SignIn)
-		hidden(&b, "next", d.Next)
-		codeField(&b)
-		b.WriteString(`<button class="btn main" type="submit">Go on</button></form>`)
-	case "setUp":
-		b.WriteString("<p class=\"lead\">" + esc(d.User) + ", your groups ask for a second step. Add this key to an authenticator app on your phone, then enter the six digits it shows.</p>\n")
-		stepShown(&b, d.Step)
-		b.WriteString(`<form method="post" action="` + PageCode + `">`)
-		hidden(&b, "signin", d.SignIn)
-		hidden(&b, "next", d.Next)
-		codeField(&b)
-		b.WriteString(`<button class="btn main" type="submit">Go on</button></form>`)
-	case "setUpMine":
-		b.WriteString("<p class=\"lead\">Add this key to an authenticator app on your phone, then enter the six digits it shows.</p>\n")
-		stepShown(&b, d.Step)
-		b.WriteString(`<form method="post" action="` + PageAccount + `">`)
-		hidden(&b, "do", "confirm")
-		codeField(&b)
-		b.WriteString(`<button class="btn main" type="submit">Keep it</button></form>`)
-	case "codes":
-		b.WriteString("<p class=\"lead\">Write these down and keep them away from your phone. Each lets you in once if the phone is lost. They are shown this once.</p>\n<ol class=\"codes\">")
-		for _, c := range d.Codes {
-			b.WriteString("<li>" + esc(c) + "</li>")
-		}
-		b.WriteString("</ol>\n<p><a class=\"btn main\" href=\"" + esc(d.Next) + "\">Go on</a></p>")
 	case "account":
 		accountShown(&b, d)
-	case "setPassword":
-		b.WriteString("<p class=\"lead\">Choose the password of <strong>" + esc(d.User) + "</strong>: at least 12 characters. A sentence of four or five words is long enough and easy to remember.</p>\n")
-		b.WriteString(`<form method="post" action="` + PagePassword + `">`)
-		hidden(&b, "link", d.Link)
-		b.WriteString(`<input type="text" name="user" value="` + esc(d.User) + `" autocomplete="username" hidden>
-<label for="password">Password<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required autofocus></label>
-<label for="again">The password again<input id="again" name="again" type="password" autocomplete="new-password" minlength="12" required></label>
-<button class="btn main" type="submit">Set it</button></form>`)
 	case "signedOn":
 		b.WriteString("<p class=\"lead\">You are signed in as <strong>" + esc(d.User) + "</strong>.</p>\n<p><a class=\"btn main\" href=\"" + esc(d.Next) + "\">Go on</a></p>")
-	case "passwordSet":
-		b.WriteString(`<p class="note">The password of ` + esc(d.User) + ` is set.</p>` + "\n<p><a class=\"btn main\" href=\"" + PageSignIn + "?with=password\">Sign in</a></p>")
 	case "onward":
 		b.WriteString("<p><a class=\"btn main\" href=\"" + esc(d.Next) + "\">Go on</a></p>")
 	case "consent":
@@ -1398,8 +1202,6 @@ func drawn(name, host string, d *page) string {
 		b.WriteString("<p class=\"lead\">The request of the client ended, was answered, or is not one. Go back to the client and connect again.</p>")
 	case "notAllowed":
 		b.WriteString("<p class=\"lead\">Nothing was sent to the client. If you followed a link to get here, the link may not be what it said.</p>")
-	case "linkGone":
-		b.WriteString("<p class=\"lead\">This link does not hold: it was used, it ended, or it is not one. Ask an administrator of the database for a new one.</p>")
 	default:
 		b.WriteString("<p class=\"lead\">There is no page here. A server that is reached from other machines signs people in only when its operator gives it its address, url, in its settings.</p>")
 	}
@@ -1423,10 +1225,8 @@ func providersOf(b *strings.Builder, d *page) {
 }
 
 // accountShown is what the account page holds: the person's passkeys,
-// and the way to add one on this device; the password and the second
-// step, to a person who signed in with a password, until passwords go;
-// the sessions; and the clients allowed. A person who signed in with a
-// passkey or the company's sign-on is asked for no password.
+// and the way to add one on this device; the sessions; and the clients
+// allowed.
 func accountShown(b *strings.Builder, d *page) {
 	b.WriteString("<h2>Passkeys</h2>\n")
 	if d.Admin && len(d.Passkeys) < 2 {
@@ -1469,9 +1269,6 @@ func accountShown(b *strings.Builder, d *page) {
 		saidHere(b)
 		b.WriteString("</form>\n")
 	}
-	if d.ByPassword {
-		passwordShown(b, d)
-	}
 	b.WriteString("\n<h2>Sessions</h2>\n<div class=\"rows\">")
 	for _, s := range d.List {
 		b.WriteString(`<div class="row"><div class="what"><span>` + esc(moment(s.CreatedAt)))
@@ -1503,40 +1300,6 @@ func accountShown(b *strings.Builder, d *page) {
 		b.WriteString(`<button class="btn ghost small" type="submit">End</button></form></div>`)
 	}
 	b.WriteString("</div>")
-}
-
-// passwordShown is the part of the account page that goes with a
-// password: changing it, and the second step.
-func passwordShown(b *strings.Builder, d *page) {
-	b.WriteString("<h2>Password</h2>\n" + `<form method="post" action="` + PageAccount + `">`)
-	hidden(b, "do", "password")
-	b.WriteString(`<input type="text" name="user" value="` + esc(d.User) + `" autocomplete="username" hidden>
-<label for="old">Your password<input id="old" name="old" type="password" autocomplete="current-password" required></label>
-<label for="password">A new password, at least 12 characters<input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required></label>
-<label for="again">The new password again<input id="again" name="again" type="password" autocomplete="new-password" minlength="12" required></label>
-<button class="btn ghost" type="submit">Change it</button></form>
-<h2>Second step</h2>
-`)
-	switch {
-	case d.Has:
-		b.WriteString("<p class=\"small left\">A code from your authenticator app is asked after your password.</p>\n")
-		if !d.Needs {
-			b.WriteString(`<form method="post" action="` + PageAccount + `">`)
-			hidden(b, "do", "clear")
-			b.WriteString(`<button class="btn ghost" type="submit">Take it away</button></form>`)
-		}
-	case d.Needs:
-		b.WriteString("<p class=\"small left\">Your groups ask for one, and you set it up at your next sign-in with your password.</p>\n")
-	default:
-		b.WriteString("<p class=\"small left\">You have none. A code from an app on your phone is asked after your password, when you sign in with one.</p>\n")
-	}
-	b.WriteString(`<form method="post" action="` + PageAccount + `">`)
-	hidden(b, "do", "set-up")
-	if d.Has {
-		b.WriteString(`<button class="btn ghost" type="submit">Set up a new one</button></form>`)
-	} else {
-		b.WriteString(`<button class="btn ghost" type="submit">Set one up</button></form>`)
-	}
 }
 
 // consentShown is the page that asks a person to allow a client.

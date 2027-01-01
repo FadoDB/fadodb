@@ -45,12 +45,12 @@ An agent's program is told to start it, with the server and the key:
                    into it, and nowhere else; left out, the door offers
                    no tool for files
 ` + serverUsage + `
-Three commands are no tool. subscribe is a stream, and a tool is one
+Some commands are no tool. subscribe is a stream, and a tool is one
 question and one answer. create_key answers the secret of a key, and
-create_password_link the secret of a link that sets a password, which
-would stay in the conversation of the agent: a key is made at a
-terminal, with fadodb key new or fadodb exec create_key, and a link
-with fadodb exec create_password_link.
+create_invitation the secret of an invitation, which would stay in the
+conversation of the agent: a key is made at a terminal, with fadodb key
+new or fadodb exec create_key, and an invitation with fadodb user
+invite or fadodb exec create_invitation.
 
 The bytes of a file never travel in a tool's arguments or answer. With
 --files, put_file reads a file of the folder and answers its facts,

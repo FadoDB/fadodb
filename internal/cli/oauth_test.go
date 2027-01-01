@@ -152,21 +152,13 @@ func TestTheChapterOnConnectingAClient(t *testing.T) {
 	claude.resource = base + "/mcp"
 	web := &http.Client{Timeout: 10 * time.Second}
 
-	// Olga adds Ann, who sets her password and signs in, and FadoFace,
-	// with the chapter's line.
+	// Olga adds Ann, who adds her passkey with an invitation and is
+	// signed in, and FadoFace, with the chapter's line.
 	if code, body := ask(t, web, "POST", base+"/v1/create_user", key, `{"id": "ann", "kind": "person", "groups": ["finance"]}`); code != 200 {
 		t.Fatalf("create_user: %d %s", code, body)
 	}
-	_, body := ask(t, web, "POST", base+"/v1/create_password_link", key, `{"user": "ann"}`)
-	var made struct {
-		Link fado.PasswordLink `json:"link"`
-	}
-	json.Unmarshal([]byte(body), &made)
 	ann := newBrowser(t, base)
-	ann.post("/auth/password", url.Values{"link": {made.Link.Token}, "password": {"ann's long password"}, "again": {"ann's long password"}})
-	if code, page := ann.post("/auth/signin", url.Values{"user": {"ann"}, "password": {"ann's long password"}}); code != 200 || !strings.Contains(page, "signed in as <strong>ann</strong>") {
-		t.Fatalf("Ann signs in: %d\n%s", code, page)
-	}
+	enter(t, ann, key, "ann")
 	add := strings.TrimPrefix(strings.TrimSpace(between(text, "**FadoFace is added by Olga**", "\n```\n\n")), ", as a face or an app of Acme's would be,\nwith the addresses its codes are sent to and the address it is given\npasses for:\n\n```\nfadodb exec add_client ")
 	if code, body := ask(t, web, "POST", base+"/v1/add_client", key, strings.Trim(add, "'")); code != 200 {
 		t.Fatalf("Olga adds FadoFace: %d %s\n%q", code, body, add)
@@ -555,13 +547,10 @@ func TestTheRulesOfOAuth(t *testing.T) {
 	web := &http.Client{Timeout: 10 * time.Second}
 	ask(t, web, "POST", base+"/v1/create_user", key, `{"id": "ann", "kind": "person", "groups": ["finance"]}`)
 	ask(t, web, "POST", base+"/v1/add_client", key, `{"id": "fadoface", "name": "FadoFace", "redirect_uris": ["https://face.acme.example/callback"], "address": "/v1"}`)
-	_, body := ask(t, web, "POST", base+"/v1/create_password_link", key, `{"user": "ann"}`)
-	var made struct {
-		Link fado.PasswordLink `json:"link"`
-	}
-	json.Unmarshal([]byte(body), &made)
+	// Ann has a passkey, made on another browser: the one she connects
+	// with holds no session.
+	phone := enter(t, newBrowser(t, base), key, "ann")
 	ann := newBrowser(t, base)
-	ann.post("/auth/password", url.Values{"link": {made.Link.Token}, "password": {"ann's long password"}, "again": {"ann's long password"}})
 	face := client{id: "fadoface", redirect: "https://face.acme.example/callback", resource: base + "/v1"}
 
 	// Ann's browser has no session yet: she signs in on the way, and
@@ -574,7 +563,7 @@ func TestTheRulesOfOAuth(t *testing.T) {
 		t.Errorf("the sign-in does not lead back to the request:\n%s", page)
 	}
 	next := html.UnescapeString(regexp.MustCompile(`name="next" value="([^"]+)"`).FindStringSubmatch(page)[1])
-	if _, page := ann.post("/auth/signin", url.Values{"user": {"ann"}, "password": {"ann's long password"}, "next": {next}}); !strings.Contains(page, "<strong>FadoFace</strong> (fadoface) wants to use this database as you") {
+	if _, page := signInTo(t, ann, phone, next); !strings.Contains(page, "<strong>FadoFace</strong> (fadoface) wants to use this database as you") {
 		t.Fatalf("after signing in, Ann is not asked:\n%s", page)
 	}
 

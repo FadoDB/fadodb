@@ -102,7 +102,7 @@ class; the evidence is the log.
   that embeds it says on every call who the caller is and which groups
   they are in. A database can also keep its own users, groups and
   keys, for callers that reach it with a key, and `fadodb serve` signs
-  its people in with a passkey, a password or a company's sign-on
+  its people in with a passkey or a company's sign-on
   ([signing in](signing-in.md)).
 
 ## Where it stands

@@ -11,7 +11,7 @@ order they do it, and say it plainly.
 |---|---|---|
 | the groups the rules name, each with what it is for | a database administrator | `create_group`; an agent may make them only when it acts for an administrator who said yes, and never in silence |
 | the people, and their groups | a database administrator | `create_user`, `set_user`; the people are often born in the HR system, and the list of users follows it |
-| a key, an invitation, a link to set a password | a database administrator, at a terminal | never through an agent: the secret would stay in its conversation |
+| a key, an invitation | a database administrator, at a terminal | never through an agent: the secret would stay in its conversation |
 | the secret of a connection to another system | the operator | in the server's settings; a definition reads it with `SECRET("name")`, and you never ask for it |
 | a connection allowed for an action | the operator | the server's settings name the hosts it may call |
 | a sandbox, and taking the app to production | the operator, and an administrator | `make_sandbox`, a designer's, where the server's settings have `sandboxes` (ADR-0137, released with v0.11.0), then `preview_import` and `import_app` with `from_sandbox`, a designer's too, after the person has seen the list; or `fadodb sandbox new` at the machine, `fadodb app export`, then the two commands with `package` |

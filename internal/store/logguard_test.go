@@ -35,8 +35,8 @@ func takeGuardOff(t testing.TB, db interface {
 // notLogs are the engine's own tables that hold what is so now, and no
 // log of what was.
 var notLogs = strings.Fields(`action_versions actions apps blobs class_versions classes fado_clients fado_codes fado_comment_marks fado_comments fado_grants
-	fado_groups fado_images fado_imported fado_invitations fado_keys fado_objects fado_passes fado_passkeys fado_password_links fado_passwords
-	fado_phones fado_push_key fado_sandbox_members fado_sandbox_things fado_sandboxes fado_second_steps fado_session_passkeys fado_sessions fado_signons fado_told fado_user_emails fado_user_outside fado_user_reach fado_users
+	fado_groups fado_images fado_imported fado_invitations fado_keys fado_objects fado_passes fado_passkeys
+	fado_phones fado_push_key fado_sandbox_members fado_sandbox_things fado_sandboxes fado_session_passkeys fado_sessions fado_signons fado_told fado_user_emails fado_user_outside fado_user_reach fado_users
 	fado_log_writer fado_writer inlet_versions inlets metadata outbox schema_version schemas sqlite_sequence tables_registry words words_versions`)
 
 // logEntries puts an entry into every table of a log, whatever it says.

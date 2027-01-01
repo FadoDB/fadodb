@@ -665,63 +665,6 @@
         "x-fado-mark": "reads"
       }
     },
-    "/v1/clear_second_step": {
-      "post": {
-        "description": "It writes. In Go it is the call `ClearSecondStep`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
-        "operationId": "clear_second_step",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "as": {
-                    "description": "with sandbox: a test person made there, to do it as",
-                    "type": "string"
-                  },
-                  "for": {
-                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
-                    "type": "string"
-                  },
-                  "sandbox": {
-                    "description": "a sandbox of the server to carry it out in",
-                    "type": "string"
-                  },
-                  "user": {
-                    "description": "the id of the user; left out, the caller",
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {},
-                  "type": "object"
-                }
-              }
-            },
-            "description": "The command ran."
-          },
-          "default": {
-            "$ref": "#/components/responses/Refused"
-          }
-        },
-        "summary": "Takes away the second step of a user, for a person who lost the phone and its codes; it is set up again at the next sign-in when the user's system groups require one. A database administrator clears anybody's, and a user its own when its groups do not require one.",
-        "tags": [
-          "Users, groups and keys"
-        ],
-        "x-fado-call": "ClearSecondStep",
-        "x-fado-mark": "writes"
-      }
-    },
     "/v1/comment": {
       "post": {
         "description": "It writes. In Go it is the call `Comment`.",
@@ -1383,73 +1326,6 @@
           "Documents"
         ],
         "x-fado-call": "CreateMany",
-        "x-fado-mark": "writes"
-      }
-    },
-    "/v1/create_password_link": {
-      "post": {
-        "description": "It writes. In Go it is the call `CreatePasswordLink`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
-        "operationId": "create_password_link",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "additionalProperties": false,
-                "properties": {
-                  "as": {
-                    "description": "with sandbox: a test person made there, to do it as",
-                    "type": "string"
-                  },
-                  "for": {
-                    "description": "the id of whoever the caller acts for; let through only while a substitution says so",
-                    "type": "string"
-                  },
-                  "sandbox": {
-                    "description": "a sandbox of the server to carry it out in",
-                    "type": "string"
-                  },
-                  "user": {
-                    "description": "the id of the person the link is for",
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "user"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "link": {
-                      "description": "the link: its user, the moment it ends, who made it, and under token the secret the server's page /auth/password takes, shown this once"
-                    }
-                  },
-                  "required": [
-                    "link"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "The command ran."
-          },
-          "default": {
-            "$ref": "#/components/responses/Refused"
-          }
-        },
-        "summary": "Makes a link that lets a person set their password, good once and for a day, and answers its secret, this once. Nobody sets another's password. It is a database administrator's.",
-        "tags": [
-          "Users, groups and keys"
-        ],
-        "x-fado-call": "CreatePasswordLink",
         "x-fado-mark": "writes"
       }
     },

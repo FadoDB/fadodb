@@ -73,8 +73,8 @@ func TestBackend_PostgresSaysItsOwn(t *testing.T) {
 		{be.jsonText("json", "label"), `(json::jsonb ->> 'label')`},
 		{be.jsonEach("u.groups", "m"), `jsonb_array_elements_text(u.groups::jsonb) AS m(value)`},
 		{be.given("text", "v", "bigint", "k"), `(SELECT CAST(? AS text) AS v, CAST(? AS bigint) AS k) AS given`},
-		{be.replaceInto("fado_passwords", []string{"user"}, "user", "hash", "salt"),
-			`INSERT INTO fado_passwords (user, hash, salt) VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET hash = excluded.hash, salt = excluded.salt`},
+		{be.replaceInto("fado_user_reach", []string{"user"}, "user", "mobile", "slack"),
+			`INSERT INTO fado_user_reach (user, mobile, slack) VALUES (?, ?, ?) ON CONFLICT (user) DO UPDATE SET mobile = excluded.mobile, slack = excluded.slack`},
 		{be.unindexed() + "|" + be.unordered(`"id"`) + "|" + be.joinFirst(), `|"id"| JOIN `},
 		{be.dialect().Name() + " " + be.dialectUnder(formula.DefaultLimits()).Name() + " " + be.falseSQL(), "postgres postgres FALSE"},
 	} {

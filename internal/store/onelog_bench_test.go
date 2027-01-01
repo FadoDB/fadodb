@@ -36,7 +36,7 @@ func fillLogs(b *testing.B, s *Store, events int) (from time.Time) {
 			"SELECT " + at(own) + ", " + who + ", 'person', '', 'get', 'Payment', '', '[\"P-' || (n / 5) || '\"]', '[\"/access/read\"]', 'the audit of the year', '', '', '', '' FROM c",
 		"INSERT INTO fado_refusals (seq, at, by_id, by_kind, command, change, name, class, doc_id, code, seal) " + each(own) +
 			"SELECT n, " + at(own) + ", " + who + ", 'agent', 'transition', 1, 'approve', 'Payment', 'P-' || (n / 5), 'guard_false', " + map[bool]string{false: "x'01'", true: "'x'::bytea"}[s.be.postgres] + " FROM c",
-		"INSERT INTO fado_sign_ins (at, user, way, address, ok) " + each(own) + "SELECT " + at(own) + ", " + who + ", 'password', '10.0.0.1', 1 FROM c",
+		"INSERT INTO fado_sign_ins (at, user, way, address, ok) " + each(own) + "SELECT " + at(own) + ", " + who + ", 'passkey', '10.0.0.1', 1 FROM c",
 		"INSERT INTO fado_usage (seq, at, day, connection, secrets, what, action, app, class, document, by_id, by_kind, by_for) " + each(own) +
 			"SELECT n, " + at(own) + ", 20000, 'claude', 'server', '', 'ask', '', 'Payment', 'Payment/P-' || (n / 5), " + who + ", 'person', '' FROM c",
 		"INSERT INTO fado_inlet_messages (at, inlet, status, code, document, took_ms) " + each(own) + "SELECT " + at(own) + " * 1000, 'orders', 'taken', '', 'Payment/P-' || (n / 5), 4 FROM c",

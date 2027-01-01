@@ -17,7 +17,7 @@ const (
 
 // invited makes a passkey on a device with an invitation, and answers
 // the session it gives.
-func invited(t *testing.T, s *Store, token string, d *webauthntest.Device, device string) *Session {
+func invited(t testing.TB, s *Store, token string, d *webauthntest.Device, device string) *Session {
 	t.Helper()
 	ctx := context.Background()
 	question, err := s.InvitationQuestion(ctx, token, acmeOrigin)

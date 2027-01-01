@@ -301,7 +301,7 @@ func TestLog_FiveLogsBesideTheDocuments(t *testing.T) {
 		return s.KeepRefusal(ctx, Principal{ID: fmt.Sprintf("agent-%d-%d", i, n), Kind: ActorAgent}, Tried{Command: "create", Change: true, Class: "SalaryReview"}, e)
 	})
 	run(func(i, n int) error { // a refused sign-in
-		return s.keepSignIn(ctx, "ann", WayPassword, "10.0.0.7")
+		return s.keepSignIn(ctx, "ann", WayPasskey, "10.0.0.7")
 	})
 	run(func(i, n int) error { // a message
 		return s.saveLog(ctx, 1, func(ctx context.Context, w *logTo) error {
@@ -365,10 +365,10 @@ func TestLog_ItsWriterWritesTheFiveLogsAlone(t *testing.T) {
 	if err := s.logRead(ctx, options{principal: acmeMarek}, aStatement("SELECT 1")); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.keepSignIn(ctx, "ann", WayPassword, "10.0.0.7"); err != nil {
+	if err := s.keepSignIn(ctx, "ann", WayPasskey, "10.0.0.7"); err != nil {
 		t.Fatal(err)
 	}
-	s.writeCountedSignIns(ctx, []*countedSignIn{{user: "ann", way: WayPassword, last: now.Unix(), tries: 3}})
+	s.writeCountedSignIns(ctx, []*countedSignIn{{user: "ann", way: WayPasskey, last: now.Unix(), tries: 3}})
 	if err := s.KeepRefusal(ctx, acmeMarek, Tried{Command: "create", Class: "Note"}, errf(CodeForbidden, "", "no")); err != nil {
 		t.Fatal(err)
 	}

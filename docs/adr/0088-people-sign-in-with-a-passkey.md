@@ -1,6 +1,6 @@
 # ADR-0088: People sign in with a passkey, invited by a link
 
-- Status: Proposed; amends ADR-0071 (a person signs in with a passkey or the company's sign-on, and nothing else: passwords and the six-digit second step go; an invitation replaces the link that set a password; the server's pages carry a script and typefaces of their own), ADR-0059 (the settings gain the proxies whose word on a caller's address is taken), ADR-0057 (item 7: the way back in on the machine prints an invitation), ADR-0055 (five commands join the table and two leave it). The owner ruled its premises on 2026-11-24; every item settled by me is for him to veto.
+- Status: Proposed; amends ADR-0071 (a person signs in with a passkey or the company's sign-on, and nothing else: passwords and the six-digit second step go; an invitation replaces the link that set a password; the server's pages carry a script and typefaces of their own), ADR-0059 (the settings gain the proxies whose word on a caller's address is taken), ADR-0057 (item 7: the way back in on the machine prints an invitation), ADR-0055 (five commands join the table and two leave it). The owner ruled its premises on 2026-11-24; every item settled by me is for him to veto. Built: steps 1 to 4 of item 11; step 5, the server's own look on its pages, is not
 - Date: 2026-11-24
 
 ## Context
@@ -444,3 +444,51 @@ by me, each the owner's to strike:
     and not again after the dates (settled while building). A passkey
     that stays on its device keeps the name given alone. Not ruled: the
     passkeys made before, which are named as they were.
+
+The fourth pull request built step 4 of item 11: passwords and the
+second step went, on the owner's word of 2027-01-01 ("let's start step
+4"). Settled by me, each the owner's to strike:
+
+29. **The three tables are made no more, and the schema is the same.**
+    `fado_passwords`, `fado_password_links` and `fado_second_steps`
+    were made when a database was opened, with no step of the schema,
+    and are left out the same way. A database made before keeps them
+    with what they hold, and nothing reads or writes them.
+30. **A session that a password began holds no more.** When the
+    database is opened, a session whose way is `password`,
+    `second_step` or `link` is not read: its person signs in with a
+    passkey. Its row stays as it is.
+31. **A person who has a password and no passkey has no way in** until
+    an administrator makes them an invitation, as item 13 says of the
+    test servers. The engine tells nobody of them: an administrator
+    reads who has no passkey with `list_passkeys`.
+32. **The sign-in page takes the browser's answer for a passkey, and
+    nothing else.** A user and a password sent to it are refused with
+    `sign_in_refused` and the page of the passkey, and leave no entry
+    in the log of sign-ins: nothing was checked. The addresses
+    `/auth/password` and `/auth/code` are pages no more, and answer
+    404. `/auth/signin?with=password` is the sign-in page.
+33. **Nothing more is asked of an administrator or a designer.** The
+    second step was theirs. A passkey is verified by its device at
+    every use (item 5), and an administrator is asked to keep two
+    (item 6).
+34. **The logs keep what they hold.** `sign_ins` answers the entries of
+    the ways `password`, `second_step` and `link`, and `user_changes`
+    those of `password_set`, `second_step_set`, `second_step_cleared`
+    and `password_link_made`. The one log says the last two in those
+    words, where it said the names of the two commands, which are
+    commands no more.
+35. **No setting went.** None was of passwords alone.
+36. **The words of a refused sign-in** speak of no password: "the
+    sign-in was not taken: what was given is not right, or is not one
+    that holds", and its hint names an invitation. The hint of
+    `too_many_attempts` says to wait.
+37. **A person who lost their phone is invited again**, and an
+    administrator removes the passkey that was on it: what
+    `clear_second_step` was for has no other form.
+38. **`BenchmarkPasswordChecked` gives way to
+    `BenchmarkPasskeyChecked`**: a passkey checked and its session
+    made, the device's own signature not timed.
+
+Item 12 above, which kept a password signing a person in "until step
+4", is past.

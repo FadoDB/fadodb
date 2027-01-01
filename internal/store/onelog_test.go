@@ -205,10 +205,10 @@ func TestLogReadsEveryLog(t *testing.T) {
 		_, err := s.Play(ctx, plays, "eve", Tried{Command: "transition", Change: true, Class: "Note", ID: "N/1", Name: "ask", Values: Values{"question": hush}})
 		return err
 	}, "", "played | desk (agent) for ann as eve | ask | Note/N/1 | done")
-	done(func() error { return s.keepSignIn(ctx, "ann", WayPassword, hush) }, "",
+	done(func() error { return s.keepSignIn(ctx, "ann", WayPasskey, hush) }, "",
 		"sign_ins |  | sign_in | user/ann | refused")
 	done(func() error {
-		s.writeCountedSignIns(ctx, []*countedSignIn{{user: "ann", way: WayPassword, address: hush, last: now.Unix(), tries: 3}})
+		s.writeCountedSignIns(ctx, []*countedSignIn{{user: "ann", way: WayPasskey, address: hush, last: now.Unix(), tries: 3}})
 		return nil
 	}, "", "sign_ins |  | sign_in | user/ann | refused x3")
 	done(func() error {
