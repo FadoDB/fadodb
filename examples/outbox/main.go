@@ -193,7 +193,7 @@ func run(w io.Writer, dir string) error {
 			line += " " + event.Name
 		}
 		if event.Code != "" {
-			line += ", " + event.Code
+			line += ", " + event.Code + ": " + event.Message
 		}
 		fmt.Fprintln(w, line)
 	}

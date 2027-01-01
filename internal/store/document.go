@@ -508,10 +508,10 @@ func (s *Store) Events(ctx context.Context, class, id string, opts ...Option) ([
 	var out []*Event
 	for rows.Next() {
 		var ev Event
-		var name, from, to, actor, cause, key, code, kind, acts, override, reason sql.NullString
+		var name, from, to, actor, cause, key, code, kind, acts, override, reason, message sql.NullString
 		var before, after, origin, seen sql.NullInt64
 		var day int64
-		if err := rows.Scan(&ev.ID, &ev.Class, &ev.DocID, &ev.Kind, &name, &from, &to, &actor, &before, &after, &cause, &key, &day, &ev.TS, &code, &origin, &kind, &acts, &override, &reason, &seen); err != nil {
+		if err := rows.Scan(&ev.ID, &ev.Class, &ev.DocID, &ev.Kind, &name, &from, &to, &actor, &before, &after, &cause, &key, &day, &ev.TS, &code, &origin, &kind, &acts, &override, &reason, &seen, &message); err != nil {
 			return nil, storageErr("read the events", err)
 		}
 		ev.SeenVersion = seen.Int64
@@ -520,7 +520,13 @@ func (s *Store) Events(ctx context.Context, class, id string, opts ...Option) ([
 		ev.Name, ev.FromState, ev.ToState, ev.ActorID, ev.CauseEventID, ev.CommandKey = name.String, from.String, to.String, actor.String, cause.String, key.String
 		ev.Origin = originOf(origin.Int64)
 		if ev.Kind == EventActionFailed {
+			// The reason of the failure (ADR-0148): the code for every
+			// reader, and the message too, but for an outside caller,
+			// who is not told what another system said.
 			ev.Code = code.String
+			if !o.principal.Outside {
+				ev.Message = message.String
+			}
 		}
 		ev.BeforeVersion, ev.AfterVersion = before.Int64, after.Int64
 		ev.BusinessDate = formula.Render(formula.Date(day))

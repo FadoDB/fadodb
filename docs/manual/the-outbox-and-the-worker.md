@@ -218,7 +218,7 @@ func run(w io.Writer, dir string) error {
 			line += " " + event.Name
 		}
 		if event.Code != "" {
-			line += ", " + event.Code
+			line += ", " + event.Code + ": " + event.Message
 		}
 		fmt.Fprintln(w, line)
 	}
@@ -251,7 +251,7 @@ the log:
   created
   transition send
   action_run mail.send
-  action_failed books.post
+  action_failed books.post, action_error: the period is closed
   action_run books.post
   set
 ```
@@ -275,7 +275,7 @@ row is the record of what was asked, with its arguments.
 | `status` | `pending`, `done` or `dead` |
 | `attempts` | how often it was tried |
 | `due_at` | when the next attempt may run |
-| `error_code`, `error_message` | the last failure |
+| `error_code`, `error_message` | the last failure; the event `action_failed` keeps the reason of each, for good |
 | `created_at`, `finished_at` | when it was queued, and when it was done or dead |
 | `outcome_event` | the event `action_run` or `action_failed` that the row ended with |
 | `into_code`, `into_message` | why what the action answered could not be written back into the document, when it could not |
@@ -339,7 +339,7 @@ A dead action is never tried again by itself, and never removed. It
 is where an administrator looks.
 
 - **Find it**: list the queue by the status `dead`. The document has
-  the event `action_failed` in its log.
+  the event `action_failed` in its log, with the reason.
 - **Mend the cause**: open the period, give the caller the right, add
   the function to the program.
 - **Send it again**: the row is `pending` once more, due at once, and
@@ -348,13 +348,21 @@ is where an administrator looks.
 Only a dead action is sent again. A pending one runs by itself, and a
 done one has run.
 
-> **The code of a failure is read from the row, and not kept with the
-> event.** The event `action_failed` answers its code while the row
-> is dead. Once the action is sent again, the event of the first
-> failure is still in the log, and answers no code: in the log above,
-> `action_failed books.post` stands without one. Until that is
-> changed, a program that needs the reason of every failure for good
-> writes it down itself when it finds the dead row.
+The event says why. `action_failed` keeps the code and the message
+the action failed with, for good: in the log above, `action_failed
+books.post` still says "the period is closed" after Adam sent the
+action again and it ran. A second failure is a second event, with its
+own reason. The row of the queue holds only the last failure, and the
+next attempt replaces it.
+
+- **Whoever reads the events of the document reads the reason.** An
+  outside caller is answered the code and not the message, which may
+  name another system and what it said.
+- **The seal of the log covers it**, as it covers the rest of the
+  event.
+- **An event written before the engine kept the reason** has none of
+  its own. It answers its code while the row of its action is dead,
+  and none once the action was sent again.
 
 ## Running the queue by hand
 

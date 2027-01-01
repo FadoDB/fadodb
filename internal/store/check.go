@@ -191,8 +191,9 @@ func (s *Store) queueChecks(ctx context.Context, c *class, cmd *command, beforeC
 		if cmd.depth > MaxActionDepth {
 			ev := s.ids.next(now)
 			status, code, finished, outcome = ActionDead, CodeTooDeep, secs, ev
-			message = "the check of " + ref + " is " + strconv.Itoa(cmd.depth) + " actions deep in a chain; the bound is " + strconv.Itoa(MaxActionDepth)
-			info := eventInfo{kind: EventActionFailed, name: ActionCheck, cause: eventID}
+			text := "the check of " + ref + " is " + strconv.Itoa(cmd.depth) + " actions deep in a chain; the bound is " + strconv.Itoa(MaxActionDepth)
+			message = text
+			info := eventInfo{kind: EventActionFailed, name: ActionCheck, cause: eventID, code: CodeTooDeep, message: text}
 			if err := s.writeEvent(ctx, ev, c.cls.Name, docID, info, p.ID, nil, nil, "", "", day, secs); err != nil {
 				return n, err
 			}

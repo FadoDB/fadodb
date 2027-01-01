@@ -116,7 +116,7 @@ const (
 	// mark, or none, and is given them.
 	copyMarkFormat = "format"
 	copyFormat     = "moves, each with its version"
-	copyEventsSQL  = `"event_id", "class", "doc_id", "kind", "name", "from_state", "to_state", "actor_id", "actor_kind", "actor_for", "before_version", "after_version", "cause_event_id", "command_key", "command_hash", "business_date", "ts", "origin", "override", "reason", "seen_version"`
+	copyEventsSQL  = `"event_id", "class", "doc_id", "kind", "name", "from_state", "to_state", "actor_id", "actor_kind", "actor_for", "before_version", "after_version", "cause_event_id", "command_key", "command_hash", "business_date", "ts", "origin", "override", "reason", "seen_version", "code", "message"`
 )
 
 // copyEventColumns are the columns of the events in the copy, in the

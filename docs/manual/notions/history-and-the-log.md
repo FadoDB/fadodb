@@ -84,7 +84,8 @@ the other logs of the database, [as one list](../every-log-at-once.md).
 | `cause_event_id` | the event that caused this one, for what a rule or a queued action did |
 | `origin` | on an event that enters a state, how the move came about: `command`, `action`, `guard` or `timer` |
 | `override`, `reason` | for an act past a rule: which lines, and the reason given |
-| `code` | on `action_failed`: the code the action was refused with |
+| `code` | on `action_failed`: the code the action failed with, kept with the event for good |
+| `message` | on `action_failed`: what the failure said, kept with the event for good; not answered to an outside caller |
 
 ## The kinds of event
 

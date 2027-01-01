@@ -261,8 +261,9 @@ func TestOutbox_NoAnswerIsRetried(t *testing.T) {
 			failed = append(failed, e)
 		}
 	}
-	if len(failed) != 1 || failed[0].Code != CodeStorage || failed[0].Name != "create" {
-		t.Errorf("one event when it dies, and none for the attempts before: %s", dump(events))
+	// The event keeps the reason of the last attempt (ADR-0148).
+	if len(failed) != 1 || failed[0].Code != CodeStorage || failed[0].Message != "the store is busy" || failed[0].Name != "create" {
+		t.Errorf("one event when it dies, with its reason, and none for the attempts before: %s", dump(events))
 	}
 	if q := row(slow.ID, 1); q.Status != ActionDone {
 		t.Errorf("the action behind the dead one: %s", dump(q))

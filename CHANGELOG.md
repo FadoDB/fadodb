@@ -43,6 +43,14 @@ All notable changes to FadoDB are recorded here. The format follows
     with `not_supported`.
   - In Go, the option `Making` names the making of `Create` and
     `CreateMany`.
+- The reason of a failed action is kept with its event (ADR-0148).
+  The event `action_failed` carries the `code` and the `message` the
+  action failed with, for good: sending the action again changes
+  nothing in the event, and a second failure is a second event with
+  its own reason. `events`, the view `<Class>_events` and the stream
+  of changes answer both, and the seal of the log covers them. An
+  outside caller is answered the code alone. The command `log` says
+  the code of a failed action.
 - A guide, "Let an agent serve people outside the company", and its
   sample app, `examples/apps/customer-service`. The agent's own user
   does only what anybody may; it reads a customer's documents, and
@@ -66,6 +74,18 @@ All notable changes to FadoDB are recorded here. The format follows
 - `preview` with a `transition` and no `id` was refused with
   `bad_value`. It now previews the create by that making, and refuses a
   name that is no making with `unknown_transition`.
+- The engine's schema is 18: the events have two columns more, `code`
+  and `message`. A database of schema 13 to 17 is brought to it when
+  it is opened, on SQLite and on Postgres, and every seal it has
+  holds. An engine from before no longer opens a database that this
+  one has opened: whoever may go back keeps a copy.
+- The message of a failed action is read by whoever reads the events
+  of its document. It was read only in the outbox, by whoever may
+  operate it, and through the view `<Class>_actions`.
+- An event `action_failed` answered its code only while the row of
+  its action was dead, and none once the action was sent again. An
+  event written from now on answers its code always; one written
+  before answers as it did.
 
 ### Fixed
 

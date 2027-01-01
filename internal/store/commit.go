@@ -168,6 +168,9 @@ type eventInfo struct {
 	// read (ADR-0078, item 2). The command was taken, so that version is
 	// the one before the event's, and the event keeps it as seen_version.
 	seen bool
+	// code and message are the reason of an action that failed, which its
+	// event keeps (ADR-0148, item 1); empty for every other event.
+	code, message string
 }
 
 // How an entry into a state came about (ADR-0047, item 3): somebody asked
@@ -1651,13 +1654,21 @@ func (s *Store) writeEventArgs(ctx context.Context, eventID, class, docID any, e
 	// allocation its seal costs the driver (ADR-0103, Performance).
 	args := append(s.eventArgs[:0], eventID, class, docID, word(ev.kind), s.stateArg(ev.name), s.stateArg(ev.from), s.stateArg(ev.to), actor, before, after, nullText(ev.cause), nullText(key), nullText(hash), s.dayArg, secs, originCode(ev.origin),
 		s.acting.kind, s.acting.acts, s.acting.override, s.acting.reason, seen)
+	// The event of an action that failed carries its reason, two columns
+	// more (ADR-0148), by a statement of its own: the statement of every
+	// other event binds what it bound before, and costs what it cost.
+	cols, insert := &eventSealCols, s.stmts.insertEvent
+	if ev.code != "" || ev.message != "" {
+		args = append(args, nullText(ev.code), nullText(ev.message))
+		cols, insert = &failedSealCols, s.stmts.insertFailed
+	}
 	// The event is sealed with what it wrote before its row, its own
 	// columns and its event_docs row, and its row carries the seal
 	// (ADR-0103).
 	qualifier := word(qualifierOf(ev.kind))
 	z := &s.seal
 	z.starting()
-	z.row(&eventSealCols, args)
+	z.row(cols, args)
 	z.docArgs = [4]any{eventID, class, docID, qualifier}
 	z.row(&eventDocSealCols, z.docArgs[:])
 	args = append(args, z.seal())
@@ -1665,7 +1676,7 @@ func (s *Store) writeEventArgs(ctx context.Context, eventID, class, docID any, e
 	// The override is of the command, and its own event, the first it
 	// writes, keeps it; what follows in its chain is the engine's.
 	s.acting.override, s.acting.reason = nil, nil
-	res, err := s.stmts.insertEvent.ExecContext(ctx, args...)
+	res, err := insert.ExecContext(ctx, args...)
 	if err != nil {
 		return storageErr("write the event", err)
 	}

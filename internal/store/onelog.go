@@ -169,7 +169,7 @@ var logSources = []logSource{
 			}
 		}},
 	{name: LogEvents, tables: []string{"events", "event_docs"}, seq: "rowid", at: "ts", period: "ts", unit: 1,
-		who: [3]string{"actor_id", "actor_kind", "actor_for"}, says: []string{"kind", "name", "class", "doc_id", "CASE WHEN kind = '" + EventActionFailed + "' THEN command_hash ELSE '' END"},
+		who: [3]string{"actor_id", "actor_kind", "actor_for"}, says: []string{"kind", "name", "class", "doc_id", "CASE WHEN kind = '" + EventActionFailed + "' THEN coalesce(code, '') ELSE '' END"},
 		tell: func(_ *Store, r *logRead, e *LogEntry) {
 			e.What, e.On = r.text(1), r.text(2)+"/"+r.text(3)
 			if e.What == "" {
