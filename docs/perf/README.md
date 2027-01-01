@@ -107,13 +107,13 @@ commands at `/v1/`; one agent and a hundred waiting for a change with
 and files of 1 MiB through a door started with `--files`, beside the
 server's own two addresses for the bytes (ADR-0064, items 11 to 38).
 Beside the key checked, `BenchmarkSessionCaller`, `BenchmarkPassCaller`
-and `BenchmarkPasswordChecked` measure signing in (ADR-0071); the lists
+and `BenchmarkPasskeyChecked` measure signing in (ADR-0071, ADR-0088); the lists
 and figures of ADR-0076 and ADR-0081 are measured among a million
 documents when `FADODB_BENCH_DOCS` says so:
 
 ```
 FADODB_BENCH_DIR=/path/on/disk FADODB_BENCH_COMMITS=200000 go test -count=1 -timeout 1h -v -run TestAgentsCampaign ./internal/cli/
-go test -run '^$' -bench '^Benchmark(WhoIsCalling|SessionCaller|PassCaller|PasswordChecked)$' -benchmem -count=3 ./internal/store/
+go test -run '^$' -bench '^Benchmark(WhoIsCalling|SessionCaller|PassCaller|PasskeyChecked)$' -benchmem -count=3 ./internal/store/
 FADODB_BENCH_DIR=/path/on/disk FADODB_BENCH_DOCS=1000000 go test -run '^$' -bench '^Benchmark(LiveList|LiveFigure)' -benchmem -count=3 ./internal/store/
 ```
 

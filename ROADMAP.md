@@ -348,10 +348,10 @@ built: a class in the person's words and its formulas compiled, proved
 in the browser VM against the server's answers; signing in
 for people at `fadodb serve` itself (ADR-0071, ADR-0088), of which
 invitations, passkeys on the device in use and the code a phone scans
-to add its passkey, passwords, the second step for administrators and
-designers, sessions and a company's sign-on and the passes of clients
-by OAuth, Claude among them as an agent acting for the person, are
-built, and the end of passwords and the second step is planned; the pages of a
+to add its passkey, sessions and a company's sign-on and the passes of
+clients by OAuth, Claude among them as an agent acting for the person,
+are built, and passwords and the second step, built with them, are
+gone again (ADR-0088, item 11; on main, not yet in a release); the pages of a
 face, which the server hands out from a folder, `--pages` (ADR-0073),
 and which is built: the server has no pages of a face of its own, and
 the open face, FadoDB Workshop, is in a repository of its own, where a
@@ -392,8 +392,8 @@ when the owner's face is finished; signing in with a passkey
 (ADR-0088, proposed, its premises ruled the same day), of which the
 first of five steps is in the release, comes after it: the second,
 invitations and passkeys on the device in use, is built since, and
-until passwords go a person may still sign in with a password, and an
-administrator or a designer with a code as well; and ADR-0085, a list sent by an action and taken
+with its fourth passwords and the second step went (on main, not yet
+in a release); and ADR-0085, a list sent by an action and taken
 from its answer, accepted, is built in Phase 8. Built as they
 propose and still proposed, each the owner's to accept or strike:
 ADR-0079 to ADR-0084 and ADR-0086.
@@ -598,7 +598,7 @@ Legend: ✅ done · 🚧 in progress · ⬜ not started
 | 4 | Rules and actions: event-condition-action rules run inside the commit, the synchronous actions `set`, `reset`, `refresh` and `emit`, triggered variables with their moment, the transactional outbox with its worker, retries and dead rows, the engine's actions on other documents and tables, actions as an extension point with definitions, declared HTTP actions, Go actions the embedder registers, connections and results written back, the delivered event, formulas that read other documents (`LOOKUP` over a class, with a count, a sum, the smallest and the largest), conditions on time and timers | ✅ |
 | 5 | Security: the class-level access rules enforced on every path, who may see, create, change and delete a document, with the read rule compiled to a SQL predicate; the kind of actor, a person, an agent or a service, and whom it acts for, on every event, checked against a substitution the database keeps; who may define, operate and query, by four system groups; a content administrator who acts past a rule with a reason; the rules of a table | ✅ |
 | 6 | Server and CLI: the JSON command set over HTTP, one address for each command; users, groups and API keys kept in the database, and the authenticator for a host program that has its own; the stream of changes filtered by the read rule; documents on the wire; the door for agents (MCP); the command-line tool with a check of a class and of an action; the flow of a class in one call; a way in for messages from outside; OpenAPI; `fadodb serve` | ✅ |
-| 7 | Browser VM and reference frontend: the log of reads first; TypeScript VM on the same bytecode shipped as one plain JavaScript file, what a class says to people and its sections, the class bundle, `QUERY` when the first page needs a list of rows (otherwise with the reports of Phase 8), signing in with a password or a company's sign-on, the pages of a face handed out by `fadodb serve` from a folder (a face, which draws a document from its class, lives apart from the engine; chip, card, coins and rating are the face's), the door for agents at the server itself, a small client file beside the VM | ✅ |
+| 7 | Browser VM and reference frontend: the log of reads first; TypeScript VM on the same bytecode shipped as one plain JavaScript file, what a class says to people and its sections, the class bundle, `QUERY` when the first page needs a list of rows (otherwise with the reports of Phase 8), signing in with a passkey or a company's sign-on, the pages of a face handed out by `fadodb serve` from a folder (a face, which draws a document from its class, lives apart from the engine; chip, card, coins and rating are the face's), the door for agents at the server itself, a small client file beside the VM | ✅ |
 | 8 | Analytical engine: first what ADR-0078, ADR-0076, ADR-0075 and ADR-0085 leave unbuilt after v0.7.0; then the DuckDB projection of document tables and of the tables' rows (in place of the native and attached bindings, ADR-0094), set-wise recompute, mining views, full build per OS; lineage and drill down (ADR-0099) | ✅ |
 | 9 | Embedding: the library of C, with five functions and the command set in JSON (ADR-0101); Python over HTTP and in the same process, with one set of tests both ways; the library and the Python package in each release; embedding guides for Go, Node, Python and .NET; the program's own actions through the library, and the library with DuckDB (ADR-0102) | ✅ |
 | 10 | Postgres backend: first the seal of the log, so that nobody alters what happened unseen, built in SQLite before the Postgres store is written (ADR-0103: every event sealed and the check, built; the signed seals handed out of the file, and the engine's other tables, planned); then the store on Postgres (ADR-0104: formulas on Postgres, the third dialect of the SQL generator, with the conformance suite green on Postgres 17, 18 and 19, built; the database under the store, with the store's own tests run on Postgres and held to a list of those not passing there yet, which is empty since 2026-11-29, built; one program writing at a time, by a lock taken with every write, built; the read-only SQL endpoint on Postgres, which reads as a second user of Postgres that may read the views and nothing else, built; a commit sent in one trip, built; `fadodb` opening a database on Postgres, with its chapter of the manual, built; the full library of C, `libfadodb`, opening one too, and the small one not, built; batches and the opening making fewer trips, and a range read through its index, built; the measurements of each store, published in `docs/perf/v0.10.0.md`; the notes on `pg_duckdb`, written: the copy in DuckDB stays (ADR-0104, item 48); files kept in a directory on Postgres, planned) | ✅ |

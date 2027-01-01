@@ -1382,9 +1382,7 @@ a command sent to `/v1/` does.
   once, on the device in use or on a phone that reads the QR code the
   page draws in `internal/qrcode`, whose public half the server keeps
   and whose every use it checks in `internal/webauthn`, Go's standard
-  library and code of its own; until passwords go, a password kept as a PBKDF2 hash, set
-  through a link that is good once, and a second step from an
-  authenticator app for administrators and designers; or a company's
+  library and code of its own; or a company's
   sign-on, OpenID Connect
   to Microsoft, Google or another provider, whose signed note the
   server checks in `internal/signon`, a package only the server links,
