@@ -168,6 +168,9 @@ type eventInfo struct {
 	// read (ADR-0078, item 2). The command was taken, so that version is
 	// the one before the event's, and the event keeps it as seen_version.
 	seen bool
+	// code and message are the reason of an action that failed, which its
+	// event keeps (ADR-0148, item 1); empty for every other event.
+	code, message string
 }
 
 // How an entry into a state came about (ADR-0047, item 3): somebody asked
@@ -1650,7 +1653,7 @@ func (s *Store) writeEventArgs(ctx context.Context, eventID, class, docID any, e
 	// has few, and the box an event's row binds otherwise is the
 	// allocation its seal costs the driver (ADR-0103, Performance).
 	args := append(s.eventArgs[:0], eventID, class, docID, word(ev.kind), s.stateArg(ev.name), s.stateArg(ev.from), s.stateArg(ev.to), actor, before, after, nullText(ev.cause), nullText(key), nullText(hash), s.dayArg, secs, originCode(ev.origin),
-		s.acting.kind, s.acting.acts, s.acting.override, s.acting.reason, seen)
+		s.acting.kind, s.acting.acts, s.acting.override, s.acting.reason, seen, nullText(ev.code), nullText(ev.message))
 	// The event is sealed with what it wrote before its row, its own
 	// columns and its event_docs row, and its row carries the seal
 	// (ADR-0103).

@@ -299,10 +299,12 @@ func TestTriggered_EngineSchema(t *testing.T) {
 	// its event, made it 14 (ADR-0078, item 2), and the indexes the
 	// engine keeps by itself made it 15 (ADR-0075, item 2), and the
 	// history of the rows of every table made it 16 (ADR-0099, step 3),
-	// and the seal every event carries made it 17 (ADR-0103); a database
-	// of schema 13 to 16 is brought to it when it is opened.
-	if engineSchema != 17 {
-		t.Fatalf("the engine schema is %d, want 17", engineSchema)
+	// and the seal every event carries made it 17 (ADR-0103), and the
+	// reason of a failed action, kept with its event, made it 18
+	// (ADR-0148); a database of schema 13 to 17 is brought to it when it
+	// is opened.
+	if engineSchema != 18 {
+		t.Fatalf("the engine schema is %d, want 18", engineSchema)
 	}
 	if _, err := s.writer.ExecContext(context.Background(), "UPDATE schema_version SET version = 3"); err != nil {
 		t.Fatal(err)

@@ -69,12 +69,18 @@ var readerIdle = 15 * time.Second
 // answer of a repeated command, however long it has grown.
 const lastOfCommandSQL = "SELECT max(after_version) FROM events WHERE class = ? AND doc_id = ? AND cause_event_id = ?"
 
+// eventCodeSQL reads, over the events table under the alias e, the code
+// of an event: its own (ADR-0148), and for an action_failed event
+// written before an event kept it, the code of the outbox row that
+// names the event, while that row does (ADR-0044).
+const eventCodeSQL = "coalesce(e.code, (SELECT o.error_code FROM outbox o WHERE o.outcome_event = e.event_id))"
+
 // engineSchema is the version of the store's own tables. A database of
 // a newer schema is refused. One of an earlier schema is brought to this
 // one when it is opened, in the transaction that opens it, from
 // oldestUpgraded on; a database older than that is refused and made
 // again, as every pre-release file was before v0.7.0.
-const engineSchema = 17
+const engineSchema = 18
 
 // oldestUpgraded is the earliest engine schema Open brings to the
 // current one in place: 13, the schema of v0.7.0, the first release
@@ -604,6 +610,10 @@ type Store struct {
 	itsServer ItsServer
 	// testStep is called at the steps of an action when a test sets it.
 	testStep func(step string, row *outboxRow) *Error
+	// testBeforeReason makes the event of a failure what an engine before
+	// schema 18 wrote, with no reason of its own (ADR-0148): a test of a
+	// database from before sets it.
+	testBeforeReason bool
 	// testMoved, when a test sets it, may refuse a document of a batch of
 	// moves after its commit is written, so that the test sees the batch
 	// take it back.
@@ -1070,35 +1080,16 @@ func createPrivate(path string) error {
 // transaction that opens the database, so a database is at one schema or
 // at the other and never between. An engine of the earlier schema no
 // longer opens the file afterwards: whoever may go back keeps a copy.
-func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
+// A database on Postgres began at schema 17, and takes the steps after
+// it as a file does.
+func (s *Store) upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 	if from < 14 {
 		// Schema 14 (ADR-0078, item 2): an event keeps the version its
-		// command saw, and the _events view of every class shows it.
+		// command saw, and the _events view of every class shows it. The
+		// views are made again below, once, with every column the events
+		// have at this engine's schema.
 		if _, err := w.ExecContext(ctx, "ALTER TABLE events ADD COLUMN seen_version INTEGER"); err != nil {
 			return storageErr("add seen_version to the events", err)
-		}
-		rows, err := w.QueryContext(ctx, "SELECT name FROM classes ORDER BY rowid")
-		if err != nil {
-			return storageErr("read the classes", err)
-		}
-		var classes []string
-		for rows.Next() {
-			var name string
-			if err := rows.Scan(&name); err != nil {
-				rows.Close()
-				return storageErr("read the classes", err)
-			}
-			classes = append(classes, name)
-		}
-		if err := rows.Close(); err != nil {
-			return storageErr("read the classes", err)
-		}
-		for _, name := range classes {
-			for _, ddl := range []string{"DROP VIEW IF EXISTS " + quote(name+"_events"), eventsViewDDL(name)} {
-				if _, err := w.ExecContext(ctx, ddl); err != nil {
-					return storageErr("make the events view of "+name+" again", err)
-				}
-			}
 		}
 	}
 	// Schema 15 (ADR-0075, item 2): the engine keeps its own indexes on
@@ -1121,6 +1112,41 @@ func upgradeSchema(ctx context.Context, w *sql.Conn, from int64) error {
 		}
 		if _, err := w.ExecContext(ctx, "INSERT INTO metadata (key, value) SELECT 'sealed_after', coalesce(max(rowid), 0) FROM events"); err != nil {
 			return storageErr("write the metadata", err)
+		}
+	}
+	if from < 18 {
+		// Schema 18 (ADR-0148): the event of an action that failed keeps
+		// its reason, in two columns of its own, and the _events view of
+		// every class shows them. The events written before have neither
+		// and are not changed: an empty column is left out of a seal
+		// (ADR-0103, item 6), so every seal the log has stays as it is.
+		for _, column := range []string{"code", "message"} {
+			if err := s.makes(ctx, w, "ALTER TABLE events ADD COLUMN "+column+" TEXT"); err != nil {
+				return storageErr("add "+column+" to the events", err)
+			}
+		}
+		rows, err := w.QueryContext(ctx, "SELECT name FROM classes ORDER BY rowid")
+		if err != nil {
+			return storageErr("read the classes", err)
+		}
+		var classes []string
+		for rows.Next() {
+			var name string
+			if err := rows.Scan(&name); err != nil {
+				rows.Close()
+				return storageErr("read the classes", err)
+			}
+			classes = append(classes, name)
+		}
+		if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+			return storageErr("read the classes", err)
+		}
+		for _, name := range classes {
+			for _, ddl := range []string{"DROP VIEW IF EXISTS " + quote(name+"_events"), eventsViewDDL(name)} {
+				if err := s.makes(ctx, w, ddl); err != nil {
+					return storageErr("make the events view of "+name+" again", err)
+				}
+			}
 		}
 	}
 	if _, err := w.ExecContext(ctx, "UPDATE schema_version SET version = ?", engineSchema); err != nil {
@@ -1217,13 +1243,10 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 	}
 	if s.be.postgres {
 		if !laid {
-			for _, stmt := range append(append(append([]string(nil), postgresEngineTriggers...), postgresEngineIndexes...), postgresGuardDDL()...) {
+			for _, stmt := range append(append([]string(nil), postgresEngineTriggers...), postgresEngineIndexes...) {
 				if _, err := w.ExecContext(ctx, stmt); err != nil {
 					return rollback(storageErr("create the engine tables", err))
 				}
-			}
-			if _, err := w.ExecContext(ctx, "INSERT INTO metadata (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", layoutKey, layout); err != nil {
-				return rollback(storageErr("write the metadata", err))
 			}
 		}
 		if err := s.be.keepFunctions(ctx, w); err != nil {
@@ -1288,15 +1311,27 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 		return rollback(hintf(CodeNotSupported, "", fmt.Sprintf("the database was created by an earlier pre-release engine (schema %d, this one reads %d)", version, engineSchema),
 			fmt.Sprintf("a database is brought to this schema from schema %d on, the one of v0.7.0; an earlier file is recreated", oldestUpgraded)))
 	case version < engineSchema:
-		if err := upgradeSchema(ctx, w, version); err != nil {
+		if err := s.upgradeSchema(ctx, w, version); err != nil {
 			return rollback(err)
 		}
 	}
-	// The guard of the logs (ADR-0139, item 7). On Postgres it was made
-	// with the engine's tables.
+	// The guard of the logs (ADR-0139, item 7), once the tables are at
+	// this engine's schema: a trigger of it names the columns of a log,
+	// and a column a step of the schema added is there only from here
+	// (ADR-0148). On Postgres it is made when the engine's tables are,
+	// and the mark of the layout is written with it.
 	if !s.be.postgres {
 		if err := guardLogs(ctx, w); err != nil {
 			return rollback(err)
+		}
+	} else if !laid {
+		for _, stmt := range postgresGuardDDL() {
+			if _, err := w.ExecContext(ctx, stmt); err != nil {
+				return rollback(storageErr("create the engine tables", err))
+			}
+		}
+		if _, err := w.ExecContext(ctx, "INSERT INTO metadata (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value", layoutKey, layout); err != nil {
+			return rollback(storageErr("write the metadata", err))
 		}
 	}
 	if wantIndexed > 0 {
@@ -1444,8 +1479,8 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	prep(&s.stmts.lookupKey, "SELECT kind, class, doc_id, after_version, command_hash, event_id FROM events WHERE command_key = ?")
 	prep(&s.stmts.lastOfCommand, lastOfCommandSQL)
 	// The last column is the event's seal (ADR-0103).
-	prep(&s.stmts.insertEvent, "INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, seal)"+
-		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+	prep(&s.stmts.insertEvent, "INSERT INTO events (event_id, class, doc_id, kind, name, from_state, to_state, actor_id, before_version, after_version, cause_event_id, command_key, command_hash, business_date, ts, origin, actor_kind, actor_for, override, reason, seen_version, code, message, seal)"+
+		" VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 	prep(&s.stmts.sealAgain, "UPDATE events SET seal = ? WHERE rowid = ?")
 	prep(&s.stmts.insertEventDoc, "INSERT INTO event_docs (event_id, class, doc_id, qualifier) VALUES (?, ?, ?, ?)")
 	prep(&s.stmts.selectLife, lifeSQL)
@@ -1458,10 +1493,12 @@ func (s *Store) prepareEngine(ctx context.Context) error {
 	if err != nil {
 		return storageErr("prepare", err)
 	}
-	// An event of kind action_failed is read with the code its action died
-	// with, which the outbox row holds (ADR-0044).
+	// An event of kind action_failed is read with the reason its action
+	// died with, which the event keeps (ADR-0148). One written before it
+	// did has none of its own, and is read with the code the outbox row
+	// holds while that row still names it (ADR-0044).
 	if s.stmts.listEvents, err = s.db.PrepareContext(ctx, "SELECT e.event_id, e.class, e.doc_id, e.kind, e.name, e.from_state, e.to_state, e.actor_id, e.before_version, e.after_version, e.cause_event_id, e.command_key, e.business_date, e.ts,"+
-		" (SELECT o.error_code FROM outbox o WHERE o.outcome_event = e.event_id), e.origin, e.actor_kind, e.actor_for, e.override, e.reason, e.seen_version"+
+		" "+eventCodeSQL+", e.origin, e.actor_kind, e.actor_for, e.override, e.reason, e.seen_version, e.message"+
 		" FROM events e JOIN event_docs d ON d.event_id = e.event_id WHERE d.class = ? AND d.doc_id = ? ORDER BY e.ts, e.event_id"); err != nil {
 		return storageErr("prepare", err)
 	}

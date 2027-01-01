@@ -779,8 +779,9 @@ func (s *Store) writeQueued(ctx context.Context, c *class, cmd *command, commit 
 		if cmd.depth > MaxActionDepth {
 			id := s.ids.next(now)
 			status, code, finished, outcome = ActionDead, CodeTooDeep, secs, id
-			message = "the action is " + strconv.Itoa(cmd.depth) + " actions deep in a chain; the bound is " + strconv.Itoa(MaxActionDepth)
-			ev := eventInfo{kind: EventActionFailed, name: q.act.a.Name, cause: eventID}
+			text := "the action is " + strconv.Itoa(cmd.depth) + " actions deep in a chain; the bound is " + strconv.Itoa(MaxActionDepth)
+			message = text
+			ev := eventInfo{kind: EventActionFailed, name: q.act.a.Name, cause: eventID, code: CodeTooDeep, message: text}
 			if err := s.writeEvent(ctx, id, c.cls.Name, docID, ev, p.ID, nil, nil, "", "", day, secs); err != nil {
 				return n, err
 			}
@@ -1074,7 +1075,13 @@ func (s *Store) finish(ctx context.Context, row *outboxRow, status string, attem
 		status, attempts, secs, code, message, id, row.eventID, row.idx); err != nil {
 		return "", storageErr("mark the action", err)
 	}
+	// The event of a failure keeps its reason (ADR-0148, item 1): the
+	// row's is the last failure, and is replaced when the action is sent
+	// again; the event's is written once.
 	ev := eventInfo{kind: kind, name: row.action, cause: row.eventID}
+	if status == ActionDead && !s.testBeforeReason {
+		ev.code, ev.message = failure.Code, failure.Message
+	}
 	s.actAs(row.principal)
 	return id, s.writeEvent(ctx, id, row.class, row.docID, ev, row.principal.ID, nil, nil, "", "", day, secs)
 }
