@@ -78,7 +78,7 @@ func runFormula(args []string, stdout, stderr io.Writer) int {
 }
 
 func runFormulaEval(args []string, stdout, stderr io.Writer) int {
-	fs := flag.NewFlagSet("fadodb formula eval", flag.ContinueOnError)
+	fs := noted(flag.NewFlagSet("fadodb formula eval", flag.ContinueOnError))
 	fs.SetOutput(stderr)
 	fs.Usage = func() {}
 	var vars, groups multiFlag

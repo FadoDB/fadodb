@@ -130,7 +130,7 @@ func flags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	fs.Usage = func() {}
-	return fs
+	return noted(fs)
 }
 
 // asked ends a command whose arguments could not be read: 0 when the

@@ -1,4 +1,4 @@
-# The description of the commands, and the published schemas
+# The description of the commands, the list of what 1.0 promises, and the published schemas
 
 ## `openapi.json`: the commands, for other languages
 
@@ -23,6 +23,65 @@ tool of that language.
 - **An answer is described by the names of its members**, and not yet
   by their types: a generated client reads an answer as plain JSON.
   [The commands](../docs/manual/commands.md) says the same in words.
+
+## `promise.txt`: what the engine has of each thing 1.0 promises
+
+One line for each part of what a program, an agent or a report can lean
+on (ADR-0150): every command with its members, its mark and the members
+of its answer; the other addresses under `/v1`; every code of a refusal;
+every function with its arguments and the type it answers; the kinds
+and the members of an event; the published schemas below, value by
+value; the engine's own columns of the views for SQL; the tools of the
+door for agents and the commands it withholds; every exported name of
+the Go packages `fado`, `fado/httpdoor`, `fado/notify` and
+`fado/outbound` with its form; the declarations of `cabi/fadodb.h`; the
+program's commands with their flags and the names a settings file may
+hold; and every case of the suites under `conformance/`, by a digest.
+
+```
+command transition takes class: text, needed
+command transition answers document
+code stale_version
+go fado func Open: func(string, fado.Options) (*fado.DB, error)
+```
+
+- **It is written from the engine's own tables** and never edited by
+  hand: `make docs` writes it, and a test fails when it is not what the
+  engine has. So a pull request that adds a member shows a line added
+  here, and one that takes a member away shows a line gone.
+- **It holds no words for people or for agents.** A description is
+  made better without a line changing.
+- **The Go packages are read by the Go type checker**, from what the
+  compiler wrote down of them, so the test that writes the list runs
+  the `go` command.
+
+## `kept/`: the lists the releases kept
+
+A release that adds keeps a copy of `promise.txt` as `kept/<release>.txt`,
+written once by `make keep VERSION=<release>` in the pull request that
+makes the release, and never written again. A test holds the engine to
+every kept list: **a line of a kept list that is gone or differs fails;
+a line more is free.**
+
+- **No list is kept yet.** The first is kept at v0.12.0, so that what
+  changes between v0.12.0 and v1.0.0 shows. From v1.0.0 on the kept
+  lists are the promise, and the test is one of the gates.
+- **A deliberate difference is named**, in `kept/differences.json`, or
+  the test fails. Each entry says which kept list, which line of it
+  (or the beginning of several lines, ending in a star), the record
+  that made the difference, and why:
+
+  ```json
+  [{"kept": "v0.12.0", "entry": "command clear_second_step*", "record": "ADR-0088",
+    "why": "The six-digit second step went, and its command with it."}]
+  ```
+
+  Before 1.0 any record may make a difference. From 1.0 on only the
+  three exceptions do: a fault mended, a hole closed, what is not ours
+  (ADR-0150, item 7). An entry that names nothing fails too.
+- **A part marked "may still change"** has a line that begins `marked`
+  in the list (ADR-0150, item 10), and a kept list does not hold the
+  engine to it. Nothing is marked today.
 
 ## Published schemas
 

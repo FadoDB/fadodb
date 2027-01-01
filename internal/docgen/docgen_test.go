@@ -12,10 +12,11 @@ import (
 	"github.com/FadoDB/fadodb/internal/command"
 )
 
-// TestGenerated keeps the three generated chapters of the manual, and
-// the description of the commands for other languages, equal to what
-// the engine has. It fails when a function, a code or a command was
-// added, changed or removed and the files were not written again; run
+// TestGenerated keeps the three generated chapters of the manual, the
+// description of the commands for other languages and the list of what
+// 1.0 promises equal to what the engine has. It fails when a function,
+// a code, a command or another part of the list was added, changed or
+// removed and the files were not written again; run
 //
 //	make docs
 //
@@ -33,11 +34,16 @@ func TestGenerated(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	promise, err := Promise("..")
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, want := range map[string]string{
 		"docs/manual/functions.md": Functions(),
 		"docs/manual/refusals.md":  refusals,
 		"docs/manual/commands.md":  commands,
 		"api/openapi.json":         description,
+		"api/promise.txt":          promise,
 	} {
 		path := filepath.Join("..", "..", filepath.FromSlash(name))
 		if os.Getenv("FADODB_UPDATE_DOCS") != "" {

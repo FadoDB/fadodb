@@ -17,7 +17,8 @@ run every evaluation case in CI, Postgres on versions 17, 18 and 19
 (ADR-0104), and all four must match exactly. SUM and AVERAGE
 add left to right on every evaluator so that aggregates agree to the
 last bit, rather than differing within what ADR-0019 allows them. The
-browser VM does not exist yet.
+browser VM, `fadodb-vm`, runs every evaluation case a page runs, from
+the bytecode the engine compiles, on every push (`web/vm`).
 Object field paths (ADR-0031) bind and evaluate on every target: a leaf
 is one slot of the field's type. `LOOKUP` against an explicit table
 (ADR-0016, ADR-0020, ADR-0037) binds and evaluates on every target: the

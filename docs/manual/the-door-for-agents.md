@@ -605,7 +605,7 @@ part.
 
 ## The tools
 
-Every command is a tool, but [four](#what-is-no-tool), and one tool,
+Every command is a tool, but [five](#what-is-no-tool), and one tool,
 [`guide`](#the-guide), is no command. A tool says what
 the table of the commands says of its command. This is `transition`,
 as the door lists it:
