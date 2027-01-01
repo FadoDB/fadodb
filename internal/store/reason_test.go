@@ -11,18 +11,25 @@ import (
 
 // The reason of a failed action is kept with its event (ADR-0148).
 
-// beforeTheReason makes the events of a database on SQLite what schema
-// 17 had, before an event kept the reason of a failure: the two columns
-// gone, and the view of every class without them. The guard of the
-// events names the columns, so it goes first; the engine makes it again
-// when it opens the database.
+// beforeTheReason makes the events of a database what schema 17 had,
+// before an event kept the reason of a failure: the two columns gone,
+// and the view of every class without them. The guard of the events
+// names the columns, so it goes first; the engine makes it again when it
+// opens the database.
 func beforeTheReason(t testing.TB, db interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }) {
 	t.Helper()
 	ctx := context.Background()
-	rows, err := db.QueryContext(ctx, `SELECT name FROM sqlite_master WHERE type = 'view' AND name LIKE '%\_events' ESCAPE '\' ORDER BY name`)
+	be := backend{postgres: testPath != nil}
+	list := `SELECT name FROM sqlite_master WHERE type = 'view' AND name LIKE '%\_events' ESCAPE '\' ORDER BY name`
+	guard := "DROP TRIGGER IF EXISTS " + guardPrefix + "events_changed"
+	if be.postgres {
+		list = `SELECT table_name FROM information_schema.views WHERE table_schema = current_schema() AND table_name LIKE '%\_events' ORDER BY table_name`
+		guard = "DROP TRIGGER IF EXISTS " + guardPrefix + "events ON events"
+	}
+	rows, err := db.QueryContext(ctx, list)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +45,7 @@ func beforeTheReason(t testing.TB, db interface {
 	if err := rows.Close(); err != nil {
 		t.Fatal(err)
 	}
-	stmts := []string{"DROP TRIGGER IF EXISTS " + guardPrefix + "events_changed"}
+	stmts := []string{guard}
 	for _, view := range views {
 		stmts = append(stmts, "DROP VIEW "+quote(view))
 	}
@@ -49,7 +56,7 @@ func beforeTheReason(t testing.TB, db interface {
 		if old == now {
 			t.Fatal("the view of events does not name the reason of a failure")
 		}
-		stmts = append(stmts, old)
+		stmts = append(stmts, be.ddl(old))
 	}
 	for _, stmt := range stmts {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
@@ -225,7 +232,6 @@ func TestReason_TheEventKeepsIt(t *testing.T) {
 // Change the reason of a failure behind the engine's back, and the check
 // of the log finds the event.
 func TestReason_TheSealCoversIt(t *testing.T) {
-	onSQLite(t)
 	s, path := openStore(t, Options{})
 	defineOrders(t, s)
 	ctx := context.Background()
@@ -253,7 +259,7 @@ func TestReason_TheSealCoversIt(t *testing.T) {
 	alteredOnPurpose(path)
 	raw := behind(t, path)
 	takeGuardOff(t, raw)
-	if _, err := raw.Exec("UPDATE events SET message = 'all went well' WHERE event_id = ?", failed[0].ID); err != nil {
+	if _, err := raw.Exec("UPDATE events SET message = 'all went well' WHERE event_id = " + lit(failed[0].ID)); err != nil {
 		t.Fatal(err)
 	}
 	raw.Close()
@@ -275,7 +281,6 @@ func TestReason_TheSealCoversIt(t *testing.T) {
 // and once the old action is sent again its event answers no code, as
 // before this schema.
 func TestReason_ADatabaseOfSchema17IsBroughtUp(t *testing.T) {
-	onSQLite(t)
 	s, path := openStore(t, Options{})
 	defineOrders(t, s)
 	ctx := context.Background()
@@ -298,17 +303,22 @@ func TestReason_ADatabaseOfSchema17IsBroughtUp(t *testing.T) {
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
+	raw := behind(t, path)
 	beforeTheReason(t, raw)
-	if _, err := raw.Exec(`UPDATE schema_version SET version = 17`); err != nil {
-		t.Fatal(err)
+	stmts := []string{`UPDATE schema_version SET version = 17`}
+	if testPath != nil {
+		// A schema on Postgres says which engine laid it out: one of
+		// schema 17 did, by another mark.
+		stmts = append(stmts, `UPDATE metadata SET value = 'an engine of schema 17' WHERE key = '`+layoutKey+`'`)
+	}
+	for _, stmt := range stmts {
+		if _, err := raw.Exec(stmt); err != nil {
+			t.Fatalf("%s: %v", stmt, err)
+		}
 	}
 	raw.Close()
 
-	s, err = Open(path, Options{Outbox: OutboxOptions{Manual: true}})
+	s, err = Open(path, Options{Now: (&clock{now: start}).Now, Outbox: OutboxOptions{Manual: true}})
 	if err != nil {
 		t.Fatalf("open a database of schema 17: %v", err)
 	}

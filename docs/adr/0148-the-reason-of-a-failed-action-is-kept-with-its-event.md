@@ -1,6 +1,6 @@
 # ADR-0148: The reason of a failed action is kept with its event
 
-- Status: Proposed. Nothing of it is built. Accepted, it would amend ADR-0044 (the code of an `action_failed` event is kept in the event, and no longer read from the row of the outbox), ADR-0026 (an event gains `code` and `message`) and ADR-0103 (the seal of such an event covers both)
+- Status: Accepted (the owner, 2027-01-01: "agreed on all six, build it", of the six choices this record made). Built with this record (see "Built"). Amends ADR-0044 (the code of an `action_failed` event is kept in the event, and no longer read from the row of the outbox), ADR-0026 (an event gains `code` and `message`) and ADR-0103 (the seal of such an event covers both)
 - Date: 2026-12-31
 
 ## Context
@@ -121,8 +121,9 @@ why, is missing for a failure, and the seal never covered it.
 
 ## The choices in it
 
-The need is the owner's, placed before 1.0 on 2026-12-19. These are
-the writer's, and each could go the other way.
+The need is the owner's, placed before 1.0 on 2026-12-19. These six
+were the writer's, and each could have gone the other way. The owner
+agreed to all six on 2027-01-01: "agreed on all six, build it".
 
 1. **Two columns of the event** (item 1). The other way: a table of
    its own beside the events, one row for each failure. The event's own
@@ -187,3 +188,44 @@ commit a caller makes; an empty column adds nothing to the seal's
 bytes. `make benchgate` on the benchmarks of a create, a set, a
 transition and the outbox before the build is merged, with
 allocations and bytes held as they are.
+
+## Built
+
+On 2027-01-01, in one pull request with this record: items 1 to 8.
+
+- **The layout.** `events` has the columns `code` and `message`; the
+  engine's schema is 18, on SQLite and on Postgres. A database of
+  schema 13 to 17 is brought to it when it is opened, and the views of
+  the events are made again once, with every column.
+- **The write.** The event of a failure is written with its reason by
+  a statement of its own. The statement that writes every other event
+  is the one it was: with two columns more it cost each commit 128
+  bytes, in the arguments the driver copies.
+- **The reads.** `events`, the view `<Class>_events`, the stream of
+  changes and the copy for analytics carry both; the one log (`log`)
+  says the code of a failure, which it could not before.
+- **Tests.** The manual's case, with a second failure and the run; an
+  outside caller; the seal, and a reason changed behind the engine's
+  back; a database of schema 17 with a dead action from before,
+  opened, on both stores.
+
+What the record did not say, and how it is built. Each is the
+writer's reading, the owner's to change:
+
+1. **An action that is too deep in a chain** is dead from the moment
+   it is queued (ADR-0044, item 7). Its event keeps its reason too:
+   `too_deep`, and the message the row has.
+2. **The one log** answers the code of a failed action from the event.
+   It answers no message: an entry of the one log has none.
+3. **The copy for analytics** gains the two columns; an event copied
+   before has neither, as in the database.
+4. **On Postgres the guard of the logs is made after the schema is
+   brought up**, as it was on SQLite. Its trigger on the events names
+   the columns, which are there only from that moment. A database of
+   the engine before would otherwise not have opened.
+5. **An event from before answers no message.** Its row of the outbox
+   has one while it is dead; item 6 says such an event is answered as
+   today, and today the message is not answered.
+
+Not built, and told: an event when an action is sent again; the
+reason why what an action answered could not be written back.
