@@ -58,6 +58,12 @@ pull request.
   specification. A behaviour that is not in the suite is not promised.
 - **Design decisions are ADRs.** Anything that changes a contract or a budget
   gets a file under `docs/adr/`. Use `docs/adr/0000-template.md`.
+- **What a release kept stays.** `make docs` writes `api/promise.txt`, one line
+  for each part of what 1.0 promises (ADR-0150): a change that adds a command
+  or a member adds lines there, in the same pull request. A release keeps a
+  copy under `api/kept`, and a change that takes away or alters a line of a
+  kept list fails its checks; [api/README.md](api/README.md) says what to do
+  when the difference is meant.
 - **Honest status.** Documentation describes what works today. Planned features
   are labelled as planned. The skills under `skills/` carry the same marks.
 
@@ -68,6 +74,8 @@ pull request.
 - Fill the template, including the performance section.
 - A change to what works today also moves the marks in `skills/`, the pages
   agents load; a stale mark there makes an agent act on it.
+- Run `make docs` after a change to a command, a code, a function or anything
+  else the generated pages list, and commit what it writes.
 - A maintainer reviews within a week. Early-stage priorities may mean a good
   change waits for its phase in the roadmap.
 

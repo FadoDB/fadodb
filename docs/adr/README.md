@@ -60,7 +60,7 @@ line says so. Copy `0000-template.md` to start.
 | [0052](0052-system-groups-and-the-content-administrator.md) | System groups: who runs the database, who designs, who reads everything and who may act on any document | Accepted, amended by 0057, 0059, 0067, 0083, 0120 |
 | [0053](0053-acting-for-somebody.md) | Acting for somebody: a recorded substitution for people and assistants | Accepted, amended by 0071 |
 | [0054](0054-the-screen-on-a-layout-component.md) | The screen on a layout component: `mobile` and `desktop` | Withdrawn by 0069 |
-| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099, 0105, 0106, 0108, 0120, 0136, 0135, 0139, 0142, 0131 |
+| [0055](0055-the-command-set-on-the-wire.md) | The command set on the wire: every command, its JSON, and one address each | Accepted, amended by 0057, 0058, 0059, 0063, 0065, 0067, 0070, 0074, 0077, 0076, 0078, 0079, 0082, 0083, 0086, 0088, 0064, 0099, 0105, 0106, 0108, 0120, 0136, 0135, 0139, 0142, 0131, 0150 |
 | [0056](0056-one-database-for-each-customer.md) | One database for each customer, and a server that serves one database | Accepted |
 | [0057](0057-users-groups-and-keys.md) | Who is calling: users, groups and keys, kept in the database | Accepted, amended by 0071, 0086, 0088, 0106 |
 | [0058](0058-the-stream-of-changes.md) | The stream of changes: the log read forward, over plain HTTP | Accepted, amended by 0067, 0064 |
@@ -107,7 +107,7 @@ line says so. Copy `0000-template.md` to start.
 | [0099](0099-where-a-value-comes-from.md) | Where a value comes from, and the documents behind a number | Accepted |
 | [0101](0101-the-library-of-c.md) | FadoDB in a program of any language: the library of C | Proposed |
 | [0102](0102-the-programs-own-actions-and-the-library-with-duckdb.md) | The program's own actions through the library, and the library with DuckDB | Proposed |
-| [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Proposed, amended by 0136, 0139, 0146, 0148 |
+| [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Proposed, amended by 0136, 0139, 0146, 0148, 0150 |
 | [0104](0104-the-postgres-store.md) | The Postgres store: one store, and Postgres under it | Proposed, amended by 0139 |
 | [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Proposed |
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Proposed |
@@ -152,3 +152,4 @@ line says so. Copy `0000-template.md` to start.
 | [0147](0147-which-app-a-use-is-for-and-the-news-of-a-limit.md) | Which app a use is for, the most a limit may be, and the news of a limit: a rule's step names the app with `app`, the operator says `most` and `included` in the settings, each administrator is told once that a limit is near and once that it is reached, and `remove_secret` takes the organisation's own secret away | Accepted |
 | [0148](0148-the-reason-of-a-failed-action-is-kept-with-its-event.md) | The reason of a failed action is kept with its event: `action_failed` carries the code and the message in two new columns of `events`, for good and under the seal; whoever reads the document's events reads them, an outside caller the code alone; the schema becomes 18 | Accepted |
 | [0149](0149-the-engine-keeps-the-generic-ways-in-and-out.md) | The engine keeps the generic ways in and out; what knows a system lives outside it: a connector to a named system is a package of definitions or a driver beside the engine; a token that runs out, answers in pages and a vendor's "try later" stay out of the engine for 1.0; telling people stays as it is | Accepted |
+| [0150](0150-what-1-0-promises-and-how-a-change-is-made-after-it.md) | What 1.0 promises, and how a change is made after it: one rule for a list of fifteen things, each may gain and loses nothing through 1.x; what is outside the promise; a database goes forward from v0.7.0 on; three exceptions; taking away only in 2.0; a kept list and a test that hold the engine to it; a part may be marked "may still change" | Accepted |

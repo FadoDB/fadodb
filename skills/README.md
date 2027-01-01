@@ -112,7 +112,8 @@ before a reader meets it.
 2. Done, as the manual: the reference set is its chapters, and
    `make docs` writes the lists of functions, commands and refusals
    from the engine's own tables, so they cannot drift from the engine;
-   a test fails when they fall behind.
+   a test fails when they fall behind. It writes `api/promise.txt`
+   too, the list of what 1.0 promises (ADR-0150).
 3. Done: the designer skill is written in full. The other four
    presuppose a class.
 4. The first six samples, the cards the front page of fadodb.org links to,
