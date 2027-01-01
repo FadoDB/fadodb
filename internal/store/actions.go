@@ -240,7 +240,7 @@ func (s *Store) info(a *action) *ActionInfo {
 	if spec.Declared() {
 		info.Available = s.outbound != nil && s.outbound.Check(spec.Connection, "") == nil && (len(a.reads) == 0 || s.secretFn != nil)
 	}
-	if spec.Tells() || spec.Name == model.ActionHTTPCall {
+	if model.Tells(spec) || spec.Name == model.ActionHTTPCall {
 		// The engine's own: it has no version of a definition.
 		info.Version = 0
 	}
@@ -321,7 +321,7 @@ func (s *Store) registerAction(a *action) {
 	// that tell people stands in the place of the engine's, which is left
 	// out of this database (ADR-0118, "A database that had the name"): it
 	// is listed among the defined ones, as any action of the database.
-	if old := s.actions[key]; old == nil || old.spec.Tells() {
+	if old := s.actions[key]; old == nil || model.Tells(old.spec) {
 		s.actionOrder = append(s.actionOrder, a.spec.Name)
 	}
 	a.fn, a.reads = s.funcs[key], secretsRead(a.spec)
@@ -332,7 +332,7 @@ func (s *Store) registerAction(a *action) {
 // database and defined by nobody: http.call, or one of the six that tell
 // people.
 func (s *Store) engineAction(a *action) bool {
-	return a.spec.Tells() || a.spec.Name == model.ActionHTTPCall
+	return model.Tells(a.spec) || a.spec.Name == model.ActionHTTPCall
 }
 
 // ownAction says an action is the database's own: a definition it holds.
@@ -358,7 +358,7 @@ func (s *Store) Actions() []ActionInfo {
 	out = append(out, *s.info(s.actions[strings.ToUpper(model.ActionHTTPCall)]))
 	for _, spec := range model.TellSpecs() {
 		// But one whose name the database has an action of its own under.
-		if a := s.actions[strings.ToUpper(spec.Name)]; a.spec.Tells() {
+		if a := s.actions[strings.ToUpper(spec.Name)]; model.Tells(a.spec) {
 			out = append(out, *s.info(a))
 		}
 	}
@@ -871,7 +871,7 @@ func (s *Store) TryAction(ctx context.Context, name string, args Values, opts ..
 	case a.spec.Declared() && s.outbound == nil:
 		return nil, outboundOff(a.spec.Name)
 	case !a.spec.Declared() && a.fn == nil:
-		if !a.spec.Tells() {
+		if !model.Tells(a.spec) {
 			return nil, notRegistered(a.spec.Name)
 		}
 	}
@@ -913,7 +913,7 @@ func (s *Store) act(ctx context.Context, a *action, call *ActionCall) outcome {
 // process that sends nothing on its channel (ADR-0118, item 12): it is no
 // fault of the class, so the action ran, reached nobody and says why.
 func (s *Store) notSetUp(a *action) (outcome, bool) {
-	if !a.spec.Tells() {
+	if !model.Tells(a.spec) {
 		return outcome{}, false
 	}
 	out := outcome{}

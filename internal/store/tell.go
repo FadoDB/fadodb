@@ -244,7 +244,7 @@ func shownTo(u *User, p Principal) *User {
 // program gave the function of its action.
 func (s *Store) setUp(channel string) bool {
 	a := s.actionNamed(model.TellAction(channel))
-	return a != nil && a.spec.Tells() && a.fn != nil
+	return a != nil && model.Tells(a.spec) && a.fn != nil
 }
 
 // reachable are the channels a person can be told on now: the ones this

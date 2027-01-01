@@ -884,7 +884,7 @@ func compileCall(c *collector, path string, raw json.RawMessage, scope *formula.
 		}
 		// Whom one of the six tells is a parameter (ADR-0118, item 3):
 		// people, groups, or both.
-		if a.Spec.Tells() && !given[upper(TellUsers)] && !given[upper(TellGroups)] {
+		if Tells(a.Spec) && !given[upper(TellUsers)] && !given[upper(TellGroups)] {
 			c.hint(CodeMissing, path+"/args", "the action names nobody to tell", `give users, groups or both, each a list of formulas: "groups": ["\"approvers\""], "users": ["approver"]`)
 		}
 	}

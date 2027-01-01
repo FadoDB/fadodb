@@ -105,10 +105,12 @@ type ActionSpec struct {
 	tells bool
 }
 
-// Tells reports whether the action is one of the engine's six that tell
+// Tells reports whether an action is one of the engine's six that tell
 // people (ADR-0118), and not an action of a database's own that has the
-// name of one.
-func (a *ActionSpec) Tells() bool { return a != nil && a.tells }
+// name of one. It is a function and no method of ActionSpec, which a
+// program sees through the package fado: nothing is added to what that
+// package shows.
+func Tells(a *ActionSpec) bool { return a != nil && a.tells }
 
 // Request is the compiled request of a declared action (ADR-0045, item
 // 3). Its formulas are pure and read the action's parameters and the
