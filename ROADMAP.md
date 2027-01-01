@@ -361,7 +361,7 @@ and moves a document of plain values; work on it stopped on
 (ADR-0077), a name for the classes that
 belong together, which is built: `define_app`, `get_app`, `list_apps`,
 and a class or a table that says which app it belongs to (a table's,
-ADR-0079, proposed), while an app's own
+ADR-0079), while an app's own
 groups, and exporting an app, are not built; the door for agents at
 the server itself, at `/mcp`, which is built: the same tools, for a
 caller that proves who it is with a pass a person gives, as Claude
@@ -535,8 +535,7 @@ well: every table keeps the history of its rows, unless its definition
 says `"history": false`, `row_history` reads the history of one row,
 and lineage reads a table's rows as they were (engine schema 16).
 
-The rows of the tables are in the copy too (ADR-0094, proposed on
-2026-11-26): a total a live `LOOKUP` asks of a large table, and a
+The rows of the tables are in the copy too (ADR-0094): a total a live `LOOKUP` asks of a large table, and a
 page of a live list over it, are answered by the copy, in 2 to 10 ms
 among five million rows where the store takes 0.2 to 0.4 seconds. The
 rows of every table stay in the database; the bindings `duckdb` and
@@ -573,7 +572,7 @@ comments: words the engine keeps beside it with who wrote them and
 when, which make no version of it (ADR-0098, proposed). And every
 database has the app `System`, the engine's own, whose four tables
 give a formula the apps, classes, users and groups the database holds
-(ADR-0092, proposed).
+(ADR-0092).
 
 The phase closed on 2026-11-28 with the measurements of
 [docs/perf/v0.8.0.md](docs/perf/v0.8.0.md): every budget of its

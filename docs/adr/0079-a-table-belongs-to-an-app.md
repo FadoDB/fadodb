@@ -1,6 +1,6 @@
 # ADR-0079: A table belongs to an app
 
-- Status: Proposed; amends ADR-0077 (a table names its app, as a class does), ADR-0016 (the table definition gains `app`), ADR-0055 (`list_tables` takes `app`)
+- Status: Accepted (the owner, 2027-01-01: "yes, accept all seven", of the seven built records about tables that were still Proposed, each as it reads, with the points it had put for him to strike); built on 2026-11-23 (#194); amends ADR-0077 (a table names its app, as a class does), ADR-0016 (the table definition gains `app`), ADR-0055 (`list_tables` takes `app`)
 - Date: 2026-11-23
 
 ## Context

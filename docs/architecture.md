@@ -792,7 +792,7 @@ analytical data in one engine; a lite build would answer `LOOKUP` and
 actions, `LOOKUP` and `QUERY` are built; the rest is not, and what there
 is instead follows.
 
-ADR-0094 (proposed on 2026-11-26) changes this where it was not built.
+ADR-0094 changes this where it was not built.
 The rows of every table live in the store, where a commit finds one of
 them by its key in a few millionths of a second; the bindings `duckdb`
 and `external` are not built. The program with the analytical engine

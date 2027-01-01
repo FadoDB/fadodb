@@ -84,12 +84,12 @@ line says so. Copy `0000-template.md` to start.
 | [0076](0076-a-value-worked-out-when-it-is-read.md) | A value worked out when it is read: the mode `live`, the list of other documents, and what a `ref` compares with | Accepted, amended by 0078, 0105, 0135 |
 | [0077](0077-the-app.md) | The app, a name for the classes that belong together | Accepted, amended by 0079, 0108, 0142 |
 | [0078](0078-a-decision-stands-on-what-the-document-holds.md) | A decision stands on what the document holds: the version a command saw, who may bring a value again, and what a condition saw | Accepted, amended by 0099 |
-| [0079](0079-a-table-belongs-to-an-app.md) | A table belongs to an app | Proposed |
-| [0080](0080-a-column-added-to-a-table-in-use.md) | A column added to a table in use | Proposed, amended by 0084 |
+| [0079](0079-a-table-belongs-to-an-app.md) | A table belongs to an app | Accepted |
+| [0080](0080-a-column-added-to-a-table-in-use.md) | A column added to a table in use | Accepted, amended by 0084 |
 | [0081](0081-functions-over-a-list.md) | Functions over a list, each with its SQL from the start | Proposed |
-| [0082](0082-removing-rows-and-removing-a-table.md) | Removing rows and removing a table | Proposed, amended by 0083 |
-| [0083](0083-who-removed-a-table-and-when.md) | Who removed a table or words, and when | Proposed |
-| [0084](0084-changing-a-table-that-holds-rows.md) | Changing a table that holds rows | Proposed |
+| [0082](0082-removing-rows-and-removing-a-table.md) | Removing rows and removing a table | Accepted, amended by 0083 |
+| [0083](0083-who-removed-a-table-and-when.md) | Who removed a table or words, and when | Accepted |
+| [0084](0084-changing-a-table-that-holds-rows.md) | Changing a table that holds rows | Accepted |
 | [0085](0085-lists-in-and-out.md) | Lists in and out: the lines of a message, the lines of a request | Accepted |
 | [0086](0086-a-group-is-a-record-of-its-own.md) | A group is a record of its own | Proposed |
 | [0087](0087-a-database-made-with-a-starter.md) | A database made with a starter | Withdrawn by the owner |
@@ -97,9 +97,9 @@ line says so. Copy `0000-template.md` to start.
 | [0089](0089-the-copy-beside-the-documents.md) | The copy beside the documents: how the analytical engine is fed and asked | Proposed |
 | [0090](0090-totals-by-group-in-a-query.md) | A total among the columns of a QUERY: one line for each group | Proposed, amended by 0105 |
 | [0091](0091-a-kept-value-that-follows-its-table.md) | A kept value that follows its table | Proposed |
-| [0092](0092-the-app-system-and-its-tables.md) | The app System and its tables: what the database holds, read as any table | Proposed, amended by 0135 |
+| [0092](0092-the-app-system-and-its-tables.md) | The app System and its tables: what the database holds, read as any table | Accepted, amended by 0135 |
 | [0093](0093-a-kept-value-that-follows-the-clock.md) | A kept value that follows the clock, and the time zone of a database | Proposed |
-| [0094](0094-the-rows-of-a-table-stay-in-the-store.md) | The rows of a table stay in the store, and the copy holds them too | Proposed, amended by 0099 |
+| [0094](0094-the-rows-of-a-table-stay-in-the-store.md) | The rows of a table stay in the store, and the copy holds them too | Accepted, amended by 0099 |
 | [0095](0095-how-the-stays-of-a-state-spread.md) | How the stays of a state spread: the middle stay and the slow tenth | Proposed |
 | [0096](0096-made-and-finished-in-each-period.md) | How many documents were made and finished in each period | Proposed, amended by 0099 |
 | [0097](0097-the-paths-documents-took.md) | The paths documents took | Proposed, amended by 0099 |

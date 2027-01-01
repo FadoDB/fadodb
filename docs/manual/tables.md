@@ -845,7 +845,7 @@ import.
   every table by itself ([A large table](#a-large-table)). Nor does
   the engine read a table in another database, the binding
   `external`: a program outside brings its rows in with `import_rows`
-  (ADR-0094, proposed).
+  (ADR-0094).
 - One line for each group of rows, with its totals: a total among the
   columns of a `QUERY` is built over a class alone.
 - An import from a file through the command line.

@@ -1,6 +1,6 @@
 # ADR-0084: Changing a table that holds rows
 
-- Status: Proposed; amends ADR-0037 (a table in use is redefined), ADR-0080 (item 6: a version that adds columns and changes anything else is no longer refused whole)
+- Status: Accepted (the owner, 2027-01-01: "yes, accept all seven", of the seven built records about tables that were still Proposed, each as it reads, with the points it had put for him to strike); built on 2026-11-23 (#200); amends ADR-0037 (a table in use is redefined), ADR-0080 (item 6: a version that adds columns and changes anything else is no longer refused whole)
 - Date: 2026-11-23
 
 ## Context

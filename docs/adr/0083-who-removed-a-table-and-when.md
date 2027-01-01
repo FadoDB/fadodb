@@ -1,6 +1,6 @@
 # ADR-0083: Who removed a table or words, and when
 
-- Status: Proposed; amends ADR-0082 (item 4: the log of definitions records who removed a table), ADR-0068 (item 14: words taken away record who took them away), ADR-0052 (item 7: a removal is in sight, as a definition is), ADR-0055 (the answer of `definitions` says who removed a version, and the command takes its caller), ADR-0051 (item 4: who removed a version is not open to every caller)
+- Status: Accepted (the owner, 2027-01-01: "yes, accept all seven", of the seven built records about tables that were still Proposed, each as it reads, with the points it had put for him to strike); built on 2026-11-23 (#202); amends ADR-0082 (item 4: the log of definitions records who removed a table), ADR-0068 (item 14: words taken away record who took them away), ADR-0052 (item 7: a removal is in sight, as a definition is), ADR-0055 (the answer of `definitions` says who removed a version, and the command takes its caller), ADR-0051 (item 4: who removed a version is not open to every caller)
 - Date: 2026-11-23
 
 ## Context
