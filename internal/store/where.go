@@ -107,7 +107,7 @@ func (s *Store) whereIDs(run *ruleRun, row *docRow, act *caction) ([]string, *Er
 		}
 		return fail(formula.ErrQueryFailed, err.Error())
 	}
-	text := `SELECT "id", "state" FROM ` + quote(src.cls.Name)
+	text := `SELECT "id", "state" FROM ` + quote(src.view)
 	if plan.Where != "" {
 		text += " WHERE " + plan.Where
 	}

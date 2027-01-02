@@ -418,6 +418,8 @@ type Store struct {
 	classes    map[string]*class
 	// unnamedFn is the method value of unnamed, made once.
 	unnamedFn func(string) bool
+	// holdsFn is the method value of holdsClass, made once.
+	holdsFn func(string) bool
 	// every is SystemDocuments, the documents of every class, as a
 	// question over a class takes it (ADR-0135).
 	every *class
@@ -855,6 +857,7 @@ func open(path string, o Options) (*Store, error) {
 		outbox: o.Outbox, wake: make(chan struct{}, 1), workDone: make(chan struct{}),
 	}
 	s.unnamedFn = s.unnamed
+	s.holdsFn = s.holdsClass
 	s.every = newEvery(s.be)
 	s.startLog()
 	s.keep.months, s.keep.failed = maps.Clone(o.KeepLogs), o.KeepLogsFailed
@@ -1152,7 +1155,7 @@ func (s *Store) upgradeSchema(ctx context.Context, w *sql.Conn, from int64) erro
 			return storageErr("read the classes", err)
 		}
 		for _, name := range classes {
-			for _, ddl := range []string{"DROP VIEW IF EXISTS " + quote(name+"_events"), eventsViewDDL(name)} {
+			for _, ddl := range []string{"DROP VIEW IF EXISTS " + quote(model.ViewName(name+"_events")), eventsViewDDL(name)} {
 				if err := s.makes(ctx, w, ddl); err != nil {
 					return storageErr("make the events view of "+name+" again", err)
 				}
@@ -1238,6 +1241,15 @@ func (s *Store) init(ctx context.Context, wantSync string, wantMaxText int, want
 			if _, err := w.ExecContext(ctx, stmt); err != nil {
 				return rollback(storageErr("prepare the schema", err))
 			}
+		}
+	}
+	// A view of the database's own that stands under a name beginning as
+	// the engine's own names do moves to its second name first, so that
+	// the engine's table of that name can be made (ADR-0152). A database
+	// on Postgres that this engine laid out was looked at when it did.
+	if !laid {
+		if err := s.stepAside(ctx); err != nil {
+			return rollback(err)
 		}
 	}
 	for _, ddl := range engineTables() {
@@ -1763,7 +1775,16 @@ func (s *Store) env() model.Env {
 	}, Apps: func(name string) bool {
 		_, ok := s.apps[strings.ToUpper(name)]
 		return ok
-	}, Unnamed: s.unnamedFn}
+	}, Unnamed: s.unnamedFn, Held: s.holdsFn}
+}
+
+// holdsClass says whether the database holds a class of the name: its
+// next version is defined under a name the engine has since taken for
+// itself (ADR-0152). The store makes the function once, as holdsFn, for
+// the same reason as unnamedFn.
+func (s *Store) holdsClass(name string) bool {
+	_, ok := s.classes[strings.ToUpper(name)]
+	return ok
 }
 
 // unnamed says whether the database holds a class of the name stored

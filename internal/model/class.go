@@ -711,6 +711,11 @@ type Env struct {
 	// name the engine keeps for itself (ADR-0053, item 7). A stored
 	// definition, compiled leniently, may too: the engine stored it.
 	Engine bool
+	// Held says whether the database holds a class of the name already.
+	// The next version of a class it holds under a name the engine has
+	// since taken for itself is defined as any next version is
+	// (ADR-0152); nil says that it holds none.
+	Held func(name string) bool
 }
 
 // Define parses and compiles a class definition in one step, against the
@@ -735,13 +740,14 @@ func Compile(def *Definition, schemas *SchemaSet) (*Class, Diagnostics) {
 	return CompileIn(def, Env{Schemas: schemas})
 }
 
-// reservedClassNames are the tables and views the database itself owns,
-// which a class view may not shadow.
+// reservedClassNames are the tables the engine had before its own names
+// began fado_, which the view of a class or of a table may not shadow.
+// The list is closed: a table the engine adds begins fado_, and that
+// beginning is the engine's whole (EnginesName, ADR-0152).
 var reservedClassNames = map[string]bool{
 	"events": true, "event_docs": true, "classes": true, "class_versions": true, "schemas": true,
 	"layouts": true, "outbox": true, "blobs": true, "tables_registry": true, "schema_version": true, "metadata": true,
 	"actions": true, "action_versions": true, "inlets": true, "inlet_versions": true, "words": true, "words_versions": true, "apps": true,
-	"fado_users": true, "fado_keys": true, "fado_user_changes": true, "fado_comments": true, "fado_comment_marks": true,
 }
 
 // CompileIn validates a definition against the environment and compiles
@@ -758,6 +764,14 @@ func CompileIn(def *Definition, env Env) (*Class, Diagnostics) {
 	c.self = cls
 	if c.checkName("/name", def.Name, reservedClassNames) && strings.HasPrefix(strings.ToLower(def.Name), "doc_") {
 		c.add(CodeReservedName, "/name", "a class name may not start with doc_, the prefix of the generated tables")
+	}
+	// A name that begins fado_ is the engine's in SQL, and so is every
+	// view of a class named fado (ADR-0152). A class the database holds
+	// under such a name, from before the engine took it, is defined
+	// again; a stored definition was taken when it was defined.
+	if (EnginesName(def.Name) || strings.EqualFold(def.Name, enginesWhole)) && !env.Engine && !env.Lenient && (env.Held == nil || !env.Held(def.Name)) {
+		c.hint(CodeReservedName, "/name", quote(def.Name)+": a name that begins "+EngineBeginning+" is the engine's, and so is "+enginesWhole+" for a class (ADR-0152)",
+			"give the class another name")
 	}
 	if engineClass(def.Name) && !env.Engine && !env.Lenient {
 		if strings.EqualFold(def.Name, DesignRecordClass) {

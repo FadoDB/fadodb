@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // The read-only SQL endpoint on Postgres (ADR-0104, items 33 to 40).
@@ -225,8 +227,8 @@ func (s *Store) viewNamed(name string) string {
 		}
 	}
 	for _, t := range s.tables {
-		if strings.EqualFold(t.def.Name, name) {
-			return t.def.Name
+		if v := model.ViewName(t.def.Name); strings.EqualFold(v, name) {
+			return v
 		}
 	}
 	return ""

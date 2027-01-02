@@ -364,7 +364,7 @@ func flowSpreadSQL(c *class, flow *Flow, where, versions string, bind func(name 
 	if flow.Until != 0 {
 		stays += ` AND e."ts" < ` + bind("flow_until", flow.Until)
 	}
-	stays += ` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.cls.Name) + where + `)`
+	stays += ` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.view) + where + `)`
 	return `SELECT "s", min("d") FILTER (WHERE "rn" >= ("n" + 1) / 2), min("d") FILTER (WHERE "rn" >= (9 * "n" + 9) / 10) FROM (` + stays + `) GROUP BY "s"`
 }
 
@@ -392,8 +392,8 @@ func flowSpreadKept(c *class, flow *Flow, where string, bind func(name string, v
 // of the second statement and answers what stands for it there; and
 // whole writes a sum as a whole number of the engine. The work is two
 // statements, whatever the number of documents.
-func flowStatements(c *class, flow *Flow, where, versions string, bind func(name string, v any) string, whole func(string) string) (string, string) {
-	now := `SELECT "state", count(*), min("state_entered_at") FROM ` + quote(c.cls.Name) + where + ` GROUP BY "state"`
+func flowStatements(c *class, flow *Flow, where, versions string, copy bool, bind func(name string, v any) string, whole func(string) string) (string, string) {
+	now := `SELECT "state", count(*), min("state_entered_at") FROM ` + quote(c.readAs(copy)) + where + ` GROUP BY "state"`
 	// The version a move left knows when its state was entered.
 	moves := `SELECT e."kind", e."name", e."from_state", e."to_state", count(*), count(h."state_entered_at"), ` +
 		whole(`sum(e."ts" - h."state_entered_at")`) + `, max(e."ts" - h."state_entered_at")` +
@@ -405,7 +405,7 @@ func flowStatements(c *class, flow *Flow, where, versions string, bind func(name
 	if flow.Until != 0 {
 		moves += ` AND e."ts" < ` + bind("flow_until", flow.Until)
 	}
-	moves += ` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.cls.Name) + where + `) GROUP BY e."kind", e."name", e."from_state", e."to_state"`
+	moves += ` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.readAs(copy)) + where + `) GROUP BY e."kind", e."name", e."from_state", e."to_state"`
 	return now, moves
 }
 
@@ -437,7 +437,7 @@ func (s *Store) flowOfStore(ctx context.Context, c *class, o options, flow *Flow
 	}
 	rule := append(append([]any{}, plan.Args...), s.contextArgs(o)...)
 	var args []any
-	nowSQL, movesSQL := flowStatements(c, flow, where, c.history, func(_ string, v any) string {
+	nowSQL, movesSQL := flowStatements(c, flow, where, c.history, false, func(_ string, v any) string {
 		args = append(args, v)
 		return "?"
 	}, func(sum string) string { return sum })
@@ -530,7 +530,7 @@ func (s *Store) flowFromCopy(ctx context.Context, c *class, o options, flow *Flo
 		return d.Param(name)
 	}
 	wide := func(sum string) string { return "CAST(" + sum + " AS BIGINT)" }
-	nowSQL, _ := flowStatements(c, flow, where, c.cls.Name+copyVersions, func(string, any) string { return "NULL" }, wide)
+	nowSQL, _ := flowStatements(c, flow, where, c.cls.Name+copyVersions, true, func(string, any) string { return "NULL" }, wide)
 	// The moves are kept ready in the copy, each with the moment the
 	// state it left was entered, for the documents that exist: the
 	// second statement is one sum over them, and it names the reader's

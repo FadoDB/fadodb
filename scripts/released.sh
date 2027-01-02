@@ -42,7 +42,11 @@
 # the program answered about it, for each case the program takes; the
 # cases are listed where they are made, below. When a record takes a
 # name for the engine, the last release before it makes the database of
-# a new case here.
+# a new case here. And a fourth makes the same on Postgres:
+#
+#   scripts/released.sh vX.Y.Z names-postgres CASE...
+#
+# writes names/TAG.CASE.postgres.sql.gz and its answers.
 #
 # The story is in internal/store/testdata/released/story, and below. A
 # step a program does not have yet is left out for it, so a later release
@@ -61,7 +65,7 @@ story="$data/story"
 
 tag="${1:-}"
 on="${2:-file}"
-if [ -z "$tag" ] || { [ "$on" != file ] && [ "$on" != postgres ] && [ "$on" != names ]; }; then
+if [ -z "$tag" ] || { [ "$on" != file ] && [ "$on" != postgres ] && [ "$on" != names ] && [ "$on" != names-postgres ]; }; then
   sed -n '2,56p' "$0" | sed 's/^# \{0,1\}//'
   exit 2
 fi
@@ -86,7 +90,7 @@ program="${RELEASED_PROGRAM:-}"
 if [ -z "$program" ]; then
   git -C "$root" worktree add --detach "$work/src" "$tag" >/dev/null
   program="$work/fadodb"
-  if [ "$on" = postgres ]; then
+  if [ "$on" = postgres ] || [ "$on" = names-postgres ]; then
     (cd "$work/src/analytics" && CGO_ENABLED=1 go build -trimpath -o "$program" ./cmd/fadodb)
   elif [ -d "$work/src/cmd/fadodb-core" ]; then
     (cd "$work/src" && CGO_ENABLED=0 go build -trimpath -o "$program" ./cmd/fadodb-core)
@@ -127,19 +131,41 @@ answers() {
   } | gzip -9n > "$2"
 }
 
+# postgres_up starts the Postgres of this script in a container, with
+# the reader of the sql command (a second user, who may only read), and
+# says where the database is: db and serve_more.
+serve_more=()
+pg_schema="released"
+postgres_up() {
+  local image="${RELEASED_POSTGRES:-postgres:17}"
+  container="$(docker run -d -e POSTGRES_USER=fadodb -e POSTGRES_PASSWORD=fadodb -e POSTGRES_DB=fadodb -p 127.0.0.1::5432 "$image")"
+  for _ in $(seq 1 60); do
+    docker exec "$container" pg_isready -U fadodb -d fadodb >/dev/null 2>&1 && break
+    sleep 1
+  done
+  # The image starts Postgres twice, and is ready only the second time.
+  sleep 2
+  docker exec "$container" pg_isready -U fadodb -d fadodb >/dev/null
+  port="$(docker port "$container" 5432/tcp | sed -n 's/.*:\([0-9]*\)$/\1/p' | head -1)"
+  db="postgres://fadodb:fadodb@127.0.0.1:$port/fadodb?schema=$pg_schema"
+  docker exec "$container" psql -q -U fadodb -d fadodb -c "CREATE ROLE released_reader LOGIN PASSWORD 'reader'" >/dev/null
+  serve_more=(--sql-reader "postgres://released_reader:reader@127.0.0.1:$port/fadodb")
+}
+
 # The names a later release took: one small database for each case, with
 # what the program answered about it.
-if [ "$on" = names ]; then
+if [ "$on" = names ] || [ "$on" = names-postgres ]; then
   shift 2
   mkdir -p "$data/names"
+  [ "$on" = names ] || postgres_up
   plain='"states": {"initial": "open", "list": ["open", "done"], "final": ["done"]}, "transitions": [{"name": "finish", "from": "open", "to": "done"}], "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}'
   for name in "$@"; do
-    case "$name" in action-notify | schema-image | class-designrecord | table-designrecord | class-systemapps | table-systemusers | class-systemdocuments | table-systemdocuments | app-system | state-start | guard-table | class-fado-usage | table-fado-told) ;;
+    case "$name" in action-notify | schema-image | class-designrecord | table-designrecord | class-systemapps | table-systemusers | class-systemdocuments | table-systemdocuments | app-system | state-start | guard-table | class-fado-usage | table-fado-told | class-fado-comments | table-fado-passkeys | class-fado-images | class-fado-usage-counts | class-fado) ;;
     *) echo "released: $name is no case; the cases are in the script" >&2; exit 2 ;;
     esac
     dir="$work/$name"
     mkdir -p "$dir"
-    db="$dir/names.fado"
+    [ "$on" = names-postgres ] || db="$dir/names.fado"
     keys="$dir"
     asked="$dir/asked"
     : > "$asked"
@@ -150,7 +176,7 @@ if [ "$on" = names ]; then
     # them gives the address of another: each call is refused before
     # anything is sent, and the log keeps that it failed.
     printf '{"outbound": {"hosts": ["hooks.acme.example"]}}\n' > "$dir/settings.json"
-    (cd "$dir" && exec "$program" serve "$db" --listen 127.0.0.1:0 --settings "$dir/settings.json" > "$dir/serve.out" 2> "$dir/serve.err") &
+    (cd "$dir" && exec "$program" serve "$db" --listen 127.0.0.1:0 --settings "$dir/settings.json" ${serve_more[@]+"${serve_more[@]}"} > "$dir/serve.out" 2> "$dir/serve.err") &
     server=$!
     url=""
     for _ in $(seq 1 100); do
@@ -287,6 +313,46 @@ if [ "$on" = names ]; then
         ask olga get_table '{"name": "fado_told"}'
         ask olga table_rows '{"table": "fado_told"}'
       fi ;;
+    # The same from the first release whose databases are brought up:
+    # fado_comments and fado_passkeys are the engine's since v0.8.0.
+    class-fado-comments)
+      say define_class "{\"definition\": {\"name\": \"fado_comments\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
+      say create '{"class": "fado_comments", "id": "C-1", "values": {"what": "What the audience said of the first song."}}'
+      say create '{"class": "fado_comments", "id": "C-2", "values": {"what": "And of the second."}}'
+      say set '{"class": "fado_comments", "id": "C-2", "values": {"what": "And of the second, at length."}}'
+      say transition '{"class": "fado_comments", "id": "C-1", "transition": "finish"}'
+      [ -n "$taken" ] || about fado_comments C-1 C-2 ;;
+    table-fado-passkeys)
+      say define_table '{"definition": {"name": "fado_passkeys", "columns": {"code": "text", "what": "text"}, "key": ["code"], "access": {"read": "TRUE", "write": "TRUE"}}}'
+      say import_rows '{"table": "fado_passkeys", "rows": [{"code": "a", "what": "The key in which the fado is sung."}, {"code": "b", "what": "And the key it passes to."}]}'
+      if [ -z "$taken" ]; then
+        ask olga get_table '{"name": "fado_passkeys"}'
+        ask olga table_rows '{"table": "fado_passkeys"}'
+      fi ;;
+    # A class named as the table where the engine keeps what it measured
+    # of each picture (ADR-0113, v0.11.0).
+    class-fado-images)
+      say define_class "{\"definition\": {\"name\": \"fado_images\", \"variables\": {\"what\": {\"type\": \"text\"}}, $plain}}"
+      say create '{"class": "fado_images", "id": "I-1", "values": {"what": "The singer under the lamp."}}'
+      [ -n "$taken" ] || about fado_images I-1 ;;
+    # A class whose own view and the view of one of its lists each have
+    # the name of a table the engine added: fado_usage and
+    # fado_usage_counts (v0.11.0).
+    class-fado-usage-counts)
+      say define_class "{\"definition\": {\"name\": \"fado_usage\", \"variables\": {\"what\": {\"type\": \"text\"}, \"counts\": {\"type\": \"rows\", \"schema\": {\"ramp\": \"text\", \"times\": \"int\"}}}, $plain}}"
+      say create '{"class": "fado_usage", "id": "U-1", "values": {"what": "How the depot uses its ramps.", "counts": [{"ramp": "north", "times": 4}, {"ramp": "south", "times": 9}]}}'
+      say set '{"class": "fado_usage", "id": "U-1", "values": {"counts": [{"ramp": "north", "times": 5}, {"ramp": "south", "times": 9}, {"ramp": "east", "times": 1}]}}'
+      say create '{"class": "fado_usage", "id": "U-2", "values": {"what": "And its gates."}}'
+      say transition '{"class": "fado_usage", "id": "U-2", "transition": "finish"}'
+      [ -n "$taken" ] || about fado_usage U-1 U-2 ;;
+    # A class named Fado: its own view meets nothing, and the view of
+    # its list usage has the name of the engine's table fado_usage.
+    class-fado)
+      say define_class "{\"definition\": {\"name\": \"Fado\", \"variables\": {\"what\": {\"type\": \"text\"}, \"usage\": {\"type\": \"rows\", \"schema\": {\"house\": \"text\", \"nights\": \"int\"}}}, $plain}}"
+      say create '{"class": "Fado", "id": "F-1", "values": {"what": "Sung in Alfama.", "usage": [{"house": "the old one", "nights": 3}, {"house": "the new one", "nights": 2}]}}'
+      say create '{"class": "Fado", "id": "F-2", "values": {"what": "Sung in Mouraria."}}'
+      say transition '{"class": "Fado", "id": "F-2", "transition": "finish"}'
+      [ -n "$taken" ] || about Fado F-1 F-2 ;;
     # A class and a table with the name of a system table, which
     # ADR-0092 took (v0.8.0).
     class-systemapps)
@@ -341,6 +407,14 @@ if [ "$on" = names ]; then
       echo "released: $tag has no case $name: the program refuses it with $taken"
       continue
     fi
+    if [ "$on" = names-postgres ]; then
+      answers postgres "$data/names/$tag.$name.postgres.answers.json.gz"
+      docker exec "$container" pg_dump -U fadodb -d fadodb --schema="$pg_schema" --inserts --no-owner --no-privileges | gzip -9n > "$data/names/$tag.$name.postgres.sql.gz"
+      # The next case begins with no schema, as this one did.
+      docker exec "$container" psql -q -U fadodb -d fadodb -c "DROP SCHEMA $pg_schema CASCADE" >/dev/null
+      echo "released: wrote $data/names/$tag.$name.postgres.sql.gz and its answers"
+      continue
+    fi
     if [ -s "$db-wal" ]; then
       echo "released: the server of $tag left a log beside the file: the file alone is not the database" >&2
       exit 1
@@ -354,23 +428,8 @@ fi
 
 # Where the database is: a file, or a schema of a Postgres in a
 # container of this script's own.
-serve_more=()
 if [ "$on" = postgres ]; then
-  image="${RELEASED_POSTGRES:-postgres:17}"
-  pg_schema="released"
-  container="$(docker run -d -e POSTGRES_USER=fadodb -e POSTGRES_PASSWORD=fadodb -e POSTGRES_DB=fadodb -p 127.0.0.1::5432 "$image")"
-  for _ in $(seq 1 60); do
-    docker exec "$container" pg_isready -U fadodb -d fadodb >/dev/null 2>&1 && break
-    sleep 1
-  done
-  # The image starts Postgres twice, and is ready only the second time.
-  sleep 2
-  docker exec "$container" pg_isready -U fadodb -d fadodb >/dev/null
-  port="$(docker port "$container" 5432/tcp | sed -n 's/.*:\([0-9]*\)$/\1/p' | head -1)"
-  db="postgres://fadodb:fadodb@127.0.0.1:$port/fadodb?schema=$pg_schema"
-  # The reader of the sql command (a second user, who may only read).
-  docker exec "$container" psql -q -U fadodb -d fadodb -c "CREATE ROLE released_reader LOGIN PASSWORD 'reader'" >/dev/null
-  serve_more=(--sql-reader "postgres://released_reader:reader@127.0.0.1:$port/fadodb")
+  postgres_up
   out="$data/$tag.postgres"
 else
   db="$work/story.fado"
