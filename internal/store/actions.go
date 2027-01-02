@@ -240,7 +240,7 @@ func (s *Store) info(a *action) *ActionInfo {
 	if spec.Declared() {
 		info.Available = s.outbound != nil && s.outbound.Check(spec.Connection, "") == nil && (len(a.reads) == 0 || s.secretFn != nil)
 	}
-	if _, tells := model.TellChannel(spec.Name); tells || spec.Name == model.ActionHTTPCall {
+	if model.Tells(spec) || spec.Name == model.ActionHTTPCall {
 		// The engine's own: it has no version of a definition.
 		info.Version = 0
 	}
@@ -317,12 +317,26 @@ var engineCatalogue = []ActionInfo{
 // caller holds cmu.
 func (s *Store) registerAction(a *action) {
 	key := strings.ToUpper(a.spec.Name)
-	if _, exists := s.actions[key]; !exists {
+	// An action of the database's own under the name of one of the six
+	// that tell people stands in the place of the engine's, which is left
+	// out of this database (ADR-0118, "A database that had the name"): it
+	// is listed among the defined ones, as any action of the database.
+	if old := s.actions[key]; old == nil || model.Tells(old.spec) {
 		s.actionOrder = append(s.actionOrder, a.spec.Name)
 	}
 	a.fn, a.reads = s.funcs[key], secretsRead(a.spec)
 	s.actions[key] = a
 }
+
+// engineAction says an action is the engine's own, brought to every
+// database and defined by nobody: http.call, or one of the six that tell
+// people.
+func (s *Store) engineAction(a *action) bool {
+	return model.Tells(a.spec) || a.spec.Name == model.ActionHTTPCall
+}
+
+// ownAction says an action is the database's own: a definition it holds.
+func (s *Store) ownAction(a *action) bool { return !s.engineAction(a) }
 
 // actionNamed finds a stored definition by name.
 func (s *Store) actionNamed(name string) *action {
@@ -343,7 +357,10 @@ func (s *Store) Actions() []ActionInfo {
 	out = append(out, engineCatalogue...)
 	out = append(out, *s.info(s.actions[strings.ToUpper(model.ActionHTTPCall)]))
 	for _, spec := range model.TellSpecs() {
-		out = append(out, *s.info(s.actions[strings.ToUpper(spec.Name)]))
+		// But one whose name the database has an action of its own under.
+		if a := s.actions[strings.ToUpper(spec.Name)]; model.Tells(a.spec) {
+			out = append(out, *s.info(a))
+		}
 	}
 	for _, name := range s.actionOrder {
 		out = append(out, *s.info(s.actions[strings.ToUpper(name)]))
@@ -387,12 +404,26 @@ func (s *Store) ValidateAction(data []byte) model.Diagnostics {
 // process. It returns the version the definition would get. The caller
 // holds cmu.
 func (s *Store) compileAction(data []byte) (*model.ActionSpec, model.Diagnostics, int) {
-	spec, diags := model.DefineAction(data)
+	def, diags := model.ParseAction(data)
+	if def == nil {
+		return nil, diags, 0
+	}
+	// The namespace of the six that tell people is the engine's
+	// (ADR-0118). A database that had an action there before the engine
+	// took it keeps that action and defines its next version; a name of
+	// the namespace the database does not hold is refused, as the model
+	// refuses it. A sandbox takes what its database holds.
+	compile := model.CompileAction
+	if old := s.actions[strings.ToUpper(def.Name)]; (old != nil && s.ownAction(old)) || s.asStored || s.takesStored {
+		compile = model.CompileHeldAction
+	}
+	spec, more := compile(def)
+	diags = append(diags, more...)
 	if spec == nil {
 		return nil, diags, 0
 	}
 	version := spec.Version
-	if old := s.actions[strings.ToUpper(spec.Name)]; old != nil {
+	if old := s.actions[strings.ToUpper(spec.Name)]; old != nil && !s.engineAction(old) {
 		if old.spec.Name != spec.Name {
 			diags = append(diags, model.Diagnostic{Code: model.CodeDuplicate, Path: "/name", Pos: -1,
 				Message: "an action " + old.spec.Name + " exists; names differ in case only"})
@@ -574,7 +605,9 @@ func (s *Store) loadActions(ctx context.Context) error {
 		if err := rows.Scan(&name, &version, &src); err != nil {
 			return storageErr("read the actions", err)
 		}
-		spec, diags := model.DefineAction(src)
+		// A definition the database holds is taken as it is held: its
+		// name may be in a namespace the engine took after (ADR-0118).
+		spec, diags := model.DefineHeldAction(src)
 		if len(diags) > 0 {
 			return &Error{Code: CodeStorage, Message: "the stored action " + name + " does not compile: " + diags.Error()}
 		}
@@ -592,9 +625,11 @@ func checkFuncs(given map[string]ActionFunc) (map[string]ActionFunc, error) {
 		key := strings.ToUpper(name)
 		// A definition of the name alone says whether the name can be one.
 		// One of the six that tell people is the engine's by its name, and
-		// the host program's to carry out (ADR-0118, item 1).
-		if _, tells := model.TellChannel(name); tells {
-		} else if _, diags := model.DefineAction([]byte(`{"name": ` + strconv.Quote(name) + `}`)); len(diags) > 0 {
+		// the host program's to carry out (ADR-0118, item 1); and a
+		// database may hold an action of its own in their namespace, from
+		// before the engine took it, which the host program carries out
+		// as it did.
+		if _, diags := model.DefineHeldAction([]byte(`{"name": ` + strconv.Quote(name) + `}`)); len(diags) > 0 {
 			return nil, hintf(CodeBadValue, "", "Options.Actions: "+diags[0].Message, diags[0].Hint)
 		}
 		if fn == nil {
@@ -836,7 +871,7 @@ func (s *Store) TryAction(ctx context.Context, name string, args Values, opts ..
 	case a.spec.Declared() && s.outbound == nil:
 		return nil, outboundOff(a.spec.Name)
 	case !a.spec.Declared() && a.fn == nil:
-		if _, tells := model.TellChannel(a.spec.Name); !tells {
+		if !model.Tells(a.spec) {
 			return nil, notRegistered(a.spec.Name)
 		}
 	}
@@ -878,7 +913,7 @@ func (s *Store) act(ctx context.Context, a *action, call *ActionCall) outcome {
 // process that sends nothing on its channel (ADR-0118, item 12): it is no
 // fault of the class, so the action ran, reached nobody and says why.
 func (s *Store) notSetUp(a *action) (outcome, bool) {
-	if _, tells := model.TellChannel(a.spec.Name); !tells {
+	if !model.Tells(a.spec) {
 		return outcome{}, false
 	}
 	out := outcome{}

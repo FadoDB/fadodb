@@ -1,0 +1,28 @@
+{
+  "name": "Request",
+  "label": "Request",
+  "description": "A question to a customer that waits for its answer. The engine reminds by itself every seven days, and lets it expire on its deadline.",
+  "title": "subject",
+  "variables": {
+    "subject":   {"type": "text", "required": true},
+    "deadline":  {"type": "date", "required": true},
+    "reminders": {"type": "number", "default": "0"},
+    "asked_at":  {"type": "datetime"}
+  },
+  "states": {"initial": "waiting", "list": ["waiting", "answered", "expired"], "final": ["answered", "expired"]},
+  "transitions": [
+    {"name": "answer", "from": "waiting", "to": "answered"},
+    {"name": "remind", "from": "waiting", "to": "waiting", "after": "7d"},
+    {"name": "expire", "from": "waiting", "to": "expired", "at": "deadline"}
+  ],
+  "rules": [
+    {"on": "transition", "name": "remind", "do": [{"action": "set", "values": {"reminders": "reminders + 1"}}]}
+  ],
+  "access": {
+    "read":   "INGROUP(\"everyone\")",
+    "create": "INGROUP(\"everyone\")",
+    "update": "CREATEDBY() = USER()",
+    "delete": "FALSE",
+    "transition": {"answer": "INGROUP(\"everyone\")", "remind": "FALSE", "expire": "FALSE"}
+  }
+}

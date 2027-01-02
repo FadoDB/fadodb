@@ -111,8 +111,16 @@ a file or, since v0.10.0, on Postgres. It brings the database to its
 own layout when it opens it, in the one transaction that opens it.
 Nothing is lost: every document, every version, every event and every
 seal is as it was, and [the check of the log](running-it.md#checking)
-passes. It is built so today, but for the two kinds of database named
+passes. It is built so today, but for the one kind of database named
 under [Not here yet](#not-here-yet), and from v1.0.0 on it is a promise.
+
+A release takes a name for the engine from then on, and a database made
+before it may hold a thing of its own under that name: a schema `Image`,
+an action in the namespace `notify`, a class `DesignRecord`, a table
+with the name of a system table. Such a database keeps its own, and the
+engine's own of that name is left out of that database
+([Schemas](schemas-and-objects.md#the-schemas-the-engine-brings),
+[Telling people](telling-people.md)).
 
 The layout has a number, which the engine's messages call the schema.
 Today it is 18, and a database is brought up from 13 on, the layout of
@@ -227,11 +235,12 @@ like.
 - **The mark on the page of a part.** Nothing is marked; when a part
   is, [The commands](commands.md) and `api/openapi.json` will say so
   beside it.
-- **Two kinds of database that an earlier release made are refused
-  today.** One holds an action of its own in the namespace `notify`,
-  and the other a schema of its own named `Image`, each defined before
-  v0.11.0, when both names became the engine's. A fault, to be mended
-  before 1.0.
+- **One kind of database that an earlier release made is refused
+  today.** It holds a class or a table with the name of one of the
+  engine's own tables that a later release added, such as `fado_usage`:
+  each is read in SQL under its name, and two things cannot have one.
+  The engine's table cannot be left out as its schema or its action
+  is. A fault, found on 2027-01-01 and not mended yet.
 - **A way back** for a database a later release has opened, other than
   the backup.
 - **A way to bring a file of a release before v0.7.0 forward.**

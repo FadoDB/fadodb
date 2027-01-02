@@ -317,6 +317,27 @@ version that held a file that is no picture, a drawing in SVG that a
 PNG has since replaced, does not stop it: that version is read as a
 file, under the version of the class that wrote it.
 
+### A database with a schema Image of its own
+
+The engine brings the schema `Image` since v0.11.0. A database made
+before it may have defined a schema of its own by that name, with
+fields of its own. Such a database keeps it:
+
+- **`Image` is the database's schema there**, and the engine's is left
+  out of that database. A class whose variable names `Image` gets the
+  database's fields, as it always did.
+- **That database has no pictures.** Nothing of this section holds in
+  it: no object is measured, none has a small copy, and a class does
+  not make a `File` an `Image`. A picture is put and kept there as any
+  file is, in a variable of the schema `File`.
+- **To get the engine's pictures**, define the database's schema again
+  under another name and move the classes to it. The engine's `Image`
+  does not take the place of the old one, which stays defined: no
+  command removes a schema yet.
+
+A database that has no schema of that name has the engine's, and a
+schema of your own may not have the name there: `reserved_name`.
+
 ## What is refused
 
 <!-- what is refused -->

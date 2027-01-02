@@ -1,0 +1,18 @@
+{
+  "class": "Invoice",
+  "language": "pl",
+  "label": "Faktura",
+  "description": "Faktura dla klienta, od szkicu do zapłaty.",
+  "variables": {
+    "customer":  {"label": "Klient"},
+    "net":       {"label": "Kwota netto"},
+    "total":     {"label": "Razem", "description": "Ile płaci klient."},
+    "lines.qty": {"label": "Ilość"}
+  },
+  "sections": {
+    "billing": {"label": "Rozliczenie"},
+    "amounts": {"label": "Kwoty"}
+  },
+  "states":      {"draft": {"label": "Szkic"}, "paid": {"label": "Zapłacona"}},
+  "transitions": {"submit": {"label": "Wyślij"}, "approve": {"label": "Zatwierdź"}}
+}
