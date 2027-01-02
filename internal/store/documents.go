@@ -277,6 +277,9 @@ func (s *Store) drillOf(ctx context.Context, class, command string, opts []Optio
 	if e != nil {
 		return nil, options{}, d, e
 	}
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, options{}, d, e
+	}
 	if !since.IsZero() && !until.IsZero() && !until.After(since) {
 		return nil, options{}, d, hintf(CodeBadValue, "", "the period ends before it begins", "give an until that is after since, or leave one out")
 	}

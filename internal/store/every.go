@@ -337,6 +337,7 @@ func (s *Store) everyPage(ctx context.Context, o options, plan *query.Plan, comm
 			return nil, false, failed(err)
 		}
 		d := everyDocument(raw, names)
+		o.principal.unname(d)
 		docs = append(docs, d)
 		if past && toInt64(raw[len(everyColumns)]) != 0 {
 			saw(d)

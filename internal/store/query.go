@@ -266,6 +266,7 @@ func (s *Store) shown(ctx context.Context, c *class, o options, plan *query.Plan
 	// rules it got past (ADR-0067, item 3).
 	passes, r := o.passes(c), o.newRead(command, c)
 	shown := func(vc *class, row *docRow, d *Document) {
+		o.principal.unname(d)
 		switch {
 		case !passes:
 			s.project(ev, c, vc, row, d, o.principal, now)

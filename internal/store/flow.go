@@ -127,6 +127,11 @@ func (s *Store) Flow(ctx context.Context, class string, period FlowPeriod, opts 
 	if e != nil {
 		return nil, e
 	}
+	// How the company's work runs is not for a caller that talks to
+	// outsiders (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	if !period.Since.IsZero() && !period.Until.IsZero() && !period.Until.After(period.Since) {
 		return nil, hintf(CodeBadValue, "", "the period ends before it begins", "give an until that is after since, or leave one out")
 	}

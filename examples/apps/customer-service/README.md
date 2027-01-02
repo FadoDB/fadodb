@@ -9,14 +9,14 @@ shows these files and plays them, row by row.
 |---|---|
 | [`app.json`](app.json) | the app `CustomerService` |
 | [`order.json`](order.json) | the class `Order`: read by sales, and by whoever acts for its customer |
-| [`complaint.json`](complaint.json) | the class `Complaint`: filed by anybody, read by sales and by whoever acts for its customer |
+| [`complaint.json`](complaint.json) | the class `Complaint`: filed by anybody, read by sales and by whoever acts for its customer, its handler by sales alone |
 
 ## Who is in it
 
 | Who | What the database knows of them |
 |---|---|
 | sales | the group `sales`: they make, ship and cancel orders, answer complaints, and read everything |
-| the agent customers call | a user of the kind `agent`, marked `outside`, in no group the classes name. On its own it files a complaint, as anybody may, and reads nothing |
+| the agent customers call | a user of the kind `agent`, marked `outside`, in no group the classes name. On its own it files a complaint, as anybody may, and reads nothing. It is shown nobody of the company: not the users, not who changed a document, not a comment |
 | a customer | no user at all: an id the company keeps, in the variable `customer` of an order and of a complaint |
 
 The agent reads a customer's orders, cancels one and files a complaint

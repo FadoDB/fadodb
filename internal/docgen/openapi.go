@@ -89,6 +89,9 @@ func OpenAPI(root string) (string, error) {
 		if c.Users {
 			does += " It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`."
 		}
+		if c.Outside {
+			does += " A user that talks to people outside the company may send it."
+		}
 		op := object{
 			"operationId": c.Name,
 			"tags":        []string{c.Group},
@@ -116,6 +119,11 @@ func OpenAPI(root string) (string, error) {
 				schema["required"] = members
 			}
 			ran["content"] = object{"application/json": object{"schema": schema}}
+		}
+		if c.Outside {
+			// A command without the field is closed to a user that talks
+			// to people outside the company (ADR-0151).
+			op["x-fado-outside"] = true
 		}
 		op["responses"].(object)["200"] = ran
 		paths["/v1/"+c.Name] = object{"post": op}

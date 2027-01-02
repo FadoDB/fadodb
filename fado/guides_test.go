@@ -2762,6 +2762,57 @@ func TestGuide_ServeOutsideCallers(t *testing.T) {
 	_, err = call(desk, "transition", forJan(`{"class": "Order", "id": "`+jans.ID+`", "transition": "cancel"}`))
 	want(t, "desk, for C-1042, cancels Jan's order", err, "allowed")
 
+	// The agent is shown nobody of the company (ADR-0151): the handler
+	// is the class's to keep, who changed the complaint is the engine's,
+	// and the users and the comments are closed to it.
+	row("Dan", "takes Jan's complaint: he is its handler", "allowed")
+	_, err = db.Set(ctx, "Complaint", his.ID, fado.Values{"handler": "dan"}, dan)
+	want(t, "Dan takes Jan's complaint", err, "allowed")
+	if _, err := db.Comment(ctx, "Complaint", his.ID, "He called twice before.", dan); err != nil {
+		t.Fatalf("Dan notes something on the complaint: %v", err)
+	}
+
+	row("`desk`, for C-1042", "reads Jan's complaint", "allowed: without its handler, and without who changed it")
+	got, err = call(desk, "get", forJan(`{"class": "Complaint", "id": "`+his.ID+`"}`))
+	if want(t, "desk, for C-1042, reads Jan's complaint", err, "allowed"); err == nil {
+		read := document(got)
+		if _, said := read.Values["handler"]; said || read.UpdatedBy != "" || read.CreatedBy != "desk" || read.Version != 2 {
+			t.Errorf("Jan's complaint, as desk reads it: %+v", read)
+		}
+		if strings.Contains(string(got["document"]), "dan") {
+			t.Errorf("Jan's complaint names Dan to desk: %s", got["document"])
+		}
+	}
+	if read, err := db.Get(ctx, "Complaint", his.ID, dan); err != nil || read.Values["handler"] != "dan" || read.UpdatedBy != "dan" {
+		t.Errorf("Jan's complaint, as Dan reads it: %v %+v", err, read)
+	}
+
+	row("`desk`, for C-1042", "reads what happened to Jan's complaint", "allowed: it made it, for C-1042; then a person changed it")
+	got, err = call(desk, "events", forJan(`{"class": "Complaint", "id": "`+his.ID+`"}`))
+	if want(t, "desk, for C-1042, reads what happened", err, "allowed"); err == nil {
+		var happened []fado.Event
+		if e := json.Unmarshal(got["events"], &happened); e != nil || len(happened) != 2 ||
+			happened[0].ActorID != "desk" || happened[0].ActorFor != "C-1042" ||
+			happened[1].Kind != "set" || happened[1].ActorID != "" || happened[1].ActorKind != fado.ActorPerson {
+			t.Errorf("what happened to Jan's complaint, as desk reads it: %v %s", e, got["events"])
+		}
+	}
+
+	const closedToOutside = "This is not open to a caller that talks to people outside the company."
+	row("`desk`", "lists the users", "refused, `forbidden`: `"+closedToOutside+"`")
+	_, err = call(desk, "list_users", `{}`)
+	said("desk lists the users", err, "forbidden")
+	if message(err) != closedToOutside {
+		t.Errorf("list_users refuses desk with %q", message(err))
+	}
+
+	row("`desk`, for C-1042", "reads the comments on Jan's complaint", "refused, `forbidden`, in the same words")
+	_, err = call(desk, "comments", forJan(`{"class": "Complaint", "id": "`+his.ID+`"}`))
+	want(t, "desk, for C-1042, reads the comments", err, "forbidden")
+	if message(err) != closedToOutside {
+		t.Errorf("comments refuses desk with %q", message(err))
+	}
+
 	row("`desk`", "files a complaint of somebody unknown", "allowed; it has no customer")
 	made, err = call(desk, "create", `{"class": "Complaint", "values": {"about": "Nobody answers the phone.", "contact": "600 100 200"}}`)
 	if want(t, "desk files a complaint of somebody unknown", err, "allowed"); err != nil {
@@ -2805,7 +2856,7 @@ func TestGuide_ServeOutsideCallers(t *testing.T) {
 		t.Errorf("the log of Jan's order: %v %+v", err, events)
 	}
 	events, err = db.Events(ctx, "Complaint", his.ID, dan)
-	if err != nil || len(events) != 1 || events[0].ActorID != "desk" || events[0].ActorFor != "C-1042" {
+	if err != nil || len(events) != 3 || events[0].ActorID != "desk" || events[0].ActorFor != "C-1042" || events[1].ActorID != "dan" || events[2].Kind != "commented" {
 		t.Errorf("the log of Jan's complaint: %v %+v", err, events)
 	}
 	// The substitution is evidence: nobody changes it or deletes it.

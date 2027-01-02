@@ -54,6 +54,12 @@ type Options struct {
 	// every command takes the name of one to be carried out in (ADR-0137,
 	// item 13).
 	Sandboxes bool
+	// Outside says the door is for a caller that talks to people outside
+	// the company: it offers the tools such a caller may use and no other
+	// (ADR-0151, item 7), so that an agent is shown no tool that would
+	// refuse it. The guide, which is for whoever builds, and the two
+	// tools that show a page are not among them.
+	Outside bool
 }
 
 // Withheld answers why the door offers a command as no tool, and "" for
@@ -144,8 +150,10 @@ type Door struct {
 	// the protocol lists them, written once.
 	tools  map[string]bool
 	listed json.RawMessage
-	// readOnly and narrowed say why a command is no tool of this door.
-	readOnly, narrowed bool
+	// readOnly and narrowed say why a command is no tool of this door,
+	// and outside that the door is for a caller that talks to people
+	// outside the company.
+	readOnly, narrowed, outside bool
 	// atServer says the door stands at the server, where there is no
 	// folder for files.
 	atServer bool
@@ -221,6 +229,7 @@ func New(send Send, o Options) (*Door, error) {
 		readOnly: o.ReadOnly,
 		atServer: o.AtServer,
 		narrowed: len(only) > 0,
+		outside:  o.Outside,
 		info:     map[string]any{"name": "fadodb", "title": "FadoDB", "version": o.Version},
 		page:     o.Page,
 		url:      o.URL,
@@ -234,6 +243,8 @@ func New(send Send, o Options) (*Door, error) {
 		case o.ReadOnly && c.Mark != command.Reads:
 			continue
 		case len(only) > 0 && !only[c.Name]:
+			continue
+		case o.Outside && !c.Outside:
 			continue
 		}
 		d.tools[c.Name] = true
@@ -257,19 +268,19 @@ func New(send Send, o Options) (*Door, error) {
 	// show_document comes after them, when there is a page to show a
 	// document on (ADR-0109, item 4). It reads, so a door that offers
 	// only the tools that read offers it.
-	if o.Page != nil && (len(only) == 0 || only[ToolShowDocument]) {
+	if o.Page != nil && !o.Outside && (len(only) == 0 || only[ToolShowDocument]) {
 		d.tools[ToolShowDocument] = true
 		offered = append(offered, showDocument)
 	}
 	// show_flow comes after it, on the same page (ADR-0119, items 1 and
 	// 2). It reads too.
-	if o.Page != nil && (len(only) == 0 || only[ToolShowFlow]) {
+	if o.Page != nil && !o.Outside && (len(only) == 0 || only[ToolShowFlow]) {
 		d.tools[ToolShowFlow] = true
 		offered = append(offered, showFlow)
 	}
 	// The guide comes first: an agent reads it before it builds. It reads
 	// nothing of the database, so every door offers it.
-	if len(only) == 0 || only[ToolGuide] {
+	if !o.Outside && (len(only) == 0 || only[ToolGuide]) {
 		d.tools[ToolGuide] = true
 		offered = append([]*command.Command{guideTool}, offered...)
 	}
@@ -586,8 +597,28 @@ func noAnswer(name string, err error) string {
 	return string(text)
 }
 
+// outsideOnly is what the door for a caller that talks to people outside
+// the company says of a tool it does not offer.
+const outsideOnly = ". This door offers a caller that talks to people outside the company only the tools it may use"
+
+// sendsOn reports whether the door sends a call on though it offers no
+// tool of the name: the door for a caller that talks to people outside
+// the company, asked for a command that is closed to such a caller. The
+// database refuses it in its own words and keeps the refusal, as it does
+// when the command comes through any other door (ADR-0151, item 1).
+func (d *Door) sendsOn(name string) bool {
+	if !d.outside {
+		return false
+	}
+	c, known := command.Lookup(name)
+	return known && !c.Outside && !c.Stream && Withheld(name) == ""
+}
+
 // unknownTool says why a name is no tool of this door.
 func (d *Door) unknownTool(name string) string {
+	if d.outside && (name == ToolGuide || name == ToolShowDocument || name == ToolShowFlow) {
+		return "Unknown tool: " + name + outsideOnly
+	}
 	if c, ok := fileTool(name); ok {
 		switch {
 		case d.atServer:

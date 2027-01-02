@@ -566,6 +566,12 @@ func (c *Changes) fill(ctx context.Context, most int) (bool, error) {
 		past = map[string][]string{}
 	}
 	for _, e := range let {
+		if c.o.principal.Outside && e.ev.Kind == EventCommented {
+			// The comments are not open to a caller that talks to
+			// outsiders, and so nothing tells it that one was written
+			// (ADR-0151, item 3).
+			continue
+		}
 		hears, err := c.hears(ctx, e, past)
 		if err != nil {
 			return false, err
@@ -577,6 +583,8 @@ func (c *Changes) fill(ctx context.Context, most int) (bool, error) {
 			ev := e.ev
 			if c.o.principal.Outside {
 				ev.Message = ""
+				// Nor who did it (ADR-0151, item 4).
+				c.o.principal.unnameEvent(&ev)
 			}
 			heard = append(heard, &ev)
 			if most > 0 && len(c.read)+len(heard) == most {

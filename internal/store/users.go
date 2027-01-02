@@ -689,13 +689,21 @@ func unknownUser(id string) *Error {
 	return &Error{Code: CodeUnknownUser, Message: "the database has no user " + strconv.Quote(id), Hint: "list_users lists them", Path: "/id"}
 }
 
-// GetUser answers one user. Every user of the database may ask: a
+// GetUser answers one user. Every user of the company may ask: a
 // screen shows a name for an id, and an agent finds the manager to ask
-// (ADR-0057, the owner's ruling 4).
+// (ADR-0057, the owner's ruling 4). One that talks to people outside it
+// reads itself and nobody else (ADR-0151).
 func (s *Store) GetUser(ctx context.Context, id string, opts ...Option) (*User, error) {
 	o, e := s.known(ctx, opts, "read a user")
 	if e != nil {
 		return nil, e
+	}
+	if id != o.principal.ID {
+		// A caller that talks to outsiders reads itself, and nobody else
+		// of the database (ADR-0151).
+		if e := closedToOutside(o.principal); e != nil {
+			return nil, e
+		}
 	}
 	s.people.mu.RLock()
 	u := s.people.users[id]
@@ -707,10 +715,14 @@ func (s *Store) GetUser(ctx context.Context, id string, opts ...Option) (*User, 
 }
 
 // Users lists the users of the database in the order of their ids, the
-// disabled ones among them. Every user may ask.
+// disabled ones among them. Every user of the company may ask; one that
+// talks to people outside it is refused (ADR-0151).
 func (s *Store) Users(ctx context.Context, f UserFilter, opts ...Option) ([]*User, error) {
 	o, e := s.known(ctx, opts, "list the users")
 	if e != nil {
+		return nil, e
+	}
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	s.people.mu.RLock()
@@ -750,6 +762,10 @@ func member(u *User, group string) bool {
 func (s *Store) UserChanges(ctx context.Context, id string, opts ...Option) ([]UserChange, error) {
 	o, e := s.known(ctx, opts, "read the changes of a user")
 	if e != nil {
+		return nil, e
+	}
+	// Its own changes name the administrator who made them (ADR-0151).
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	if !o.principal.in(GroupAdministrators) && o.principal.ID != id {
@@ -884,6 +900,10 @@ func lastDay(ends int64) string {
 func (s *Store) Keys(ctx context.Context, user string, opts ...Option) ([]*UserKey, error) {
 	o, e := s.known(ctx, opts, "list keys")
 	if e != nil {
+		return nil, e
+	}
+	// A key names the administrator who made it (ADR-0151).
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	if user == "" {

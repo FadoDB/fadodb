@@ -154,6 +154,12 @@ The answer of `comment`, and each element of `comments`:
   `events` answers them.
 - **A content administrator comments only where the rules let them**:
   `comment` takes no reason.
+- **A user that talks to people outside the company reads no comment
+  and writes none** ([ADR-0151](../adr/0151-what-an-outside-user-may-send-and-that-it-sees-none-of-the-companys-people.md)).
+  A comment is the company's own note on a document. To a user marked
+  `outside`, `comment`, `comments`, `resolve`, `accept` and `reject`
+  answer `forbidden`, and neither `events` nor the stream of changes
+  tells it that a comment was written.
 
 ## What is refused
 

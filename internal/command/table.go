@@ -132,6 +132,13 @@ type Command struct {
 	// the command: it answers unknown_command.
 	Users bool
 
+	// Outside says a user that talks to people outside the company may
+	// send the command (ADR-0151, item 1). A command that does not say
+	// so is refused to such a user before anything is read, so a new
+	// command is closed to outside users until a record opens it. It is
+	// set from outsideSends, where the whole list stands.
+	Outside bool
+
 	run func(*call) error
 	// takes says which of the six options the command takes.
 	takes options
@@ -692,10 +699,10 @@ var commands = []*Command{
 			opt("disabled", Flag, "true stops every key of the user at the next command; false lets them through again"),
 			opt("outside", Flag, "true for a user that talks to people outside the company, false for one that does not; such a user holds no system group")},
 		Answer: answer("user", theUser+", after the change"), takes: asWriter, run: runSetUser},
-	{Group: Users, Users: true, Name: "get_user", Mark: Reads, Call: "GetUser", Does: "Reads one user. Every user may ask.",
+	{Group: Users, Users: true, Name: "get_user", Mark: Reads, Call: "GetUser", Does: "Reads one user. Every user of the company may ask; one that talks to people outside it may not.",
 		Fields: []Field{req("id", Text, "the id of the user")},
 		Answer: answer("user", theUser), takes: asCaller, run: runGetUser},
-	{Group: Users, Users: true, Name: "list_users", Mark: Reads, Call: "Users", Does: "Lists the users, in the order of their ids. Every user may ask.",
+	{Group: Users, Users: true, Name: "list_users", Mark: Reads, Call: "Users", Does: "Lists the users, in the order of their ids. Every user of the company may ask; one that talks to people outside it may not.",
 		Fields: []Field{opt("group", Text, "only the members of this group, of either kind"), opt("kind", Text, "only the users of this kind")},
 		Answer: answer("users", "the users, the disabled ones among them"), takes: asCaller, run: runListUsers},
 	// Groups (ADR-0086): a record of their own; who is in one stays on the user.
@@ -707,10 +714,10 @@ var commands = []*Command{
 		Fields: []Field{req("name", Text, "the name of the group"), opt("label", Text, "how a screen shows the group, in place of the one it has"),
 			opt("description", Text, "what the group is for, in place of what it says")},
 		Answer: answer("group", theGroup+", after the change"), takes: asWriter, run: runSetGroup},
-	{Group: Users, Users: true, Name: "get_group", Mark: Reads, Call: "GetGroup", Does: "Reads one group. Every user may ask.",
+	{Group: Users, Users: true, Name: "get_group", Mark: Reads, Call: "GetGroup", Does: "Reads one group. Every user of the company may ask; one that talks to people outside it may not.",
 		Fields: []Field{req("name", Text, "the name of the group")},
 		Answer: answer("group", theGroup), takes: asCaller, run: runGetGroup},
-	{Group: Users, Users: true, Name: "list_groups", Mark: Reads, Call: "Groups", Does: "Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user may ask.",
+	{Group: Users, Users: true, Name: "list_groups", Mark: Reads, Call: "Groups", Does: "Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user of the company may ask; one that talks to people outside it may not.",
 		Answer: answer("groups", "the groups, each "+theGroup), takes: asCaller, run: runListGroups},
 	{Group: Users, Users: true, Name: "remove_group", Mark: Writes, Call: "RemoveGroup", Does: "Takes a group away; refused while somebody is in it. A rule that names it is not changed. It is a database administrator's.",
 		Fields: []Field{req("name", Text, "the name of the group")}, takes: asWriter, run: runRemoveGroup},
@@ -786,7 +793,7 @@ var commands = []*Command{
 		Answer: answer("user", theUser, "for", "the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client",
 			"acts_with", "when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means",
 			"sandbox", "when the database is a sandbox, of: the database it was made from (ADR-0110)",
-			"outside", "when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, and it reads classes without their lines (ADR-0127)"), takes: asCaller, run: runWhoami},
+			"outside", "when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, it reads classes without their lines (ADR-0127), it sends only the commands open to it, and no answer names anybody of the company (ADR-0151)"), takes: asCaller, run: runWhoami},
 }
 
 // importFields are what the two commands of an import take, with what
@@ -900,6 +907,32 @@ var NotCommands = map[string]string{
 	"PushSigningKey": "the key the pushes are signed with never travels in a command",
 }
 
+// outsideSends are the commands a user that talks to people outside the
+// company may send (ADR-0151, item 2): working with documents, and
+// reading what that needs. The rules of each class and each table decide
+// as ever what of it such a user may do; the list says what it may ask at
+// all. Opening a command to outside users adds to what 1.0 promises them,
+// and closing one would take away, so a command joins the list by a
+// record.
+var outsideSends = [...]string{
+	// Making and changing documents.
+	"create", "create_many", "set", "reset", "refresh", "transition", "transition_many", "delete",
+	// Reading documents.
+	"get", "query", "count", "waiting", "transitions", "live", "history", "version", "events",
+	"preview", "preview_many", "preview_delete",
+	// Hearing of changes.
+	"wait_for_changes", "subscribe",
+	// What a class, a table and an app are, without their lines
+	// (ADR-0127, item 4). The bundle of a class is not among them: it is
+	// the class's lines compiled, its rights with the names of the groups
+	// and its guards, and what is left of it without them get_class
+	// answers.
+	"list_apps", "get_app", "list_classes", "get_class", "list_schemas", "get_schema",
+	"list_tables", "get_table", "list_words", "get_words", "definitions",
+	// The rows of a table, and itself.
+	"table_rows", "whoami",
+}
+
 var byName = map[string]*Command{}
 
 func init() {
@@ -927,6 +960,13 @@ func init() {
 			panic("command: " + c.Name + " has more members than a call holds")
 		}
 		byName[c.Name] = c
+	}
+	for _, name := range outsideSends {
+		c, ok := byName[name]
+		if !ok || c.Outside {
+			panic("command: " + name + " is open to outside users and is no command, or is named twice")
+		}
+		c.Outside = true
 	}
 }
 

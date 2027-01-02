@@ -161,7 +161,10 @@ func numberLines() ([]string, error) {
 
 // commandLines are the commands: each with its mark, the members of its
 // object and the members of its answer, from the table the engine turns
-// a command into a call with.
+// a command into a call with. A command a user that talks to people
+// outside the company may send has a line that says so (ADR-0151): a
+// command opened to such a user later is a line more, which a kept list
+// allows, and one closed to it is a line gone, which it does not.
 func commandLines() []string {
 	marks := map[command.Mark]string{command.Reads: "reads", command.Writes: "writes", command.Destroys: "destroys"}
 	var out []string
@@ -174,6 +177,9 @@ func commandLines() []string {
 			form += ", of a database that keeps its users"
 		}
 		out = append(out, "command "+c.Name+": "+form)
+		if c.Outside {
+			out = append(out, "command "+c.Name+" is open to an outside user")
+		}
 		takes := map[string]bool{}
 		for _, f := range c.Fields {
 			if f.Refused {

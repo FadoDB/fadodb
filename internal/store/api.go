@@ -41,6 +41,18 @@ type Principal struct {
 	// their variable, lose the hint and the place, and are said in the
 	// class's words. A server gives it from the user's record; a host
 	// program that says itself who is calling may give it too.
+	//
+	// Such a caller is shown nobody of the company (ADR-0151). The calls
+	// that show its people or how its work runs refuse it with forbidden:
+	// the users and any user but itself, the groups, the keys and the
+	// changes of a user, the comments and whatever writes one, where a
+	// value comes from, the flow, the throughput, the paths, what is due
+	// and the documents behind their numbers, the history of a row, and
+	// the rows of SystemUsers and SystemGroups. In what it is answered
+	// of a document, a version, an event and the stream, who did it is
+	// left out, but for itself and whoever it acts for, and it is told
+	// of no comment. Through the commands it sends only those the table
+	// of the commands opens to it.
 	Outside bool
 	// handed says that the server of a sandbox handed the command on, and
 	// played is the entry of the log that says who plays the principal, 0

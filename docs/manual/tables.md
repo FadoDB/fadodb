@@ -188,7 +188,10 @@ Ann asks for the history of the euro of 13 November, with
   version ends at that `replace`.
 - **Whoever may read the rows may read their history**, by the
   table's `read` line. A content administrator past it gives a reason,
-  and the [log of reads](the-log-of-reads.md) keeps it.
+  and the [log of reads](the-log-of-reads.md) keeps it. A user that
+  talks to people outside the company reads the rows and not their
+  history, which says who changed them
+  ([ADR-0151](../adr/0151-what-an-outside-user-may-send-and-that-it-sees-none-of-the-companys-people.md)).
 - **Where a value comes from reads the rows as they were.** A value a
   document kept from a table is worked out again over the rows as they
   were when it was kept ([Where a value comes

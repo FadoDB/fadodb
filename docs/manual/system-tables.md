@@ -140,8 +140,18 @@ What happens:
   [how fast a lookup is](tables.md#how-fast-a-lookup-is)); a system
   table never is, so a formula never reads a user who is gone or a
   name that was changed.
-- **Everybody may read them**, as `list_users` and `list_groups`
-  answer everybody: the read rule of each is `TRUE`.
+- **Everybody of the company may read them**, as `list_users` and
+  `list_groups` answer everybody of the company: the read rule of each
+  is `TRUE`.
+- **A user that talks to people outside the company reads neither
+  `SystemUsers` nor `SystemGroups`**
+  ([ADR-0151](../adr/0151-what-an-outside-user-may-send-and-that-it-sees-none-of-the-companys-people.md)).
+  To a user marked `outside` their rows are refused with `forbidden`,
+  as `list_users` and `list_groups` are, and so is a live variable
+  that reads one of them for such a reader. A value a commit worked
+  out from them and the document keeps is the class's own, to show or
+  to hide with a read right. The other system tables name nobody, and
+  stay open to it.
 
 ## The documents of every class
 
