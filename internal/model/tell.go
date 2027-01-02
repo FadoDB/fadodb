@@ -76,7 +76,7 @@ var tellSpecs = sync.OnceValue(func() []*ActionSpec {
 	message := Param{Name: "message", Type: text, Required: true, Description: "What the message says. The link that opens the document is added to it."}
 	spec := func(channel, label, does string, parts ...Param) *ActionSpec {
 		return &ActionSpec{Name: TellAction(channel), Version: 1, Label: label, Description: does,
-			Params: append(append([]Param(nil), whom...), parts...), Returns: returns}
+			Params: append(append([]Param(nil), whom...), parts...), Returns: returns, tells: true}
 	}
 	return []*ActionSpec{
 		spec(ChannelMail, "Send mail", "Sends a mail to each person named, and to whoever acts for them, at the e-mail of their record.",

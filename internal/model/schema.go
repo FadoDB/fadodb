@@ -88,6 +88,22 @@ func NewSchemaSet() *SchemaSet {
 	return s
 }
 
+// LeaveOut takes a predefined schema out of the set, for a database that
+// holds a schema of its own under that name, defined before the engine
+// brought one (ADR-0113, "A database that had the name"): the name is
+// then free in this set, and the database's own is defined in it as any
+// schema is. It reports whether the set had the predefined schema.
+func (s *SchemaSet) LeaveOut(name string) bool {
+	key := upper(name)
+	sch, ok := s.byKey[key]
+	if !ok || !sch.Predefined {
+		return false
+	}
+	delete(s.byKey, key)
+	s.order = slices.DeleteFunc(s.order, func(n string) bool { return upper(n) == key })
+	return true
+}
+
 // Lookup finds a schema by name, case-insensitively.
 func (s *SchemaSet) Lookup(name string) (*Schema, bool) {
 	sch, ok := s.byKey[upper(name)]

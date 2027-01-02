@@ -240,17 +240,11 @@ func shownTo(u *User, p Principal) *User {
 	return &shown
 }
 
-// tells reports whether an action is one of the six that tell people.
-func tells(action string) bool {
-	_, ok := model.TellChannel(action)
-	return ok
-}
-
 // SetUp reports whether this process sends on a channel: the host
 // program gave the function of its action.
 func (s *Store) setUp(channel string) bool {
 	a := s.actionNamed(model.TellAction(channel))
-	return a != nil && a.fn != nil
+	return a != nil && model.Tells(a.spec) && a.fn != nil
 }
 
 // reachable are the channels a person can be told on now: the ones this

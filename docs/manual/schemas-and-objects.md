@@ -76,6 +76,12 @@ The simple types are those of a column, in [Tables](tables.md#the-types-of-a-col
 Ten schemas are there in every database. Their names are taken: a
 schema of yours may not have one of them.
 
+One kind of database has nine. **A database made before v0.11.0 that
+defined a schema of its own named `Image`** keeps it: it is that
+database's schema, with its fields, and the engine's `Image` is left
+out of that database, so it has no pictures
+([Files](files.md#a-database-with-a-schema-image-of-its-own)).
+
 <!-- the schemas the engine brings -->
 | Schema | Fields |
 |---|---|
