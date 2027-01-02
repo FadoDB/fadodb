@@ -112,9 +112,9 @@ line says so. Copy `0000-template.md` to start.
 | [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Accepted |
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Accepted |
 | [0107](0107-an-action-sends-a-file.md) | An action sends a file the document holds: a parameter of the type file, its bytes as base64 in the body | Proposed |
-| [0108](0108-an-app-exported-and-imported.md) | An app exported from one database and imported into another, with or without its documents | Proposed, amended by 0120, 0137, 0142 |
+| [0108](0108-an-app-exported-and-imported.md) | An app exported from one database and imported into another, with or without its documents | Accepted, amended by 0120, 0137, 0142 |
 | [0109](0109-a-document-shown-in-the-conversation.md) | A document shown in the conversation: the door offers one page, and the tool show_document | Proposed, amended by 0119 |
-| [0110](0110-a-sandbox-made-from-a-database.md) | A sandbox made from a database: its apps by their packages, its groups, no document, and the database knows it is a sandbox | Proposed, amended by 0137 |
+| [0110](0110-a-sandbox-made-from-a-database.md) | A sandbox made from a database: its apps by their packages, its groups, no document, and the database knows it is a sandbox | Accepted, amended by 0137 |
 | [0111](0111-a-document-carries-its-link.md) | A document carries its link: where it opens, from the server's url and its folder of pages | Proposed |
 | [0112](0112-free-tables.md) | Free tables: people make tables in an app, and the app says who may | Proposed |
 | [0113](0113-pictures.md) | Pictures: the schema `Image`, measured and made small by the server | Proposed |
@@ -124,7 +124,7 @@ line says so. Copy `0000-template.md` to start.
 | [0117](0117-a-table-names-the-document-that-wrote-a-row.md) | A table names the document that wrote a row: two columns the engine fills, and the row's history | Proposed |
 | [0118](0118-telling-people-what-waits-for-them.md) | Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies | Proposed |
 | [0119](0119-a-flow-shown-in-the-conversation.md) | A flow shown in the conversation: the tool show_flow draws a class, stored or a draft, on the door's one page | Proposed |
-| [0120](0120-a-version-says-the-import-that-made-it.md) | A version says the import that made it: the package it came in, beside who defined it and when | Proposed |
+| [0120](0120-a-version-says-the-import-that-made-it.md) | A version says the import that made it: the package it came in, beside who defined it and when | Accepted |
 | [0121](0121-comments-on-words-and-suggestions.md) | Comments on words, threads and suggestions: a comment on chosen words, replies and resolve, and a suggestion accepted or rejected in one commit | Proposed |
 | [0122](0122-an-agent-signs-in-as-itself.md) | An agent signs in as itself: its id and a key, at the token address, as OAuth's client credentials | Accepted |
 | [0123](0123-what-waits-for-somebody.md) | What waits for somebody: one command over every class, from the lines each class has, answered for the caller or for whoever the caller acts for | Accepted |

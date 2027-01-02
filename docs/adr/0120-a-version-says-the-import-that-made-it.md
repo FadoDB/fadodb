@@ -1,6 +1,6 @@
 # ADR-0120: A version says the import that made it
 
-- Status: Proposed; built on 2026-12-07; amends ADR-0108 (item 19, for the definitions: the log of definitions says which versions an import made, and from which package), ADR-0055 (the answers of `definitions`, `get_app`, `get_class`, `get_table` and `get_action` gain `imported`), ADR-0052 (item 7: the record of who defined a version also says the import that made it)
+- Status: Accepted (the owner, 2027-01-02: "yes, add the engine, planned after 1.0, accept all three", of the three records on an app that goes from one database to another, each as it reads, with the points it had put for him to strike); built on 2026-12-07; amends ADR-0108 (item 19, for the definitions: the log of definitions says which versions an import made, and from which package), ADR-0055 (the answers of `definitions`, `get_app`, `get_class`, `get_table` and `get_action` gain `imported`), ADR-0052 (item 7: the record of who defined a version also says the import that made it)
 - Date: 2026-12-07
 
 ## Context
