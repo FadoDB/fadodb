@@ -79,6 +79,17 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Changed
 
+- A name that begins `fado_` is the engine's in SQL, whatever the case
+  of its letters (ADR-0152): a new class and a new table under such a
+  name are refused with `reserved_name`, and so is a new class named
+  `fado`, whose views would begin so. Five such names were refused
+  before, with the same code; a sixth, such as `fado_usage`, was
+  refused with `duplicate`, and one the engine did not use was taken.
+  A class or a table a database holds under such a name is kept, and
+  its next version is taken. Every table the engine adds from here on
+  is named `fado_` and a word, so a later release meets no name of a
+  database.
+
 - `flow` answers two or more transitions beside those a class writes:
   `create` from `start`, and `save` for every state that is not final.
   A reader that takes the transitions by their place finds the class's
@@ -139,6 +150,18 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- A database that holds a class or a table under the name of a table
+  the engine added later opens, and loses nothing (ADR-0152). v0.8.0
+  to v0.11.0 answered "create the engine tables: SQL logic error: views
+  may not be indexed" to a database with a class `fado_usage` or a
+  table `fado_told`, and where the engine's table has no index, as
+  `fado_images`, said nothing and read the class's view in its place.
+  The class or the table is the database's as it was, and every
+  command answers for it as before. What SQL reads of it has a second
+  name, its own with `$` after it: `"fado_usage$"`,
+  `"fado_usage_history$"`. The views move when the database is opened,
+  and a statement over the first name is told the second
+  ([Views and SQL](docs/manual/views-and-sql.md#a-name-that-begins-fado_)).
 - Two kinds of database that v0.11.0 refused to open are opened again.
   A release takes a name for the engine from then on; a database made
   before it may hold a thing of its own under that name, and keeps it.

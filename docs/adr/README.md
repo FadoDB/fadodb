@@ -19,7 +19,7 @@ line says so. Copy `0000-template.md` to start.
 | [0011](0011-one-json-command-set.md) | One JSON command set over HTTP, WebSocket and C ABI | Accepted, amended by 0025, 0026, 0027, 0033, 0045, 0046 |
 | [0012](0012-performance-gates.md) | Performance budgets and gates | Accepted, amended by 0030, 0072, 0140 |
 | [0013](0013-document-variables-and-types.md) | Document variables and the type system | Accepted, amended by 0019, 0022, 0023, 0031, 0034, 0047, 0068, 0075 |
-| [0014](0014-document-tables.md) | Document tables: current, history, child tables and views | Accepted, amended by 0026, 0031, 0039, 0040, 0043, 0047, 0075 |
+| [0014](0014-document-tables.md) | Document tables: current, history, child tables and views | Accepted, amended by 0026, 0031, 0039, 0040, 0043, 0047, 0075, 0152 |
 | [0015](0015-commits-and-recalculation.md) | Commits, recalculation modes, defaults, reset and refresh | Accepted, amended by 0020, 0025, 0040, 0043, 0076, 0078 |
 | [0016](0016-explicit-tables-and-query-functions.md) | Explicit tables, storage bindings, LOOKUP and QUERY | Accepted, amended by 0020, 0036, 0037, 0046, 0068, 0076, 0079 |
 | [0017](0017-duckdb-as-the-analytical-engine.md) | DuckDB as the analytical engine, full and lite builds | Accepted, amended by 0035, 0072, 0089, 0140 |
@@ -42,8 +42,8 @@ line says so. Copy `0000-template.md` to start.
 | [0034](0034-range-constraints-on-numeric-variables.md) | Range constraints on numeric variables | Accepted, amended by 0069 |
 | [0035](0035-sqlite-is-the-transactional-store.md) | SQLite is the transactional store, by measurement | Accepted, amended by 0139 |
 | [0036](0036-in-memory-index-for-lookups-in-commits.md) | An in-memory index serves LOOKUP inside commits, by measurement | Accepted |
-| [0037](0037-explicit-tables-and-the-compiled-lookup.md) | Explicit tables bound to SQLite and the compiled LOOKUP | Accepted, amended by 0046, 0051, 0080, 0082, 0084, 0099, 0132 |
-| [0038](0038-the-filter-and-the-read-only-sql-endpoint.md) | The filter and the read-only SQL endpoint | Accepted, amended by 0049, 0051, 0067, 0075, 0076, 0135 |
+| [0037](0037-explicit-tables-and-the-compiled-lookup.md) | Explicit tables bound to SQLite and the compiled LOOKUP | Accepted, amended by 0046, 0051, 0080, 0082, 0084, 0099, 0132, 0152 |
+| [0038](0038-the-filter-and-the-read-only-sql-endpoint.md) | The filter and the read-only SQL endpoint | Accepted, amended by 0049, 0051, 0067, 0075, 0076, 0135, 0152 |
 | [0039](0039-class-versions-terminal-states-and-migrations.md) | Class versions, terminal states and migrations | Accepted, amended by 0040, 0043, 0051 |
 | [0040](0040-transitions-as-commits.md) | Transitions as commits: the command, eventless chains and state visits | Accepted, amended by 0043, 0047, 0048, 0078, 0135 |
 | [0041](0041-field-rights-and-transition-rules-in-the-go-api.md) | Field rights and transition rules in the Go API | Accepted, amended by 0049, 0052, 0078 |
@@ -153,3 +153,4 @@ line says so. Copy `0000-template.md` to start.
 | [0148](0148-the-reason-of-a-failed-action-is-kept-with-its-event.md) | The reason of a failed action is kept with its event: `action_failed` carries the code and the message in two new columns of `events`, for good and under the seal; whoever reads the document's events reads them, an outside caller the code alone; the schema becomes 18 | Accepted |
 | [0149](0149-the-engine-keeps-the-generic-ways-in-and-out.md) | The engine keeps the generic ways in and out; what knows a system lives outside it: a connector to a named system is a package of definitions or a driver beside the engine; a token that runs out, answers in pages and a vendor's "try later" stay out of the engine for 1.0; telling people stays as it is | Accepted |
 | [0150](0150-what-1-0-promises-and-how-a-change-is-made-after-it.md) | What 1.0 promises, and how a change is made after it: one rule for a list of fifteen things, each may gain and loses nothing through 1.x; what is outside the promise; a database goes forward from v0.7.0 on; three exceptions; taking away only in 2.0; a kept list and a test that hold the engine to it; a part may be marked "may still change" | Accepted |
+| [0152](0152-a-name-that-begins-fado-is-the-engines.md) | A name that begins fado_ is the engine's, and a view under one is read by a second name: a new class or table so named is refused, every table the engine adds is named so, and a database that holds a class or a table under such a name keeps it, with what SQL reads of it under its name and `$` | Accepted |

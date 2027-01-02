@@ -305,3 +305,70 @@ func TestAClassUnderTheEnginesBeginningAnswersAsAnyClass(t *testing.T) {
 	asks()
 	rows(taken, `SELECT * FROM "fado_ledger_lines$"`)
 }
+
+// Every table and every index the engine adds is named fado_ and a
+// word (ADR-0152): that beginning is the engine's, so a table added in
+// a later release meets no class and no table of a database. The ones
+// the engine had before the rule are listed here, and the list is
+// closed: a statement that makes a table or an index under another
+// name fails this test, and its maker gives it the beginning.
+func TestEveryTableTheEngineAddsBeginsFado(t *testing.T) {
+	before := map[string]bool{
+		// The tables of the engine before its names began fado_.
+		"action_versions": true, "actions": true, "apps": true, "blobs": true, "class_versions": true, "classes": true,
+		"definitions": true, "event_docs": true, "events": true, "inlet_versions": true, "inlets": true, "metadata": true,
+		"outbox": true, "schema_version": true, "schemas": true, "tables_registry": true, "words": true, "words_versions": true,
+		// And their indexes.
+		"events_business_date": true, "events_class_doc": true, "events_command_key": true, "events_rowid": true,
+		"outbox_doc": true, "outbox_due": true, "outbox_outcome": true,
+	}
+	made := regexp.MustCompile(`(?i)^\s*CREATE\s+(?:UNIQUE\s+)?(TABLE|INDEX)\s+(?:IF\s+NOT\s+EXISTS\s+)?"?([A-Za-z0-9_$]+)"?`)
+	seen := map[string]bool{}
+	tables := 0
+	for _, list := range [][]string{engineTables(), postgresSetup, postgresEngineTriggers, postgresEngineIndexes, postgresGuardDDL()} {
+		for _, stmt := range list {
+			m := made.FindStringSubmatch(stmt)
+			if m == nil {
+				continue
+			}
+			name := m[2]
+			seen[strings.ToLower(name)] = true
+			if strings.EqualFold(m[1], "TABLE") {
+				tables++
+			}
+			if !model.EnginesName(name) && !before[strings.ToLower(name)] {
+				t.Errorf("the engine makes the %s %s: a table or an index the engine adds is named %s and a word (ADR-0152)", strings.ToLower(m[1]), name, model.EngineBeginning)
+			}
+		}
+	}
+	// The list holds what is there and no more, so that it does not
+	// become a way around the rule.
+	for name := range before {
+		if !seen[name] {
+			t.Errorf("%s is listed as a table or an index the engine had before the rule, and the engine makes none of that name", name)
+		}
+	}
+	if tables < 50 {
+		t.Fatalf("only %d tables of the engine's were read: the statements that make them are not where this test looks", tables)
+	}
+	// Each of the old names that this database has is refused to a new
+	// class, by the model's list or by the store's look at the names.
+	s, _ := openStore(t, Options{})
+	defer s.Close()
+	ctx := context.Background()
+	dan := Principal{ID: "dan", System: []string{GroupDesigners}}
+	for name := range before {
+		var n int
+		if err := s.writer.QueryRowContext(ctx, "SELECT count(*) FROM "+s.be.objects()+" WHERE name = ?", name).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			continue // an index this store does not make
+		}
+		_, err := s.DefineClass(ctx, []byte(`{"name": "`+name+`", "variables": {"a": {"type": "text"}}, "states": {"initial": "open", "list": ["open"]},
+			"access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`), As(dan))
+		if err == nil || (!strings.Contains(err.Error(), model.CodeReservedName) && !strings.Contains(err.Error(), CodeDuplicate)) {
+			t.Errorf("a new class named %s, as a table or an index of the engine's, is to be refused: %v", name, err)
+		}
+	}
+}
