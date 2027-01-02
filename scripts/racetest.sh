@@ -9,8 +9,9 @@
 # failed. So they run as three parts at the same time: the first takes
 # every third test by its name, the second the next of every three, and
 # the third everything the two do not. So a new test is in one of them
-# without anybody saying which. Each part has 30 minutes: a part takes a
-# third of them on a slow machine of GitHub's, and the rest is room.
+# without anybody saying which. Each part has 30 minutes. Where a half took
+# about 400 seconds, a part takes about 270; the rest is room for a slow
+# machine.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
