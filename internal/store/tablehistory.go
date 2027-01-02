@@ -624,6 +624,10 @@ func (s *Store) RowHistory(ctx context.Context, name string, key Values, ask Row
 	if e != nil {
 		return nil, e
 	}
+	// The history of a row says who changed it (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	if ask.Limit == 0 {
 		ask.Limit = DefaultDocuments
 	}

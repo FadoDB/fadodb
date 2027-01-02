@@ -1,6 +1,6 @@
 # ADR-0086: A group is a record of its own
 
-- Status: Proposed; amends ADR-0057 (item 2: a group is no longer only a name on a user) and ADR-0055 (six commands join the table). The owner chose it on 2026-11-24 and asked for it built; every item below is for him to veto.
+- Status: Proposed; amends ADR-0057 (item 2: a group is no longer only a name on a user) and ADR-0055 (six commands join the table). The owner chose it on 2026-11-24 and asked for it built; every item below is for him to veto. Amended by ADR-0151 (item 5: a user that talks to people outside the company does not read the groups).
 - Date: 2026-11-24
 
 ## Context

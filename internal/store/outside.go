@@ -19,6 +19,76 @@ import (
 // without their lines, and actions and inlets not at all. Nobody else
 // hears anything new.
 
+// It is shown none of the company's people (ADR-0151). The calls that
+// show them, or how the company's work runs, refuse it: the users and
+// the groups, the comments, where a value comes from, the flow, the
+// throughput, the paths and what is due, and the history of a row. In
+// what it is answered of a document nobody else is named: who made it,
+// who changed it and who moved it are left out, but for itself and
+// whoever it acts for.
+
+// OutsideClosed is what a user that talks to people outside the company
+// is told of what is not open to it (ADR-0151, item 1).
+const OutsideClosed = "This is not open to a caller that talks to people outside the company."
+
+// closedToOutside refuses a caller that talks to outsiders a call that
+// shows the company's people or its work (ADR-0151, item 3), and lets
+// every other caller through.
+func closedToOutside(p Principal) *Error {
+	if !p.Outside {
+		return nil
+	}
+	return &Error{Code: CodeForbidden, Message: OutsideClosed}
+}
+
+// says reports whether an id of a user may be said to the caller
+// (ADR-0151, item 4): any id to a caller inside the company; to one that
+// talks to outsiders its own, and that of whoever it acts for.
+func (p *Principal) says(id string) bool {
+	return !p.Outside || id == p.ID || id == p.For
+}
+
+// unname takes out of a document who made it, who changed it and who
+// moved it into its state, for a caller that talks to outsiders.
+func (p *Principal) unname(d *Document) {
+	if !p.Outside {
+		return
+	}
+	if !p.says(d.CreatedBy) {
+		d.CreatedBy = ""
+	}
+	if !p.says(d.UpdatedBy) {
+		d.UpdatedBy = ""
+	}
+	if !p.says(d.StateEnteredBy) {
+		d.StateEnteredBy = ""
+	}
+}
+
+// unnameEvent takes out of an event who did it, whom they acted for and
+// who played them, for a caller that talks to outsiders; and with them
+// the rules a content administrator got past and the reason they gave,
+// which are the company's own words, and the key of a command that was
+// not the caller's own, which is its sender's. What the actor was stays.
+func (p *Principal) unnameEvent(ev *Event) {
+	if !p.Outside {
+		return
+	}
+	if ev.ActorID != p.ID {
+		ev.CommandKey = ""
+	}
+	if !p.says(ev.ActorID) {
+		ev.ActorID = ""
+	}
+	if !p.says(ev.ActorFor) {
+		ev.ActorFor = ""
+	}
+	if !p.says(ev.PlayedBy) {
+		ev.PlayedBy = ""
+	}
+	ev.Override, ev.Reason = "", ""
+}
+
 // loadOutside reads which users talk to outsiders into the users just
 // read.
 func (s *Store) loadOutside(ctx context.Context, users map[string]*User) error {
@@ -223,9 +293,11 @@ func plainRefusal(code, variable, message string) *Error {
 // description, whether it is required and its list of values, each
 // state with its label and description, and each transition with its
 // name, label, description, from and to; for a table, its columns and
-// its key. The lines, the guards, the rules, the formulas, who defined
-// it, the notes and the design records are left out. Any other kind of
-// definition is answered as nothing.
+// its key; for an app, its words, without who may make a free class in
+// it; a schema and words in another language as they were defined, which
+// hold no line (ADR-0151). The lines, the guards, the rules, the
+// formulas, who defined it, the notes and the design records are left
+// out. Any other kind of definition is answered as nothing.
 func OutsideDefinition(what string, d *StoredDefinition) *StoredDefinition {
 	if d == nil {
 		return nil
@@ -246,6 +318,16 @@ func OutsideDefinition(what string, d *StoredDefinition) *StoredDefinition {
 			return out
 		}
 		out.Definition, _ = json.Marshal(outsideTable(&def))
+	case DefinitionApp:
+		var def model.AppDef
+		if json.Unmarshal(d.Definition, &def) != nil {
+			out.Definition = json.RawMessage(`{}`)
+			return out
+		}
+		def.Classes = nil
+		out.Definition, _ = json.Marshal(&def)
+	case DefinitionSchema, DefinitionWords:
+		out.Definition = d.Definition
 	default:
 		out.Definition = json.RawMessage(`{}`)
 	}

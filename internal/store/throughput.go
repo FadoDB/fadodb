@@ -86,6 +86,11 @@ func (s *Store) Throughput(ctx context.Context, class string, ask ThroughputAsk,
 	if e != nil {
 		return nil, e
 	}
+	// How the company's work runs is not for a caller that talks to
+	// outsiders (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	if !ask.Since.IsZero() && !ask.Until.IsZero() && !ask.Until.After(ask.Since) {
 		return nil, hintf(CodeBadValue, "", "the period ends before it begins", "give an until that is after since, or leave one out")
 	}

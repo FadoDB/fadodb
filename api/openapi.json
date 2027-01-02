@@ -854,7 +854,7 @@
     },
     "/v1/count": {
       "post": {
-        "description": "It reads. In Go it is the call `Count`.",
+        "description": "It reads. In Go it is the call `Count`. A user that talks to people outside the company may send it.",
         "operationId": "count",
         "requestBody": {
           "content": {
@@ -931,12 +931,13 @@
           "Documents"
         ],
         "x-fado-call": "Count",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/create": {
       "post": {
-        "description": "It writes. In Go it is the call `Create`.",
+        "description": "It writes. In Go it is the call `Create`. A user that talks to people outside the company may send it.",
         "operationId": "create",
         "requestBody": {
           "content": {
@@ -1022,7 +1023,8 @@
           "Documents"
         ],
         "x-fado-call": "Create",
-        "x-fado-mark": "writes"
+        "x-fado-mark": "writes",
+        "x-fado-outside": true
       }
     },
     "/v1/create_group": {
@@ -1244,7 +1246,7 @@
     },
     "/v1/create_many": {
       "post": {
-        "description": "It writes. In Go it is the call `CreateMany`.",
+        "description": "It writes. In Go it is the call `CreateMany`. A user that talks to people outside the company may send it.",
         "operationId": "create_many",
         "requestBody": {
           "content": {
@@ -1326,7 +1328,8 @@
           "Documents"
         ],
         "x-fado-call": "CreateMany",
-        "x-fado-mark": "writes"
+        "x-fado-mark": "writes",
+        "x-fado-outside": true
       }
     },
     "/v1/create_user": {
@@ -1984,7 +1987,7 @@
     },
     "/v1/definitions": {
       "post": {
-        "description": "It reads. In Go it is the call `Definitions`.",
+        "description": "It reads. In Go it is the call `Definitions`. A user that talks to people outside the company may send it.",
         "operationId": "definitions",
         "requestBody": {
           "content": {
@@ -2051,12 +2054,13 @@
           "Definitions"
         ],
         "x-fado-call": "Definitions",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/delete": {
       "post": {
-        "description": "It destroys. In Go it is the call `Delete`.",
+        "description": "It destroys. In Go it is the call `Delete`. A user that talks to people outside the company may send it.",
         "operationId": "delete",
         "requestBody": {
           "content": {
@@ -2143,7 +2147,8 @@
           "Documents"
         ],
         "x-fado-call": "Delete",
-        "x-fado-mark": "destroys"
+        "x-fado-mark": "destroys",
+        "x-fado-outside": true
       }
     },
     "/v1/delete_rows": {
@@ -2485,7 +2490,7 @@
     },
     "/v1/events": {
       "post": {
-        "description": "It reads. In Go it is the call `Events`.",
+        "description": "It reads. In Go it is the call `Events`. A user that talks to people outside the company may send it.",
         "operationId": "events",
         "requestBody": {
           "content": {
@@ -2563,7 +2568,8 @@
           "Documents"
         ],
         "x-fado-call": "Events",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/file": {
@@ -2750,7 +2756,7 @@
     },
     "/v1/get": {
       "post": {
-        "description": "It reads. In Go it is the call `Get`.",
+        "description": "It reads. In Go it is the call `Get`. A user that talks to people outside the company may send it.",
         "operationId": "get",
         "requestBody": {
           "content": {
@@ -2828,7 +2834,8 @@
           "Documents"
         ],
         "x-fado-call": "Get",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/get_action": {
@@ -2900,7 +2907,7 @@
     },
     "/v1/get_app": {
       "post": {
-        "description": "It reads. In Go it is the call `Definition`.",
+        "description": "It reads. In Go it is the call `Definition`. A user that talks to people outside the company may send it.",
         "operationId": "get_app",
         "requestBody": {
           "content": {
@@ -2958,7 +2965,8 @@
           "Definitions"
         ],
         "x-fado-call": "Definition",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/get_bundle": {
@@ -3078,7 +3086,7 @@
     },
     "/v1/get_class": {
       "post": {
-        "description": "It reads. In Go it is the call `Definition`.",
+        "description": "It reads. In Go it is the call `Definition`. A user that talks to people outside the company may send it.",
         "operationId": "get_class",
         "requestBody": {
           "content": {
@@ -3140,7 +3148,8 @@
           "Definitions"
         ],
         "x-fado-call": "Definition",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/get_group": {
@@ -3202,7 +3211,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Reads one group. Every user may ask.",
+        "summary": "Reads one group. Every user of the company may ask; one that talks to people outside it may not.",
         "tags": [
           "Users, groups and keys"
         ],
@@ -3279,7 +3288,7 @@
     },
     "/v1/get_schema": {
       "post": {
-        "description": "It reads. In Go it is the call `Definition`.",
+        "description": "It reads. In Go it is the call `Definition`. A user that talks to people outside the company may send it.",
         "operationId": "get_schema",
         "requestBody": {
           "content": {
@@ -3337,12 +3346,13 @@
           "Definitions"
         ],
         "x-fado-call": "Definition",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/get_table": {
       "post": {
-        "description": "It reads. In Go it is the call `Definition`.",
+        "description": "It reads. In Go it is the call `Definition`. A user that talks to people outside the company may send it.",
         "operationId": "get_table",
         "requestBody": {
           "content": {
@@ -3400,7 +3410,8 @@
           "Definitions"
         ],
         "x-fado-call": "Definition",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/get_user": {
@@ -3462,7 +3473,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Reads one user. Every user may ask.",
+        "summary": "Reads one user. Every user of the company may ask; one that talks to people outside it may not.",
         "tags": [
           "Users, groups and keys"
         ],
@@ -3472,7 +3483,7 @@
     },
     "/v1/get_words": {
       "post": {
-        "description": "It reads. In Go it is the call `Definition`.",
+        "description": "It reads. In Go it is the call `Definition`. A user that talks to people outside the company may send it.",
         "operationId": "get_words",
         "requestBody": {
           "content": {
@@ -3546,7 +3557,8 @@
           "Definitions"
         ],
         "x-fado-call": "Definition",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/group_changes": {
@@ -3651,7 +3663,7 @@
     },
     "/v1/history": {
       "post": {
-        "description": "It reads. In Go it is the call `History`.",
+        "description": "It reads. In Go it is the call `History`. A user that talks to people outside the company may send it.",
         "operationId": "history",
         "requestBody": {
           "content": {
@@ -3729,7 +3741,8 @@
           "Documents"
         ],
         "x-fado-call": "History",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/import_app": {
@@ -4227,7 +4240,7 @@
     },
     "/v1/list_apps": {
       "post": {
-        "description": "It reads. In Go it is the call `Apps`.",
+        "description": "It reads. In Go it is the call `Apps`. A user that talks to people outside the company may send it.",
         "operationId": "list_apps",
         "requestBody": {
           "content": {
@@ -4278,12 +4291,13 @@
           "Definitions"
         ],
         "x-fado-call": "Apps",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/list_classes": {
       "post": {
-        "description": "It reads. In Go it is the call `Classes`.",
+        "description": "It reads. In Go it is the call `Classes`. A user that talks to people outside the company may send it.",
         "operationId": "list_classes",
         "requestBody": {
           "content": {
@@ -4342,7 +4356,8 @@
           "Definitions"
         ],
         "x-fado-call": "Classes",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/list_clients": {
@@ -4641,7 +4656,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user may ask.",
+        "summary": "Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user of the company may ask; one that talks to people outside it may not.",
         "tags": [
           "Users, groups and keys"
         ],
@@ -5027,7 +5042,7 @@
     },
     "/v1/list_schemas": {
       "post": {
-        "description": "It reads. In Go it is the call `Schemas`.",
+        "description": "It reads. In Go it is the call `Schemas`. A user that talks to people outside the company may send it.",
         "operationId": "list_schemas",
         "requestBody": {
           "content": {
@@ -5078,7 +5093,8 @@
           "Definitions"
         ],
         "x-fado-call": "Schemas",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/list_sessions": {
@@ -5147,7 +5163,7 @@
     },
     "/v1/list_tables": {
       "post": {
-        "description": "It reads. In Go it is the call `Tables`.",
+        "description": "It reads. In Go it is the call `Tables`. A user that talks to people outside the company may send it.",
         "operationId": "list_tables",
         "requestBody": {
           "content": {
@@ -5202,7 +5218,8 @@
           "Definitions"
         ],
         "x-fado-call": "Tables",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/list_users": {
@@ -5265,7 +5282,7 @@
             "$ref": "#/components/responses/Refused"
           }
         },
-        "summary": "Lists the users, in the order of their ids. Every user may ask.",
+        "summary": "Lists the users, in the order of their ids. Every user of the company may ask; one that talks to people outside it may not.",
         "tags": [
           "Users, groups and keys"
         ],
@@ -5275,7 +5292,7 @@
     },
     "/v1/list_words": {
       "post": {
-        "description": "It reads. In Go it is the call `ListWords`.",
+        "description": "It reads. In Go it is the call `ListWords`. A user that talks to people outside the company may send it.",
         "operationId": "list_words",
         "requestBody": {
           "content": {
@@ -5342,12 +5359,13 @@
           "Definitions"
         ],
         "x-fado-call": "ListWords",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/live": {
       "post": {
-        "description": "It reads. In Go it is the call `Live`.",
+        "description": "It reads. In Go it is the call `Live`. A user that talks to people outside the company may send it.",
         "operationId": "live",
         "requestBody": {
           "content": {
@@ -5471,7 +5489,8 @@
           "Documents"
         ],
         "x-fado-call": "Live",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/log": {
@@ -5988,7 +6007,7 @@
     },
     "/v1/preview": {
       "post": {
-        "description": "It reads. In Go it is the call `Preview`.",
+        "description": "It reads. In Go it is the call `Preview`. A user that talks to people outside the company may send it.",
         "operationId": "preview",
         "requestBody": {
           "content": {
@@ -6077,7 +6096,8 @@
           "Documents"
         ],
         "x-fado-call": "Preview",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/preview_action": {
@@ -6153,7 +6173,7 @@
     },
     "/v1/preview_delete": {
       "post": {
-        "description": "It reads. In Go it is the call `PreviewDelete`.",
+        "description": "It reads. In Go it is the call `PreviewDelete`. A user that talks to people outside the company may send it.",
         "operationId": "preview_delete",
         "requestBody": {
           "content": {
@@ -6235,7 +6255,8 @@
           "Documents"
         ],
         "x-fado-call": "PreviewDelete",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/preview_draft": {
@@ -6417,7 +6438,7 @@
     },
     "/v1/preview_many": {
       "post": {
-        "description": "It reads. In Go it is the call `PreviewMany`.",
+        "description": "It reads. In Go it is the call `PreviewMany`. A user that talks to people outside the company may send it.",
         "operationId": "preview_many",
         "requestBody": {
           "content": {
@@ -6518,7 +6539,8 @@
           "Documents"
         ],
         "x-fado-call": "PreviewMany",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/preview_remove": {
@@ -6655,7 +6677,7 @@
     },
     "/v1/query": {
       "post": {
-        "description": "It reads. In Go it is the call `Query`.",
+        "description": "It reads. In Go it is the call `Query`. A user that talks to people outside the company may send it.",
         "operationId": "query",
         "requestBody": {
           "content": {
@@ -6754,7 +6776,8 @@
           "Documents"
         ],
         "x-fado-call": "Query",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/reads": {
@@ -6861,7 +6884,7 @@
     },
     "/v1/refresh": {
       "post": {
-        "description": "It writes. In Go it is the call `Refresh`.",
+        "description": "It writes. In Go it is the call `Refresh`. A user that talks to people outside the company may send it.",
         "operationId": "refresh",
         "requestBody": {
           "content": {
@@ -6951,7 +6974,8 @@
           "Documents"
         ],
         "x-fado-call": "Refresh",
-        "x-fado-mark": "writes"
+        "x-fado-mark": "writes",
+        "x-fado-outside": true
       }
     },
     "/v1/refusals": {
@@ -7856,7 +7880,7 @@
     },
     "/v1/reset": {
       "post": {
-        "description": "It writes. In Go it is the call `Reset`.",
+        "description": "It writes. In Go it is the call `Reset`. A user that talks to people outside the company may send it.",
         "operationId": "reset",
         "requestBody": {
           "content": {
@@ -7946,7 +7970,8 @@
           "Documents"
         ],
         "x-fado-call": "Reset",
-        "x-fado-mark": "writes"
+        "x-fado-mark": "writes",
+        "x-fado-outside": true
       }
     },
     "/v1/resolve": {
@@ -8255,7 +8280,7 @@
     },
     "/v1/set": {
       "post": {
-        "description": "It writes. In Go it is the call `Set`.",
+        "description": "It writes. In Go it is the call `Set`. A user that talks to people outside the company may send it.",
         "operationId": "set",
         "requestBody": {
           "content": {
@@ -8342,7 +8367,8 @@
           "Documents"
         ],
         "x-fado-call": "Set",
-        "x-fado-mark": "writes"
+        "x-fado-mark": "writes",
+        "x-fado-outside": true
       }
     },
     "/v1/set_channels": {
@@ -8916,7 +8942,7 @@
     },
     "/v1/subscribe": {
       "post": {
-        "description": "It reads. In Go it is the call `Subscribe`.",
+        "description": "It reads. In Go it is the call `Subscribe`. A user that talks to people outside the company may send it.",
         "operationId": "subscribe",
         "requestBody": {
           "content": {
@@ -8981,12 +9007,13 @@
         ],
         "x-fado-call": "Subscribe",
         "x-fado-mark": "reads",
+        "x-fado-outside": true,
         "x-fado-stream": true
       }
     },
     "/v1/table_rows": {
       "post": {
-        "description": "It reads. In Go it is the call `TableRows`.",
+        "description": "It reads. In Go it is the call `TableRows`. A user that talks to people outside the company may send it.",
         "operationId": "table_rows",
         "requestBody": {
           "content": {
@@ -9059,7 +9086,8 @@
           "Tables, actions and the queue"
         ],
         "x-fado-call": "TableRows",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/test_inlet": {
@@ -9236,7 +9264,7 @@
     },
     "/v1/transition": {
       "post": {
-        "description": "It writes. In Go it is the call `Transition`.",
+        "description": "It writes. In Go it is the call `Transition`. A user that talks to people outside the company may send it.",
         "operationId": "transition",
         "requestBody": {
           "content": {
@@ -9328,12 +9356,13 @@
           "Documents"
         ],
         "x-fado-call": "Transition",
-        "x-fado-mark": "writes"
+        "x-fado-mark": "writes",
+        "x-fado-outside": true
       }
     },
     "/v1/transition_many": {
       "post": {
-        "description": "It writes. In Go it is the call `TransitionMany`.",
+        "description": "It writes. In Go it is the call `TransitionMany`. A user that talks to people outside the company may send it.",
         "operationId": "transition_many",
         "requestBody": {
           "content": {
@@ -9435,12 +9464,13 @@
           "Documents"
         ],
         "x-fado-call": "TransitionMany",
-        "x-fado-mark": "writes"
+        "x-fado-mark": "writes",
+        "x-fado-outside": true
       }
     },
     "/v1/transitions": {
       "post": {
-        "description": "It reads. In Go it is the call `Transitions`.",
+        "description": "It reads. In Go it is the call `Transitions`. A user that talks to people outside the company may send it.",
         "operationId": "transitions",
         "requestBody": {
           "content": {
@@ -9518,7 +9548,8 @@
           "Documents"
         ],
         "x-fado-call": "Transitions",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/try_action": {
@@ -10063,7 +10094,7 @@
     },
     "/v1/version": {
       "post": {
-        "description": "It reads. In Go it is the call `Version`.",
+        "description": "It reads. In Go it is the call `Version`. A user that talks to people outside the company may send it.",
         "operationId": "version",
         "requestBody": {
           "content": {
@@ -10146,12 +10177,13 @@
           "Documents"
         ],
         "x-fado-call": "Version",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/wait_for_changes": {
       "post": {
-        "description": "It reads. In Go it is the call `WaitForChanges`.",
+        "description": "It reads. In Go it is the call `WaitForChanges`. A user that talks to people outside the company may send it.",
         "operationId": "wait_for_changes",
         "requestBody": {
           "content": {
@@ -10251,12 +10283,13 @@
           "Documents"
         ],
         "x-fado-call": "WaitForChanges",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/waiting": {
       "post": {
-        "description": "It reads. In Go it is the call `Waiting`.",
+        "description": "It reads. In Go it is the call `Waiting`. A user that talks to people outside the company may send it.",
         "operationId": "waiting",
         "requestBody": {
           "content": {
@@ -10327,12 +10360,13 @@
           "Documents"
         ],
         "x-fado-call": "Waiting",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/whoami": {
       "post": {
-        "description": "It reads. In Go it is the call `Whoami`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`.",
+        "description": "It reads. In Go it is the call `Whoami`. It is offered only by a database that keeps its own users, groups and keys; any other answers `unknown_command`. A user that talks to people outside the company may send it.",
         "operationId": "whoami",
         "requestBody": {
           "content": {
@@ -10372,7 +10406,7 @@
                       "description": "the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client"
                     },
                     "outside": {
-                      "description": "when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, and it reads classes without their lines (ADR-0127)"
+                      "description": "when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, it reads classes without their lines (ADR-0127), it sends only the commands open to it, and no answer names anybody of the company (ADR-0151)"
                     },
                     "sandbox": {
                       "description": "when the database is a sandbox, of: the database it was made from (ADR-0110)"
@@ -10403,7 +10437,8 @@
           "Users, groups and keys"
         ],
         "x-fado-call": "Whoami",
-        "x-fado-mark": "reads"
+        "x-fado-mark": "reads",
+        "x-fado-outside": true
       }
     },
     "/v1/withdraw_invitation": {

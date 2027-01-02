@@ -172,6 +172,9 @@ func (c *class) cells(state string) []rightCell {
 // caller does not project a document shown whole past the rules
 // (ADR-0067).
 func (s *Store) project(e *evaluator, c, vc *class, row *docRow, d *Document, p Principal, now int64) {
+	// A caller that talks to outsiders is not told who made, changed or
+	// moved the document (ADR-0151, item 4).
+	p.unname(d)
 	if c.rights == nil {
 		return
 	}

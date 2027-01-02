@@ -189,6 +189,11 @@ func (s *Store) writeComment(ctx context.Context, class, id, text, kind string, 
 	if e != nil {
 		return nil, e
 	}
+	// A comment is the company's own note: a caller that talks to
+	// outsiders writes none and reads none (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	if e := refuseAt(o, "comment"); e != nil {
 		return nil, e
 	}
@@ -545,6 +550,9 @@ func (s *Store) Comments(ctx context.Context, class, id string, opts ...Option) 
 	if e != nil {
 		return nil, e
 	}
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	r := o.newRead("comments", c)
 	if seen, err := s.lookID(ctx, c, id, o, r); err != nil {
 		return nil, err
@@ -645,6 +653,9 @@ func (s *Store) Accept(ctx context.Context, class, id, suggestion, transition st
 	}
 	o, e := s.asked(ctx, opts, c.cls.Name)
 	if e != nil {
+		return nil, e
+	}
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	if e := refuseAt(o, "accept"); e != nil {

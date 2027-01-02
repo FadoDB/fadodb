@@ -140,7 +140,7 @@ func Refusals(root string) (string, error) {
 	b.WriteString("| To | The message |\n|---|---|\n")
 	b.WriteString("| a caller inside the company | `desk-agent may not take resolve from escalated`, with the hint `the rule of resolve: INGROUP(\"managers\")` |\n")
 	b.WriteString("| a caller that talks to outsiders | `Resolve is not open to this caller while the Complaint is Escalated. The senior handler closes it.` |\n\n")
-	b.WriteString("Such a user reads a class and a table without their lines, and does\nnot read actions and inlets (ADR-0127).\n\n")
+	b.WriteString("Such a user reads a class and a table without their lines, and does\nnot read actions and inlets (ADR-0127). It sends the commands that\n[the list of commands](commands.md) marks as open to an outside user,\nand is shown nobody of the company (ADR-0151). Every other command\nrefuses it with `forbidden`, in the same words whatever it sent:\n`" + command.OutsideClosed + "`\n\n")
 	for _, src := range sources {
 		codes, err := codesOf(filepath.Join(root, filepath.FromSlash(src.file)), src.prefix)
 		if err != nil {
@@ -242,6 +242,7 @@ func Commands(root string) (string, error) {
 	b.WriteString("- **Who calls is never in the command.** The caller comes with the door\n  the command is sent through: in a Go program, the principal given to\n  `Exec`. The one thing a command says about its caller is `for`, whom\n  the caller acts for, and the engine lets that through only while a\n  substitution says so. In a sandbox a command can also say whom it is\n  played as.\n")
 	b.WriteString("- **A member the command does not take is refused**, with `bad_json`\n  and the place of the member. So is a member given twice, a member of\n  the wrong JSON type, and a command that lacks a member it needs. A\n  member given as `null` is read as left out.\n")
 	b.WriteString("- **On a server that makes sandboxes, a command can say where it is\n  carried out**: in the sandbox of the name it gives under `sandbox`, by\n  what the caller may do there\n  ([Working there from the server](serving-a-database.md#working-there-from-the-server),\n  ADR-0137). With `as` beside it the command is done there as a test\n  person ([Playing a test person](serving-a-database.md#playing-a-test-person)).\n  Every command takes the two but `subscribe`, and the lists below leave\n  them out. Any other database refuses `sandbox` with `not_supported`.\n")
+	b.WriteString("- **A user that talks to people outside the company sends some commands\n  and no other.** Such a user, one marked `outside`, is an agent\n  customers call or a form on the company's site. Each command below\n  says whether an outside user may send it. Every other command\n  refuses such a user with `forbidden`, before anything is read and\n  whatever its object holds: \"" + command.OutsideClosed + "\"\n  In what it is answered nobody of the company is named: who made,\n  changed or moved a document is left out, but for the caller itself\n  and whoever it acts for\n  ([Let an agent serve people outside the company](guides/serve-outside-callers.md)).\n")
 	b.WriteString("- **An answer names what it holds**: a document under `document`, a\n  list under its plural, a count under its name. A list that is empty is\n  `[]`.\n")
 	b.WriteString("- **A document carries its `link`**, after its `title`, when the server\n  says where a document opens: the address a person opens it at\n  ([Where a document opens](serving-a-database.md#where-a-document-opens),\n  ADR-0111). Without, there is none.\n")
 	b.WriteString("- **A definition is read back as it was given.** `get_class`,\n  `get_schema`, `get_table` and `get_action` answer the JSON a designer\n  wrote under `definition`, with its `name`, its `version` and who\n  `defined` it beside it, so that the definition can be changed and sent\n  again as it is.\n\n")
@@ -276,7 +277,11 @@ func Commands(root string) (string, error) {
 			if c.Group != group {
 				continue
 			}
-			fmt.Fprintf(&b, "### %s\n\n%s It %s; in Go it is the call `%s`.\n\n", c.Name, c.Does, marks[c.Mark], c.Call)
+			outside := ""
+			if c.Outside {
+				outside = " An outside user may send it."
+			}
+			fmt.Fprintf(&b, "### %s\n\n%s It %s; in Go it is the call `%s`.%s\n\n", c.Name, c.Does, marks[c.Mark], c.Call, outside)
 			var options []string
 			rows := 0
 			for _, f := range c.Fields {

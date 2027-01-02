@@ -2,10 +2,12 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/FadoDB/fadodb/internal/mcp"
 )
@@ -107,6 +109,9 @@ func runMCP(ctx context.Context, args []string, in io.Reader, stdout, stderr io.
 		defer f.close()
 		o.Files = f
 	}
+	// A user that talks to people outside the company is offered the
+	// tools it may use and no other (ADR-0151, item 7).
+	o.Outside = talksToOutsiders(ctx, c)
 	door, err := mcp.New(c.ask, o)
 	if err != nil {
 		fmt.Fprintf(stderr, "%s: %v\n  the commands: fadodb exec help\n", name, err)
@@ -117,4 +122,24 @@ func runMCP(ctx context.Context, args []string, in io.Reader, stdout, stderr io.
 		return exitNoAnswer
 	}
 	return exitDone
+}
+
+// talksToOutsiders asks the server once whose key the door was given,
+// and reports whether that user talks to people outside the company. A
+// server that does not answer within a moment, or refuses, is taken for
+// one whose user does not: the door then offers every tool, and the
+// server refuses what is closed to its caller, as it does at every door.
+func talksToOutsiders(ctx context.Context, c *caller) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	answer, refused, err := c.ask(ctx, "whoami", []byte(`{}`))
+	if err != nil || refused {
+		return false
+	}
+	var me struct {
+		User struct {
+			Outside bool `json:"outside"`
+		} `json:"user"`
+	}
+	return json.Unmarshal(answer, &me) == nil && me.User.Outside
 }

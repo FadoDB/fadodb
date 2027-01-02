@@ -846,6 +846,18 @@ not see them:
   other. A short list also costs an agent less to read: the whole list
   is about 131,000 characters.
 
+A user that talks to people outside the company, one marked `outside`,
+is kept from tools by the door itself
+([ADR-0151](../adr/0151-what-an-outside-user-may-send-and-that-it-sees-none-of-the-companys-people.md)).
+The door lists for it the tools it may use and no other: the commands
+[the page of commands](commands.md) marks as open to an outside user.
+It is offered neither the guide nor a tool that shows a page. The door
+at the server knows who sends each request; `fadodb mcp` asks the
+server once, when it starts, whose key it was given. A closed command
+that such an agent calls all the same is refused by the database, as
+at every door: `This is not open to a caller that talks to people
+outside the company.`
+
 An agent that calls a tool the door does not offer is told why:
 
 <!-- ann: read only -->

@@ -312,6 +312,9 @@ func (s *Store) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*W
 			}
 			doc := WaitingDocument{Class: h.c.cls.Name, ID: h.row.id, Title: h.row.title, State: h.row.state, Version: h.row.version,
 				Since: h.row.life.EnteredAt, CreatedBy: h.row.life.CreatedBy, Change: h.change, Transitions: h.steps}
+			if !o.principal.says(doc.CreatedBy) {
+				doc.CreatedBy = ""
+			}
 			if o.principal.For != "" {
 				markInPerson(h.c, &doc)
 			}
