@@ -52,7 +52,7 @@ var eventViewColumns = `e."event_id", e."class", e."doc_id", e."kind", e."name",
 // eventsViewDDL makes the _events view of a class: the events that
 // touched its documents, each with what it did to the document.
 func eventsViewDDL(class string) string {
-	return "CREATE VIEW " + quote(class+"_events") + ` AS SELECT ` + eventViewColumns + `, d."qualifier" FROM "events" e JOIN "event_docs" d ON d."event_id" = e."event_id" WHERE d."class" = ` + lit(class)
+	return "CREATE VIEW " + quote(model.ViewName(class+"_events")) + ` AS SELECT ` + eventViewColumns + `, d."qualifier" FROM "events" e JOIN "event_docs" d ON d."event_id" = e."event_id" WHERE d."class" = ` + lit(class)
 }
 
 // engineDDL makes the tables every database has (docs/architecture.md,
@@ -325,11 +325,11 @@ func (c *class) viewDDL() []string {
 		return strings.Join(list, ", ")
 	}
 	ddl := []string{
-		"CREATE VIEW " + quote(cls.Name) + " AS SELECT " + all(systemColumns, c.table) + " FROM " + quote(c.table),
-		"CREATE VIEW " + quote(cls.Name+"_history") + " AS SELECT " + all(append(append([]string{}, systemColumns...), historyColumns...), c.history) + " FROM " + quote(c.history),
+		"CREATE VIEW " + quote(c.view) + " AS SELECT " + all(systemColumns, c.table) + " FROM " + quote(c.table),
+		"CREATE VIEW " + quote(model.ViewName(cls.Name+"_history")) + " AS SELECT " + all(append(append([]string{}, systemColumns...), historyColumns...), c.history) + " FROM " + quote(c.history),
 		eventsViewDDL(cls.Name),
 		// The actions the documents of the class queued (ADR-0044).
-		"CREATE VIEW " + quote(cls.Name+"_actions") + ` AS SELECT "event_id" || ':' || "idx" AS "key", "doc_id", "version", "rule", "action", "args", "principal_id", "depth", "status", "attempts", "due_at", "error_code", "error_message", "created_at", "finished_at", "outcome_event", "into_code", "into_message" FROM "outbox" WHERE "class" = ` + lit(cls.Name),
+		"CREATE VIEW " + quote(model.ViewName(cls.Name+"_actions")) + ` AS SELECT "event_id" || ':' || "idx" AS "key", "doc_id", "version", "rule", "action", "args", "principal_id", "depth", "status", "attempts", "due_at", "error_code", "error_message", "created_at", "finished_at", "outcome_event", "into_code", "into_message" FROM "outbox" WHERE "class" = ` + lit(cls.Name),
 	}
 	if cls.States != nil {
 		ddl = append(ddl, c.statesViewDDL())
@@ -337,8 +337,8 @@ func (c *class) viewDDL() []string {
 	for _, ch := range c.children {
 		ccols := strings.Join(append(quoteAll(childKey), quoteAll(columnNames(ch.def.Columns))...), ", ")
 		ddl = append(ddl,
-			"CREATE VIEW "+quote(cls.Name+"_"+ch.v.Name)+" AS SELECT "+prefixed("c", ccols)+" FROM "+quote(ch.table)+" c JOIN "+quote(c.table)+` d ON d."id" = c."doc_id" AND d."version" = c."version"`,
-			"CREATE VIEW "+quote(cls.Name+"_"+ch.v.Name+"_history")+" AS SELECT "+ccols+" FROM "+quote(ch.table),
+			"CREATE VIEW "+quote(model.ViewName(cls.Name+"_"+ch.v.Name))+" AS SELECT "+prefixed("c", ccols)+" FROM "+quote(ch.table)+" c JOIN "+quote(c.table)+` d ON d."id" = c."doc_id" AND d."version" = c."version"`,
+			"CREATE VIEW "+quote(model.ViewName(cls.Name+"_"+ch.v.Name+"_history"))+" AS SELECT "+ccols+" FROM "+quote(ch.table),
 		)
 	}
 	return ddl
@@ -354,7 +354,7 @@ func (c *class) viewDDL() []string {
 // chain is a row like any other.
 func (c *class) statesViewDDL() string {
 	window := `OVER (PARTITION BY h."id" ORDER BY h."version")`
-	return "CREATE VIEW " + quote(c.cls.Name+"_states") + " AS WITH e AS (" +
+	return "CREATE VIEW " + quote(model.ViewName(c.cls.Name+"_states")) + " AS WITH e AS (" +
 		`SELECT h."id", h."state", h."version", h."valid_from", h."actor_id" AS by_id, ev."actor_kind" AS by_kind, ev."actor_for" AS by_for, ev."name" AS via, ` + originSQL("ev") + ` AS how, ev."from_state" AS came_from,` +
 		` lead(h."version") ` + window + ` AS next_version, lead(h."valid_from") ` + window + ` AS next_from,` +
 		` lead(h."actor_id") ` + window + ` AS next_by, lead(ev."actor_kind") ` + window + ` AS next_kind, lead(ev."actor_for") ` + window + ` AS next_for,` +
@@ -401,6 +401,9 @@ func (c *class) tableNames() []string {
 	return names
 }
 
+// viewNames are the names SQL reads the views of a class under: each
+// the name the class gives it, and for one that begins as the engine's
+// own names do, its second name (model.ViewName, ADR-0152).
 func (c *class) viewNames() []string {
 	names := []string{c.cls.Name, c.cls.Name + "_history", c.cls.Name + "_events", c.cls.Name + "_actions"}
 	if c.cls.States != nil {
@@ -408,6 +411,9 @@ func (c *class) viewNames() []string {
 	}
 	for _, ch := range c.children {
 		names = append(names, c.cls.Name+"_"+ch.v.Name, c.cls.Name+"_"+ch.v.Name+"_history")
+	}
+	for i, name := range names {
+		names[i] = model.ViewName(name)
 	}
 	return names
 }

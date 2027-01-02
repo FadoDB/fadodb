@@ -2,9 +2,8 @@
 
 Each database here was written by a released program, built from its
 tag, and is opened by the tests of this package
-(`released_test.go`): `TestTheDatabasesOfEveryRelease`,
-`TestADatabaseKeepsANameALaterReleaseTook` and
-`TestADatabaseNamedAsATableOfTheEnginesIsNotOpenedYet`. They are data, and never
+(`released_test.go`): `TestTheDatabasesOfEveryRelease` and
+`TestADatabaseKeepsANameALaterReleaseTook`. They are data, and never
 made again: a file says what its release wrote on the day it was made.
 A database is kept packed with gzip, and a test unpacks it into a
 folder of its own; the file here is never opened.
@@ -63,7 +62,15 @@ what that release answered about it:
 ```
 scripts/released.sh v0.10.0 names action-notify schema-image class-designrecord table-designrecord class-systemdocuments table-systemdocuments state-start class-fado-usage table-fado-told
 scripts/released.sh v0.7.0 names class-systemapps table-systemusers app-system guard-table
+scripts/released.sh v0.7.0 names class-fado-comments table-fado-passkeys
+scripts/released.sh v0.10.0 names class-fado-images class-fado-usage-counts class-fado
+scripts/released.sh v0.10.0 names-postgres class-fado-usage-counts table-fado-told class-fado
 ```
+
+The last form writes a case on Postgres 17, as
+`names/TAG.CASE.postgres.sql.gz` with its answers; the test opens
+those where the store's tests run on Postgres. The first two lines
+were run on 2027-01-01 and the last three on 2027-01-02.
 
 | Case | What the database holds | Taken by |
 |---|---|---|
@@ -76,11 +83,14 @@ scripts/released.sh v0.7.0 names class-systemapps table-systemusers app-system g
 | `state-start` | a state `start`, transitions `create` and `save`, who may take each, and the rights of the state `start` | ADR-0131, after v0.11.0 |
 | `guard-table` | no name: a guard that looks in a table, which v0.7.0 took and later releases refuse in a new definition | v0.8.0 |
 | `class-fado-usage`, `table-fado-told` | a class and a table with the name of a table of the engine's own | v0.11.0 |
+| `class-fado-comments`, `table-fado-passkeys` | the same, by the first release whose databases are brought up | v0.8.0 |
+| `class-fado-images` | a class with the name of the table where the engine keeps what it measured of each picture | ADR-0113, v0.11.0 |
+| `class-fado-usage-counts` | a class `fado_usage` with a list `counts`: its own view and the view of the list each have the name of a table of the engine's | v0.11.0 |
+| `class-fado` | a class named `Fado` with a list `usage`: the view of the list has the name of the engine's table `fado_usage` | v0.11.0 |
 
-Every one is opened and held to what it held, but the last two: a
-database whose class or table has the name of one of the engine's own
-tables is not opened yet, and a test of its own holds that refusal
-until it is mended (`TestADatabaseNamedAsATableOfTheEnginesIsNotOpenedYet`).
+Every one is opened and held to what it held. In the last seven the
+engine's table cannot be left out, so what SQL reads of the class or
+the table has a second name, its own with `$` after it (ADR-0152).
 
 ## At a release
 

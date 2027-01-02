@@ -164,7 +164,7 @@ func (s *Store) everyRows(ctx context.Context, o options, ask everyAsk) (string,
 		if ask.past {
 			b.WriteString(", " + pastRule(rule, passes) + ` AS "past"`)
 		}
-		b.WriteString(" FROM " + quote(c.cls.Name))
+		b.WriteString(" FROM " + quote(c.view))
 		if rule.Where != "" && !passes {
 			b.WriteString(" WHERE " + rule.Where)
 		}

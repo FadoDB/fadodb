@@ -117,13 +117,13 @@ func (t *table) createDDL() []string {
 // viewDDL makes the view of the table that SQL reads, under the table's
 // own name, with every column.
 func (t *table) viewDDL() string {
-	return "CREATE VIEW " + quote(t.def.Name) + " AS SELECT " + strings.Join(quoteAll(columnNames(t.def.Columns)), ", ") + " FROM " + quote(t.name)
+	return "CREATE VIEW " + quote(model.ViewName(t.def.Name)) + " AS SELECT " + strings.Join(quoteAll(columnNames(t.def.Columns)), ", ") + " FROM " + quote(t.name)
 }
 
 // dropDDL drops the table, its triggers and its view; the history of its
 // rows stays, for a version that carries it (dropHistoryDDL drops it).
 func (t *table) dropDDL() []string {
-	return []string{"DROP VIEW IF EXISTS " + quote(t.def.Name), "DROP TABLE IF EXISTS " + quote(t.name)}
+	return []string{"DROP VIEW IF EXISTS " + quote(model.ViewName(t.def.Name)), "DROP TABLE IF EXISTS " + quote(t.name)}
 }
 
 // dropHistoryDDL drops the history of the table's rows.
@@ -430,6 +430,15 @@ func (s *Store) defineTableIn(ctx context.Context, data []byte, o options, apps 
 			Message: strconv.Quote(def.Name) + " is a system table, which the engine keeps in every database (ADR-0092)",
 			Hint:    "give the table another name; a class reads " + def.Name + " as it reads any table"}}
 	}
+	// A name that begins fado_ is the engine's in SQL (ADR-0152). A table
+	// the database holds under such a name, from before the engine took
+	// the beginning, is defined again; a sandbox takes what its database
+	// holds.
+	if model.EnginesName(def.Name) && old == nil && !s.asStored && !s.takesStored {
+		return nil, model.Diagnostics{{Code: model.CodeReservedName, Path: "/name", Pos: -1,
+			Message: strconv.Quote(def.Name) + ": a name that begins " + model.EngineBeginning + " is the engine's (ADR-0152)",
+			Hint:    "give the table another name"}}
+	}
 	// So is the name of the class of design records (ADR-0114, item 16).
 	if strings.EqualFold(def.Name, model.DesignRecordClass) && old == nil {
 		return nil, model.Diagnostics{{Code: model.CodeReservedName, Path: "/name", Pos: -1,
@@ -583,7 +592,7 @@ func (s *Store) defineTableIn(ctx context.Context, data []byte, o options, apps 
 				}
 			}
 		}
-		for _, ddl := range []string{"DROP VIEW IF EXISTS " + quote(def.Name), t.viewDDL()} {
+		for _, ddl := range []string{"DROP VIEW IF EXISTS " + quote(model.ViewName(def.Name)), t.viewDDL()} {
 			if err := s.makes(ctx, w, ddl); err != nil {
 				return rollback(storageErr("make the view of "+def.Name+" again", err))
 			}
@@ -620,7 +629,7 @@ func (s *Store) defineTableIn(ctx context.Context, data []byte, o options, apps 
 				}
 			}
 		}
-		for _, name := range []string{t.name, def.Name} {
+		for _, name := range []string{t.name, model.ViewName(def.Name)} {
 			var n int64
 			if err := w.QueryRowContext(ctx, "SELECT count(*) FROM "+s.be.objects()+" WHERE name = ? COLLATE NOCASE", name).Scan(&n); err != nil {
 				return rollback(storageErr("check the names", err))

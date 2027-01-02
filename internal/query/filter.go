@@ -341,7 +341,7 @@ func CompileFor(d formula.Dialect, f Filter, on *On, cls *model.Class, sources f
 			// document (ADR-0047, item 6); the view of stays has it for all.
 			return nil, offer{}, &Error{Code: CodeNotAllowed, Element: "where", Pos: -1,
 				Message: "a filter may not call a function of a state; it runs inside the query as a predicate, and those functions read the events of one document",
-				Hint:    "query the " + cls.Name + "_states view, which has every stay of every document, or keep the answer in a triggered variable and filter on that"}
+				Hint:    "query the " + model.ViewName(cls.Name+"_states") + " view, which has every stay of every document, or keep the answer in a triggered variable and filter on that"}
 		}
 		if prog.Result.Kind != formula.KindBool && prog.Result.Kind != formula.KindNull {
 			return nil, offer{}, &Error{Code: CodeBadFormula, Element: "where", Pos: -1,

@@ -795,6 +795,7 @@ What each takes and what it answers is in
 |---|---|
 | has no name, or a name that is not letters, digits and underscores | `bad_name` |
 | has a name that begins with `doc_` or `tbl_` | `reserved_name` |
+| has a name that begins with `fado_`, and the database does not hold the table already | `reserved_name` |
 | names an app the database does not have | `unknown_app` |
 | has the name of a class | `duplicate` |
 | has the name of another table in another case of letters | `duplicate` |

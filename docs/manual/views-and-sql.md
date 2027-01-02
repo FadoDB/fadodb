@@ -80,6 +80,35 @@ Monday 16 November 2026, in UTC. Anna is in the group `ACCOUNTING`.
 - **A deleted document is not in the view of the documents as they are
   now.** Its versions, its events and its stays are still in theirs.
 
+### A name that begins fado_
+
+In SQL every name that begins `fado_` is the engine's: each table the
+engine keeps for itself and adds in a later release is named so. No
+new class and no new table takes such a name
+([The class](class.md), [Tables](tables.md#what-is-checked-when-the-table-is-defined)).
+
+A database made by an earlier release may hold one all the same: a
+class `fado_usage`, defined when the name was free. It keeps it, and
+every command answers for it as before. Only its views have a second
+name each, the first with `$` after it:
+
+| The class or table | SQL reads |
+|---|---|
+| the class `fado_usage` | `"fado_usage$"`, `"fado_usage_history$"`, `"fado_usage_events$"`, `"fado_usage_states$"`, `"fado_usage_actions$"` |
+| its list `counts` | `"fado_usage_counts$"`, `"fado_usage_counts_history$"` |
+| the table `fado_told` | `"fado_told$"` |
+| a class named `Fado`, with a list `usage` | `"Fado"`, and `"Fado_history$"`, `"Fado_usage$"` and the others, which begin `fado_` |
+
+- **The second name is the first with `$`**, always, whether the
+  engine has a table of the first name or not. So it does not change
+  when a later release adds a table.
+- **Write it in double quotes**: `select * from "fado_usage$"`.
+- **A statement over the first name is refused**, or answers that
+  there is no such table, and is told the second names of the
+  database: `fado_usage is read as "fado_usage$"`.
+- **The views move when the database is first opened by a release
+  that has this rule**, in the transaction that opens it.
+
 ## The columns
 
 A document, in `Invoice`: the columns below, and then one for each

@@ -305,7 +305,9 @@ complete; the engine accepts it as it stands, with no note.
    and by time (`after`). `docs/manual/guides/a-state-an-agent-works.md`
    has a whole class.
    The class `Substitution` is the engine's; a class of yours may read
-   it, and may not take its name (`reserved_name`).
+   it, and may not take its name (`reserved_name`). Nor is a new class
+   or a new table named with `fado_` at its beginning, or a class
+   `fado`: in SQL those names are the engine's (`reserved_name`).
 9. **Validate.** Write the class to a file and ask the tool:
    `fadodb class check invoice.json`. It ends with 0 when the engine
    would take the class and with 1 when a finding refuses it; `--json`

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 	"github.com/FadoDB/fadodb/internal/query"
 )
 
@@ -219,7 +220,9 @@ func (s *Store) followSQL(c *class, trigger string) (string, []string) {
 		if t, ok := s.tables[strings.ToUpper(source)]; ok {
 			return quote(t.name)
 		}
-		return quote(source)
+		// A class, read through its view, under the name SQL reads it
+		// by (ADR-0152).
+		return quote(model.ViewName(source))
 	}
 	d := s.be.dialect()
 	var terms, params []string

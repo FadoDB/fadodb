@@ -263,7 +263,7 @@ func (s *Store) throughputFromStore(ctx context.Context, c *class, o options, ou
 		text += ` AND e."ts" < ?`
 		args = append(args, out.Until)
 	}
-	text += ` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.cls.Name) + where + `) GROUP BY 1`
+	text += ` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.view) + where + `) GROUP BY 1`
 	st, err := s.filters.acquire(ctx, s.db, text)
 	if err != nil {
 		return nil, storageErr("prepare the throughput of "+c.cls.Name, err)

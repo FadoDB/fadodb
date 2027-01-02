@@ -249,9 +249,9 @@ func (s *Store) figure(ctx context.Context, q *formula.QuerySlot, args []formula
 				return every
 			}
 			if among == "" {
-				return quote(src.cls.Name)
+				return quote(src.view)
 			}
-			return "(SELECT * FROM " + quote(src.cls.Name) + " WHERE " + among + ")"
+			return "(SELECT * FROM " + quote(src.view) + " WHERE " + among + ")"
 		}
 		// An aggregate is one statement over the matching rows, with its
 		// error beside it; a column is the first matching row's, in the
