@@ -1,6 +1,6 @@
 # ADR-0106: whoami says what the caller acts with
 
-- Status: Proposed; amends ADR-0057 (item 4: `whoami` answers one more member), ADR-0055 (the answer of `whoami` in the table), ADR-0071 (item 7: the agent a person connected is told what it acts with)
+- Status: Accepted (the owner, 2027-01-02: "yes, add the addresses with the mark, and accept all five", of the five built records on people, groups and signing in, each as it reads, with the points it had put for him to strike); built on 2026-12-01 (#319); amends ADR-0057 (item 4: `whoami` answers one more member), ADR-0055 (the answer of `whoami` in the table), ADR-0071 (item 7: the agent a person connected is told what it acts with)
 - Date: 2026-12-01
 
 ## Context

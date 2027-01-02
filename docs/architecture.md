@@ -1577,7 +1577,7 @@ counted by what comes out.
 - **The history of a table's rows** (ADR-0099): every table keeps each
   row as it was until a change replaced or removed it, and who made the
   change; the command `row_history` answers one row's.
-- **What waits for somebody** (ADR-0123, proposed): the command
+- **What waits for somebody** (ADR-0123): the command
   `waiting` answers, over every class that has states, the documents a
   person may change or move, the longest waiting first. It is put
   together from the lines of each class: the read rule, the update

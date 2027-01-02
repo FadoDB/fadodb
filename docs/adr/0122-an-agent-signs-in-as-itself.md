@@ -1,6 +1,6 @@
 # ADR-0122: An agent signs in as itself: its id and a key, at the token address
 
-- Status: Proposed; built on 2026-12-11; amends ADR-0071 (items 6 to 9: the token address also gives a pass to an agent or a service that sends its id and one of its keys, as OAuth's client credentials have it; the server publishes that way, and clients that send a secret)
+- Status: Accepted (the owner, 2027-01-02: "yes, add the addresses with the mark, and accept all five", of the five built records on people, groups and signing in, each as it reads, with the points it had put for him to strike); by the same word the addresses of signing in are to join the list of what 1.0 promises, and its item 2, that the pass is the key itself and has no end, is to be marked "may still change" (ADR-0150, item 10); built on 2026-12-11; amends ADR-0071 (items 6 to 9: the token address also gives a pass to an agent or a service that sends its id and one of its keys, as OAuth's client credentials have it; the server publishes that way, and clients that send a secret)
 - Date: 2026-12-11
 
 ## Context
