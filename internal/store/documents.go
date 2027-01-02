@@ -277,6 +277,9 @@ func (s *Store) drillOf(ctx context.Context, class, command string, opts []Optio
 	if e != nil {
 		return nil, options{}, d, e
 	}
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, options{}, d, e
+	}
 	if !since.IsZero() && !until.IsZero() && !until.After(since) {
 		return nil, options{}, d, hintf(CodeBadValue, "", "the period ends before it begins", "give an until that is after since, or leave one out")
 	}
@@ -506,7 +509,7 @@ func drillOrder(d drill, p string) string {
 // and answers what stands for it; rule is " WHERE ..." of the reader's
 // rule, or nothing, and ruleArgs binds its values where it stands.
 func drillRows(c *class, d drill, copy bool, rule string, bind func(name string, v any) string, ruleArgs func()) string {
-	view := quote(c.cls.Name)
+	view := quote(c.readAs(copy))
 	whole, txt := "NULL", "NULL"
 	if copy {
 		whole, txt = "CAST(NULL AS BIGINT)", "CAST(NULL AS VARCHAR)"
@@ -658,7 +661,7 @@ func drillRows(c *class, d drill, copy bool, rule string, bind func(name string,
 // title and state now. In the copy the moves do not keep who made
 // them, so the page reads that from the events, for its own rows.
 func drillPage(c *class, d drill, rows string, copy bool, bind func(name string, v any) string) string {
-	view := quote(c.cls.Name)
+	view := quote(c.readAs(copy))
 	page := `SELECT m."id", m."at", m."secs", m."ver", m."by", count(*) OVER () AS "n" FROM (` + rows + `) m ORDER BY ` + drillOrder(d, `m.`) +
 		` LIMIT ` + strconv.Itoa(d.limit) + ` OFFSET ` + strconv.Itoa(d.offset)
 	by := `p."by"`

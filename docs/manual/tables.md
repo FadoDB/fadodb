@@ -188,7 +188,10 @@ Ann asks for the history of the euro of 13 November, with
   version ends at that `replace`.
 - **Whoever may read the rows may read their history**, by the
   table's `read` line. A content administrator past it gives a reason,
-  and the [log of reads](the-log-of-reads.md) keeps it.
+  and the [log of reads](the-log-of-reads.md) keeps it. A user that
+  talks to people outside the company reads the rows and not their
+  history, which says who changed them
+  ([ADR-0151](../adr/0151-what-an-outside-user-may-send-and-that-it-sees-none-of-the-companys-people.md)).
 - **Where a value comes from reads the rows as they were.** A value a
   document kept from a table is worked out again over the rows as they
   were when it was kept ([Where a value comes
@@ -792,6 +795,7 @@ What each takes and what it answers is in
 |---|---|
 | has no name, or a name that is not letters, digits and underscores | `bad_name` |
 | has a name that begins with `doc_` or `tbl_` | `reserved_name` |
+| has a name that begins with `fado_`, and the database does not hold the table already | `reserved_name` |
 | names an app the database does not have | `unknown_app` |
 | has the name of a class | `duplicate` |
 | has the name of another table in another case of letters | `duplicate` |

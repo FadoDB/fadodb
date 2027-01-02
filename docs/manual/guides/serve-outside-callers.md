@@ -96,7 +96,9 @@ The app, with its two classes: an order, and a complaint.
     "contact":  {"type": "text", "label": "How to reach them",
                  "description": "A phone number or an address, as they gave it."},
     "answer":   {"type": "text", "label": "Answer",
-                 "description": "What sales answered."}
+                 "description": "What sales answered."},
+    "handler":  {"type": "text", "label": "Handler",
+                 "description": "Who of sales handles it. Nobody outside sales reads it."}
   },
   "states": {
     "initial": "filed",
@@ -121,7 +123,8 @@ The app, with its two classes: an order, and a complaint.
     "transition": {"answer": "INGROUP(\"sales\")"}
   },
   "rights": {
-    "*": {"customer": {"write": ["sales"]}, "answer": {"write": ["sales"]}}
+    "*": {"customer": {"write": ["sales"]}, "answer": {"write": ["sales"]},
+          "handler": {"read": ["sales"], "write": ["sales"]}}
   }
 }
 ```
@@ -144,6 +147,11 @@ What the lines say:
   word: its customer is required.
 - **What must stay unsaid is kept by the rights**: the note of sales
   is read by sales alone, whoever the caller acts for.
+- **A variable that names a person of the company has a read right
+  too**: `handler` is read by sales alone. The engine shows the agent
+  nobody of the company where it knows that a member names a user. In
+  a variable it cannot tell the id of a user from any other text, so
+  the class says it.
 - **The labels and descriptions are what the agent is answered with**,
   so they are written for the customer's ears.
 
@@ -165,7 +173,9 @@ customer. A database administrator makes it with `create_user`:
 ```
 
 A user marked `outside` holds no system group, and is answered in the
-class's words: see [Refusals](../refusals.md).
+class's words: see [Refusals](../refusals.md). It sends the commands
+for working with documents and no other, and it is shown nobody of the
+company: see [What the agent is shown](#what-the-agent-is-shown).
 
 ## Acting for a customer
 
@@ -217,15 +227,45 @@ and 4712 for C-2077.
 | `desk`, for C-1042 | files a complaint | allowed; its customer is C-1042 |
 | `desk`, for C-1042 | files a complaint and names C-2077 as its customer | refused, `forbidden`, variable `customer`: `Customer cannot be changed by this caller while the Complaint is Filed.` |
 | `desk`, for C-1042 | cancels Jan's order | allowed |
+| Dan | takes Jan's complaint: he is its handler | allowed |
+| `desk`, for C-1042 | reads Jan's complaint | allowed: without its handler, and without who changed it |
+| `desk`, for C-1042 | reads what happened to Jan's complaint | allowed: it made it, for C-1042; then a person changed it |
+| `desk` | lists the users | refused, `forbidden`: `This is not open to a caller that talks to people outside the company.` |
+| `desk`, for C-1042 | reads the comments on Jan's complaint | refused, `forbidden`, in the same words |
 | `desk` | files a complaint of somebody unknown | allowed; it has no customer |
 | `desk` | reads that complaint | refused, `unknown_document` |
 | `desk`, for C-1042, at 09:16 | asks for order 4711 | refused, `forbidden`: the substitution ended |
 | Dan | lists the orders and the complaints | allowed: both orders, with the note, and both complaints |
 
-The log of Jan's order says: created by Dan; cancelled by `desk`, an
-agent, for C-1042. The log of the complaint says: created by `desk`,
-for C-1042. The substitution is a document too: Olga made it, with her
-reason, and it is never changed or deleted.
+The log of Jan's order says, to Dan: created by Dan; cancelled by
+`desk`, an agent, for C-1042. The log of the complaint says: created
+by `desk`, for C-1042; changed by Dan. The substitution is a document
+too: Olga made it, with her reason, and it is never changed or deleted.
+
+## What the agent is shown
+
+An `outside` user is shown nobody of the company.
+
+- **It sends the commands for working with documents, and no other.**
+  It makes, changes, moves and reads documents, hears of their
+  changes, reads what a class, a table and an app are, reads the rows
+  of a table and asks `whoami`. [The commands](../commands.md) says of
+  each command whether an outside user may send it. Every other
+  command refuses it in one sentence, whatever it sent: the users and
+  the groups, the comments, the flow of a class, where a value comes
+  from.
+- **Who did it is left out of what it is answered.** A document does
+  not say who made it, changed it or moved it, and an event does not
+  say who did it. What they were, a person, an agent or a service,
+  stays. The agent itself and the customer it acts for are named as
+  ever: the agent reads what it did for Jan.
+- **It is told of no comment.** A comment is the company's own note on
+  a document.
+- **`SystemUsers` and `SystemGroups` are closed to it**, as the lists
+  of users and groups are. A live variable that reads one of them is
+  refused for such a reader.
+- **A variable is the class's to show.** `handler` above has a read
+  right for that reason.
 
 ## How it works
 

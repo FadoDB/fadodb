@@ -80,6 +80,7 @@ command comments takes reason: text
 command comments takes sandbox: text
 command comments: reads
 command count answers count
+command count is open to an outside user
 command count takes as: text
 command count takes at: moment
 command count takes class: text, needed
@@ -89,6 +90,7 @@ command count takes sandbox: text
 command count takes where: text
 command count: reads
 command create answers document
+command create is open to an outside user
 command create takes as: text
 command create takes business_date: text
 command create takes class: text, needed
@@ -123,6 +125,7 @@ command create_key takes sandbox: text
 command create_key takes user: text, needed
 command create_key: writes, of a database that keeps its users
 command create_many answers documents
+command create_many is open to an outside user
 command create_many takes as: text
 command create_many takes business_date: text
 command create_many takes class: text, needed
@@ -197,6 +200,7 @@ command define_words takes for: text
 command define_words takes sandbox: text
 command define_words: writes
 command definitions answers versions
+command definitions is open to an outside user
 command definitions takes as: text
 command definitions takes for: text
 command definitions takes name: text, needed
@@ -205,6 +209,7 @@ command definitions takes what: text, needed
 command definitions: reads
 command delete answers emptied
 command delete answers gone
+command delete is open to an outside user
 command delete takes as: text
 command delete takes business_date: text
 command delete takes class: text, needed
@@ -247,6 +252,7 @@ command end_session takes sandbox: text
 command end_session takes session: text, needed
 command end_session: writes, of a database that keeps its users
 command events answers events
+command events is open to an outside user
 command events takes as: text
 command events takes at: moment
 command events takes class: text, needed
@@ -268,6 +274,7 @@ command flow takes spread: true or false
 command flow takes until: moment
 command flow: reads
 command get answers document
+command get is open to an outside user
 command get takes as: text
 command get takes at: moment
 command get takes class: text, needed
@@ -283,6 +290,7 @@ command get_action takes sandbox: text
 command get_action takes version: whole number
 command get_action: reads
 command get_app answers app
+command get_app is open to an outside user
 command get_app takes as: text
 command get_app takes name: text, needed
 command get_app takes sandbox: text
@@ -306,6 +314,7 @@ command get_bundle takes tag: text
 command get_bundle takes version: whole number
 command get_bundle: reads
 command get_class answers class
+command get_class is open to an outside user
 command get_class takes as: text
 command get_class takes name: text, needed
 command get_class takes sandbox: text
@@ -324,11 +333,13 @@ command get_inlet takes sandbox: text
 command get_inlet takes version: whole number
 command get_inlet: reads
 command get_schema answers schema
+command get_schema is open to an outside user
 command get_schema takes as: text
 command get_schema takes name: text, needed
 command get_schema takes sandbox: text
 command get_schema: reads
 command get_table answers table
+command get_table is open to an outside user
 command get_table takes as: text
 command get_table takes name: text, needed
 command get_table takes sandbox: text
@@ -340,6 +351,7 @@ command get_user takes id: text, needed
 command get_user takes sandbox: text
 command get_user: reads, of a database that keeps its users
 command get_words answers words
+command get_words is open to an outside user
 command get_words takes as: text
 command get_words takes class: text
 command get_words takes language: text, needed
@@ -355,6 +367,7 @@ command group_changes takes name: text, needed
 command group_changes takes sandbox: text
 command group_changes: reads, of a database that keeps its users
 command history answers versions
+command history is open to an outside user
 command history takes as: text
 command history takes at: moment
 command history takes class: text, needed
@@ -412,10 +425,12 @@ command list_actions takes as: text
 command list_actions takes sandbox: text
 command list_actions: reads
 command list_apps answers apps
+command list_apps is open to an outside user
 command list_apps takes as: text
 command list_apps takes sandbox: text
 command list_apps: reads
 command list_classes answers classes
+command list_classes is open to an outside user
 command list_classes takes app: text
 command list_classes takes as: text
 command list_classes takes free: true or false
@@ -482,6 +497,7 @@ command list_sandboxes takes for: text
 command list_sandboxes takes sandbox: text
 command list_sandboxes: reads, of a database that keeps its users
 command list_schemas answers schemas
+command list_schemas is open to an outside user
 command list_schemas takes as: text
 command list_schemas takes sandbox: text
 command list_schemas: reads
@@ -492,6 +508,7 @@ command list_sessions takes sandbox: text
 command list_sessions takes user: text
 command list_sessions: reads, of a database that keeps its users
 command list_tables answers tables
+command list_tables is open to an outside user
 command list_tables takes app: text
 command list_tables takes as: text
 command list_tables takes sandbox: text
@@ -504,6 +521,7 @@ command list_users takes kind: text
 command list_users takes sandbox: text
 command list_users: reads, of a database that keeps its users
 command list_words answers words
+command list_words is open to an outside user
 command list_words takes as: text
 command list_words takes class: text
 command list_words takes language: text
@@ -515,6 +533,7 @@ command live answers columns
 command live answers more
 command live answers rows
 command live answers value
+command live is open to an outside user
 command live takes as: text
 command live takes at: moment
 command live takes class: text, needed
@@ -586,6 +605,7 @@ command paths takes since: moment
 command paths takes until: moment
 command paths: reads
 command preview answers preview
+command preview is open to an outside user
 command preview takes as: text
 command preview takes at: moment
 command preview takes class: text, needed
@@ -605,6 +625,7 @@ command preview_action takes for: text
 command preview_action takes sandbox: text
 command preview_action: reads
 command preview_delete answers preview
+command preview_delete is open to an outside user
 command preview_delete takes as: text
 command preview_delete takes at: moment
 command preview_delete takes class: text, needed
@@ -637,6 +658,7 @@ command preview_import takes sandbox: text
 command preview_import takes take: list of texts
 command preview_import: reads
 command preview_many answers outcomes
+command preview_many is open to an outside user
 command preview_many takes as: text
 command preview_many takes at: moment
 command preview_many takes class: text, needed
@@ -662,6 +684,7 @@ command push_key takes for: text
 command push_key takes sandbox: text
 command push_key: reads, of a database that keeps its users
 command query answers documents
+command query is open to an outside user
 command query takes as: text
 command query takes at: moment
 command query takes class: text, needed
@@ -689,6 +712,7 @@ command reads takes table: text
 command reads takes until: moment
 command reads: reads
 command refresh answers document
+command refresh is open to an outside user
 command refresh takes as: text
 command refresh takes business_date: text
 command refresh takes class: text, needed
@@ -790,6 +814,7 @@ command remove_words takes schema: text
 command remove_words takes table: text
 command remove_words: writes
 command reset answers document
+command reset is open to an outside user
 command reset takes as: text
 command reset takes business_date: text
 command reset takes class: text, needed
@@ -835,6 +860,7 @@ command row_history takes sandbox: text
 command row_history takes table: text, needed
 command row_history: reads
 command set answers document
+command set is open to an outside user
 command set takes as: text
 command set takes business_date: text
 command set takes class: text, needed
@@ -909,6 +935,7 @@ command sql takes reason: text
 command sql takes sandbox: text
 command sql takes statement: text, needed
 command sql: reads
+command subscribe is open to an outside user
 command subscribe takes after: text
 command subscribe takes classes: list of texts
 command subscribe takes kinds: list of texts
@@ -916,6 +943,7 @@ command subscribe takes reason: text
 command subscribe takes to_states: list of texts
 command subscribe: reads, answers a stream
 command table_rows answers rows
+command table_rows is open to an outside user
 command table_rows takes as: text
 command table_rows takes at: moment
 command table_rows takes for: text
@@ -944,6 +972,7 @@ command throughput takes since: moment
 command throughput takes until: moment
 command throughput: reads
 command transition answers document
+command transition is open to an outside user
 command transition takes as: text
 command transition takes business_date: text
 command transition takes class: text, needed
@@ -957,6 +986,7 @@ command transition takes values: object
 command transition takes version: whole number
 command transition: writes
 command transition_many answers outcomes
+command transition_many is open to an outside user
 command transition_many takes as: text
 command transition_many takes business_date: text
 command transition_many takes class: text, needed
@@ -970,6 +1000,7 @@ command transition_many takes values: object
 command transition_many takes versions: list of whole numbers
 command transition_many: writes
 command transitions answers transitions
+command transitions is open to an outside user
 command transitions takes as: text
 command transitions takes at: moment
 command transitions takes class: text, needed
@@ -1028,6 +1059,7 @@ command validate_inlet takes definition: definition, needed
 command validate_inlet takes sandbox: text
 command validate_inlet: reads
 command version answers version
+command version is open to an outside user
 command version takes as: text
 command version takes at: moment
 command version takes class: text, needed
@@ -1040,6 +1072,7 @@ command version: reads
 command wait_for_changes answers after
 command wait_for_changes answers events
 command wait_for_changes answers more
+command wait_for_changes is open to an outside user
 command wait_for_changes takes after: text
 command wait_for_changes takes as: text
 command wait_for_changes takes classes: list of texts
@@ -1052,6 +1085,7 @@ command wait_for_changes takes seconds: whole number
 command wait_for_changes takes to_states: list of texts
 command wait_for_changes: reads
 command waiting answers waiting
+command waiting is open to an outside user
 command waiting takes app: text
 command waiting takes as: text
 command waiting takes class: text
@@ -1065,6 +1099,7 @@ command whoami answers for
 command whoami answers outside
 command whoami answers sandbox
 command whoami answers user
+command whoami is open to an outside user
 command whoami takes as: text
 command whoami takes for: text
 command whoami takes sandbox: text
@@ -2432,6 +2467,7 @@ go internal/command type Command field Fields: []command.Field
 go internal/command type Command field Group: string
 go internal/command type Command field Mark: command.Mark
 go internal/command type Command field Name: string
+go internal/command type Command field Outside: bool
 go internal/command type Command field Stream: bool
 go internal/command type Command field Users: bool
 go internal/command type Command method GoesToSandbox: on a pointer, func() bool

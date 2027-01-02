@@ -10,7 +10,7 @@ yet, start there.
 
 | Block | What it says | Needed |
 |---|---|---|
-| `name` | the name of the class | always |
+| `name` | the name of the class: letters, digits and underscores. A new class is not named `fado`, nor with a name that begins `fado_` or `doc_`: those are the engine's in SQL ([Views and SQL](views-and-sql.md#a-name-that-begins-fado_)) | always |
 | `label`, `plural`, `description`, `icon`, `color` | how the class is shown to people | no |
 | `app` | the [app](apps.md) the class belongs to, by its name | no; a class may belong to none |
 | `free` | `true`: the class is a [free class](free-classes.md), which a person the app lets through defines without being a designer. It reads other documents and tables in a live variable only, and has no rules | no; a designer's class when left out |

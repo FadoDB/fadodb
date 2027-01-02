@@ -15,10 +15,13 @@ tool of that language.
 - **A test holds it to a door**: every address is answered, a member
   the document does not list is refused, and a command needs what the
   document says it needs.
-- **Three fields are FadoDB's own.** `x-fado-mark` says whether a
+- **Four fields are FadoDB's own.** `x-fado-mark` says whether a
   command reads, writes or destroys; `x-fado-call` names the Go call
   it is; `x-fado-stream` marks `subscribe`, whose answer is a reply
-  that stays open ([the stream of changes](../docs/manual/the-stream-of-changes.md)).
+  that stays open ([the stream of changes](../docs/manual/the-stream-of-changes.md));
+  `x-fado-outside` marks a command that a user who talks to people
+  outside the company may send, and a command without it refuses such
+  a user (ADR-0151).
 - **Its version is 1**, the `v1` of the addresses.
 - **An answer is described by the names of its members**, and not yet
   by their types: a generated client reads an answer as plain JSON.
@@ -51,6 +54,10 @@ go fado func Open: func(string, fado.Options) (*fado.DB, error)
   here, and one that takes a member away shows a line gone.
 - **It holds no words for people or for agents.** A description is
   made better without a line changing.
+- **A command that a user who talks to people outside the company may
+  send has a line that says so**, `command get is open to an outside
+  user` (ADR-0151). Opening a command to such a user is a line more;
+  closing one is a line gone.
 - **The Go packages are read by the Go type checker**, from what the
   compiler wrote down of them, so the test that writes the list runs
   the `go` command.

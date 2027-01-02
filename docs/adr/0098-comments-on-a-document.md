@@ -1,6 +1,6 @@
 # ADR-0098: Comments on a document
 
-- Status: Proposed; amends ADR-0018 (the side object of comments is built), ADR-0033 (its line "Comments stay planned after 1.0" goes), ADR-0026 (a new kind of event, `commented`), ADR-0055 (two commands, `comment` and `comments`, join the table); amended by ADR-0121 (a comment may be on words of a text, answer a thread, close it, or suggest other words that are accepted or rejected; replies leave "Not here")
+- Status: Accepted (the owner, 2027-01-02: "yes, only the writer or who may accept, accept all four", of the four built records on comments, files and pictures, each as it reads, with the points it had put for him to strike); built on 2026-11-27 (#267), released with v0.8.0; amends ADR-0018 (the side object of comments is built), ADR-0033 (its line "Comments stay planned after 1.0" goes), ADR-0026 (a new kind of event, `commented`), ADR-0055 (two commands, `comment` and `comments`, join the table); amended by ADR-0121 (a comment may be on words of a text, answer a thread, close it, or suggest other words that are accepted or rejected; replies leave "Not here"); and by ADR-0151 (a user that talks to people outside the company reads no comment, writes none, and is told of no event `commented`)
 - Date: 2026-11-26
 
 ## Context

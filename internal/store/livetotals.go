@@ -159,7 +159,7 @@ func (s *Store) liveTotals(ctx context.Context, src *class, v *model.Variable, o
 	// inStore asks the store for the lines, one past the page.
 	inStore := func(ctx context.Context) ([][]any, error) {
 		d := s.be.dialectUnder(s.limits)
-		table := quote(src.cls.Name)
+		table := quote(src.view)
 		if src.every {
 			var rules []any
 			var err error
@@ -318,7 +318,7 @@ func totalAt(lay *totalsOf, i int) int {
 // the count ran under and its values; rows gives both for another
 // reader, the same administrator without the override.
 func (s *Store) logCounted(ctx context.Context, src *class, o options, where string, args []any, rows func(query.Principal) (string, []any, error)) error {
-	text := "SELECT count(*) FROM " + quote(src.cls.Name)
+	text := "SELECT count(*) FROM " + quote(src.view)
 	if where != "" {
 		text += " WHERE " + where
 	}

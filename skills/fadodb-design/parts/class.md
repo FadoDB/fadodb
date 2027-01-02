@@ -279,7 +279,12 @@ complete; the engine accepts it as it stands, with no note.
    Name no agent and no group of agents in the lines. Mark the agent's
    user `outside`, so that it is answered in the labels and the
    descriptions of the class: write them for the customer's ears. Keep
-   what must stay unsaid with `rights`. Where the customer may be
+   what must stay unsaid with `rights`. The engine names nobody of the
+   company to such an agent, not who made or changed a document
+   (ADR-0151, on main, not yet in a release); a variable that holds a
+   person of the company, such as a handler, it cannot tell from any
+   other text, so give that variable a read right for the company's
+   own group. Where the customer may be
    blank, as in a complaint anybody files, add `NOT ISBLANK(customer)`.
    Ask the client who checks that the caller is the customer, and how:
    the engine checks the substitution, not the caller. A database
@@ -300,7 +305,9 @@ complete; the engine accepts it as it stands, with no note.
    and by time (`after`). `docs/manual/guides/a-state-an-agent-works.md`
    has a whole class.
    The class `Substitution` is the engine's; a class of yours may read
-   it, and may not take its name (`reserved_name`).
+   it, and may not take its name (`reserved_name`). Nor is a new class
+   or a new table named with `fado_` at its beginning, or a class
+   `fado`: in SQL those names are the engine's (`reserved_name`).
 9. **Validate.** Write the class to a file and ask the tool:
    `fadodb class check invoice.json`. It ends with 0 when the engine
    would take the class and with 1 when a finding refuses it; `--json`

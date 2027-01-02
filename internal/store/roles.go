@@ -2,8 +2,10 @@ package store
 
 import (
 	"context"
+	"strings"
 
 	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 )
 
 // Three kinds of work are not about one document (ADR-0051), and each is
@@ -69,6 +71,11 @@ func (s *Store) worker(ctx context.Context, w work, opts []Option) (options, *Er
 // and 7).
 func (s *Store) tableRefusal(t *table, write bool, o options, now int64) (past bool, refusal *Error) {
 	p := o.principal
+	if p.Outside && t.system && !write && (strings.EqualFold(t.def.Name, model.SystemUsers) || strings.EqualFold(t.def.Name, model.SystemGroups)) {
+		// The system tables of people are read by everybody but a caller
+		// that talks to outsiders (ADR-0151, item 5).
+		return false, closedToOutside(p)
+	}
 	prog, kind, what := t.def.Read, "read", "read the rows of "
 	if write {
 		prog, kind, what = t.def.Write, "write", "write the rows of "

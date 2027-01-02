@@ -82,6 +82,16 @@ under `diagnostics`.
   person ([Playing a test person](serving-a-database.md#playing-a-test-person)).
   Every command takes the two but `subscribe`, and the lists below leave
   them out. Any other database refuses `sandbox` with `not_supported`.
+- **A user that talks to people outside the company sends some commands
+  and no other.** Such a user, one marked `outside`, is an agent
+  customers call or a form on the company's site. Each command below
+  says whether an outside user may send it. Every other command
+  refuses such a user with `forbidden`, before anything is read and
+  whatever its object holds: "This is not open to a caller that talks to people outside the company."
+  In what it is answered nobody of the company is named: who made,
+  changed or moved a document is left out, but for the caller itself
+  and whoever it acts for
+  ([Let an agent serve people outside the company](guides/serve-outside-callers.md)).
 - **An answer names what it holds**: a document under `document`, a
   list under its plural, a count under its name. A list that is empty is
   `[]`.
@@ -148,7 +158,7 @@ A command takes the ones its list below shows, and no other.
 
 ### create
 
-Makes a document, by a making of its class. It writes; in Go it is the call `Create`.
+Makes a document, by a making of its class. It writes; in Go it is the call `Create`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -167,7 +177,7 @@ It answers:
 
 ### create_many
 
-Makes several documents of one class in one transaction, all or none. It writes; in Go it is the call `CreateMany`.
+Makes several documents of one class in one transaction, all or none. It writes; in Go it is the call `CreateMany`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -185,7 +195,7 @@ It answers:
 
 ### get
 
-Reads a document. It reads; in Go it is the call `Get`.
+Reads a document. It reads; in Go it is the call `Get`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -202,7 +212,7 @@ It answers:
 
 ### set
 
-Assigns values to a document and recalculates what depends on them. In a class that writes a transition save with no to, giving values takes that transition. It writes; in Go it is the call `Set`.
+Assigns values to a document and recalculates what depends on them. In a class that writes a transition save with no to, giving values takes that transition. It writes; in Go it is the call `Set`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -220,7 +230,7 @@ It answers:
 
 ### reset
 
-Puts input variables of a document back to their defaults. It writes; in Go it is the call `Reset`.
+Puts input variables of a document back to their defaults. It writes; in Go it is the call `Reset`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -238,7 +248,7 @@ It answers:
 
 ### refresh
 
-Recomputes triggered variables of a document, and lets it move if a guard on time now holds. It writes; in Go it is the call `Refresh`.
+Recomputes triggered variables of a document, and lets it move if a guard on time now holds. It writes; in Go it is the call `Refresh`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -256,7 +266,7 @@ It answers:
 
 ### transition
 
-Moves a document along a named transition of its class; one that has no to stores the values and leaves the document in its state. It writes; in Go it is the call `Transition`.
+Moves a document along a named transition of its class; one that has no to stores the values and leaves the document in its state. It writes; in Go it is the call `Transition`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -275,7 +285,7 @@ It answers:
 
 ### transition_many
 
-Moves several documents of one class along one transition; a document that cannot move is reported and the others move. It writes; in Go it is the call `TransitionMany`.
+Moves several documents of one class along one transition; a document that cannot move is reported and the others move. It writes; in Go it is the call `TransitionMany`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -295,7 +305,7 @@ It answers:
 
 ### delete
 
-Removes a document; its history and its events stay. A pointer to it that says on_delete: cascade takes its own document along, one that says empty is emptied, and every other blocks: the refusal, blocked, names what holds the document under blockers. All of it is one commit, and every document that goes asks its own delete line. It destroys; in Go it is the call `Delete`.
+Removes a document; its history and its events stay. A pointer to it that says on_delete: cascade takes its own document along, one that says empty is emptied, and every other blocks: the refusal, blocked, names what holds the document under blockers. All of it is one commit, and every document that goes asks its own delete line. It destroys; in Go it is the call `Delete`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -313,7 +323,7 @@ It answers:
 
 ### transitions
 
-Lists the transitions leaving a document's state, each with whether the caller may take it now. It reads; in Go it is the call `Transitions`.
+Lists the transitions leaving a document's state, each with whether the caller may take it now. It reads; in Go it is the call `Transitions`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -330,7 +340,7 @@ It answers:
 
 ### live
 
-Works a live variable out for the caller, now, on a document or, for a class without states, on values given: one value, or the list a QUERY gives. Nothing is kept. It reads; in Go it is the call `Live`.
+Works a live variable out for the caller, now, on a document or, for a class without states, on values given: one value, or the list a QUERY gives. Nothing is kept. It reads; in Go it is the call `Live`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -373,7 +383,7 @@ It answers:
 
 ### waiting
 
-Answers what waits for the caller, or for whoever the caller acts for, in every class at once: the documents that are not finished and that they may change, or move along a transition whose rule lets them, the longest waiting first. It reads; in Go it is the call `Waiting`.
+Answers what waits for the caller, or for whoever the caller acts for, in every class at once: the documents that are not finished and that they may change, or move along a transition whose rule lets them, the longest waiting first. It reads; in Go it is the call `Waiting`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -392,7 +402,7 @@ It answers:
 
 ### history
 
-Reads every committed version of a document, oldest first. It reads; in Go it is the call `History`.
+Reads every committed version of a document, oldest first. It reads; in Go it is the call `History`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -409,7 +419,7 @@ It answers:
 
 ### version
 
-Reads one committed version of a document. It reads; in Go it is the call `Version`.
+Reads one committed version of a document. It reads; in Go it is the call `Version`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -427,7 +437,7 @@ It answers:
 
 ### events
 
-Reads the events that touched a document, oldest first. It reads; in Go it is the call `Events`.
+Reads the events that touched a document, oldest first. It reads; in Go it is the call `Events`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -540,7 +550,7 @@ It answers:
 
 ### subscribe
 
-Opens the stream of changes: the caller is told of every event it may read of, in the order of the commits, as each is written. It reads; in Go it is the call `Subscribe`.
+Opens the stream of changes: the caller is told of every event it may read of, in the order of the commits, as each is written. It reads; in Go it is the call `Subscribe`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -560,7 +570,7 @@ who hears of what and how a stream ends.
 
 ### wait_for_changes
 
-Answers the events the caller may hear of after a place in the log, as the stream of changes tells them, and waits up to seconds for the first when there is none yet; the answer says where to ask from next. It reads; in Go it is the call `WaitForChanges`.
+Answers the events the caller may hear of after a place in the log, as the stream of changes tells them, and waits up to seconds for the first when there is none yet; the answer says where to ask from next. It reads; in Go it is the call `WaitForChanges`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -583,7 +593,7 @@ It answers:
 
 ### preview
 
-Runs a create, a set or a transition without writing anything. It reads; in Go it is the call `Preview`.
+Runs a create, a set or a transition without writing anything. It reads; in Go it is the call `Preview`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -602,7 +612,7 @@ It answers:
 
 ### preview_delete
 
-Answers what a delete of a document would do, without deleting it: under goes the documents that would go with it, under emptied those a pointer of which would be emptied, and under errors what refuses it, blocked with its blockers among them. It reads; in Go it is the call `PreviewDelete`.
+Answers what a delete of a document would do, without deleting it: under goes the documents that would go with it, under emptied those a pointer of which would be emptied, and under errors what refuses it, blocked with its blockers among them. It reads; in Go it is the call `PreviewDelete`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -619,7 +629,7 @@ It answers:
 
 ### preview_many
 
-Runs the batch transition_many would run, without writing anything. It reads; in Go it is the call `PreviewMany`.
+Runs the batch transition_many would run, without writing anything. It reads; in Go it is the call `PreviewMany`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -639,7 +649,7 @@ It answers:
 
 ### query
 
-Reads the documents of a class that match a filter, or of every class at once. It reads; in Go it is the call `Query`.
+Reads the documents of a class that match a filter, or of every class at once. It reads; in Go it is the call `Query`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -660,7 +670,7 @@ It answers:
 
 ### count
 
-Counts the documents of a class that match a filter, or of every class at once. It reads; in Go it is the call `Count`.
+Counts the documents of a class that match a filter, or of every class at once. It reads; in Go it is the call `Count`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1139,7 +1149,7 @@ It answers:
 
 ### get_class
 
-Reads a class back as it was defined. It reads; in Go it is the call `Definition`.
+Reads a class back as it was defined. It reads; in Go it is the call `Definition`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1181,7 +1191,7 @@ It answers:
 
 ### get_schema
 
-Reads a schema back as it was defined. It reads; in Go it is the call `Definition`.
+Reads a schema back as it was defined. It reads; in Go it is the call `Definition`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1195,7 +1205,7 @@ It answers:
 
 ### get_table
 
-Reads a table's definition back as it was defined. It reads; in Go it is the call `Definition`.
+Reads a table's definition back as it was defined. It reads; in Go it is the call `Definition`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1224,7 +1234,7 @@ It answers:
 
 ### get_app
 
-Reads an app back as it was defined. It reads; in Go it is the call `Definition`.
+Reads an app back as it was defined. It reads; in Go it is the call `Definition`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1238,7 +1248,7 @@ It answers:
 
 ### list_classes
 
-Lists the classes: all of them, those of one app, the free classes or the designers'. It reads; in Go it is the call `Classes`.
+Lists the classes: all of them, those of one app, the free classes or the designers'. It reads; in Go it is the call `Classes`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1253,7 +1263,7 @@ It answers:
 
 ### list_apps
 
-Lists the apps. It reads; in Go it is the call `Apps`.
+Lists the apps. It reads; in Go it is the call `Apps`. An outside user may send it.
 
 It takes nothing: its object is `{}`.
 
@@ -1265,7 +1275,7 @@ It answers:
 
 ### list_schemas
 
-Lists the schemas. It reads; in Go it is the call `Schemas`.
+Lists the schemas. It reads; in Go it is the call `Schemas`. An outside user may send it.
 
 It takes nothing: its object is `{}`.
 
@@ -1277,7 +1287,7 @@ It answers:
 
 ### list_tables
 
-Lists the tables: all of them, or those of one app. It reads; in Go it is the call `Tables`.
+Lists the tables: all of them, or those of one app. It reads; in Go it is the call `Tables`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1316,7 +1326,7 @@ It answers:
 
 ### definitions
 
-Lists the versions of one class, schema, table, action, inlet, app or words, with who defined each and when, and the import that made it; to administrators and designers, and to an agent working for an administrator, also who removed a table or words and when. It reads; in Go it is the call `Definitions`.
+Lists the versions of one class, schema, table, action, inlet, app or words, with who defined each and when, and the import that made it; to administrators and designers, and to an agent working for an administrator, also who removed a table or words and when. It reads; in Go it is the call `Definitions`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1384,7 +1394,7 @@ It answers:
 
 ### get_words
 
-Reads the words of a class, a table or a schema in one language back as they were defined. It reads; in Go it is the call `Definition`.
+Reads the words of a class, a table or a schema in one language back as they were defined. It reads; in Go it is the call `Definition`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1402,7 +1412,7 @@ It answers:
 
 ### list_words
 
-Lists the words in other languages: of every class, table and schema, or of the one named, in every language or in the one named. It reads; in Go it is the call `ListWords`.
+Lists the words in other languages: of every class, table and schema, or of the one named, in every language or in the one named. It reads; in Go it is the call `ListWords`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1653,7 +1663,7 @@ It answers:
 
 ### table_rows
 
-Reads every row of a table, in the order of its key. It reads; in Go it is the call `TableRows`.
+Reads every row of a table, in the order of its key. It reads; in Go it is the call `TableRows`. An outside user may send it.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -1920,12 +1930,12 @@ database this way, and a Go program does with `Options.Users`.
 |---|---|---|
 | [`create_user`](#create_user) | Makes a user: a person, an agent or a service the database knows by its id. It is a database administrator's. | writes |
 | [`set_user`](#set_user) | Changes a user: the members given, and no other. It is a database administrator's, who may change their own groups too. | writes |
-| [`get_user`](#get_user) | Reads one user. Every user may ask. | reads |
-| [`list_users`](#list_users) | Lists the users, in the order of their ids. Every user may ask. | reads |
+| [`get_user`](#get_user) | Reads one user. Every user of the company may ask; one that talks to people outside it may not. | reads |
+| [`list_users`](#list_users) | Lists the users, in the order of their ids. Every user of the company may ask; one that talks to people outside it may not. | reads |
 | [`create_group`](#create_group) | Makes a group, with nobody in it yet: its name, which INGROUP and a user's groups name and which never changes, its label and what it is for. It is a database administrator's. | writes |
 | [`set_group`](#set_group) | Changes a group's label and what it is for: the members given, and no other. Its name never changes. It is a database administrator's. | writes |
-| [`get_group`](#get_group) | Reads one group. Every user may ask. | reads |
-| [`list_groups`](#list_groups) | Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user may ask. | reads |
+| [`get_group`](#get_group) | Reads one group. Every user of the company may ask; one that talks to people outside it may not. | reads |
+| [`list_groups`](#list_groups) | Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user of the company may ask; one that talks to people outside it may not. | reads |
 | [`remove_group`](#remove_group) | Takes a group away; refused while somebody is in it. A rule that names it is not changed. It is a database administrator's. | writes |
 | [`group_changes`](#group_changes) | Lists every change to a group, a removed one's too. It is a database administrator's. | reads |
 | [`user_changes`](#user_changes) | Lists every change to a user and to its keys. A database administrator may ask of any user, and a user of itself. | reads |
@@ -2006,7 +2016,7 @@ It answers:
 
 ### get_user
 
-Reads one user. Every user may ask. It reads; in Go it is the call `GetUser`.
+Reads one user. Every user of the company may ask; one that talks to people outside it may not. It reads; in Go it is the call `GetUser`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -2022,7 +2032,7 @@ It answers:
 
 ### list_users
 
-Lists the users, in the order of their ids. Every user may ask. It reads; in Go it is the call `Users`.
+Lists the users, in the order of their ids. Every user of the company may ask; one that talks to people outside it may not. It reads; in Go it is the call `Users`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -2075,7 +2085,7 @@ It answers:
 
 ### get_group
 
-Reads one group. Every user may ask. It reads; in Go it is the call `GetGroup`.
+Reads one group. Every user of the company may ask; one that talks to people outside it may not. It reads; in Go it is the call `GetGroup`.
 
 | Member | Type | | What it is |
 |---|---|---|---|
@@ -2091,7 +2101,7 @@ It answers:
 
 ### list_groups
 
-Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user may ask. It reads; in Go it is the call `Groups`.
+Lists the groups, in the order of their names; not the system groups, which are the engine's. Every user of the company may ask; one that talks to people outside it may not. It reads; in Go it is the call `Groups`.
 
 It takes nothing of its own; of the members that mean the same everywhere, `for`.
 
@@ -2456,7 +2466,7 @@ It answers `{}`.
 
 ### whoami
 
-Answers who the database takes the caller for. It reads; in Go it is the call `Whoami`.
+Answers who the database takes the caller for. It reads; in Go it is the call `Whoami`. An outside user may send it.
 
 It takes nothing of its own; of the members that mean the same everywhere, `for`.
 
@@ -2468,7 +2478,7 @@ It answers:
 | `for` | the id of whoever the caller acts for, when the command names one or the caller is an agent a person connected through a client |
 | `acts_with` | when the caller acts for somebody, the groups and system groups the database asks its rules with at this request, which for an agent a person connected through a client are the person's, and in words what that means |
 | `sandbox` | when the database is a sandbox, of: the database it was made from (ADR-0110) |
-| `outside` | when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, and it reads classes without their lines (ADR-0127) |
+| `outside` | when the caller talks to people outside the company, in words what that means: its refusals are in the class's words, it reads classes without their lines (ADR-0127), it sends only the commands open to it, and no answer names anybody of the company (ADR-0151) |
 
 ## Over HTTP
 

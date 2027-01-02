@@ -312,6 +312,9 @@ func (s *Store) Waiting(ctx context.Context, ask WaitingAsk, opts ...Option) (*W
 			}
 			doc := WaitingDocument{Class: h.c.cls.Name, ID: h.row.id, Title: h.row.title, State: h.row.state, Version: h.row.version,
 				Since: h.row.life.EnteredAt, CreatedBy: h.row.life.CreatedBy, Change: h.change, Transitions: h.steps}
+			if !o.principal.says(doc.CreatedBy) {
+				doc.CreatedBy = ""
+			}
 			if o.principal.For != "" {
 				markInPerson(h.c, &doc)
 			}
@@ -635,7 +638,7 @@ func (s *Store) waitingInState(ctx context.Context, c *class, st waitState, o op
 	}
 	cols := append(quoteAll(systemColumns), quoteAll(columnNames(c.cls.Columns))...)
 	cols = append(cols, quoteAll(c.atNames())...)
-	text := `SELECT ` + strings.Join(cols, ", ") + ` FROM ` + quote(c.cls.Name) + ` WHERE ` + where +
+	text := `SELECT ` + strings.Join(cols, ", ") + ` FROM ` + quote(c.view) + ` WHERE ` + where +
 		` ORDER BY "state_entered_at", "id" LIMIT ` + fmt.Sprint(room)
 	stmt, err := s.filters.acquire(ctx, s.db, text)
 	if err != nil {
@@ -668,7 +671,7 @@ func (s *Store) waitingInState(ctx context.Context, c *class, st waitState, o op
 		// them, in a statement of its own.
 		count := int64(len(listed))
 		if len(listed) == need {
-			stmt, err := s.filters.acquire(ctx, s.db, `SELECT count(*) FROM `+quote(c.cls.Name)+` WHERE `+where)
+			stmt, err := s.filters.acquire(ctx, s.db, `SELECT count(*) FROM `+quote(c.view)+` WHERE `+where)
 			if err != nil {
 				return 0, false, nil, storageErr("prepare the count of what waits in "+c.cls.Name, err)
 			}

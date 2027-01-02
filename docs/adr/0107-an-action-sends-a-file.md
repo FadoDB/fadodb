@@ -1,6 +1,6 @@
 # ADR-0107: An action sends a file the document holds
 
-- Status: Proposed; amends ADR-0045 (an action definition gains the parameter type `file` and, in the body of a request, the bytes of a file as base64), ADR-0033 (the bytes of a file leave the database in a request of an action, read by the outbox)
+- Status: Accepted (the owner, 2027-01-02: "yes, only the writer or who may accept, accept all four", of the four built records on comments, files and pictures, each as it reads, with the points it had put for him to strike); built on 2026-12-01 (#320), released with v0.11.0; amends ADR-0045 (an action definition gains the parameter type `file` and, in the body of a request, the bytes of a file as base64), ADR-0033 (the bytes of a file leave the database in a request of an action, read by the outbox)
 - Date: 2026-12-01
 
 ## Context

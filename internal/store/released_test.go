@@ -89,7 +89,6 @@ func TestTheDatabasesOfEveryRelease(t *testing.T) {
 // row as it was, a second opening that changes nothing, every answer as
 // the release gave it; and then to what the name means in it.
 func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
-	onSQLite(t)
 	ctx := context.Background()
 	// ask answers a command as olga, and says it when the answer does not
 	// hold a text.
@@ -101,6 +100,7 @@ func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
 			t.Errorf("%s %s is to be refused with %s: %v %s", command, object, code, err, answer)
 		}
 	}
+	ran := 0
 	for _, c := range []struct {
 		database string
 		took     string
@@ -241,19 +241,137 @@ func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
 				ask("transition", `{"class": "Run", "id": "R-2", "transition": "save", "values": {"what": "saved"}}`, `"what":"saved"`)
 				ask("create", `{"class": "Run", "id": "R-3", "values": {"what": "a third"}}`, `"state":"start"`)
 			}},
+		// A class or a table with the name of a table of the engine's own
+		// that a later release added (ADR-0152). The engine's table
+		// cannot be left out, so what SQL reads of the class or the
+		// table moves to a second name, and everything else is as it
+		// was.
+		{"v0.10.0.class-fado-usage", "the name fado_usage, of the table that keeps what the counted connections used (v0.11.0), here of a class (ADR-0152)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				secondNamesOf(t, s, olga, []string{"fado_usage", "fado_usage_history", "fado_usage_events", "fado_usage_actions", "fado_usage_states"}, "fado_usage")
+				ask("create", `{"class": "fado_usage", "id": "U-2", "values": {"what": "And its gates."}}`, `"state":"open"`)
+				ask("transition", `{"class": "fado_usage", "id": "U-2", "transition": "finish"}`, `"state":"done"`)
+				ask("query", `{"class": "fado_usage", "where": "state = \"done\""}`, `"U-2"`)
+				ask("flow", `{"class": "fado_usage"}`, `"finish"`)
+				// The engine's own table of that name is in place and
+				// answers: nothing was used, and the command says so.
+				ask("usage", `{}`, `"calls":0`)
+				heldClass(t, s, olga, ask, "fado_usage")
+			}},
+		{"v0.10.0.table-fado-told", "the name fado_told, of the table that keeps whom an action told (v0.11.0), here of a table (ADR-0152)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				secondNamesOf(t, s, olga, []string{"fado_told"}, "fado_told")
+				ask("import_rows", `{"table": "fado_told", "rows": [{"code": "b", "what": "And what the guitar told."}]}`, `"imported":1`)
+				ask("table_rows", `{"table": "fado_told"}`, `"what":"And what the guitar told."`)
+				ask("row_history", `{"table": "fado_told", "key": {"code": "b"}}`, `"And what the guitar told."`)
+				// A class reads the table by its name, as any table.
+				ask("define_class", `{"definition": {"name": "Song", "variables": {"code": {"type": "text"}, "told": {"formula": "LOOKUP(fado_told, what, code = THIS.code)"}},
+					"states": {"initial": "open", "list": ["open"]}, "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}`, `"Song"`)
+				ask("create", `{"class": "Song", "id": "S-1", "values": {"code": "a"}}`, `"told":"What the fado singer told."`)
+				// The next version of the table is taken; a new table under
+				// the beginning is not.
+				ask("define_table", `{"definition": {"name": "fado_told", "columns": {"code": "text", "what": "text", "when": "date"}, "key": ["code"], "access": {"read": "TRUE", "write": "TRUE"}}}`, `"version":2`)
+				if out, err := s.SQL(ctx, `SELECT "code", "when" FROM "fado_told$" ORDER BY "code"`, nil, As(olga)); s.sqlAsked() && (err != nil || len(out.Rows) != 2) {
+					t.Errorf("the next version of the table under its second name: %v %+v", err, out)
+				}
+				refused(t, s, olga, "define_table", `{"definition": {"name": "fado_sung", "columns": {"code": "text"}, "key": ["code"], "access": {"read": "TRUE", "write": "TRUE"}}}`, "reserved_name")
+			}},
+		{"v0.7.0.class-fado-comments", "the name fado_comments, of the table that keeps the comments (v0.8.0), here of a class, from the first release whose databases are brought up (ADR-0152)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				secondNamesOf(t, s, olga, []string{"fado_comments", "fado_comments_history", "fado_comments_events", "fado_comments_actions", "fado_comments_states"}, "fado_comments")
+				ask("transition", `{"class": "fado_comments", "id": "C-2", "transition": "finish"}`, `"state":"done"`)
+				// The engine's own table of that name is in place: a
+				// comment is written on a document of the class, and read.
+				ask("comment", `{"class": "fado_comments", "id": "C-1", "text": "Kept, and commented."}`, `"Kept, and commented."`)
+				ask("comments", `{"class": "fado_comments", "id": "C-1"}`, `"Kept, and commented."`)
+				heldClass(t, s, olga, ask, "fado_comments")
+			}},
+		{"v0.7.0.table-fado-passkeys", "the name fado_passkeys, of the table that keeps the passkeys (v0.8.0), here of a table (ADR-0152)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				secondNamesOf(t, s, olga, []string{"fado_passkeys"}, "fado_passkeys")
+				ask("delete_rows", `{"table": "fado_passkeys", "keys": [{"code": "b"}]}`, `"deleted":1`)
+				ask("table_rows", `{"table": "fado_passkeys"}`, `"The key in which the fado is sung."`)
+				// The engine's own table of that name answers: olga has no
+				// passkey.
+				ask("list_passkeys", `{"user": "olga"}`, `"passkeys":[]`)
+			}},
+		{"v0.10.0.class-fado-images", "the name fado_images, of the table that keeps what the server measured of each picture (ADR-0113, v0.11.0), here of a class (ADR-0152)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				secondNamesOf(t, s, olga, []string{"fado_images", "fado_images_history", "fado_images_events", "fado_images_actions", "fado_images_states"}, "fado_images")
+				// Pictures work: the engine's table is in place, and the
+				// server measures one that a class of today holds.
+				ask("define_class", `{"definition": {"name": "Poster", "variables": {"face": {"type": "object", "schema": "Image"}},
+					"states": {"initial": "open", "list": ["open", "done"], "final": ["done"]}, "transitions": [{"name": "finish", "from": "open", "to": "done"}],
+					"access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}`, `"Poster"`)
+				picture, err := os.ReadFile(filepath.Join("testdata", "blue-purple-pink.lossy.webp"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				fact, err := s.PutBlob(ctx, "face.webp", "", bytes.NewReader(picture))
+				if err != nil {
+					t.Fatal(err)
+				}
+				doc, err := s.Create(ctx, "Poster", Values{"face": map[string]any{"file": fact, "alt": "The singer under the lamp"}}, As(olga), WithID("P-1"))
+				if err != nil {
+					t.Fatalf("a picture in a database whose class has the name of the engine's table of pictures: %v", err)
+				}
+				if face, _ := doc.Values["face"].(map[string]any); fmt.Sprintf("%v %v", face["width"], face["height"]) != "150 100" {
+					t.Errorf("the server is to measure the picture, 150 by 100: %+v", doc.Values["face"])
+				}
+				ask("create", `{"class": "fado_images", "id": "I-2", "values": {"what": "And the guitar."}}`, `"state":"open"`)
+				heldClass(t, s, olga, ask, "fado_images")
+			}},
+		{"v0.10.0.class-fado-usage-counts", "the names fado_usage and fado_usage_counts, of two tables of the engine's (v0.11.0), here of a class and of the view of its list (ADR-0152)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				secondNamesOf(t, s, olga, []string{"fado_usage", "fado_usage_history", "fado_usage_events", "fado_usage_actions", "fado_usage_states", "fado_usage_counts", "fado_usage_counts_history"}, "fado_usage", "fado_usage_counts")
+				if out, err := s.SQL(ctx, `SELECT "ramp", "times" FROM "fado_usage_counts$" WHERE "doc_id" = 'U-1' ORDER BY "idx"`, nil, As(olga)); s.sqlAsked() && (err != nil || len(out.Rows) != 3) {
+					t.Errorf("the lines of U-1 under the second name of their view: %v %+v", err, out)
+				}
+				ask("set", `{"class": "fado_usage", "id": "U-1", "values": {"counts": [{"ramp": "west", "times": 2}]}}`, `"ramp":"west"`)
+				ask("history", `{"class": "fado_usage", "id": "U-1"}`, `"ramp":"east"`)
+				ask("usage", `{}`, `"calls":0`)
+				heldClass(t, s, olga, ask, "fado_usage")
+			}},
+		{"v0.10.0.class-fado", "no name: a class named Fado, whose own view meets nothing, and the view of whose list usage has the name of the engine's table fado_usage (v0.11.0; ADR-0152)",
+			func(t *testing.T, s *Store, olga Principal, ask asks, _ *releasedSent) {
+				secondNamesOf(t, s, olga, []string{"Fado_history", "Fado_events", "Fado_actions", "Fado_states", "Fado_usage", "Fado_usage_history"}, "fado_usage")
+				// The class's own view does not begin as the engine's names
+				// do, and keeps its name.
+				if out, err := s.SQL(ctx, `SELECT "id" FROM "Fado" ORDER BY "id"`, nil, As(olga)); s.sqlAsked() && (err != nil || len(out.Rows) != 2) {
+					t.Errorf("the class Fado under its own name: %v %+v", err, out)
+				}
+				ask("set", `{"class": "Fado", "id": "F-1", "values": {"usage": [{"house": "a third", "nights": 1}]}}`, `"house":"a third"`)
+				ask("usage", `{}`, `"calls":0`)
+				heldClass(t, s, olga, ask, "Fado")
+			}},
 	} {
+		stem := filepath.Join("testdata", "released", "names", c.database)
+		if testPath != nil {
+			// On Postgres, the cases a release wrote there.
+			stem += ".postgres"
+			if _, err := os.Stat(stem + ".sql.gz"); err != nil {
+				continue
+			}
+		}
+		ran++
 		t.Run(c.database, func(t *testing.T) {
 			t.Parallel()
-			stem := filepath.Join("testdata", "released", "names", c.database)
 			said := releasedAnswers(t, stem+".answers.json.gz")
 			path := filepath.Join(t.TempDir(), "names.fado")
-			releasedFile(t, stem+".fado.gz", path)
+			if testPath != nil {
+				releasedOnPostgres(t, stem+".sql.gz", path)
+			} else {
+				releasedFile(t, stem+".fado.gz", path)
+			}
 			was := releasedRowsOf(t, path)
 			// The clock stands where the release answered, no worker runs,
 			// and a request the database sends is taken and answered here.
 			at := time.Unix(said.At, 0)
 			sent := &releasedSent{}
 			o := Options{Users: true, Outbox: OutboxOptions{Manual: true}, Outbound: sent, Now: func() time.Time { return at }}
+			if testPath != nil && testReader != nil {
+				o.SQLReader = testReader()
+			}
 			s, err := Open(path, o)
 			if err != nil {
 				t.Fatalf("a later release took %s, and the database that held one of its own does not open: %v", c.took, err)
@@ -314,34 +432,105 @@ func TestADatabaseKeepsANameALaterReleaseTook(t *testing.T) {
 			}
 		})
 	}
+	// A folder that lost its databases would pass, with nothing opened.
+	if want := map[bool]int{false: 18, true: 3}[testPath != nil]; ran != want {
+		t.Fatalf("the databases of the taken names: %d were opened, and %d are kept", ran, want)
+	}
 }
 
-// The engine keeps what it knows in tables of its own, and each release
-// adds some: twenty-five since v0.7.0, every one named fado_ and a word.
-// A class or a table of a database is read in SQL through a view of its
-// own name, and a view may not have the name of a table. So a database
-// whose class or table has the name of a table the engine added later
-// is not opened by this engine yet: the engine's table cannot be left
-// out as a schema or an action is, and which of the two gives way is
-// not decided. The databases below (testdata/released/names) are held
-// to the refusal they meet today, so that the day one opens this test
-// says so: the case then moves to the test above.
-func TestADatabaseNamedAsATableOfTheEnginesIsNotOpenedYet(t *testing.T) {
-	onSQLite(t)
-	for database, refusal := range map[string]string{
-		"v0.10.0.class-fado-usage": "create the engine tables",
-		"v0.10.0.table-fado-told":  "create the engine tables",
-	} {
-		path := filepath.Join(t.TempDir(), database+".fado")
-		releasedFile(t, filepath.Join("testdata", "released", "names", database+".fado.gz"), path)
-		s, err := Open(path, Options{Users: true, Outbox: OutboxOptions{Manual: true}})
-		if err == nil {
-			s.Close()
-			t.Errorf("%s opens now: hold it in TestADatabaseKeepsANameALaterReleaseTook, and take it out of this test", database)
-			continue
+// sqlAsked says whether this store answers the sql command: always in a
+// file, and on Postgres where the test was given a reader.
+func (s *Store) sqlAsked() bool { return !s.be.postgres || s.readerDB != nil }
+
+// secondNamesOf holds a database that kept a class or a table under a name
+// beginning as the engine's own names do to ADR-0152: SQL reads each of
+// its views under the second name and not under the first, whose
+// refusal says the second; no view is left under the beginning; and
+// each table of the engine's that has one of the names is a table.
+func secondNamesOf(t *testing.T, s *Store, olga Principal, views []string, tables ...string) {
+	t.Helper()
+	ctx := context.Background()
+	if s.sqlAsked() {
+		for _, view := range views {
+			if _, err := s.SQL(ctx, `SELECT * FROM "`+view+`$"`, nil, As(olga)); err != nil {
+				t.Errorf("SQL is to read the view %s under its second name: %v", view, err)
+			}
+			_, err := s.SQL(ctx, `SELECT * FROM "`+view+`"`, nil, As(olga))
+			if err == nil || !strings.Contains(err.Error(), view+` is read as "`+view+`$"`) {
+				t.Errorf("SQL is not to read %s under its first name, and the refusal is to say the second: %v", view, err)
+			}
 		}
-		if !strings.Contains(err.Error(), refusal) {
-			t.Errorf("%s: the refusal was to say %q, and says: %v", database, refusal, err)
+	}
+	kinds := map[string]string{}
+	rows, err := s.writer.QueryContext(ctx, "SELECT name, type FROM "+s.be.objects()+" WHERE type IN ('table', 'view')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var name, kind string
+		if err := rows.Scan(&name, &kind); err != nil {
+			t.Fatal(err)
+		}
+		kinds[name] = kind
+		if kind == "view" && model.EnginesName(name) && !strings.HasSuffix(name, model.SecondNameMark) {
+			t.Errorf("the view %s stands under the engine's beginning", name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	for _, view := range views {
+		if kinds[view+"$"] != "view" {
+			t.Errorf("the view %s$ is not there: %q", view, kinds[view+"$"])
+		}
+	}
+	for _, table := range tables {
+		if kinds[table] != "table" {
+			t.Errorf("the engine's own %s is to be a table, and is %q", table, kinds[table])
+		}
+	}
+}
+
+// heldClass holds the class a database kept under the engine's
+// beginning to the rest of ADR-0152: its next version is taken, and a
+// new class and a new table under the beginning are refused.
+func heldClass(t *testing.T, s *Store, olga Principal, ask func(command, object, holds string) []byte, name string) {
+	t.Helper()
+	ctx := context.Background()
+	def, err := execCommand(ctx, s, olga, "get_class", []byte(`{"name": "`+name+`"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Class struct {
+			Definition map[string]any `json:"definition"`
+		} `json:"class"`
+	}
+	if err := json.Unmarshal(def, &got); err != nil || got.Class.Definition == nil {
+		t.Fatalf("the definition of %s: %v %s", name, err, def)
+	}
+	vars, _ := got.Class.Definition["variables"].(map[string]any)
+	vars["added"] = map[string]any{"type": "text"}
+	delete(got.Class.Definition, "version")
+	next, err := json.Marshal(map[string]any{"definition": got.Class.Definition})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask("define_class", string(next), `"version":2`)
+	ask("query", `{"class": "`+name+`"}`, `"id"`)
+	if s.sqlAsked() && model.EnginesName(name) {
+		if _, err := s.SQL(ctx, `SELECT "added" FROM "`+name+`$"`, nil, As(olga)); err != nil {
+			t.Errorf("the next version of %s under its second name: %v", name, err)
+		}
+	}
+	for command, object := range map[string]string{
+		"define_class": `{"definition": {"name": "fado_sung", "variables": {"what": {"type": "text"}}, "states": {"initial": "open", "list": ["open"]}, "access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}}`,
+		"define_table": `{"definition": {"name": "Fado_Sung", "columns": {"code": "text"}, "key": ["code"], "access": {"read": "TRUE", "write": "TRUE"}}}`,
+	} {
+		answer, err := execCommand(ctx, s, olga, command, []byte(object))
+		if err == nil || !strings.Contains(err.Error(), "reserved_name") {
+			t.Errorf("%s under the engine's beginning is to be refused with reserved_name: %v %s", command, err, answer)
 		}
 	}
 }

@@ -77,7 +77,64 @@ All notable changes to FadoDB are recorded here. The format follows
   to the customer and a record of what was told to whom are planned,
   after 1.0.
 
+### Changed for a user marked `outside`
+
+A user that talks to people outside the company, an agent customers
+call or a form on the company's site, can do less than before, and is
+shown nobody of the company (ADR-0151). Nothing changes for any other
+caller.
+
+- **It sends the commands of a list, and no other.** A command says in
+  the table whether an outside user may send it: making, changing,
+  moving and reading documents, `wait_for_changes` and `subscribe`,
+  reading what a class, a table, a schema, an app and words are,
+  `table_rows` and `whoami`. Every other command refuses such a user
+  with `forbidden`, before anything is read and whatever its object
+  holds: "This is not open to a caller that talks to people outside
+  the company." A command added later is closed to it until a record
+  opens it. The page of commands says the mark beside each command, and
+  the OpenAPI document in the field `x-fado-outside`.
+- **Closed to it, and open before:** `list_users`, `get_user`,
+  `list_groups`, `get_group`; `comment`, `comments`, `resolve`,
+  `accept`, `reject`; `flow`, `throughput`, `paths`, `due`; `lineage`;
+  `row_history`; `get_bundle` and `GET /v1/bundle`; `list_functions`
+  and the four commands that check a definition; its own keys,
+  passkeys, phones, sessions, grants and changes.
+- **No answer to it names another user.** `created_by`, `updated_by`
+  and `state_entered_by` of a document, and `actor_id`, `actor_for`
+  and `played_by` of a version, an event and an entry of the stream,
+  are left out, but where they name the caller itself or whoever it
+  acts for. `actor_kind` stays. An event also leaves out `override`
+  and `reason`, a content administrator's own words. It is told of no
+  event `commented`.
+- **`SystemUsers` and `SystemGroups` are closed to it**: `table_rows`
+  refuses it, and so does a live variable that reads one of them for
+  such a reader.
+- **`get_app`, `get_schema`, `get_words` and `list_words` no longer
+  tell it who defined a thing**, as `get_class`, `get_table` and
+  `definitions` did not. An app is answered without who may make a
+  free class in it.
+- **The door for agents lists for it the tools it may use.** At `/mcp`
+  and in `fadodb mcp`, which asks the server once whose key it was
+  given. The guide, `show_document` and `show_flow` are not offered to
+  it.
+- **In Go**, a call with a principal whose `Outside` is set is refused
+  the same reads by the store, and answered the same documents and
+  events. `Definition`, `ListWords` and `Bundle` take no caller, and
+  answer a Go program as before.
+
 ### Changed
+
+- A name that begins `fado_` is the engine's in SQL, whatever the case
+  of its letters (ADR-0152): a new class and a new table under such a
+  name are refused with `reserved_name`, and so is a new class named
+  `fado`, whose views would begin so. Five such names were refused
+  before, with the same code; a sixth, such as `fado_usage`, was
+  refused with `duplicate`, and one the engine did not use was taken.
+  A class or a table a database holds under such a name is kept, and
+  its next version is taken. Every table the engine adds from here on
+  is named `fado_` and a word, so a later release meets no name of a
+  database.
 
 - `flow` answers two or more transitions beside those a class writes:
   `create` from `start`, and `save` for every state that is not final.
@@ -139,6 +196,18 @@ All notable changes to FadoDB are recorded here. The format follows
 
 ### Fixed
 
+- A database that holds a class or a table under the name of a table
+  the engine added later opens, and loses nothing (ADR-0152). v0.8.0
+  to v0.11.0 answered "create the engine tables: SQL logic error: views
+  may not be indexed" to a database with a class `fado_usage` or a
+  table `fado_told`, and where the engine's table has no index, as
+  `fado_images`, said nothing and read the class's view in its place.
+  The class or the table is the database's as it was, and every
+  command answers for it as before. What SQL reads of it has a second
+  name, its own with `$` after it: `"fado_usage$"`,
+  `"fado_usage_history$"`. The views move when the database is opened,
+  and a statement over the first name is told the second
+  ([Views and SQL](docs/manual/views-and-sql.md#a-name-that-begins-fado_)).
 - Two kinds of database that v0.11.0 refused to open are opened again.
   A release takes a name for the engine from then on; a database made
   before it may hold a thing of its own under that name, and keeps it.

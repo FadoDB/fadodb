@@ -206,7 +206,7 @@ func (s *Store) grantsWhere(ctx context.Context, where string, args ...any) ([]g
 	}
 	cols := append(quoteAll(systemColumns), quoteAll(columnNames(c.cls.Columns))...)
 	cols = append(cols, quoteAll(c.atNames())...)
-	text := "SELECT " + strings.Join(cols, ", ") + " FROM " + quote(c.cls.Name) +
+	text := "SELECT " + strings.Join(cols, ", ") + " FROM " + quote(c.view) +
 		` WHERE ` + where + ` AND "state" IN ('` + model.SubstitutionPlanned + `', '` + model.SubstitutionActive + `') ORDER BY "id"`
 	st, err := s.filters.acquire(ctx, s.db, text)
 	if err != nil {

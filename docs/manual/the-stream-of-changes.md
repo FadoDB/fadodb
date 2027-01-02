@@ -253,6 +253,12 @@ sales; the agent, which is in finance; and Eve, who is in no group.
 - **A stream is heard as oneself.** A caller that says it acts for
   somebody is refused: who may act for whom is asked class by class,
   for a command.
+- **A user that talks to people outside the company is not told who
+  did it** ([ADR-0151](../adr/0151-what-an-outside-user-may-send-and-that-it-sees-none-of-the-companys-people.md)).
+  An event told to a user marked `outside` leaves out who acted and
+  whom they acted for, but for the caller itself. What the actor was,
+  a person, an agent or a service, stays. Such a user is told of no
+  comment.
 
 ## Over HTTP
 

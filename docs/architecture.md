@@ -997,7 +997,7 @@ directory beside it or in the embedder's own store (ADR-0033). Comments are
 neither variables nor visuals: the engine keeps them beside a document, in
 the table `fado_comments`, with who wrote them and when, read under the
 document's read rule; a comment makes no version of the document, and each
-is an event of the kind `commented` (ADR-0098, proposed).
+is an event of the kind `commented` (ADR-0098).
 
 ---
 

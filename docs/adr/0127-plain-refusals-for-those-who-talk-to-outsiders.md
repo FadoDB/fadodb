@@ -1,6 +1,6 @@
 # ADR-0127: Plain refusals for those who talk to outsiders
 
-- Status: Accepted (the owner, 2026-12-18: "accept ADR-0127 and merge 382 when green"); built on 2026-12-18 (the owner: "build ADR-0127")
+- Status: Accepted (the owner, 2026-12-18: "accept ADR-0127 and merge 382 when green"); built on 2026-12-18 (the owner: "build ADR-0127"); amended by ADR-0151 (an outside user sends the commands of a list and no other, and no answer to it names another user)
 - Date: 2026-12-18
 
 ## Context

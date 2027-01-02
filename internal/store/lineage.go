@@ -187,6 +187,11 @@ func (s *Store) Lineage(ctx context.Context, class, id, variable string, ask Lin
 	if e != nil {
 		return nil, e
 	}
+	// Where a value comes from is the formula, and who brought it
+	// (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	if e := lineagePage(&ask); e != nil {
 		return nil, e
 	}
@@ -575,20 +580,20 @@ func (s *Store) lineageLookup(ctx context.Context, q *formula.QuerySlot, args []
 			// of a statement in the order of its text).
 			reader := contextOf(x.o.principal, s.clock(x.o))
 			where, args := namedRule(plan.Where, plan.Args, s.be.contextArgs(&reader))
-			visible = `SELECT "id" FROM ` + quote(src.cls.Name) + ` WHERE ` + where
+			visible = `SELECT "id" FROM ` + quote(src.view) + ` WHERE ` + where
 			named = append(named, args...)
 		}
 	} else {
-		visible = `SELECT "id" FROM ` + quote(src.cls.Name) + ` WHERE ` + s.be.falseSQL()
+		visible = `SELECT "id" FROM ` + quote(src.view) + ` WHERE ` + s.be.falseSQL()
 	}
 	var rel func(string) string
 	if x.event == "" {
 		// Now, for the reader, as a live lookup reads.
 		rel = func(string) string {
 			if visible == "" {
-				return quote(src.cls.Name)
+				return quote(src.view)
 			}
-			return `(SELECT * FROM ` + quote(src.cls.Name) + ` WHERE "id" IN (` + visible + `))`
+			return `(SELECT * FROM ` + quote(src.view) + ` WHERE "id" IN (` + visible + `))`
 		}
 	} else {
 		// Of the documents as they were, only those that can have been
@@ -679,14 +684,14 @@ func (s *Store) lineageLookup(ctx context.Context, q *formula.QuerySlot, args []
 			return l, formula.Value{}, err
 		}
 		nowFrom, _, err := formula.PartsSQL(q, d, arg, func(string) string {
-			return `(SELECT * FROM ` + quote(src.cls.Name) + ` WHERE "id" IN (` + after + `))`
+			return `(SELECT * FROM ` + quote(src.view) + ` WHERE "id" IN (` + after + `))`
 		}, params)
 		if err != nil {
 			return l, formula.Value{}, err
 		}
 		a := formula.LookupAlias
 		changed := `SELECT p."id", v."version", v."updated_at", v."updated_by", count(*) OVER () FROM (SELECT ` + a + `."id"` + then + ` UNION SELECT ` + a + `."id"` + nowFrom + `) p` +
-			` JOIN ` + quote(src.cls.Name) + ` v ON v."id" = p."id"`
+			` JOIN ` + quote(src.view) + ` v ON v."id" = p."id"`
 		cargs := named
 		if visible != "" {
 			changed += ` WHERE p."id" IN (` + visible + `)`
@@ -785,7 +790,7 @@ func eventsAfter(src *class, op string) string {
 // customer, where the condition alone reads the class. Such a key
 // narrows nothing, so the rows are the condition's in every case.
 func (s *Store) lineageKeyed(ctx context.Context, q *formula.QuerySlot, d formula.Dialect, arg func(int, bool) string, params *formula.Params, named []any, src *class) (func(string) string, error) {
-	whole := func(string) string { return quote(src.cls.Name) }
+	whole := func(string) string { return quote(src.view) }
 	key, err := formula.KeySQL(q, d, arg, whole, params)
 	if err != nil || key == "" || !query.Indexed(src.cls, q.IndexColumn) {
 		return whole, err
@@ -827,7 +832,7 @@ func (s *Store) lineageKeyed(ctx context.Context, q *formula.QuerySlot, d formul
 		}
 	}
 	return func(string) string {
-		return `(SELECT * FROM ` + quote(src.cls.Name) + ` WHERE ` + quote(q.IndexColumn) + ` = ` + key + `)`
+		return `(SELECT * FROM ` + quote(src.view) + ` WHERE ` + quote(q.IndexColumn) + ` = ` + key + `)`
 	}, nil
 }
 
@@ -837,7 +842,7 @@ func (s *Store) lineageKeyed(ctx context.Context, q *formula.QuerySlot, d formul
 // unless it was deleted before it. The events are in the order the
 // engine wrote them (ADR-0099).
 func asOfAmong(src *class, among string) string {
-	h := quote(src.cls.Name + "_history")
+	h := quote(model.ViewName(src.cls.Name + "_history"))
 	// CROSS JOIN keeps SQLite on the candidates first, each read by its
 	// key, where it would read the whole history and test each row.
 	return `(SELECT h.* FROM (` + among + `) AS c` + src.be.joinFirst() + h + ` h ON h."id" = c."id" WHERE h."event_id" < :lineage_event` +
@@ -1011,6 +1016,11 @@ func (s *Store) GuardLineage(ctx context.Context, class, id string, ask LineageA
 	}
 	o, e := s.asked(ctx, opts, c.cls.Name)
 	if e != nil {
+		return nil, e
+	}
+	// Where a value comes from is the formula, and who brought it
+	// (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
 		return nil, e
 	}
 	if e := lineagePage(&ask); e != nil {

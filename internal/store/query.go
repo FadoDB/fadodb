@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"modernc.org/sqlite"
 
 	"github.com/FadoDB/fadodb/internal/formula"
+	"github.com/FadoDB/fadodb/internal/model"
 	"github.com/FadoDB/fadodb/internal/query"
 )
 
@@ -182,7 +184,7 @@ func (s *Store) find(ctx context.Context, c *class, o options, plan *query.Plan,
 	}
 	cols := append(quoteAll(systemColumns), quoteAll(columnNames(c.cls.Columns))...)
 	cols = append(cols, quoteAll(c.atNames())...)
-	text := "SELECT " + strings.Join(cols, ", ") + " FROM " + quote(c.cls.Name)
+	text := "SELECT " + strings.Join(cols, ", ") + " FROM " + quote(c.view)
 	where, args, err := s.through(ctx, c, plan, o)
 	if err != nil {
 		return nil, false, err
@@ -264,6 +266,7 @@ func (s *Store) shown(ctx context.Context, c *class, o options, plan *query.Plan
 	// rules it got past (ADR-0067, item 3).
 	passes, r := o.passes(c), o.newRead(command, c)
 	shown := func(vc *class, row *docRow, d *Document) {
+		o.principal.unname(d)
 		switch {
 		case !passes:
 			s.project(ev, c, vc, row, d, o.principal, now)
@@ -341,7 +344,7 @@ func (s *Store) pastCount(ctx context.Context, c *class, o options, all int64, b
 	if err != nil {
 		return 0, err
 	}
-	text := "SELECT count(*) FROM " + quote(c.cls.Name)
+	text := "SELECT count(*) FROM " + quote(c.view)
 	if where != "" {
 		text += " WHERE " + where
 	}
@@ -359,7 +362,7 @@ func (s *Store) pastCount(ctx context.Context, c *class, o options, all int64, b
 
 // countInStore runs the count of a compiled filter in the store.
 func (s *Store) countInStore(ctx context.Context, c *class, plan *query.Plan, o options) (int64, error) {
-	text := "SELECT count(*) FROM " + quote(c.cls.Name)
+	text := "SELECT count(*) FROM " + quote(c.view)
 	where, args, err := s.through(ctx, c, plan, o)
 	if err != nil {
 		return 0, err
@@ -597,7 +600,7 @@ func (s *Store) runSQL(ctx context.Context, text string, args []any) (*Rows, err
 		if ctx.Err() != nil {
 			return storageErr("run the statement", ctx.Err())
 		}
-		return turned(err)
+		return s.secondNames(turned(err))
 	}
 	rows, err := asked.QueryContext(ctx, text, args...)
 	if err != nil {
@@ -649,9 +652,47 @@ func (s *Store) viewNames() map[string]bool {
 		}
 	}
 	for _, t := range s.tables {
-		views[strings.ToUpper(t.def.Name)] = true
+		views[strings.ToUpper(model.ViewName(t.def.Name))] = true
 	}
 	return views
+}
+
+// secondNames adds to the refusal of a statement, and to the words of
+// one that is wrong, the second names this database has, each with its
+// first (ADR-0152): whoever asked for a class or a table under its own
+// name, which is the engine's here or nothing at all, reads under which
+// name it is read. Few databases have one, and the others are told
+// nothing more.
+func (s *Store) secondNames(err error) error {
+	e, ok := err.(*Error)
+	if !ok || (e.Code != CodeNotAllowed && e.Code != CodeBadValue) {
+		return err
+	}
+	s.cmu.RLock()
+	defer s.cmu.RUnlock()
+	var second []string
+	for _, c := range s.classes {
+		for _, v := range c.viewNames() {
+			if strings.HasSuffix(v, model.SecondNameMark) {
+				second = append(second, strings.TrimSuffix(v, model.SecondNameMark)+` is read as "`+v+`"`)
+			}
+		}
+	}
+	for _, t := range s.tables {
+		if v := model.ViewName(t.def.Name); v != t.def.Name {
+			second = append(second, t.def.Name+` is read as "`+v+`"`)
+		}
+	}
+	if len(second) == 0 {
+		return err
+	}
+	sort.Strings(second)
+	with := *e
+	with.Hint = "in this database " + strings.Join(second, ", ") + ": a name that begins " + model.EngineBeginning + " is the engine's"
+	if e.Hint != "" {
+		with.Hint = e.Hint + "; " + with.Hint
+	}
+	return &with
 }
 
 // sqlErr turns the database's refusal into the store's: a statement the

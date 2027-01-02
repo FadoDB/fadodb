@@ -164,7 +164,7 @@ func (s *Store) everyRows(ctx context.Context, o options, ask everyAsk) (string,
 		if ask.past {
 			b.WriteString(", " + pastRule(rule, passes) + ` AS "past"`)
 		}
-		b.WriteString(" FROM " + quote(c.cls.Name))
+		b.WriteString(" FROM " + quote(c.view))
 		if rule.Where != "" && !passes {
 			b.WriteString(" WHERE " + rule.Where)
 		}
@@ -337,6 +337,7 @@ func (s *Store) everyPage(ctx context.Context, o options, plan *query.Plan, comm
 			return nil, false, failed(err)
 		}
 		d := everyDocument(raw, names)
+		o.principal.unname(d)
 		docs = append(docs, d)
 		if past && toInt64(raw[len(everyColumns)]) != 0 {
 			saw(d)

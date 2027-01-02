@@ -79,6 +79,11 @@ func (s *Store) Paths(ctx context.Context, class string, ask PathsAsk, opts ...O
 	if e != nil {
 		return nil, e
 	}
+	// How the company's work runs is not for a caller that talks to
+	// outsiders (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	if !ask.Since.IsZero() && !ask.Until.IsZero() && !ask.Until.After(ask.Since) {
 		return nil, hintf(CodeBadValue, "", "the period ends before it begins", "give an until that is after since, or leave one out")
 	}
@@ -157,7 +162,7 @@ func (s *Store) pathsFromStore(ctx context.Context, c *class, o options, out *Pa
 	text := `SELECT "p", "n", sum("n") OVER (), count(*) OVER () FROM (SELECT "p", count(*) AS "n" FROM (` +
 		`SELECT ` + s.be.joinedInOrder(`e."to_state"`, pathStep, `e."after_version"`) + ` AS "p" FROM "events" e` +
 		` WHERE e."class" = ? AND e."kind" IN (` + entryKinds + `)` +
-		` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.cls.Name) + where + `) GROUP BY e."doc_id") GROUP BY "p")` +
+		` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.view) + where + `) GROUP BY e."doc_id") GROUP BY "p")` +
 		` ORDER BY "n" DESC, "p" LIMIT ` + strconv.Itoa(limit)
 	st, err := s.filters.acquire(ctx, s.db, text)
 	if err != nil {

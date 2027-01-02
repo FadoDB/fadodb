@@ -24,6 +24,11 @@ type class struct {
 	cls            *model.Class
 	json           []byte
 	table, history string
+	// view is the name SQL reads the class under in the store: its own
+	// name, or its second name where that begins as the engine's own
+	// names do (model.ViewName, ADR-0152). The copy keeps the class
+	// under its own name.
+	view string
 	// sealHist are the columns of its insert into the history, for the
 	// seal (ADR-0103).
 	sealHist sealCols
@@ -338,6 +343,16 @@ func indexOf(leaves []leaf) map[string]int {
 	return idx
 }
 
+// readAs is the name a statement reads the class under: its view's in
+// the store (view), and its own name in the copy, which keeps each
+// class under the name the class has (ADR-0089, ADR-0152).
+func (c *class) readAs(copy bool) string {
+	if copy {
+		return c.cls.Name
+	}
+	return c.view
+}
+
 // newClass lays a compiled class out for storage.
 func (s *Store) newClass(cls *model.Class, src []byte) (*class, error) {
 	c, err := newClass(cls, src)
@@ -354,7 +369,7 @@ func (s *Store) newClass(cls *model.Class, src []byte) (*class, error) {
 }
 
 func newClass(cls *model.Class, src []byte) (*class, error) {
-	c := &class{cls: cls, json: src, table: "doc_" + cls.Name, history: "doc_" + cls.Name + "_history", nameArg: cls.Name,
+	c := &class{cls: cls, json: src, table: "doc_" + cls.Name, history: "doc_" + cls.Name + "_history", view: model.ViewName(cls.Name), nameArg: cls.Name,
 		byName: map[string]*cvar{}, exact: map[string]*cvar{}, slots: map[*formula.Program][]int{}, sources: map[string]bool{},
 		brought: model.EngineClass(cls.Name), design: strings.EqualFold(cls.Name, model.DesignRecordClass)}
 	for _, v := range cls.Variables {

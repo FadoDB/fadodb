@@ -86,6 +86,11 @@ func (s *Store) Throughput(ctx context.Context, class string, ask ThroughputAsk,
 	if e != nil {
 		return nil, e
 	}
+	// How the company's work runs is not for a caller that talks to
+	// outsiders (ADR-0151, item 3).
+	if e := closedToOutside(o.principal); e != nil {
+		return nil, e
+	}
 	if !ask.Since.IsZero() && !ask.Until.IsZero() && !ask.Until.After(ask.Since) {
 		return nil, hintf(CodeBadValue, "", "the period ends before it begins", "give an until that is after since, or leave one out")
 	}
@@ -258,7 +263,7 @@ func (s *Store) throughputFromStore(ctx context.Context, c *class, o options, ou
 		text += ` AND e."ts" < ?`
 		args = append(args, out.Until)
 	}
-	text += ` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.cls.Name) + where + `) GROUP BY 1`
+	text += ` AND e."doc_id" IN (SELECT "id" FROM ` + quote(c.view) + where + `) GROUP BY 1`
 	st, err := s.filters.acquire(ctx, s.db, text)
 	if err != nil {
 		return nil, storageErr("prepare the throughput of "+c.cls.Name, err)

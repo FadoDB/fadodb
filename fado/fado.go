@@ -1668,8 +1668,10 @@ func (db *DB) Events(ctx context.Context, class, id string, opts ...Option) ([]*
 
 // Comment writes a comment on a document (ADR-0098): words the engine
 // keeps beside it, with who wrote them and when. Whoever may read the
-// document may comment on it, in any state. It makes no version of the
-// document; its event, commented, is written with it.
+// document may comment on it, in any state, but a caller that talks to
+// people outside the company, who writes and reads no comment
+// (ADR-0151). It makes no version of the document; its event, commented,
+// is written with it.
 func (db *DB) Comment(ctx context.Context, class, id, text string, opts ...Option) (*Comment, error) {
 	out, err := db.s.Comment(ctx, class, id, text, opts...)
 	if err != nil {
@@ -2053,7 +2055,8 @@ func (db *DB) SetUser(ctx context.Context, id string, edit UserEdit, opts ...Opt
 	return out, err
 }
 
-// GetUser reads one user. Every user of the database may ask.
+// GetUser reads one user. Every user of the company may ask; one that
+// talks to people outside it reads itself and nobody else (ADR-0151).
 func (db *DB) GetUser(ctx context.Context, id string, opts ...Option) (*User, error) {
 	out, err := db.s.GetUser(ctx, id, opts...)
 	if err != nil {
@@ -2063,7 +2066,8 @@ func (db *DB) GetUser(ctx context.Context, id string, opts ...Option) (*User, er
 }
 
 // Users lists the users in the order of their ids, the disabled ones
-// among them. Every user of the database may ask.
+// among them. Every user of the company may ask; one that talks to
+// people outside it is refused (ADR-0151).
 func (db *DB) Users(ctx context.Context, f UserFilter, opts ...Option) ([]*User, error) {
 	out, err := db.s.Users(ctx, f, opts...)
 	if err != nil {
@@ -2190,7 +2194,8 @@ func (db *DB) SetGroup(ctx context.Context, name string, edit GroupEdit, opts ..
 }
 
 // GetGroup reads one group, with how many users are in it. Every user of
-// the database may ask.
+// the company may ask; one that talks to people outside it is refused
+// (ADR-0151).
 func (db *DB) GetGroup(ctx context.Context, name string, opts ...Option) (*Group, error) {
 	out, err := db.s.GetGroup(ctx, name, opts...)
 	if err != nil {
@@ -2201,7 +2206,8 @@ func (db *DB) GetGroup(ctx context.Context, name string, opts ...Option) (*Group
 
 // Groups lists the groups in the order of their names, each with how
 // many users are in it; not the system groups, which are the engine's.
-// Every user of the database may ask.
+// Every user of the company may ask; one that talks to people outside
+// it is refused (ADR-0151).
 func (db *DB) Groups(ctx context.Context, opts ...Option) ([]*Group, error) {
 	out, err := db.s.Groups(ctx, opts...)
 	if err != nil {

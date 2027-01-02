@@ -71,7 +71,7 @@ func (s *Store) keptRows(c *class, cv *cvar, row *docRow, evalCtx *formula.Conte
 	}
 	cols := append(quoteAll(systemColumns), quoteAll(columnNames(src.cls.Columns))...)
 	cols = append(cols, quoteAll(src.atNames())...)
-	text := "SELECT " + strings.Join(cols, ", ") + " FROM " + quote(src.cls.Name)
+	text := "SELECT " + strings.Join(cols, ", ") + " FROM " + quote(src.view)
 	if plan.Where != "" {
 		text += " WHERE " + plan.Where
 	}
