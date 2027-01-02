@@ -794,7 +794,7 @@ func (s *Store) judge(ctx context.Context, x *exchange, taken []*exchanged, o op
 		c := p.old
 		if !p.same {
 			var err error
-			if c, err = newClass(p.cls, p.compact); err != nil {
+			if c, err = s.newClass(p.cls, p.compact); err != nil {
 				return nil, err
 			}
 			c.in(s.be)

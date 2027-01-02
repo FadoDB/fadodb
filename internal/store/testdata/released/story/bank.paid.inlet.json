@@ -1,0 +1,18 @@
+{
+  "name": "bank.paid",
+  "label": "The bank says that an invoice was paid",
+  "as": "bank-in",
+  "connection": {"name": "bank", "secrets": ["signing_key"]},
+  "proof": {"form": "timestamp.body", "header": "Bank-Signature", "secret": "signing_key"},
+  "when": "JSONVALUE(BODY, \"type\") = \"payment.received\"",
+  "key": "JSONVALUE(BODY, \"id\")",
+  "command": "transition",
+  "object": {
+    "class": "Invoice",
+    "id": "JSONVALUE(BODY, \"payment.reference\")",
+    "transition": "pay",
+    "values": {
+      "note": "\"Paid at the bank as \" & JSONVALUE(BODY, \"id\")"
+    }
+  }
+}

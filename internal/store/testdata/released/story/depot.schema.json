@@ -1,0 +1,10 @@
+{
+  "name": "Depot",
+  "fields": {
+    "code":     "text",
+    "city":     "text",
+    "capacity": {"type": "int", "label": "Capacity", "format": "#,##0",
+                 "description": "How many pallets the depot holds."}
+  },
+  "presentation": {"title": "code", "subtitle": "city"}
+}

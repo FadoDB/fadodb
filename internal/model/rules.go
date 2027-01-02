@@ -764,11 +764,16 @@ func compileCall(c *collector, path string, raw json.RawMessage, scope *formula.
 	if strings.EqualFold(def.Action, ActionHTTPCall) {
 		// The engine's own declared action is defined in every database.
 		a.Spec = HTTPCall()
-	} else if spec := tellSpec(def.Action); spec != nil {
-		// So are the six that tell people (ADR-0118).
-		a.Spec = spec
-	} else if c.env.Actions != nil {
-		a.Spec, _ = c.env.Actions(def.Action)
+	} else {
+		if c.env.Actions != nil {
+			a.Spec, _ = c.env.Actions(def.Action)
+		}
+		if a.Spec == nil {
+			// The six that tell people are defined in every database too
+			// (ADR-0118), but for the name of one that a database holds an
+			// action of its own under: that one is found above.
+			a.Spec = tellSpec(def.Action)
+		}
 	}
 	switch {
 	case a.Spec != nil:
@@ -879,7 +884,7 @@ func compileCall(c *collector, path string, raw json.RawMessage, scope *formula.
 		}
 		// Whom one of the six tells is a parameter (ADR-0118, item 3):
 		// people, groups, or both.
-		if _, tells := TellChannel(a.Name); tells && !given[upper(TellUsers)] && !given[upper(TellGroups)] {
+		if Tells(a.Spec) && !given[upper(TellUsers)] && !given[upper(TellGroups)] {
 			c.hint(CodeMissing, path+"/args", "the action names nobody to tell", `give users, groups or both, each a list of formulas: "groups": ["\"approvers\""], "users": ["approver"]`)
 		}
 	}

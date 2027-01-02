@@ -1,0 +1,19 @@
+{
+  "name": "Rates",
+  "app": "Billing",
+  "label": "Exchange rates",
+  "description": "The rate of a currency in PLN on a day.",
+  "columns": {
+    "currency": "text",
+    "day":      "date",
+    "rate":     {"type": "decimal(4)", "label": "Rate", "format": "0.0000",
+                 "description": "How many PLN one unit of the currency was worth that day."},
+    "source":   "text"
+  },
+  "key": ["currency", "day"],
+  "indexes": [["day"]],
+  "access": {
+    "read":  "INGROUP(\"everyone\")",
+    "write": "INGROUP(\"finance\")"
+  }
+}

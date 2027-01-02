@@ -97,6 +97,9 @@ type class struct {
 	schedules []string
 	// files are the File objects among the leaves (ADR-0033).
 	files []filePair
+	// ownImage says the schema Image is the database's own (Store.ownImage):
+	// the class has no picture then, whatever its variables are named.
+	ownImage bool
 	// images are the Image objects a person or an agent sets, among the
 	// leaves (ADR-0113); nil when the class has none.
 	images []imagePair
@@ -336,6 +339,20 @@ func indexOf(leaves []leaf) map[string]int {
 }
 
 // newClass lays a compiled class out for storage.
+func (s *Store) newClass(cls *model.Class, src []byte) (*class, error) {
+	c, err := newClass(cls, src)
+	if err == nil && s.ownImage {
+		// The schema Image is the database's own here (ADR-0113, "A
+		// database that had the name"): an object of it is what the
+		// database's schema says, and no picture the server measures.
+		c.ownImage, c.images = true, nil
+		for _, ch := range c.children {
+			ch.images = nil
+		}
+	}
+	return c, err
+}
+
 func newClass(cls *model.Class, src []byte) (*class, error) {
 	c := &class{cls: cls, json: src, table: "doc_" + cls.Name, history: "doc_" + cls.Name + "_history", nameArg: cls.Name,
 		byName: map[string]*cvar{}, exact: map[string]*cvar{}, slots: map[*formula.Program][]int{}, sources: map[string]bool{},
@@ -1219,7 +1236,7 @@ func (s *Store) defineClassesIn(ctx context.Context, datas [][]byte, set bool, b
 		todo++
 		p.cls.Version = p.version
 		var err error
-		if p.c, err = newClass(p.cls, p.compact); err == nil {
+		if p.c, err = s.newClass(p.cls, p.compact); err == nil {
 			p.c.in(s.be)
 		}
 		if err != nil {

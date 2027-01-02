@@ -1,0 +1,14 @@
+{
+  "name": "customer.tell",
+  "label": "Tell the customer's system",
+  "description": "Sends the event to the receiver the connection names, signed. In the story no host is allowed, so the call fails and the log keeps that it did.",
+  "params": {
+    "topic": {"type": "text", "description": "What the receiver should take this for, such as invoice.approved."}
+  },
+  "returns": {
+    "status": {"type": "number", "description": "The status of the receiver's reply."}
+  },
+  "connection": {"name": "webhook", "secrets": ["url", "signing_key"]},
+  "request": {"method": "POST", "url": "SECRET(\"url\")", "sign": "signing_key"},
+  "result": {"status": "STATUS"}
+}
