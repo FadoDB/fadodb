@@ -1,6 +1,6 @@
 # ADR-0096: How many documents were made and finished in each period
 
-- Status: Proposed; amends ADR-0055 (one command, `throughput`, joins the table), ADR-0089 (the second of what it calls the mining views is built), ADR-0095 (its question to the owner is answered); amended by ADR-0099 (each number of `throughput` opens to the documents behind it, with `documents`)
+- Status: Accepted (the owner, 2027-01-02: "yes, promise the way in, created everywhere, accept all four", of the four built records on the analytical copy and what it answers, each as it reads, with the points it had put for him to strike); built on 2026-11-26 (#265). By the same word the member `documents` of `throughput` is to be asked with `created` before 1.0, as its answer and `flow` say it, and `made` goes; amends ADR-0055 (one command, `throughput`, joins the table), ADR-0089 (the second of what it calls the mining views is built), ADR-0095 (its question to the owner is answered); amended by ADR-0099 (each number of `throughput` opens to the documents behind it, with `documents`)
 - Date: 2026-11-26
 
 ## Context

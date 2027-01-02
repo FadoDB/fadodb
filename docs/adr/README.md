@@ -94,15 +94,15 @@ line says so. Copy `0000-template.md` to start.
 | [0086](0086-a-group-is-a-record-of-its-own.md) | A group is a record of its own | Accepted |
 | [0087](0087-a-database-made-with-a-starter.md) | A database made with a starter | Withdrawn by the owner |
 | [0088](0088-people-sign-in-with-a-passkey.md) | People sign in with a passkey, invited by a link | Accepted |
-| [0089](0089-the-copy-beside-the-documents.md) | The copy beside the documents: how the analytical engine is fed and asked | Proposed |
+| [0089](0089-the-copy-beside-the-documents.md) | The copy beside the documents: how the analytical engine is fed and asked | Accepted |
 | [0090](0090-totals-by-group-in-a-query.md) | A total among the columns of a QUERY: one line for each group | Accepted, amended by 0081, 0105 |
 | [0091](0091-a-kept-value-that-follows-its-table.md) | A kept value that follows its table | Accepted |
 | [0092](0092-the-app-system-and-its-tables.md) | The app System and its tables: what the database holds, read as any table | Accepted, amended by 0135 |
 | [0093](0093-a-kept-value-that-follows-the-clock.md) | A kept value that follows the clock, and the time zone of a database | Accepted |
 | [0094](0094-the-rows-of-a-table-stay-in-the-store.md) | The rows of a table stay in the store, and the copy holds them too | Accepted, amended by 0099 |
-| [0095](0095-how-the-stays-of-a-state-spread.md) | How the stays of a state spread: the middle stay and the slow tenth | Proposed |
-| [0096](0096-made-and-finished-in-each-period.md) | How many documents were made and finished in each period | Proposed, amended by 0099 |
-| [0097](0097-the-paths-documents-took.md) | The paths documents took | Proposed, amended by 0099 |
+| [0095](0095-how-the-stays-of-a-state-spread.md) | How the stays of a state spread: the middle stay and the slow tenth | Accepted |
+| [0096](0096-made-and-finished-in-each-period.md) | How many documents were made and finished in each period | Accepted, amended by 0099 |
+| [0097](0097-the-paths-documents-took.md) | The paths documents took | Accepted, amended by 0099 |
 | [0098](0098-comments-on-a-document.md) | Comments on a document | Proposed |
 | [0099](0099-where-a-value-comes-from.md) | Where a value comes from, and the documents behind a number | Accepted |
 | [0101](0101-the-library-of-c.md) | FadoDB in a program of any language: the library of C | Proposed |

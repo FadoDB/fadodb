@@ -1,6 +1,6 @@
 # ADR-0095: How the stays of a state spread: the middle stay and the slow tenth
 
-- Status: Proposed; amends ADR-0063 (the flow says how the stays of each state spread, for a caller who asks), ADR-0055 (the command `flow` takes one more word, `spread`), ADR-0089 (the first of what it calls the mining views is built)
+- Status: Accepted (the owner, 2027-01-02: "yes, promise the way in, created everywhere, accept all four", of the four built records on the analytical copy and what it answers, each as it reads, with the points it had put for him to strike); built on 2026-11-26 (#262); amends ADR-0063 (the flow says how the stays of each state spread, for a caller who asks), ADR-0055 (the command `flow` takes one more word, `spread`), ADR-0089 (the first of what it calls the mining views is built)
 - Date: 2026-11-26
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0097: The paths documents took
 
-- Status: Proposed; amends ADR-0055 (one command, `paths`, joins the table), ADR-0089 (a move in the copy says which version it made; the third of what it calls the mining views is built); amended by ADR-0099 (each path of `paths` opens to the documents that took it, with `documents`)
+- Status: Accepted (the owner, 2027-01-02: "yes, promise the way in, created everywhere, accept all four", of the four built records on the analytical copy and what it answers, each as it reads, with the points it had put for him to strike); built on 2026-11-26 (#266); amends ADR-0055 (one command, `paths`, joins the table), ADR-0089 (a move in the copy says which version it made; the third of what it calls the mining views is built); amended by ADR-0099 (each path of `paths` opens to the documents that took it, with `documents`)
 - Date: 2026-11-26
 
 ## Context

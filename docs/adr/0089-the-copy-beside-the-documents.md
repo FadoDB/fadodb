@@ -1,6 +1,6 @@
 # ADR-0089: The copy beside the documents: how the analytical engine is fed and asked
 
-- Status: Proposed; amends ADR-0017 (who feeds the copy, what it holds, how fresh an answer is, how it is made again), ADR-0020 (item 3: which question the copy answers); amended by ADR-0094 (the copy holds the rows of the tables too) and by ADR-0097 (Proposed: a move in the copy says which version it made)
+- Status: Accepted (the owner, 2027-01-02: "yes, promise the way in, created everywhere, accept all four", of the four built records on the analytical copy and what it answers, each as it reads, with the points it had put for him to strike); built in Phase 8 and released with v0.8.0: what a program sees of it is built; its step 4 was built in the store by ADR-0091, and its step 5 was taken out by ADR-0094. By the same word the module `analytics` joins the list of what 1.0 promises as a way in, and the names by which the engine fills the copy (`Analytics`, `Copy`, `CopyTable`, `CopyColumn`, `CopyWriter` of the package `fado`) are to be marked "may still change" (ADR-0150, item 10); amends ADR-0017 (who feeds the copy, what it holds, how fresh an answer is, how it is made again), ADR-0020 (item 3: which question the copy answers); amended by ADR-0094 (the copy holds the rows of the tables too) and by ADR-0097 (Proposed: a move in the copy says which version it made)
 - Date: 2026-11-25
 
 ## Context

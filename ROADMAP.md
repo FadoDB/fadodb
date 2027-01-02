@@ -485,7 +485,7 @@ the store brings by itself, a commit for each document (below); the
 rows of the tables in the copy, which took the place of tables kept in
 DuckDB or in a database of the customer's own (ADR-0094); and the
 program with DuckDB built for each operating system. How the copy
-beside the documents is fed and asked is ADR-0089, proposed on
+beside the documents is fed and asked is ADR-0089, written on
 2026-11-25 with its measurements: over ten million visits of a state,
 a question the store answers in 12 to 26 seconds takes the copy under
 half a second. A program that is given DuckDB keeps the copy and
@@ -512,14 +512,13 @@ through it Python and R, opens the file of a database, and that
 whoever has the file reads all of it.
 
 The flow of a class says how the stays of each state spread, for a
-caller who asks (ADR-0095, proposed on 2026-11-26): the middle stay
+caller who asks (ADR-0095): the middle stay
 and the slow tenth beside the average, in 80 to 87 ms among ten
 million moves. It is the first of the plan's mining views. The second is built
-too (ADR-0096, proposed on 2026-11-26): the command `throughput` says
+too (ADR-0096): the command `throughput` says
 how many documents were made and how many finished in each day, week
 or month of the database's time zone, in 6 to 7 ms among ten million
-moves. The third is the command `paths` (ADR-0097, proposed on
-2026-11-26): which ways the documents went through the states, the
+moves. The third is the command `paths` (ADR-0097): which ways the documents went through the states, the
 most taken first. The owner said on 2026-11-26 that all three are for
 this phase, and with it all three are built.
 
