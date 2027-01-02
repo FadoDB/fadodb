@@ -105,10 +105,10 @@ line says so. Copy `0000-template.md` to start.
 | [0097](0097-the-paths-documents-took.md) | The paths documents took | Accepted, amended by 0099 |
 | [0098](0098-comments-on-a-document.md) | Comments on a document | Proposed |
 | [0099](0099-where-a-value-comes-from.md) | Where a value comes from, and the documents behind a number | Accepted |
-| [0101](0101-the-library-of-c.md) | FadoDB in a program of any language: the library of C | Proposed |
-| [0102](0102-the-programs-own-actions-and-the-library-with-duckdb.md) | The program's own actions through the library, and the library with DuckDB | Proposed |
-| [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Proposed, amended by 0136, 0139, 0146, 0148, 0150 |
-| [0104](0104-the-postgres-store.md) | The Postgres store: one store, and Postgres under it | Proposed, amended by 0139 |
+| [0101](0101-the-library-of-c.md) | FadoDB in a program of any language: the library of C | Accepted |
+| [0102](0102-the-programs-own-actions-and-the-library-with-duckdb.md) | The program's own actions through the library, and the library with DuckDB | Accepted |
+| [0103](0103-the-seal-of-the-log.md) | The seal of the log: what happened, nobody alters unseen | Accepted, amended by 0136, 0139, 0146, 0148, 0150 |
+| [0104](0104-the-postgres-store.md) | The Postgres store: one store, and Postgres under it | Accepted, amended by 0139 |
 | [0105](0105-a-readers-condition-on-a-list.md) | A reader's own condition on a list: the command `live` takes a `where` | Accepted |
 | [0106](0106-whoami-says-what-the-caller-acts-with.md) | whoami says what the caller acts with: the groups of an agent a person connected | Accepted |
 | [0107](0107-an-action-sends-a-file.md) | An action sends a file the document holds: a parameter of the type file, its bytes as base64 in the body | Proposed |

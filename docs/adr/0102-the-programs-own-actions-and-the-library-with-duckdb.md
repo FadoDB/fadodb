@@ -1,6 +1,6 @@
 # ADR-0102: The program's own actions through the library, and the library with DuckDB
 
-- Status: Proposed; amends ADR-0101 (two of what it left out: actions that the host program carries out itself, and a library with DuckDB; the library gains two functions)
+- Status: Accepted (the owner, 2027-01-02: "yes, the engine's answer is promised, accept all four", of the four records on the seal of the log, Postgres and the library of C, each as it reads, with the points it had put for him to strike and the unbuilt parts named as planned); built in Phase 9 and released with v0.9.0; amends ADR-0101 (two of what it left out: actions that the host program carries out itself, and a library with DuckDB; the library gains two functions)
 - Date: 2026-11-27
 
 ## Context

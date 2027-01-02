@@ -1,6 +1,6 @@
 # ADR-0104: The Postgres store: one store, and Postgres under it
 
-- Status: Proposed; amends ADR-0035 (item 4) and, for Postgres, ADR-0038 (item 5, how the read-only SQL endpoint is guarded); amended by ADR-0139 (items 43 and 45: the log's writer has a connection and a lock of its own)
+- Status: Accepted (the owner, 2027-01-02: "yes, the engine's answer is promised, accept all four", of the four records on the seal of the log, Postgres and the library of C, each as it reads, with the points it had put for him to strike and the unbuilt parts named as planned); built in Phase 10 and released with v0.10.0, but for the files kept in a directory, which are planned. By the same word the answer of the Go engine is the promised one where an evaluator differs: the differences of Postgres and of the analytical copy that the page of the suites lists may be closed in a release of 1.x, and the manual is to name them meanwhile; amends ADR-0035 (item 4) and, for Postgres, ADR-0038 (item 5, how the read-only SQL endpoint is guarded); amended by ADR-0139 (items 43 and 45: the log's writer has a connection and a lock of its own)
 - Date: 2026-11-28
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR-0101: FadoDB in a program of any language: the library of C
 
-- Status: Proposed; carries out ADR-0011 (its three functions, with the caller beside the command and two more functions), ADR-0017 (the library is the build without DuckDB, named `fadodb-core` after the programs, ADR-0089) and, in step B, ADR-0033 item 6 (a put and an open of files)
+- Status: Accepted (the owner, 2027-01-02: "yes, the engine's answer is promised, accept all four", of the four records on the seal of the log, Postgres and the library of C, each as it reads, with the points it had put for him to strike and the unbuilt parts named as planned); built in Phase 9 and released with v0.9.0; carries out ADR-0011 (its three functions, with the caller beside the command and two more functions), ADR-0017 (the library is the build without DuckDB, named `fadodb-core` after the programs, ADR-0089) and, in step B, ADR-0033 item 6 (a put and an open of files)
 - Date: 2026-11-27
 
 ## Context
