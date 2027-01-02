@@ -1,0 +1,24 @@
+{
+  "name": "Receipt",
+  "app": "Billing",
+  "label": "Receipt",
+  "description": "The proof that an invoice was paid. The rule of the invoice creates it when the invoice is paid.",
+  "title": "\"Receipt for \" & invoice",
+  "variables": {
+    "invoice": {"type": "text", "required": true, "index": true, "label": "Invoice", "list": true,
+                "description": "The id of the invoice that was paid."},
+    "amount":  {"type": "money", "scale": 2, "label": "Amount", "list": true, "format": "#,##0.00",
+                "description": "What was paid."}
+  },
+  "states": {"initial": "issued", "list": ["issued", "sent"], "final": ["sent"]},
+  "transitions": [
+    {"name": "send", "from": "issued", "to": "sent", "label": "Send"}
+  ],
+  "access": {
+    "read":   "INGROUP(\"finance\") OR INGROUP(\"sales\")",
+    "create": "INGROUP(\"finance\")",
+    "update": "FALSE",
+    "delete": "FALSE",
+    "transition": {"send": "INGROUP(\"finance\")"}
+  }
+}

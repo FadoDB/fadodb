@@ -1,0 +1,5 @@
+{
+  "name": "Billing",
+  "label": "Billing",
+  "description": "What Acme invoices its customers, from the draft to the payment and its receipt."
+}

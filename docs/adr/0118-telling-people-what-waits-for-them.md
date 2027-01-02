@@ -1,6 +1,6 @@
 # ADR-0118: Telling people what waits for them: six actions of the server, to people and groups by name, and to their deputies
 
-- Status: Proposed; built in part on 2026-12-06 and 2026-12-07: the six definitions, whom they tell, what comes back, a person's addresses, phones and channels, and Send to the phone and Send mail carried out by `fadodb serve` (items 1 to 5, 7 to 11 and 13; of item 6 all but the search by e-mail; of item 12 the phone and the mail). Not built: SMS, Slack, Teams and Google Chat. Amends ADR-0045 (six actions the engine defines in every database, of the kind "registered", and a parameter that names people and groups; item 7: the server calls the push services without being told a host), ADR-0057 (a person's record holds the addresses of four more channels, and which channels the person turned off), ADR-0053 (what is sent to a person goes to whoever acts for them), ADR-0055 (five commands of a person's own phones and channels), ADR-0059 (item 6: the server runs the functions of the six itself, and no other Go function), ADR-0073 (the header of a page gains `manifest-src 'self'`, so that a phone adds the people's page to its home screen)
+- Status: Proposed; a database that already had an action in the namespace `notify` keeps it, by the owner's word of 2027-01-01 ("mend both"), built that day (see "A database that had the name"); built in part on 2026-12-06 and 2026-12-07: the six definitions, whom they tell, what comes back, a person's addresses, phones and channels, and Send to the phone and Send mail carried out by `fadodb serve` (items 1 to 5, 7 to 11 and 13; of item 6 all but the search by e-mail; of item 12 the phone and the mail). Not built: SMS, Slack, Teams and Google Chat. Amends ADR-0045 (six actions the engine defines in every database, of the kind "registered", and a parameter that names people and groups; item 7: the server calls the push services without being told a host), ADR-0057 (a person's record holds the addresses of four more channels, and which channels the person turned off), ADR-0053 (what is sent to a person goes to whoever acts for them), ADR-0055 (five commands of a person's own phones and channels), ADR-0059 (item 6: the server runs the functions of the six itself, and no other Go function), ADR-0073 (the header of a page gains `manifest-src 'self'`, so that a phone adds the people's page to its home screen)
 - Date: 2026-12-06
 
 ## Context
@@ -350,6 +350,44 @@ The class of the case, whole:
 4. On 11 December, two days after Carol filed, nobody has approved.
    The engine takes `escalate`. Olga's phone shows "Escalated: expense
    of carol". She taps it and approves.
+
+## A database that had the name
+
+Item 1 takes the namespace `notify` for the engine. A database that a
+release before this record wrote, v0.7.0 to v0.10.0, may hold actions
+of its own there: the namespace was free then, and `notify.send` or
+`notify.mail` is what a designer calls an action that tells somebody.
+
+The build of this record (#351) did not think of them: such a database
+was not opened at all ("the stored action notify.send does not
+compile"), and the released v0.11.0 has that fault. On 2027-01-01 a
+test that opens the databases of every release
+(`TestADatabaseKeepsANameALaterReleaseTook`) found it, the owner was
+asked, and ruled: "mend both" (this one, and the schema of ADR-0113).
+It was built that day. What holds, by ADR-0150, item 2 ("a definition a
+database holds is never refused when the database is opened"), in the
+way ADR-0092, item 7 has it for a system table:
+
+- **The database keeps its actions.** Each loads as it was defined, a
+  rule that names it runs it, and the catalogue lists it among the
+  defined ones, with its version.
+- **Where one has the name of one of the six, the database's own
+  stands**, and the engine's of that name is left out of that database,
+  and of no other: a rule that names `notify.mail` there gets the
+  database's action, with its parameters. The other five are the
+  engine's, as everywhere.
+- **The database defines the next version** of an action it holds
+  there, as of any action of its own.
+- **Everywhere else the namespace stays the engine's.** A name in it
+  that the database does not hold is refused with `reserved_name`, in
+  that database too.
+- **Which action is one of the six is said by its definition**, and no
+  longer read from its name: whom it tells, what it answers where the
+  channel is not set up, and that it has no version are the engine's
+  six alone.
+- **A function the host program gives under a name of the namespace**
+  is taken, so that a program that carried out a database's own
+  `notify.send` still does.
 
 ## Open, for the owner to strike
 

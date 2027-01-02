@@ -1,0 +1,17 @@
+{
+  "name": "Posted",
+  "app": "Billing",
+  "label": "Posted invoices",
+  "description": "One row for each invoice finance approved, written by the rule of the invoice.",
+  "columns": {
+    "invoice":  "text",
+    "customer": "text",
+    "total":    "money(2)",
+    "by":       "text"
+  },
+  "key": ["invoice"],
+  "access": {
+    "read":  "INGROUP(\"everyone\")",
+    "write": "INGROUP(\"finance\")"
+  }
+}

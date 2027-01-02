@@ -25,6 +25,21 @@ class: it runs, reaches nobody and says so (see
 [what comes back](#what-comes-back)). `Actions` lists the six, and
 `available` says which of them this server carries out.
 
+The namespace `notify` is the engine's: an action of your own is not
+defined in it, and `define_action` refuses one with `reserved_name`.
+One kind of database has actions of its own there all the same:
+
+- **A database made before v0.11.0 keeps the actions it defined in the
+  namespace**, such as a `notify.send` of its own. They are there when
+  it is opened, a rule that names one runs it, and the next version of
+  one is defined as of any action. A name of the namespace the
+  database does not hold is refused there too.
+- **Where such an action has the name of one of the six**, say a
+  `notify.mail` of the database's own, it stands in that database and
+  the engine's of that name is left out of it: `Actions` lists the
+  database's, with its version, and a rule that names it gets that
+  one. The other five are the engine's, as in every database.
+
 This chapter is the reference for telling people. The test of the
 manual defines its class on each push, and the test of the package
 `fado/notify` plays the case with a stand-in for the push services.

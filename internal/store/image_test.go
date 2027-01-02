@@ -495,7 +495,10 @@ func TestFileMadeImageRefused(t *testing.T) {
 }
 
 // A database made before the engine brought Image, with a schema of its
-// own by that name, says so when it is opened.
+// own by that name, is opened, and the schema stays its own: the
+// engine's is left out of that database (ADR-0113, "A database that had
+// the name"). TestADatabaseKeepsANameALaterReleaseTook holds the same to
+// a database that v0.10.0 wrote.
 func TestImageNameTakenBefore(t *testing.T) {
 	s, path := openStore(t, Options{})
 	ctx := context.Background()
@@ -503,9 +506,26 @@ func TestImageNameTakenBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Close()
-	_, err := Open(path, Options{})
-	var e *Error
-	if !errors.As(err, &e) || !strings.Contains(e.Message, "ADR-0113") || e.Hint == "" {
-		t.Errorf("a database with a schema Image of its own: %v", err)
+	s, err := Open(path, Options{})
+	if err != nil {
+		t.Fatalf("a database with a schema Image of its own: %v", err)
+	}
+	defer s.Close()
+	dan := Principal{ID: "dan", System: []string{GroupDesigners}}
+	sch, ok := s.schemas.Lookup("Image")
+	if !ok || sch.Predefined || !s.ownImage || len(sch.Type.Fields()) != 1 {
+		t.Fatalf("the schema Image of the database: %+v, its own %v", sch, s.ownImage)
+	}
+	if _, err := s.DefineClass(ctx, []byte(`{"name": "Card", "variables": {"front": {"type": "object", "schema": "Image"}},
+		"states": {"initial": "open", "list": ["open"]},
+		"access": {"read": "TRUE", "create": "TRUE", "update": "TRUE", "delete": "FALSE"}}`), As(dan)); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := s.Create(ctx, "Card", Values{"front": map[string]any{"url": "https://acme.example/a.png"}}, As(dan))
+	if err != nil {
+		t.Fatalf("a card with an object of the database's own Image: %v", err)
+	}
+	if c, _ := s.class("Card"); len(c.images) != 0 {
+		t.Errorf("the class holds %d pictures for the server to measure, and its Image is the database's own: %v", len(c.images), doc.Values)
 	}
 }

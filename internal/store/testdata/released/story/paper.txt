@@ -1,0 +1,3 @@
+Order 4711 of Acme
+
+3 pallets of tiles, to be delivered from the depot in Gdynia.
